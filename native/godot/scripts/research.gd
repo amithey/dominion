@@ -566,6 +566,9 @@ func ai_tech(owner: int) -> float:
 			return floorf(float(n.get("tech", 0.0)))
 	return 0.0
 
+const ARTY_ROLES := ["artillery", "mlrs", "himars", "towedHowitzer", "wheeledHowitzer", "mortarTeam", "tos1a", "k9", "heavyRocket"]
+const DRONE_ROLES := ["drone", "loiterer", "fpvTeam", "seaDrone", "shahed", "harop", "akinci", "wingman", "interceptorDrone", "heavyBomberDrone", "carrierDrone", "coastalDrone", "combatUGV", "robotDog"]
+
 ## Damage dealt by `unit` (a unit dictionary), from discoveries or rival tech.
 func damage_mult(unit: Dictionary) -> float:
 	var doctrine: Dictionary = preload("res://scripts/factions.gd").for_unit(world, unit)
@@ -575,11 +578,11 @@ func damage_mult(unit: Dictionary) -> float:
 	var key: String = preload("res://scripts/additional_factions.gd").base(str(unit.get("key", "")))
 	if key in world.infantry_keys:
 		m += bonus("dmgInfantry")
-	if key in ["artillery", "mlrs", "himars"]:
+	if key in ARTY_ROLES or str(unit.get("key", "")) in ARTY_ROLES:
 		m += bonus("dmgArty")
 	if unit.get("fly", false):
 		m += bonus("dmgAir")
-	if key in ["drone", "loiterer", "fpvTeam"]:
+	if key in DRONE_ROLES or str(unit.get("key", "")) in DRONE_ROLES:
 		m += bonus("dmgDrone")
 	if unit.get("naval", false):
 		m += bonus("dmgNaval")
@@ -602,7 +605,7 @@ func equip(unit: Dictionary) -> void:
 			hp += bonus("hpInfantry")
 		elif unit.vehicle and not unit.get("fly", false) and not unit.get("naval", false):
 			hp += bonus("hpVehicle")
-		if preload("res://scripts/additional_factions.gd").base(unit.key) in ["artillery", "mlrs", "himars"]:
+		if preload("res://scripts/additional_factions.gd").base(unit.key) in ARTY_ROLES or str(unit.key) in ARTY_ROLES:
 			unit.range *= 1.0 + bonus("rangeArty")
 		if unit.get("naval", false):
 			unit.range *= 1.0 + bonus("rangeNaval")
@@ -620,7 +623,7 @@ func unit_cost(key: String, cost: Dictionary) -> Dictionary:
 	if key in world.VEHICLES or key in world.NAVAL:
 		m += bonus("costVehiclePct")
 	var role := preload("res://scripts/additional_factions.gd").base(key)
-	if role == "akinci" or role in preload("res://scripts/modern_warfare.gd").DRONES:
+	if role in DRONE_ROLES or key in DRONE_ROLES:
 		m += bonus("costDronePct")
 	m *= preload("res://scripts/national_profile.gd").cost_mult(world, 0, key)   # the nation's industry: cheaper here, dearer there
 	if absf(m - 1.0) < 0.001:

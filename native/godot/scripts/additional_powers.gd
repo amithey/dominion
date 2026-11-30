@@ -169,10 +169,18 @@ static func use_energy_partnership(w: Node, owner: int, target: int) -> void:
 static func use_arms_export(w: Node, owner: int, target: int) -> void:
 	var hq = capital(w, target)
 	if hq != null:
+		var Airlift := preload("res://scripts/airlift.gd")
+		var occupied: Array = []
 		for i in range(3):
-			var at: Vector3 = w.land_point(hq.root.position + Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 3.0 + 0.4) * 20.0, 12.0)
+			var prefer: Vector3 = hq.root.position + Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 3.0 + 0.4) * 20.0
+			var at: Vector3 = Airlift.landing_spot(w, hq.root.position, occupied, prefer, 36.0)
+			if at == Vector3.INF:
+				at = w.land_point(prefer, 12.0)
+			occupied.append(at)
 			var u: Dictionary = w.spawn_unit("artillery" if i == 2 else "tank", at, target)
 			u.exported_by = owner
+		if target == 0 and w.economy != null:
+			w.economy.recalculate()
 	if owner == 0: w.economy.res.money += 900.0
 	else: nation(w, owner).money += 900.0
 	w.diplomacy.change(owner, target, 15.0)
@@ -250,10 +258,18 @@ static func use_popular_mobilization(w: Node, owner: int) -> void:
 	for b in w.buildings:
 		if b.owner == owner and b.key == "hq" and not b.dead: capital = b
 	if capital == null: return
+	var Airlift := preload("res://scripts/airlift.gd")
+	var occupied: Array = []
 	for i in range(6):
-		var at: Vector3 = w.land_point(capital.root.position + Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 6.0) * 16.0, 10.0)
+		var prefer: Vector3 = capital.root.position + Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 6.0) * 16.0
+		var at: Vector3 = Airlift.landing_spot(w, capital.root.position, occupied, prefer, 32.0)
+		if at == Vector3.INF:
+			at = w.land_point(prefer, 10.0)
+		occupied.append(at)
 		var u: Dictionary = w.spawn_unit("rocketSoldier" if i % 3 == 2 else "soldier", at, owner)
 		u.militia = true
+	if owner == 0 and w.economy != null:
+		w.economy.recalculate()
 	for other in range(w.diplomacy.n):
 		if other == owner or w.diplomacy.defeated(other): continue
 		match preload("res://scripts/national_arsenal.gd").identity(w, other):

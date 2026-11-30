@@ -285,15 +285,20 @@ func _satellites(share: float, what: String) -> int:
 ## Knocks out electronics; drones fall; with `airburst`, aircraft aloft are crippled.
 func _blackout(at: Vector3, radius: float, seconds: float, owner: int, airburst: bool) -> void:
 	var drones: Array = preload("res://scripts/modern_warfare.gd").DRONES
+	var Sub := preload("res://scripts/war_tools.gd")
 	for u in w.units:
 		if u.dead or int(u.owner) == owner and not airburst:
 			continue
 		if Vector2(u.node.position.x - at.x, u.node.position.z - at.z).length() > radius:
 			continue
+		if Sub.is_submarine(u):
+			continue   # seawater shields submerged hulls from microwave and EMP pulses
+		if u.key in w.infantry_keys:
+			if u.key == "fpvTeam":
+				u.disabled_until = maxf(float(u.get("disabled_until", 0.0)), w.game_time + seconds)
+			continue
 		if u.key in drones or u.key in ["wingman", "loiterer", "shahed", "harop"]:
 			w.kill(u)
-			continue
-		if u.key in w.infantry_keys and not u.key in ["fpvTeam"]:
 			continue
 		u.disabled_until = maxf(float(u.get("disabled_until", 0.0)), w.game_time + seconds)
 		if airburst and u.get("fly", false) and w.airborne(u):

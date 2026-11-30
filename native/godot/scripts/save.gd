@@ -504,15 +504,18 @@ func restore(data: Dictionary) -> void:
 			if s.get("air_base") != null:
 				for b in world.buildings:
 					if b.node.position.distance_to(_p(s.air_base)) < 0.5 and b.owner == u.owner and world.AirOperations.is_base(b):
-						var slot: int = world.AirOperations.free_slot(world, b)
-						if slot >= 0:
-							world.AirOperations.assign(world, u, b, slot)
+						if u.key in world.AirOperations.TUBE_LAUNCHED:
+							u.air_base = b
+						else:
+							var slot: int = world.AirOperations.free_slot(world, b)
+							if slot >= 0:
+								world.AirOperations.assign(world, u, b, slot)
 						break
 		if s.target != null:
 			u.target = _p(s.target)
 			u.attack_move = bool(s.attack_move)
 		world.place_on_ground(u, _p(s.pos))
-		if u.get("air_state", "ready") in ["ready", "returning", "no base", "parked", "landing", "taxi_in", "rearming", "taxi_out", "takeoff"] and u.get("fly", false):
+		if u.get("air_state", "ready") in ["ready", "returning", "no base", "parked", "standby", "landing", "taxi_in", "rearming", "taxi_out", "takeoff"] and u.get("fly", false):
 			u.node.position = _p(s.pos)
 		if s.get("ground_attack") != null:
 			world.order_bombard([u],_p(s.ground_attack))

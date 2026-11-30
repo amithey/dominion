@@ -246,7 +246,8 @@ func refresh() -> void:
 		_deposits_explored = explored.duplicate()
 		_deposits_count = w.deposits.size()
 		for dep in w.deposits:
-			var known := charted(dep.pos)
+			var under_rig: bool = dep.get("water", false) and dep.get("extractor") != null and not dep.extractor.dead
+			var known := charted(dep.pos) and not under_rig
 			if dep.node.visible != known:
 				dep.node.visible = known
 	# Stagger rival scouting across ticks to avoid 1s frame spikes.

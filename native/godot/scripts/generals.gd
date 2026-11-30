@@ -24,8 +24,8 @@ const CANDIDATES := 3
 const REFRESH := 300.0
 const WOUNDED := 120.0
 const LEVELS := [0, 8, 20]          # kills for levels 1, 2, 3
-const ARTILLERY := ["artillery", "mlrs", "himars"]
-const DRONES := ["drone", "loiterer", "fpvTeam", "seaDrone", "shahed", "harop"]
+const ARTILLERY := ["artillery", "mlrs", "himars", "towedHowitzer", "wheeledHowitzer", "mortarTeam", "tos1a", "k9", "heavyRocket"]
+const DRONES := ["drone", "loiterer", "fpvTeam", "seaDrone", "shahed", "harop", "akinci", "wingman", "interceptorDrone", "heavyBomberDrone", "carrierDrone", "coastalDrone", "combatUGV", "robotDog"]
 
 ## key -> name, what it does (in words), and its numbers:
 ##   dmg {class: x}   damage of units in command of that class ("*" all)

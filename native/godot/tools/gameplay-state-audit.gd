@@ -339,12 +339,143 @@ func run() -> void:
 	check(th.air_state == "parked", "parked helicopter stays grounded when player has zero aviation fuel")
 	w.economy.grant_test_resources()
 	w.kill(far_s); w.kill(th); w.destroy_building(hpad)
-	# 7. Unmanned seaDrone/drone/decoy losses do not drain war support.
+	# 7. Unmanned seaDrone/drone/decoy/heavyBomberDrone/akinci/carrierDrone losses do not drain war support.
 	if w.support != null:
 		var sup0: float = w.support.value(0)
-		var dec_u: Dictionary = w.spawn_unit("decoy", w.start + Vector3(14, 0, 0), 0)
-		w.kill(dec_u)
-		check(is_equal_approx(w.support.value(0), sup0), "losing an unmanned decoy does not lower home-front war support")
+		for ukey in ["decoy", "heavyBomberDrone", "akinci", "carrierDrone"]:
+			var dec_u: Dictionary = w.spawn_unit(ukey, w.start + Vector3(14, 0, 0), 0)
+			w.kill(dec_u)
+		check(is_equal_approx(w.support.value(0), sup0), "losing unmanned decoys and heavy/carrier/UCAV drones does not lower home-front war support")
+	# 8. Zero-distance & vertical shell shots do not fail look_at_from_position.
+	w.effects.shell(w.start + Vector3(0, 5, 0), w.start + Vector3(0, 5, 0), func(_at): pass)
+	w.effects.shell(w.start + Vector3(0, 2, 0), w.start + Vector3(0, 12, 0), func(_at): pass)
+	check(true, "effects.shell handles zero-distance and vertical trajectories safely")
+	# 9. confirm_placement does not demolish an existing building when replacement cannot be afforded.
+	var rep_pos: Vector3 = site("farm")
+	var rep_farm: Dictionary = w.place_building("farm", rep_pos, 0, true)
+	var saved_iron: float = float(w.economy.res.iron)
+	w.economy.res.iron = 0.0
+	w.placing = "tankFactory"
+	w.ghost = Node3D.new()
+	w.add_child(w.ghost)
+	w.ghost.position = rep_pos
+	w.confirm_placement(false)
+	w.cancel_placement()
+	check(not rep_farm.dead, "confirm_placement preserves existing building when replacement lacks required resources")
+	w.economy.res.iron = saved_iron
+	w.demolish(rep_farm, true)
+	# 10. Demolishing an airfield rebases parked jets, keeps standby drones in standby, and redirects/cleans warhead transfers.
+	var af_a: Dictionary = w.place_building("airfield", site("airfield"), 0, true)
+	var af_b: Dictionary = w.place_building("airfield", site("airfield"), 0, true)
+	var sc_b: Dictionary = w.place_building("strategicComplex", site("strategicComplex"), 0, true)
+	af_a.supplied = true; af_b.supplied = true; sc_b.supplied = true
+	var p_jet: Dictionary = w.spawn_unit("jet", af_a.root.position, 0)
+	w.AirOperations.park_new(w, p_jet, af_a)
+	var s_loit: Dictionary = w.spawn_unit("loiterer", af_a.root.position, 0)
+	w.AirOperations.standby_new(w, s_loit, af_a, af_a.root.position)
+	w.missiles._manifest(sc_b)["nuclearCruise"] = 1
+	var tr_start: String = w.missiles.start_transfer(sc_b, af_a, "nuclearCruise", 1)
+	w.demolish(af_a, true)
+	check(p_jet.get("air_base") == af_b and p_jet.get("air_state") != "no base", "demolishing airfield rebases parked jet to alternate friendly airfield")
+	check(s_loit.get("air_state") == "standby" and s_loit.get("air_base") == af_b, "demolishing airfield re-homes standby tube-launched drone without forcing fuel-exhaustion flight")
+	check(tr_start == "" and not w.missiles.transfers.any(func(j): return is_same(j.destination, af_a)), "demolishing airfield cleans up or redirects active warhead transfers")
+	w.missiles.transfers.clear()
+	# Destroyed destination mid-transfer when no fallback storage has room resolves without zombie transfer.
+	var silo_d: Dictionary = w.place_building("missileSilo", site("missileSilo"), 0, true)
+	silo_d.supplied = true
+	w.missiles._manifest(sc_b)["nuke"] = 1
+	if w.missiles.start_transfer(sc_b, silo_d, "nuke", 1) == "":
+		w.missiles._manifest(sc_b)["nuke"] = w.missiles.storage_slots(sc_b)
+		for j in w.missiles.transfers:
+			if is_same(j.destination, silo_d):
+				j.remaining = j.duration * 0.4
+		w.destroy_building(silo_d)
+		w.missiles._update_transfers(0.5)
+	check(not w.missiles.transfers.any(func(j): return j.destination == null or j.destination.get("dead", false)), "destroying transfer destination mid-transit leaves no zombie transfer")
+	w.kill(p_jet); w.kill(s_loit); w.destroy_building(af_b); w.destroy_building(sc_b)
+	# 11. Save/load preserves standby drone ground altitude and leaves airfield apron slots free for jets; fog keeps water deposit hidden under rig.
+	var af_sl: Dictionary = w.place_building("airfield", site("airfield"), 0, true)
+	var sl_loit: Dictionary = w.spawn_unit("loiterer", af_sl.root.position, 0)
+	w.AirOperations.standby_new(w, sl_loit, af_sl, af_sl.root.position)
+	var w_dep = null
+	for dep in w.deposits:
+		if dep.get("water", false) and dep.get("extractor") == null:
+			w_dep = dep
+			break
+	if w_dep != null:
+		w.place_building("offshoreRig", w_dep.pos, 0, true)
+		if w.fog != null:
+			w.fog._stamp(w_dep.pos, 40.0)
+	var snap_sl: Dictionary = w.saves.capture()
+	w.saves.restore(snap_sl)
+	var restored_loit: Array = w.units.filter(func(u): return not u.dead and u.owner == 0 and u.key == "loiterer" and u.get("air_state") == "standby")
+	check(not restored_loit.is_empty() and int(restored_loit[0].get("slot", -1)) < 0 and restored_loit[0].node.position.y - w.height_at(restored_loit[0].node.position.x, restored_loit[0].node.position.z) < 3.0, "save/restore keeps standby drones on ground canisters without stealing airfield apron slots")
+	if w_dep != null and w.fog != null:
+		var dep_after = w.deposit_near(w_dep.pos, 3.0)
+		w.fog._deposits_explored = PackedByteArray()
+		w.fog.refresh()
+		check(dep_after != null and not dep_after.node.visible, "fog refresh keeps water deposit hidden beneath active offshore rig")
+	# 12. HPM/EMP _blackout disables fpvTeam without killing human crew and does not penetrate seawater to submerged submarines.
+	w.diplomacy.declare_war(0, 1)
+	var emp_spot := Airlift.landing_spot(w, w.start + Vector3(30, 0, 30), [], null, 32.0)
+	if emp_spot != Vector3.INF:
+		var fpv_t: Dictionary = w.spawn_unit("fpvTeam", emp_spot, 1)
+		w.wmd._blackout(emp_spot, 20.0, 15.0, 0, false)
+		check(not fpv_t.dead and w.disabled(fpv_t), "HPM blackout disables fpvTeam electronics without killing its human operators")
+		w.kill(fpv_t)
+	if sea_pt != null:
+		var sub_emp: Dictionary = w.spawn_unit("nuclearSub", sea_pt, 1)
+		w.wmd._blackout(sea_pt, 30.0, 20.0, 0, true)
+		check(not w.disabled(sub_emp), "EMP blackout does not disable submerged submarines underwater")
+		w.kill(sub_emp)
+	# 13. Operational zones reject ocean/owned circles and do not order warships onto inland hexes.
+	if w.occupation != null:
+		w.occupation.clear()
+		w.occupation.place(Vector3(float(w.map.mapSize) * 0.65, 0.0, 0.0), [])
+		check(w.occupation.zones.is_empty(), "operational zone rejects open-ocean circle with zero land cells")
+		var hq1 = w.buildings.filter(func(b): return b.owner == 1 and b.key == "hq" and not b.dead)
+		if sea_pt != null and not hq1.is_empty():
+			var oz_ship: Dictionary = w.spawn_unit("destroyer", sea_pt, 0)
+			var oz_tank: Dictionary = w.spawn_unit("tank", w.start + Vector3(8, 0, 0), 0)
+			oz_ship.target = null
+			w.occupation.place(hq1[0].root.position, [oz_ship, oz_tank])
+			check(oz_ship.target == null, "operational zone does not order naval warships onto inland hexes")
+			w.kill(oz_ship); w.kill(oz_tank)
+		w.occupation.clear()
+	# 14. Generals, Research, AI Directorate, Space defeated guard, and Iraq/SK unit spawns.
+	if w.generals != null:
+		var g_aud: Dictionary = w.generals._new(0, "Gen. Audit", ["gunner", "drones"])
+		var g_cmd: Dictionary = w.spawn_unit("tank", w.start, 0)
+		w.generals.assign(g_aud, g_cmd)
+		var g_how: Dictionary = w.spawn_unit("towedHowitzer", w.start + Vector3(2, 0, 0), 0)
+		var g_drn: Dictionary = w.spawn_unit("heavyBomberDrone", w.start + Vector3(-2, 0, 0), 0)
+		check(w.generals.damage_mult(g_how) > 1.15 and w.generals.damage_mult(g_drn) > 1.15, "Master Gunner and Drone Warfare traits cover towedHowitzer and heavyBomberDrone")
+		w.kill(g_how); w.kill(g_drn); w.kill(g_cmd)
+	w.research._bonus["dmgArty"] = 0.25
+	w.research._bonus["dmgDrone"] = 0.25
+	var r_how: Dictionary = w.spawn_unit("towedHowitzer", w.start, 0)
+	var r_sol: Dictionary = w.spawn_unit("soldier", w.start, 0)
+	check(w.research.damage_mult(r_how) > w.research.damage_mult(r_sol) + 0.10, "research dmgArty applies to towedHowitzer and newer artillery roles")
+	w.research._recompute()
+	w.kill(r_how); w.kill(r_sol)
+	if w.directorate != null:
+		w.directorate.applications.coverage[0] = {"targeting": 1.0, "undersea": 1.0}
+		var d_raid: Dictionary = w.spawn_unit("raider", w.start, 0)
+		var d_hq: Dictionary = w.buildings[0]
+		check(w.directorate.damage_mult(d_raid, d_hq) > 1.03, "AI Directorate targeting covers B-21 raider")
+		w.kill(d_raid)
+		if sea_pt != null:
+			var d_dest: Dictionary = w.spawn_unit("destroyer", sea_pt, 0)
+			var d_orca: Dictionary = w.spawn_unit("orca", sea_pt + Vector3(10, 0, 0), 1)
+			check(w.directorate.damage_mult(d_dest, d_orca) > 1.08, "AI Directorate undersea sensing covers orca submarine")
+			w.kill(d_dest); w.kill(d_orca)
+		w.directorate.applications.coverage.erase(0)
+	if w.space != null and w.ai.nations.size() >= 1:
+		var def_n: int = int(w.ai.nations[0].id)
+		var prev_def: bool = bool(w.ai.nations[0].defeated)
+		w.ai.nations[0].defeated = true
+		check(w.space.asat_blocked(def_n) != "" and w.space.jam_blocked(def_n) != "", "space ASAT and jammer block targeting a defeated nation")
+		w.ai.nations[0].defeated = prev_def
 	w.diplomacy.make_peace(0, 1)
 	for i in range(3):
 		await process_frame

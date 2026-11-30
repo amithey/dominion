@@ -140,7 +140,7 @@ func demand(owner: int, pool: String) -> float:
 ## The share of the full effect: coverage, half again for the second generation.
 func factor(owner: int, key: String) -> float:
 	var f := float(coverage.get(owner, {}).get(key, 0.0))
-	if f > 0.0 and int(rows[owner][key].get("gen", 1)) >= 2: f *= Data.GEN2
+	if f > 0.0 and int(rows.get(owner, {}).get(key, {}).get("gen", 1)) >= 2: f *= Data.GEN2
 	return f
 
 ## Field experience a running application gathers: a second of full coverage

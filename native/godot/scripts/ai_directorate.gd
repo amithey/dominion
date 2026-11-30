@@ -90,10 +90,10 @@ const DC_UPKEEP := {"silicon": 0.12, "money": 1.5}
 const NATIONAL := 0.1
 const OPS_CAP := 600.0
 const SEEKERS := ["loiterer", "harop", "shahed", "interceptorDrone"]
-const DRONE_KEYS := ["drone", "loiterer", "fpvTeam", "harop", "shahed", "interceptorDrone", "seaDrone", "akinci", "wingman"]
-const ARTY_KEYS := ["artillery", "mlrs", "himars", "k9", "heavyRocket", "tos1a"]
-const STRIKE_KEYS := ["bomber", "jet", "gunship", "stealthFighter", "raptor", "jf17", "stealthBomber", "drone"]   # targeting support: the shooters fed target lists
-const SUBMARINES := ["submarine", "nuclearSub"]
+const DRONE_KEYS := ["drone", "loiterer", "fpvTeam", "harop", "shahed", "interceptorDrone", "seaDrone", "akinci", "wingman", "heavyBomberDrone", "carrierDrone", "coastalDrone", "combatUGV", "robotDog"]
+const ARTY_KEYS := ["artillery", "mlrs", "himars", "k9", "heavyRocket", "tos1a", "towedHowitzer", "wheeledHowitzer", "mortarTeam"]
+const STRIKE_KEYS := ["bomber", "raider", "jet", "gunship", "stealthFighter", "raptor", "sixthGen", "jf17", "attackJet", "lightFighter", "superTucano", "carrierJet", "heavyBomberDrone", "stealthBomber", "drone"]   # targeting support: the shooters fed target lists
+const SUBMARINES := ["submarine", "nuclearSub", "orca"]
 const AIR_DEFENCE := ["samSite", "samLauncher", "aaVehicle", "abmLauncher", "irisT", "laserAD", "saudiThaad", "manpads", "aegisCruiser", "type45"]
 const CIVILIAN := ["cottage", "housing", "residential", "apartments", "workerHouse", "school", "hospital", "library", "market", "university"]
 const PRODUCTION := ["barracks", "tankFactory", "airfield", "shipyard", "chipFab", "techPark", "missileSilo", "helipad"]
@@ -312,7 +312,7 @@ func damage_mult(source: Dictionary, target := {}) -> float:
 	if targeting > 0.0 and (key in ARTY_KEYS or key in STRIKE_KEYS):
 		f += 0.08 * targeting
 	var sonar: float = applications.factor(o, "undersea")
-	if sonar > 0.0 and str(target.get("key", "")) in SUBMARINES:
+	if sonar > 0.0 and (str(target.get("key", "")) in SUBMARINES or preload("res://scripts/war_tools.gd").is_submarine(target)):
 		f += 0.2 * sonar
 	if m <= 0.0 and applications.factor(o, "autonomy") <= 0.0:
 		return f

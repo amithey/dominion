@@ -39,6 +39,15 @@ func cancel() -> void:
 ## lies in the land of a nation you are not fighting).
 func place(point: Vector3, forces: Array, owner := 0) -> void:
 	placing = false
+	var cells := cells_in(point, RADIUS)
+	if cells.is_empty():
+		if owner == 0 and world.hud != null:
+			world.hud.notice("No land inside that circle to occupy.")
+		return
+	if cells.all(func(i): return world.territory.owner_of[i] == owner):
+		if owner == 0 and world.hud != null:
+			world.hud.notice("All land in that zone is already yours.")
+		return
 	var closed := foreign_owners(point, RADIUS, owner)
 	if owner == 0 and not closed.is_empty() and world.engagement != null:
 		_authorize(closed, func(): _create(point, forces, owner))
@@ -74,15 +83,18 @@ func cells_in(point: Vector3, radius: float) -> Array[int]:
 			out.append(i)
 	return out
 
-func _create(point: Vector3, forces: Array, owner: int) -> void:
+func _create(point: Vector3, forces: Array, owner: int, quiet := false) -> void:
+	var cells := cells_in(point, RADIUS)
+	if cells.is_empty():
+		return
 	var mine := zones.filter(func(z): return z.owner == owner)
 	if mine.size() >= MAX_ZONES:
 		lift(mine[0], false)
-	var zone := {"centre": point, "radius": RADIUS, "owner": owner, "cells": cells_in(point, RADIUS), "node": _marker(point, owner)}
+	var zone := {"centre": point, "radius": RADIUS, "owner": owner, "cells": cells, "node": _marker(point, owner)}
 	zones.append(zone)
-	var army: Array = forces.filter(func(u): return not u.dead and u.owner == owner and u.dmg > 0.0)
+	var army: Array = forces.filter(func(u): return not u.dead and u.owner == owner and u.dmg > 0.0 and not u.get("naval", false))
 	deploy(zone, army)
-	if owner == 0:
+	if owner == 0 and not quiet and world.hud != null:
 		world.hud.notice("Operational zone marked: %d cells to take. %d units advancing." % [zone.cells.filter(func(i): return world.territory.owner_of[i] != 0).size(), army.size()])
 
 ## Spreads the force over the zone: each detachment takes one of the cells
@@ -203,4 +215,4 @@ func restore(data: Array) -> void:
 	clear()
 	for z in data:
 		var c: Array = z.centre
-		_create(Vector3(c[0], c[1], c[2]), [], int(z.owner))
+		_create(Vector3(c[0], c[1], c[2]), [], int(z.owner), true)

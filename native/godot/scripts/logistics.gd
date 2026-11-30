@@ -156,7 +156,7 @@ func terrain_ok(a: Vector2i, b: Vector2i, kind: String) -> bool:
 		var x := lerpf(p.x, t.x, i / 6.0)
 		var z := lerpf(p.z, t.z, i / 6.0)
 		var y: float = world.height_at(x, z)
-		if absf(x) > half or absf(z) > half or y < 0.3 or absf(y - previous) > (1.4 if kind == "rail" else 2.5):
+		if absf(x) > half or absf(z) > half or y < float(world.map.get("seaLevel", 0.0)) + 0.3 or absf(y - previous) > (1.4 if kind == "rail" else 2.5):
 			ok = false
 			break
 		previous = y
@@ -515,7 +515,7 @@ func show_grid(visible: bool) -> void:
 		for q in range(-limit * 2, limit * 2 + 1):
 			for r in range(-limit, limit + 1):
 				var c := hex_center(Vector2i(q, r))
-				if absf(c.x) > float(world.map.mapSize) * 0.5 - radius or absf(c.z) > float(world.map.mapSize) * 0.5 - radius or c.y < 0.3:
+				if absf(c.x) > float(world.map.mapSize) * 0.5 - radius or absf(c.z) > float(world.map.mapSize) * 0.5 - radius or c.y < float(world.map.get("seaLevel", 0.0)) + 0.3:
 					continue
 				for i in range(6):
 					for corner in [i, i + 1]:

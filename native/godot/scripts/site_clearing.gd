@@ -70,6 +70,15 @@ static func ask(w: Node, key: String, at: Vector3, found: Dictionary, build: Cal
 		lines.append("The %s will be destroyed for good: it can never be mined." % d.def.name)
 	w.site_answers = [
 		["Clear the site and build", "bad" if not found.deposits.is_empty() else "good", func():
+			var cost: Dictionary = w.building_defs.get(key, {}).get("cost", {})
+			if w.get("economy") != null and w.economy != null and not cost.is_empty():
+				var timber_bonus := float(found.trees.size()) * TIMBER
+				for r in cost:
+					var have := float(w.economy.res.get(r, 0.0)) + (timber_bonus if r == "money" else 0.0)
+					if have + 0.001 < float(cost[r]):
+						if w.get("hud") != null and w.hud != null:
+							w.hud.notice("Not enough %s" % w.economy.missing(cost))
+						return
 			var felled := fell(w, found.trees)
 			if felled > 0:
 				w.economy.res.money += felled * TIMBER

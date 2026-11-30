@@ -5028,21 +5028,38 @@ func demolish(b: Dictionary, quiet := false) -> String:
 	b.queue_costs = []
 	b.dead = true
 	b.destroyed = true
+	b.fire = 0.0
+	b.fire_crews = 0
 	UrbanGarrison.evacuate(self, b, true)
+	if homefront != null:
+		homefront.on_building_destroyed(b)
+	if missiles != null:
+		missiles.on_entity_destroyed(b, false)
 	for u in units:
 		if is_same(u.get("build_site"), b):
 			u.build_site = null
 		if not u.dead and is_same(u.get("air_base"), b):
-			var was_grounded: bool = str(u.get("air_state", "")) in ["parked", "rearming", "standby", "taxi_out"]
+			var prev_state := str(u.get("air_state", ""))
+			var was_grounded: bool = prev_state in ["parked", "rearming", "standby", "taxi_out"]
 			AirOperations.release(self, u)
+			u.air_base = null
 			if was_grounded and u.get("fly", false):
 				var alt_base = AirOperations.base_for(self, u, b.root.position)
-				if alt_base != null and AirOperations.order_land(self, u, alt_base):
-					u.air_state = "ready"
+				if u.key in AirOperations.TUBE_LAUNCHED and prev_state == "standby":
+					if alt_base != null:
+						AirOperations.standby_new(self, u, alt_base, alt_base.root.position)
+					else:
+						u.air_state = "standby"
+						u.stay = true
+						u.node.position.y = maxf(height_at(u.node.position.x, u.node.position.z), float(map.seaLevel)) + 0.35
 				else:
-					u.air_state = "no base"
+					u.air_state = "ready"
 					u.stay = false
-				u.node.position.y = maxf(u.node.position.y, height_at(u.node.position.x, u.node.position.z) + 18.0)
+					u.sortie_left = AirOperations.fuel_capacity(u)
+					u.node.position.y = maxf(u.node.position.y, maxf(height_at(u.node.position.x, u.node.position.z), float(map.seaLevel)) + 18.0)
+					if alt_base == null or not AirOperations.order_land(self, u, alt_base):
+						u.air_state = "no base"
+						u.stay = false
 	if b.deposit != null:
 		b.deposit.extractor = null
 		if b.deposit.get("water", false): b.deposit.node.show()
@@ -5249,6 +5266,27 @@ func update_placement(mouse := Vector2.INF) -> void:
 		if replace_target != null:
 			hud.notice("This replaces your %s (half of its cost comes back)." % replace_target.def.name)
 
+func _missing_with_credits(cost: Dictionary, old, timber_money := 0.0) -> String:
+	var credits := {"money": timber_money}
+	if old != null and not old.get("dead", true) and int(old.get("owner", -1)) == 0:
+		var share := 0.5 if old.get("built", false) else 0.85
+		var old_cost: Dictionary = old.get("def", {}).get("cost", {})
+		for r in old_cost:
+			credits[r] = float(credits.get(r, 0.0)) + floorf(float(old_cost[r]) * share)
+		var receipts: Array = old.get("queue_costs", [])
+		for i in range(old.get("queue", []).size()):
+			var receipt = receipts[i] if i < receipts.size() else null
+			if receipt is Dictionary:
+				for r in receipt:
+					credits[r] = float(credits.get(r, 0.0)) + float(receipt[r])
+	var parts := PackedStringArray()
+	for r in cost:
+		var need := float(cost[r])
+		var have := float(economy.res.get(r, 0.0)) + float(credits.get(r, 0.0))
+		if have + 0.001 < need:
+			parts.append("%s (%d/%d)" % [r, int(floorf(have)), int(ceilf(need))])
+	return ", ".join(parts)
+
 func confirm_placement(keep: bool) -> void:
 	var at := ghost.position
 	var problem := placement_problem(placing, at)
@@ -5256,16 +5294,29 @@ func confirm_placement(keep: bool) -> void:
 		hud.notice(problem)
 		return
 	var key := placing
-	if replace_target != null:
-		var old: Dictionary = replace_target
-		replace_target = null
-		demolish(old)
-	# Trees or a natural resource on the site: the player decides first (site_clearing.gd).
+	var old = replace_target
+	replace_target = null
 	var found := SiteClearing.conflicts(self, key, at)
+	var timber_gain := float(found.trees.size()) * SiteClearing.TIMBER
+	var lacking := _missing_with_credits(building_defs[key].cost, old, timber_gain)
+	if lacking != "":
+		hud.notice("Not enough %s" % lacking)
+		return
+	# Trees or a natural resource on the site: the player decides first (site_clearing.gd).
 	if not (found.trees.is_empty() and found.deposits.is_empty()):
-		SiteClearing.ask(self, key, at, found, func(): build_site(key, at))
+		SiteClearing.ask(self, key, at, found, func():
+			var cur_problem := placement_problem(key, at)
+			replace_target = null
+			if cur_problem != "":
+				hud.notice(cur_problem)
+				return
+			if old != null and not old.dead:
+				demolish(old)
+			build_site(key, at))
 		cancel_placement()
 		return
+	if old != null and not old.dead:
+		demolish(old)
 	if build_site(key, at) and (not keep or not economy.can_afford(building_defs[key].cost)):
 		cancel_placement()
 
@@ -5813,7 +5864,7 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 	var fired := fire(unit, enemy)
 	spent("    shots", t_shot)
 	if fired:
-		unit.reload = unit.cooldown * (1.0 - AdditionalPowers.bonus(self, unit.owner, "reload") if AdditionalFactions.base(unit.key) in ["artillery", "mlrs", "himars"] else 1.0) * randf_range(0.85, 1.15) * (1.0 - economy.depot_reload() if unit.owner == 0 and economy != null else 1.0)   # ammo depots
+		unit.reload = unit.cooldown * (1.0 - AdditionalPowers.bonus(self, unit.owner, "reload") if AdditionalFactions.base(unit.key) in ["artillery", "mlrs", "himars", "towedHowitzer", "wheeledHowitzer", "mortarTeam", "tos1a", "k9", "heavyRocket"] else 1.0) * randf_range(0.85, 1.15) * (1.0 - economy.depot_reload() if unit.owner == 0 and economy != null else 1.0)   # ammo depots
 		unit.last_fire = game_time
 		shots_fired += 1
 	else:
@@ -5973,6 +6024,8 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 			var n := 4 if unit.key == "gunship" else 2
 			for i in range(n):
 				var spot := target + Vector3(randf_range(-1.6, 1.6), 0, randf_range(-1.6, 1.6)) * spread
+				if not enemy.get("fly", false):
+					spot.y = maxf(height_at(spot.x, spot.z), float(map.seaLevel))
 				effects.projectile("rocket", from + Basis(Vector3.UP, unit.heading) * Vector3((i % 2 - 0.5) * 2.0, 0, 0), spot, func(at): Firepower.detonate(self, unit, "rockets", at, dmg * 1.1 / n), i * 0.09)
 		"rocket":
 			effects.projectile("rocket", unit.node.position + Vector3.UP * 1.6 + dir * 0.6, target, func(at): Firepower.detonate(self, unit, "rocket", at, dmg))
@@ -5984,9 +6037,11 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 			effects.projectile("torpedo", water, aim, func(at): Firepower.detonate(self, unit, "torpedo", at, dmg))
 		"mortar":
 			var landing := target + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5)) * spread
+			landing.y = maxf(height_at(landing.x, landing.z), float(map.seaLevel))
 			effects.projectile("shell_arc", unit.node.position + Vector3.UP * 1.1, landing, func(at): Firepower.detonate(self, unit, "mortar", at, dmg))
 		"shell_arc":
 			var landing := target + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)) * spread
+			landing.y = maxf(height_at(landing.x, landing.z), float(map.seaLevel))
 			effects.muzzle_flash(unit.turret.global_position + dir * float(unit.get("muzzle", 4.0)) if unit.turret else from, true)
 			effects.projectile("shell_arc", from + Vector3.UP * 1.5, landing, func(at): Firepower.detonate(self, unit, "shell_arc", at, dmg))
 		"rocket_salvo":
@@ -6460,18 +6515,23 @@ func _on_shake(strength: float, at: Vector3) -> void:
 
 # A land point about `reach` metres from `from`, reachable without crossing water.
 func land_point(from: Vector3, reach: float) -> Vector3:
-	var best := from + Vector3(0, 0, reach)
+	var sea := float(map.seaLevel)
+	var best := Vector3(from.x, height_at(from.x, from.z), from.z)
 	var best_score := -1
 	for i in range(16):
 		var a := i * TAU / 16.0
+		var end_p := from + Vector3(cos(a), 0, sin(a)) * reach
+		var end_y := height_at(end_p.x, end_p.z)
+		if end_y <= sea + 0.5:
+			continue
 		var score := 0
 		for k in range(1, 11):
 			var p := from + Vector3(cos(a), 0, sin(a)) * reach * k / 10.0
-			if height_at(p.x, p.z) > 1.5 and normal_at(p.x, p.z).y > 0.9:
+			if height_at(p.x, p.z) > sea + 0.5 and normal_at(p.x, p.z).y > 0.85:
 				score += 1
 		if score > best_score:
 			best_score = score
-			best = from + Vector3(cos(a), 0, sin(a)) * reach
+			best = Vector3(end_p.x, end_y, end_p.z)
 	return best
 
 func spawn_group(centre: Vector3, owner: int, soldiers: int, tanks: int) -> Array:

@@ -528,6 +528,15 @@ func abandon_transfer(job: Dictionary) -> void:
 	if transfers.has(job):
 		_end_transfer(job, null)
 
+func _fallback_storage(owner: int, key: String, count: int, prefer: Array = [], exclude = null):
+	for cand in prefer:
+		if cand != null and not is_same(cand, exclude) and _active(cand, owner) and cand.get("is_building", false) and _supplied(cand) and storage_accepts(cand, key) and free_storage(cand) >= count:
+			return cand
+	for b in world.buildings:
+		if not is_same(b, exclude) and _active(b, owner) and _supplied(b) and storage_accepts(b, key) and free_storage(b) >= count:
+			return b
+	return null
+
 func on_entity_destroyed(entity: Dictionary, announce := true) -> void:
 	if world == null:
 		return
@@ -548,16 +557,18 @@ func on_entity_destroyed(entity: Dictionary, announce := true) -> void:
 		var hub_ent := job.get("via_hub") != null and is_same(job.via_hub, entity)
 		if not (from_ent or to_ent or hub_ent):
 			continue
-		if job.loading:
-			if to_ent and job.stage == "transit" and job.source != null and _alive(job.source) and job.source.get("is_building", false):
-				redirect_transfer(job, job.source)
-			elif to_ent or from_ent or hub_ent:
-				lost_total += int(job.count)
-				transfers.erase(job)
-		else:
-			if from_ent and job.remaining >= job.duration * 0.9:
-				lost_total += int(job.count)
-				transfers.erase(job)
+		if to_ent or hub_ent:
+			var alt = _fallback_storage(int(job.owner), str(job.key), int(job.count), [job.get("via_hub"), job.source], entity)
+			if alt != null and redirect_transfer(job, alt) == "":
+				continue
+			lost_total += int(job.count)
+			transfers.erase(job)
+		elif job.loading:
+			lost_total += int(job.count)
+			transfers.erase(job)
+		elif from_ent and job.remaining >= job.duration * 0.9:
+			lost_total += int(job.count)
+			transfers.erase(job)
 	if announce and lost_total > 0 and int(entity.get("owner", -1)) == 0 and world.hud != null:
 		world.hud.notice("%s destroyed — %d carried weapon%s lost with it." % [asset_name(entity), lost_total, "" if lost_total == 1 else "s"])
 	_changed_logistics()
@@ -577,6 +588,11 @@ func _update_transfers(delta: float) -> void:
 		var source = job.source
 		var destination = job.destination
 		var hub = job.get("via_hub")
+		if destination == null or not _alive(destination) or int(destination.owner) != int(job.owner):
+			var alt = _fallback_storage(int(job.owner), str(job.key), int(job.count), [hub, source], destination)
+			if alt == null or redirect_transfer(job, alt) != "":
+				_end_transfer(job, null)
+			continue
 		if not _active(destination, job.owner) or not _supplied(destination):
 			job.status = "Destination unavailable"
 			continue

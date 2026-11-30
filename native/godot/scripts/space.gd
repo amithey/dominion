@@ -220,6 +220,8 @@ func _orbit_decay() -> void:
 
 ## Why the player cannot fire an anti-satellite missile at `target`, or "".
 func asat_blocked(target: int) -> String:
+	if target <= 0 or target >= w.diplomacy.n or w.diplomacy.defeated(target):
+		return "Target nation is no longer active."
 	if not preload("res://scripts/national_arsenal.gd").identity(w, 0) in ASAT:
 		return "Only the United States, China, Russia and India have them."
 	if w.research == null or not w.research.done("antiSatellite"):
@@ -281,6 +283,8 @@ func active(owner: int, kind: String) -> int:
 	return 0 if float(jammed.get(owner, -1.0)) > w.game_time else count(owner, kind)
 
 func jam_blocked(target: int) -> String:
+	if target <= 0 or target >= w.diplomacy.n or w.diplomacy.defeated(target):
+		return "Target nation is no longer active."
 	if not can_jam(0):
 		return "Your nation fields no satellite jammers."
 	if w.research == null or not w.research.done("satelliteRecon"):

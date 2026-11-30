@@ -376,7 +376,8 @@ func shell(from: Vector3, to: Vector3, on_hit: Callable) -> void:
 	projectile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(projectile)
 	projectile.global_position = from
-	projectile.look_at_from_position(from, to, Vector3.UP)
+	if from.distance_to(to) > 0.01:
+		projectile.look_at_from_position(from, to, Vector3.UP if absf((to - from).normalized().y) < 0.99 else Vector3.RIGHT)
 	_shells.append({"node": projectile, "from": from, "to": to, "t": 0.0, "time": maxf(from.distance_to(to) / 160.0, 0.04), "hit": on_hit})
 
 ## An explosion that looks like what made it: `look` is a row of blasts.LOOKS (a munition's profile names it,
