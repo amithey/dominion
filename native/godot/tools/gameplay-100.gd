@@ -113,9 +113,19 @@ func run() -> void:
 	if site_at != null:
 		w.build_site("park", site_at)
 		var site: Dictionary = w.buildings[-1]
+		var trail: Array = []
 		for f in range(60 * 120):
 			step()
 			if site.built: break
+			if f % 600 == 0:
+				for u in w.units.filter(func(x): return x.key == "worker" and x.owner == 0 and is_same(x.build_site, site)):
+					trail.append("t=%d pos=%s tgt=%s path=%s moving=%s stall=%.1f stuck=%d tries=%d cur=%.1f traffic=%s" % [f / 60, u.node.position.snapped(Vector3(0.1,0.1,0.1)), u.target, u.path.slice(0, 3), u.moving, float(u.get("stall", 0.0)), int(u.get("stuck", 0)), int(u.get("site_tries", 0)), float(u.get("cur_speed", 0.0)), u.get("traffic_cap")])
+		if not site.built:
+			for line in trail: print("  ", line)
+			# What the crew was doing when time ran out (a rare failure on CI: this says why).
+			print("  park site at %s progress %.2f builders %d spot %s reach %.1f" % [site.root.position, site.progress, int(site.get("builders", 0)), site.get("site_spot"), w.site_reach(site)])
+			for u in w.units.filter(func(x): return x.key == "worker" and x.owner == 0 and not x.dead):
+				print("  worker at %s site %s target %s moving %s path %d tries %d stuck %d gap %.1f clip %s" % [u.node.position, "this" if is_same(u.build_site, site) else ("other" if u.build_site != null else "none"), u.target, u.moving, u.path.size(), int(u.get("site_tries", 0)), int(u.get("stuck", 0)), Vector2(u.node.position.x - site.root.position.x, u.node.position.z - site.root.position.z).length(), u.clip])
 		check(site.built, "workers build a park from its foundations")
 	# ------------------------------------------------ units
 	var needs: Array = w.research.UNIT_REQUIRES.values()

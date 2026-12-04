@@ -162,6 +162,7 @@ static func build(w: Node) -> void:
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
 				mm.use_custom_data = true
+				mm.use_colors = true   # white: without instance colours the Compatibility renderer (OpenGL) multiplies COLOR by black
 				mm.mesh = part.mesh
 				mm.instance_count = list.size()
 				for i in range(list.size()):
@@ -173,6 +174,7 @@ static func build(w: Node) -> void:
 					mm.set_instance_transform(i, Transform3D(basis, Vector3(t.x, w.height_at(t.x, t.z) - 0.15, t.z)) * part.local)
 					var shade := fposmod(sin(t.x * 5.3 + t.z * 1.7) * 43758.5453, 1.0)
 					mm.set_instance_custom_data(i, Color(0.45 + shade * 0.1, 0.5 + shade * 0.08, 0.45, 1.0))
+					mm.set_instance_color(i, Color.WHITE)
 					var spot := Vector2(t.x, t.z)
 					if not w.tree_parts.has(spot):
 						w.tree_parts[spot] = []

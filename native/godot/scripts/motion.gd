@@ -190,3 +190,64 @@ static func knock_step(unit: Dictionary, delta: float) -> Vector3:
 		return Vector3.ZERO
 	unit.knock = k * exp(-delta * 5.0)
 	return k * delta
+
+## How far the hull must rise so that no corner of its running gear (tracks or wheels) is below the ground: it rides on
+## its centre's height and pitches and rolls with a smoothed slope and its springs, so on a crest, in a dip or leaning in
+## a turn a track end or the outer wheels used to sit in the ground (up to a metre at a hill's brow, unit-dynamics-probe).
+## A rigid hull bridges a crest instead, resting on its lowest-reaching corner. 0 for a vehicle without running gear.
+static func ground_clearance(w: Node, unit: Dictionary, node: Node3D) -> float:
+	var foot = unit.get("_footprint")
+	if foot == null:
+		foot = _footprint(unit, node)
+		unit["_footprint"] = foot
+	if (foot as Array).is_empty():
+		return 0.0
+	var base: Vector3 = node.position
+	var lift := 0.0
+	for corner in foot:
+		var p: Vector3 = base + node.basis * corner
+		lift = maxf(lift, w.height_at(p.x, p.z) - p.y)
+	return minf(lift, 1.5)
+
+## The four bottom corners of a vehicle's tracks or wheels, in the vehicle's own space (measured once).
+static func _footprint(unit: Dictionary, node: Node3D) -> Array:
+	if not node.is_inside_tree():
+		return []
+	var parts: Array = []
+	for tr in unit.get("tracks", []):
+		if is_instance_valid(tr) and tr is MeshInstance3D: parts.append(tr)
+	for a in unit.get("axles", []):
+		var axle = a.get("node") if a is Dictionary else null
+		if axle != null and is_instance_valid(axle):
+			for mi in (axle as Node).find_children("*", "MeshInstance3D", true, false): parts.append(mi)
+			if axle is MeshInstance3D: parts.append(axle)
+	var to_local: Transform3D = node.global_transform.affine_inverse()
+	if parts.is_empty():
+		# A hull built in one piece (armor.gd): whatever of it reaches down to the ground, the turret and gun aside.
+		var turret = unit.get("turret")
+		var low := INF
+		var hull: Array = []
+		for mi in node.find_children("*", "MeshInstance3D", true, false):
+			var n := String(mi.name).to_lower()
+			if mi.mesh is TorusMesh or "wreck" in n or "lod1" in n or not mi.visible: continue
+			if turret != null and is_instance_valid(turret) and (turret as Node).is_ancestor_of(mi): continue
+			var b: AABB = (to_local * (mi as MeshInstance3D).global_transform) * (mi as MeshInstance3D).get_aabb()
+			hull.append([mi, b])
+			low = minf(low, b.position.y)
+		for h in hull:
+			if (h[1] as AABB).position.y < low + 0.5: parts.append(h[0])
+	if parts.is_empty():
+		return []
+	var box := AABB()
+	var first := true
+	for mi in parts:
+		var b: AABB = (to_local * (mi as MeshInstance3D).global_transform) * (mi as MeshInstance3D).get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	var y: float = box.position.y
+	# Inset a little: the ends of a track loop curl up off the ground.
+	var x0: float = box.position.x + box.size.x * 0.05
+	var x1: float = box.end.x - box.size.x * 0.05
+	var z0: float = box.position.z + box.size.z * 0.12
+	var z1: float = box.end.z - box.size.z * 0.12
+	return [Vector3(x0, y, z0), Vector3(x1, y, z0), Vector3(x0, y, z1), Vector3(x1, y, z1)]

@@ -124,7 +124,7 @@ func _process(delta: float) -> void:
 		_layout_dirty = true
 	if _layout_dirty:
 		_layout()
-	_pose()
+	_pose(delta)
 	_move_ships(delta)
 
 # ---------------------------------------------------------------- the network
@@ -849,11 +849,11 @@ func _layout() -> void:
 		buf.resize(m.count * STRIDE)
 		_buf[name] = buf
 
-func _pose() -> void:
+func _pose(delta: float) -> void:
 	var eye: Vector3 = world.cam_focus
 	var sight: float = world.cam_dist * 2.2 + 80.0
 	for c in _fleet:
-		c.yaw = lerp_angle(c.yaw, _yaw_at(c, c.s), 0.35)
+		c.yaw = lerp_angle(c.yaw, _yaw_at(c, c.s), 1.0 - exp(-26.0 * delta))   # as fast at any frame rate or game speed
 		var lead_at: Vector3 = c.bodies[0].get("at", Vector3.ZERO)
 		var far: bool = c.bodies[0].has("at") and Vector2(lead_at.x - eye.x, lead_at.z - eye.z).length() > sight
 		for b in c.bodies:
