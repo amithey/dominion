@@ -19,6 +19,8 @@ extends RefCounted
 const RETARGET := 1.2        # seconds between looks for a better target
 const CHASE_LIMIT := 12.0    # seconds of chasing without closing in before giving up
 const IGNORE_FOR := 10.0     # how long an abandoned target is ignored
+const MAN_BESIDE_HULL := 2.4   # metres from a hull's centre line a man on foot keeps (half its width and a pace)
+const MAN_AHEAD_OF_HULL := 4.3  # and from its middle fore and aft (half a hull's length and a pace)
 const SUPPORT := ["artillery", "mlrs", "samLauncher", "aaVehicle", "himars", "ewVehicle", "laserAD", "abmLauncher", "df17", "shahedLauncher", "irisT", "hpmVehicle", "tos1a", "brahmos"]
 const _Modern := preload("res://scripts/modern_warfare.gd")
 const _WarTools := preload("res://scripts/war_tools.gd")
@@ -332,6 +334,20 @@ static func crowd_push(w: Node, unit: Dictionary, at: Vector3, still := false) -
 					if absf(lat) < 0.3:
 						lat = 1.0 if fposmod(float(unit.phase), 2.0) < 1.0 else -1.0
 					push += oside * signf(lat) * (clearance - sqrt(d2)) * yield_share
+					continue
+				if unit.vehicle != other.vehicle and d2 > 0.000001:
+					# A man beside a hull: the hull is long and narrow, so the room it needs is an oval along it (half a
+					# hull's width plus a pace to the side, half its length plus a pace fore and aft), not a 3.4 m circle.
+					# The circle closed a street between a parked tank and a wall to infantry: a worker sent past one
+					# ran on the spot for minutes, shoved back into the wall every step (gameplay-100 "workers build a park").
+					var hull: Dictionary = other if other.vehicle else unit
+					var fwd := Vector3(sin(float(hull.heading)), 0, cos(float(hull.heading)))
+					var lon := gap.dot(fwd)
+					var lat := gap.dot(Vector3(fwd.z, 0, -fwd.x))
+					var e := sqrt(lat * lat / (MAN_BESIDE_HULL * MAN_BESIDE_HULL) + lon * lon / (MAN_AHEAD_OF_HULL * MAN_AHEAD_OF_HULL))
+					if e < 1.0:
+						var d := sqrt(d2)
+						push += gap / d * (d / e - d) * yield_share
 					continue
 				if d2 < clearance * clearance:
 					if d2 < 0.000001:
