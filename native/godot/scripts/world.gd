@@ -1643,7 +1643,7 @@ func place_on_ground(unit: Dictionary, at: Vector3) -> void:
 		# Aircraft hold their altitude over land or sea and bank into turns.
 		var floor_y := maxf(height_at(at.x, at.z), float(map.seaLevel))
 		var fixed_wing: bool = unit.key in FIXED_WING
-		var bob := sin(Time.get_ticks_msec() / 700.0 + unit.phase) * 0.35 if not fixed_wing else 0.0
+		var bob := sin(game_time / 0.7 + unit.phase) * 0.35 if not fixed_wing else 0.0
 		# Its height is held with a limited climb and descent, and its nose follows (flight.gd).
 		node.position = Vector3(at.x, Flight.altitude(self, unit, at, floor_y, fixed_wing) + bob, at.z)
 		unit.alt_set = node.position.y
@@ -1653,7 +1653,7 @@ func place_on_ground(unit: Dictionary, at: Vector3) -> void:
 		# Ships ride the swell: a gentle heave, pitch and roll.
 		# A small boat is tossed about and quickly; a long hull barely moves, and slowly. Under way the bow lifts,
 		# and in a turn the hull heels outward. A submarine, below the surface, hardly feels the swell.
-		var t := Time.get_ticks_msec() / 1000.0
+		var t: float = game_time   # the swell keeps the game's time: it stops when paused, quickens with the game
 		var hull: float = maxf(float(unit.get("length", 12.0)), 4.0)
 		var sub: bool = unit.key.ends_with("ub") or unit.key == "submarine"
 		var sway := clampf(10.0 / hull, 0.35, 1.5) * (0.3 if sub else 1.0)
@@ -1661,7 +1661,7 @@ func place_on_ground(unit: Dictionary, at: Vector3) -> void:
 		var way: float = float(unit.get("sailing_speed", 0.0))
 		var bow := 0.0 if sub else -0.02 * clampf(way / maxf(float(unit.speed) * 0.8, 0.1), 0.0, 1.0) * clampf(12.0 / hull, 0.4, 1.6)
 		var heel_want := 0.0 if sub else clampf(float(unit.get("yaw_rate", 0.0)) * way * 0.035, -0.14, 0.14)
-		unit.heel = lerpf(float(unit.get("heel", 0.0)), heel_want, 0.06)
+		unit.heel = lerpf(float(unit.get("heel", 0.0)), heel_want, 1.0 - exp(-3.7 * get_physics_process_delta_time()))
 		node.position = Vector3(at.x, float(map.seaLevel) + sin(t * 0.9 * beat + unit.phase) * 0.12 * sway - (0.9 if sub else 0.0), at.z)
 		node.basis = Basis(Vector3.UP, unit.heading) * Basis(Vector3.RIGHT, sin(t * 0.7 * beat + unit.phase) * 0.02 * sway + bow) * Basis(Vector3.BACK, sin(t * 0.55 * beat + unit.phase * 2.0) * 0.03 * sway + float(unit.heel))
 		return
@@ -5509,7 +5509,7 @@ func move_craft(unit: Dictionary, delta: float) -> void:
 		if naval_navigation == null:
 			naval_navigation = preload("res://scripts/naval_navigation.gd").new()
 			naval_navigation.setup(self)
-		naval_navigation.move(unit,goal,delta)
+		naval_navigation.move(unit,goal,delta)   # (a ship under way is steered there; nothing below sees one)
 		if unit.dust:
 			unit.dust.emitting = unit.moving
 		return
@@ -5575,32 +5575,11 @@ func move_craft(unit: Dictionary, delta: float) -> void:
 			unit.yaw_rate = move_toward(float(unit.get("yaw_rate", 0.0)), 0.0, 5.0 * delta)
 	else:
 		unit.heading = lerp_angle(unit.heading, want, minf(1.0, delta * 0.9))
-	if unit.naval:
-		# Look ahead: if the bow would run aground, try turning either way.
-		var ahead: Vector3 = pos + Basis(Vector3.UP, unit.heading) * Vector3.BACK * unit.length
-		if not is_water(ahead):
-			var turned := false
-			for swing in [0.6, -0.6, 1.2, -1.2, 1.8, -1.8]:
-				var h: float = unit.heading + swing
-				if is_water(pos + Basis(Vector3.UP, h) * Vector3.BACK * unit.length):
-					unit.heading = lerp_angle(unit.heading, h, minf(1.0, delta * 3.0))
-					turned = true
-					break
-			if not turned:
-				unit.target = null
-				unit.moving = false
-				place_on_ground(unit, pos)
-				return
 	var speed: float = unit.speed * (1.0 if fixed or unit.fly else 0.8)
 	var step := Basis(Vector3.UP, unit.heading) * Vector3.BACK * minf(to.length() + (20.0 if fixed else 0.0), speed * delta)
 	if unit.fly and not fixed:
 		step = Flight.hover_step(unit, to, delta)   # a helicopter carries momentum: it eases away and flares to a stop
 	var next := pos + step
-	if unit.naval and not is_water(next, DEEP * 0.6):
-		unit.target = null
-		unit.moving = false
-		place_on_ground(unit, pos)
-		return
 	if unit.fly:
 		Flight.attitude(unit, fixed, delta)
 	else:
