@@ -38,10 +38,16 @@ func run() -> void:
 	w.economy.grant_test_resources()
 	preload("res://scripts/cheats.gd").everything(w)
 	w.diplomacy.declare_war(0, 1)
-	var at: Vector3 = w.land_point(w.start + Vector3(80, 0, -60), 60.0)
+	var land: Vector3 = w.land_point(w.start + Vector3(80, 0, -60), 60.0)
+	var sea = w.water_near(w.start, 320)
 	for key in units:
 		w.economy.grant_test_resources()
+		var at: Vector3 = land
 		var u: Dictionary = w.spawn_unit(key, at, 0)
+		if u.get("naval", false) and sea != null:   # a ship goes to sea
+			w.units.erase(u); u.node.queue_free()
+			at = sea
+			u = w.spawn_unit(key, at, 0)
 		u.heading = 0.0
 		if u.get("fly", false): u.air_state = "ready"
 		for i in range(20):
@@ -58,7 +64,7 @@ func run() -> void:
 		var side: Vector3 = Basis(Vector3.UP, u.heading) * Vector3(-1, 0, 0)
 		var tgt_at: Vector3 = u.node.position + side * clampf(float(u.range) * 0.6, 8.0, 60.0)
 		tgt_at.y = w.height_at(tgt_at.x, tgt_at.z)
-		var tgt: Dictionary = w.spawn_unit("apc" if key != "aaVehicle" else "helicopter", tgt_at, 1)
+		var tgt: Dictionary = w.spawn_unit("gunboat" if u.get("naval", false) else ("apc" if key != "aaVehicle" else "helicopter"), tgt_at, 1)
 		tgt.hp = 1e7
 		var s0: int = int(w.shots_fired)
 		var t := 0.0
