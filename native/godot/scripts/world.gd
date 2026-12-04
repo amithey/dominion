@@ -1676,6 +1676,7 @@ func place_on_ground(unit: Dictionary, at: Vector3) -> void:
 			unit.ground_probe = at
 			unit.ground_normal = normal_at(at.x, at.z)
 		node.basis = Motion.body_basis(unit, unit.ground_normal, unit.heading, get_physics_process_delta_time())
+		node.position.y += Motion.ground_clearance(self, unit, node)
 		if absf(node.position.y - float(unit.get("ground_told", -999.0))) > 0.04:
 			unit.ground_told = node.position.y
 			for mesh_instance in unit.get("meshes", []):
