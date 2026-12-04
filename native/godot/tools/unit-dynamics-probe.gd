@@ -164,6 +164,9 @@ func run() -> void:
 		if cls == "sea" and sea == null: continue
 		print("probe: ", key)
 		if w.game_over != "": w.continue_after_end()
+		if not w.hostile(0, 1):
+			print("probe: no longer at war with the rival before ", key)
+			w.diplomacy.declare_war(0, 1)
 		w.economy.grant_test_resources()   # shells and fuel run out over a hundred units' tests otherwise
 		for n in w.ai.nations: n.money = 10000000.0
 		clear_units()
@@ -299,6 +302,8 @@ func run() -> void:
 					if u.dead: break
 					if fired >= 0.0 and tt > fired + 4.0: break
 				dealt = hp0 - float(tgt.hp)
+				if fired < 0.0:
+					print("probe: %s never fired: enemy=%s reload=%.2f search=%.2f hostile=%s target=%s attack_move=%s gap=%.1f range=%.1f eff=%.2f dead=%s tgt_dead=%s game_over=%s paused=%s" % [key, (u.enemy.key if u.enemy != null else "none"), float(u.reload), float(u.search), w.hostile(0, 1), u.target, u.attack_move, w.gap_to(u, tgt), float(u.range), w.effectiveness(u, tgt), u.dead, tgt.dead, w.game_over, w.match_stopped()])
 				r.first_shot_s = snappedf(fired, 0.05)
 				r.damage_4s = snappedf(dealt, 1)
 		# ---- death
