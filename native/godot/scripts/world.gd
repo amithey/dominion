@@ -5911,6 +5911,11 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 	var target: Vector3 = enemy.node.position + Vector3.UP * (2.0 if enemy.get("is_building", false) else (0.0 if enemy.get("fly", false) else 0.8))
 	var dir := Basis(Vector3.UP, unit.heading) * Vector3.BACK
 	var from: Vector3 = unit.node.position + dir * 1.5 + Vector3.UP * (1.6 if not unit.get("fly", false) else -0.8)
+	# A gun or launcher on a turret fires where the turret points (update_combat waits for it to come round), from the
+	# turret: a howitzer's shell used to leave from the front of the hull, with its flash out there too, whichever way
+	# the barrel was laid.
+	var turreted: bool = unit.get("turret") != null and unit.vehicle and not unit.get("fly", false) and not unit.get("naval", false) and is_instance_valid(unit.turret)
+	var laid := Basis(Vector3.UP, unit.heading + float(unit.get("turret_yaw", 0.0))) * Vector3.BACK if turreted else dir
 	var dmg: float = unit.dmg * (2.5 if unit.get("fly",false) else 1.0)
 	# Guided missiles, rockets and kamikaze drones can be blown up short of an
 	# armoured vehicle by its active protection (modern_warfare.gd).
@@ -5993,8 +5998,9 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 			effects.projectile("missile", start, target, func(at): Firepower.detonate(self, unit, "kamikaze", at, dmg), 0.0, enemy.node)
 		"guided":
 			# Two GPS-guided rockets: no scatter, a tall climb and a steep dive.
+			var pods: Vector3 = unit.turret.global_position + Vector3.UP * 0.8 if turreted else from + Vector3.UP * 1.8
 			for i in range(2):
-				effects.projectile("rocket", from + Vector3.UP * 1.8 + Vector3((i - 0.5) * 0.6, 0, 0), target, func(at): Firepower.detonate(self, unit, "guided", at, dmg * 0.5), i * 0.35)
+				effects.projectile("rocket", pods + Basis(Vector3.UP, unit.heading) * Vector3((i - 0.5) * 0.6, 0, 0), target, func(at): Firepower.detonate(self, unit, "guided", at, dmg * 0.5), i * 0.35)
 		"railgun":
 			# A Mach 6.5 slug: a flash, a streak and a hit almost at once.
 			var muzzle: Vector3 = (unit.turret.global_position if unit.turret != null else unit.node.position) + Vector3.UP * 0.6
@@ -6006,7 +6012,7 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 			for i in range(8):
 				var spot := target + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
 				spot.y = maxf(height_at(spot.x, spot.z), float(map.seaLevel))
-				effects.projectile("rocket", from + Vector3.UP * 1.8, spot, func(at): Firepower.detonate(self, unit, "thermobaric", at, dmg * 0.45), i * 0.1)
+				effects.projectile("rocket", (unit.turret.global_position + Vector3.UP * 0.8) if turreted else from + Vector3.UP * 1.8, spot, func(at): Firepower.detonate(self, unit, "thermobaric", at, dmg * 0.45), i * 0.1)
 		"brahmos":
 			missiles.fly("brahmos", unit.node.position + Vector3.UP * 3.0, enemy.node.position, unit.owner)
 		"hgv":
@@ -6043,13 +6049,16 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 		"shell_arc":
 			var landing := target + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)) * spread
 			landing.y = maxf(height_at(landing.x, landing.z), float(map.seaLevel))
-			effects.muzzle_flash(unit.turret.global_position + dir * float(unit.get("muzzle", 4.0)) if unit.turret else from, true)
-			effects.projectile("shell_arc", from + Vector3.UP * 1.5, landing, func(at): Firepower.detonate(self, unit, "shell_arc", at, dmg))
+			var muzzle: Vector3 = unit.turret.global_position + laid * float(unit.get("muzzle", 4.0)) + Vector3.UP * 0.4 if turreted else from + Vector3.UP * 1.5
+			effects.muzzle_flash(muzzle, true)
+			Motion.recoil(unit, 1.4)
+			unit["gun_kick"] = 1.0
+			effects.projectile("shell_arc", muzzle, landing, func(at): Firepower.detonate(self, unit, "shell_arc", at, dmg))
 		"rocket_salvo":
 			for i in range(6):
 				var spot := target + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4)) * spread
 				spot.y = maxf(height_at(spot.x, spot.z), float(map.seaLevel))
-				effects.projectile("rocket", from + Vector3.UP * 1.5, spot, func(at): Firepower.detonate(self, unit, "rocket_salvo", at, dmg * 0.3), i * 0.12)
+				effects.projectile("rocket", (unit.turret.global_position + Vector3.UP * 0.8) if turreted else from + Vector3.UP * 1.5, spot, func(at): Firepower.detonate(self, unit, "rocket_salvo", at, dmg * 0.3), i * 0.12)
 	return true
 
 ## An explosion that hurts every hostile unit and building within `radius`
