@@ -128,6 +128,11 @@ static func build_file(w: Node, path: String, owner: int) -> Dictionary:
 	var turret: Node3D = base.find_child("Turret", true, false) as Node3D
 	if turret != null:
 		turret.set_meta("axis", Vector3.UP)
+	var turret_lod1: Node3D = lod1.find_child("Turret_LOD1", true, false) as Node3D if lod1 != null else null
+	if turret_lod1 != null:
+		turret_lod1.set_meta("axis", Vector3.UP)
+	var radar: Node3D = base.find_child("Radar", true, false) as Node3D
+	var radar_lod1: Node3D = lod1.find_child("Radar_LOD1", true, false) as Node3D if lod1 != null else null
 	var axles := []
 	for part in base.find_children("*", "Node3D", true, false):
 		var n: String = part.name
@@ -152,4 +157,4 @@ static func build_file(w: Node, path: String, owner: int) -> Dictionary:
 	var muzzle: Node3D = base.find_child("Muzzle", true, false) as Node3D
 	if muzzle != null and gun != null:
 		muzzle_dist = (gun.transform * muzzle.transform).origin.length()   # from the turret's pivot to the gun's tip
-	return {"root": root, "turret": turret, "radar": null, "axles": axles, "muzzle": muzzle_dist, "gun": gun, "tracks": tracks, "track_loop": track_loop, "wreck": wreck, "model_file": path}
+	return {"root": root, "turret": turret, "turret_lod1": turret_lod1, "radar": radar, "radar_lod1": radar_lod1, "axles": axles, "muzzle": muzzle_dist, "gun": gun, "tracks": tracks, "track_loop": track_loop, "wreck": wreck, "model_file": path}

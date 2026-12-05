@@ -1257,6 +1257,8 @@ func impact(key: String, at: Vector3, owner: int, from := Vector3.INF) -> void:
 		at = preload("res://scripts/conventional_missiles.gd").home(world, at, owner)   # it rides the nearest air-defence radar's beam
 	# The burst itself is the warhead's profile (firepower.gd): the explosion, the roads, who is struck and how hard.
 	var hit: Array = preload("res://scripts/firepower.gd").strategic(world, key, def, at, owner)
+	if special == "antiRadar":
+		preload("res://scripts/conventional_missiles.gd").silence(world, hit, owner)
 	# What lasts: fallout, a gas cloud, an outbreak, a blackout (wmd.gd).
 	var struck_by := []
 	for ent in hit:

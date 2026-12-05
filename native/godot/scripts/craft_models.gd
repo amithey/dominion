@@ -108,6 +108,10 @@ static func path_for(w: Node, owner: int, key: String) -> String:
 		var generic := AIR_DIR + ("carrierJet__carrier_fighter.glb" if key == "carrierJet" else "carrierDrone__carrier_drone.glb")
 		if ResourceLoader.exists(generic):
 			return generic
+	if not is_ship and key in ["raider", "wingman"]:
+		var generic_adv := AIR_DIR + ("raider__b_21_raider.glb" if key == "raider" else "wingman__loyal_wingman.glb")
+		if ResourceLoader.exists(generic_adv):
+			return generic_adv
 	var base_key: String = preload("res://scripts/additional_factions.gd").base(key)
 	if base_key != key:
 		found = _search_dir(SHIP_DIR if base_key in SHIP_KEYS else AIR_DIR, base_key, name)
@@ -174,7 +178,6 @@ static func _shader_material(w: Node, owner: int, finish: String, role: String, 
 static func _local_bounds(node: Node3D) -> AABB:
 	var first := true
 	var out := AABB()
-	var inv := node.global_transform.affine_inverse() if node.is_inside_tree() else Transform3D.IDENTITY
 	var stack: Array = [[node, Transform3D.IDENTITY]]
 	while not stack.is_empty():
 		var pair: Array = stack.pop_back()
@@ -192,7 +195,6 @@ static func _local_bounds(node: Node3D) -> AABB:
 		for ch in cur.get_children():
 			if ch is Node3D:
 				stack.append([ch, xf * ch.transform])
-	var _unused := inv
 	return out
 
 static func build(w: Node, key: String, owner: int) -> Dictionary:
@@ -274,9 +276,13 @@ static func build_file(w: Node, path: String, owner: int, key_override := "") ->
 	var rotor: Node3D = base.find_child("Rotor_Main", true, false) as Node3D
 	var rotor2: Node3D = base.find_child("Rotor_Main_2", true, false) as Node3D
 	var radar: Node3D = base.find_child("Radar", true, false) as Node3D
+	var radar_lod1: Node3D = lod1.find_child("Radar_LOD1", true, false) as Node3D if lod1 != null else null
 	var turret: Node3D = base.find_child("Turret", true, false) as Node3D
 	if turret != null:
 		turret.set_meta("axis", Vector3.UP)
+	var turret_lod1: Node3D = lod1.find_child("Turret_LOD1", true, false) as Node3D if lod1 != null else null
+	if turret_lod1 != null:
+		turret_lod1.set_meta("axis", Vector3.UP)
 	# Parts that turn with no clip: propellers (about the nose axis, +Z), vertical rotors (about +Y), and the tail rotor and fenestron (about the wing axis, +X).
 	# Both detail levels have their own. (The landing gear is only on helicopters, whose skids stay down.)
 	var props: Array = []
@@ -303,7 +309,9 @@ static func build_file(w: Node, path: String, owner: int, key_override := "") ->
 		"rotor": rotor,
 		"rotor2": rotor2,
 		"radar": radar,
+		"radar_lod1": radar_lod1,
 		"turret": turret,
+		"turret_lod1": turret_lod1,
 		"wreck": wreck,
 		"raw": raw,
 		"lod0": lod0,

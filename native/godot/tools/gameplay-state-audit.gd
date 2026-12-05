@@ -476,6 +476,57 @@ func run() -> void:
 		w.ai.nations[0].defeated = true
 		check(w.space.asat_blocked(def_n) != "" and w.space.jam_blocked(def_n) != "", "space ASAT and jammer block targeting a defeated nation")
 		w.ai.nations[0].defeated = prev_def
+	# 15. Carrier/airbase freed-node save & flight safety, LOD1 turret sync, orca submergence, anti-radar neutral safety & 30s silence, AI tech gating, and pause determinism.
+	if sea_pt != null:
+		var test_orca: Dictionary = w.spawn_unit("orca", sea_pt, 0)
+		check(test_orca.node.position.y < float(w.map.seaLevel) - 0.5 and test_orca.dust == null, "orca XLUUV submerges below sea level and omits surface foam wake")
+		w.kill(test_orca)
+		var c_ship: Dictionary = w.spawn_unit("carrier", sea_pt, 0)
+		var c_jet: Dictionary = w.spawn_unit("carrierJet", sea_pt + Vector3(0, 26, 0), 0)
+		c_jet.carrier = c_ship
+		c_jet.air_state = "returning"
+		c_jet.bank = 0.65
+		w.kill(c_ship)
+		c_ship.node.free()
+		w.units.erase(c_ship)
+		c_ship.dead = false
+		var mb_res: String = w.AirOperations.mission_blocked(w, c_jet, w.start, 4.0, 20.0)
+		var freed_snap: Dictionary = w.saves.capture()
+		check(not freed_snap.is_empty() and freed_snap.has("units") and mb_res is String, "save capture and mission_blocked succeed cleanly when a carrierJet's parent carrier node was freed")
+		var c_step_handled: bool = preload("res://scripts/war_tools.gd").carrier_flight(w, c_jet, 0.1)
+		check(not c_step_handled and c_jet.get("carrier") == null and bool(c_jet.get("had_base", false)), "carrier_flight safely detaches aircraft to AirOperations when carrier node was freed")
+		w.kill(c_jet)
+	var lod_tank: Dictionary = w.spawn_unit("tank", w.land_point(w.start + Vector3(12, 0, 12), 25.0), 0)
+	var lod_foe: Dictionary = w.spawn_unit("tank", w.land_point(w.start + Vector3(30, 0, 12), 25.0), 1)
+	w.diplomacy.declare_war(0, 1)
+	lod_tank.enemy = lod_foe
+	for _s in range(20):
+		w._physics_process(0.05)
+	if lod_tank.get("turret_lod1") != null:
+		check(lod_tank.turret_lod1.basis.is_equal_approx(lod_tank.turret.basis), "LOD1 vehicle turret rotates in sync with LOD0 turret at RTS camera zoom")
+	w.kill(lod_tank); w.kill(lod_foe)
+	w.diplomacy.make_peace(0, 2)
+	var p_aim: Vector3 = w.land_point(w.start + Vector3(-35, 0, -35), 35.0)
+	var neut_sam: Dictionary = w.spawn_unit("samLauncher", p_aim + Vector3(3, 0, 0), 2)
+	var host_sam: Dictionary = w.spawn_unit("samLauncher", p_aim + Vector3(22, 0, 0), 1)
+	host_sam.hp = 5000.0; host_sam.max_hp = 5000.0
+	var arm_home: Vector3 = preload("res://scripts/conventional_missiles.gd").home(w, p_aim, 0)
+	check(arm_home.distance_to(host_sam.node.position) < 2.0, "antiRadar missile homes onto hostile emitter and ignores closer neutral SAM")
+	w.missiles.impact("antiRadar", host_sam.node.position, 0, w.start)
+	check(w.disabled(host_sam), "surviving hostile radar emitter hit by antiRadar is silenced for 30 seconds")
+	w.kill(neut_sam); w.kill(host_sam)
+	if not w.ai.nations.is_empty():
+		var saved_t: float = float(w.ai.nations[0].tech)
+		w.ai.nations[0].tech = 2.0
+		check(not preload("res://scripts/additional_factions.gd").ai_unlocked(w, int(w.ai.nations[0].id), "sixthGen"), "AI at Regional Era tech=2.0 cannot prematurely unlock Era 5 sixthGen fighter")
+		w.ai.nations[0].tech = saved_t
+	var p_heli: Dictionary = w.spawn_unit("helicopter", w.start + Vector3(0, 22, 0), 0)
+	w.place_on_ground(p_heli, p_heli.node.position)
+	var y_h0: float = p_heli.node.position.y
+	OS.delay_msec(80)
+	w.place_on_ground(p_heli, p_heli.node.position)
+	check(is_equal_approx(p_heli.node.position.y, y_h0), "helicopter hover bob is driven by game_time and stays frozen while paused")
+	w.kill(p_heli)
 	w.diplomacy.make_peace(0, 1)
 	for i in range(3):
 		await process_frame

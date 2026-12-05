@@ -319,31 +319,32 @@ class CraftPart(bv.Part):
 
     def rotor_hub_and_blades(self, radius, blades, lod=0, chord=None, phase=0.0, root_frac=0.13, yellow_tips=True):
         """Articulated helicopter main/tail rotor head (swashplate, pitch links, cuffs) + airfoil blades in local space around (0,0,0)."""
-        chord = chord or max(0.22, radius * 0.062)
+        chord = chord or max(0.024, radius * 0.062)
         seg_hub = 8 if lod else 20
-        hub_r = max(0.13, radius * 0.045)
-        # Central hub Forging, swashplate & aerodynamic cap
-        self.cyl("metal_dark", (0, -0.18, 0), hub_r * 0.75, 0.34, seg=seg_hub)
-        self.cyl("metal", (0, -0.11, 0), hub_r * 1.12, 0.06, seg=seg_hub)
-        self.cyl("metal_dark", (0, 0.02, 0), hub_r * 1.18, 0.09, seg=seg_hub)
+        hs = min(1.0, radius / 2.8)
+        hub_r = max(0.13, radius * 0.045) if radius >= 2.8 else max(0.014, radius * 0.065)
+        # Central hub Forging, swashplate & aerodynamic cap (scaled cleanly for small UAV/tail rotors)
+        self.cyl("metal_dark", (0, -0.18 * hs, 0), hub_r * 0.75, 0.34 * hs, seg=seg_hub)
+        self.cyl("metal", (0, -0.11 * hs, 0), hub_r * 1.12, 0.06 * hs, seg=seg_hub)
+        self.cyl("metal_dark", (0, 0.02 * hs, 0), hub_r * 1.18, 0.09 * hs, seg=seg_hub)
         if not lod:
-            self.dome("paint", (0, 0.11, 0), hub_r * 0.95, hub_r * 0.55, seg=14, rings=3)
+            self.dome("paint", (0, 0.11 * hs, 0), hub_r * 0.95, hub_r * 0.55, seg=14, rings=3)
 
         for i in range(blades):
             ang = phase + math.tau * i / blades
             with self.frame((0, 0, 0), yaw=ang):
                 # Blade grip cuff & lead-lag damper + pitch link
                 r_cuff = radius * max(0.15, root_frac + 0.02)
-                self.pipe("metal_dark", (hub_r * 0.65, 0.04, 0), (r_cuff, 0.03, 0), max(0.032, chord * 0.18), seg=6 if lod else 8)
+                self.pipe("metal_dark", (hub_r * 0.65, 0.04 * hs, 0), (r_cuff, 0.03 * hs, 0), max(0.005, min(0.032, radius * 0.022), chord * 0.18), seg=6 if lod else 8)
                 if not lod:
-                    self.pipe("metal", (hub_r * 0.85, -0.09, chord * 0.16), (hub_r * 1.35, 0.03, chord * 0.16), 0.022, seg=6)
-                    self.box("metal_dark", (r_cuff * 0.68, -0.01, -chord * 0.24), (r_cuff * 1.02, 0.07, chord * 0.24), bevel=0.008)
+                    self.pipe("metal", (hub_r * 0.85, -0.09 * hs, chord * 0.16), (hub_r * 1.35, 0.03 * hs, chord * 0.16), max(0.004, 0.022 * hs), seg=6)
+                    self.box("metal_dark", (r_cuff * 0.68, -0.01 * hs, -chord * 0.24), (r_cuff * 1.02, 0.07 * hs, chord * 0.24), bevel=0.008 * hs)
                 # Swept-tip NACA rotor blade
                 tip_split = radius * 0.93
-                s0 = (radius * root_frac, 0.03, chord * 0.46, -chord * 0.54)
-                s1 = (radius * 0.82, 0.035, chord * 0.48, -chord * 0.52)
-                s2 = (tip_split, 0.032, chord * 0.40 - radius * 0.015, -chord * 0.48 - radius * 0.015)
-                s3 = (radius, 0.028, chord * 0.12 - radius * 0.042, -chord * 0.42 - radius * 0.042)
+                s0 = (radius * root_frac, 0.03 * hs, chord * 0.46, -chord * 0.54)
+                s1 = (radius * 0.82, 0.035 * hs, chord * 0.48, -chord * 0.52)
+                s2 = (tip_split, 0.032 * hs, chord * 0.40 - radius * 0.015, -chord * 0.48 - radius * 0.015)
+                s3 = (radius, 0.028 * hs, chord * 0.12 - radius * 0.042, -chord * 0.42 - radius * 0.042)
                 if lod:
                     self.airfoil_wing("paint", [s0, s3], chord_steps=4, span_steps=1, thickness=0.09, tint=(0.35, 0.37, 0.36))
                 else:

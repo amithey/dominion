@@ -14,16 +14,25 @@ const SALVO := {"bomb": 4.0, "missile": 6.0, "sam": 5.0, "atgm": 3.0,
 	"rockets": 3.0, "rocket": 1.0, "torpedo": 7.0, "shell_arc": 2.0,
 	"rocket_salvo": 6.0, "kamikaze": 0.0, "detonate": 0.0, "mortar": 0.65}
 static func fuel_per_metre(u: Dictionary) -> float:
-	if u.get("fly", false): return 0.0 # prepaid bounded sorties
-	if u.get("key", "") in ["nuclearSub", "orca", "seaDrone"]: return 0.0
-	if u.get("naval", false): return 0.045
 	if not u.get("vehicle", false): return 0.0
-	var base: String = _AddFactions.base(str(u.key))
-	return 0.035 if base in ["tank", "heavyTank"] else (0.018 if base in ["apc", "aaVehicle"] else 0.025)
+	if u.has("_fuel_m"): return float(u._fuel_m)
+	var fm := 0.0
+	if u.get("fly", false) or u.get("key", "") in ["nuclearSub", "orca", "seaDrone"]:
+		fm = 0.0 # prepaid bounded sorties or fuel-free propulsion
+	elif u.get("naval", false):
+		fm = 0.045
+	else:
+		var base: String = _AddFactions.base(str(u.key))
+		fm = 0.035 if base in ["tank", "heavyTank"] else (0.018 if base in ["apc", "aaVehicle"] else 0.025)
+	u["_fuel_m"] = fm
+	return fm
 static func shot_cost(u: Dictionary, weapon: String) -> float:
 	if weapon != "": return float(SALVO.get(weapon, 1.0))
+	if u.has("_gun_cost"): return float(u._gun_cost)
 	var base: String = _AddFactions.base(str(u.key))
-	return float(GUN.get(base, 1.2 if u.get("vehicle", false) or u.get("naval", false) else 0.08))
+	var gc := float(GUN.get(base, 1.2 if u.get("vehicle", false) or u.get("naval", false) else 0.08))
+	u["_gun_cost"] = gc
+	return gc
 static func sortie_fuel(u: Dictionary) -> float:
 	return 12.0 if u.key in ["bomber", "raider"] else (4.0 if u.key in ["drone", "akinci"] else 7.0)
 static func can_pay(w: Node, owner: int, money: float, oil := 0.0) -> bool:
@@ -63,7 +72,9 @@ static func blocked(w: Node, u: Dictionary, reason: String) -> void:
 		w.economy.operating_notices[reason] = w.game_time
 		w.hud.notice("Operations paused: %s. Buy supplies in World market or restore income." % reason)
 static func travel(w: Node, u: Dictionary, from: Vector3, to: Vector3) -> bool:
-	var oil := Vector2(to.x - from.x, to.z - from.z).length() * fuel_per_metre(u)
+	var fm := fuel_per_metre(u)
+	if fm <= 0.0: return true
+	var oil := Vector2(to.x - from.x, to.z - from.z).length() * fm
 	if oil <= 0.0: return true
 	var upos: Vector3 = u.node.position if (u.has("node") and u.node != null and is_instance_valid(u.node)) else from
 	var supplied_field := _WarTools.near_supply_truck(w, int(u.owner), upos)

@@ -729,7 +729,6 @@ static func recall(w: Node, carrier: Dictionary) -> int:
 		if not u.dead and is_same(u.get("carrier"), carrier):
 			u.air_state = "returning"
 			u.enemy = null
-			u.air_state = "returning"
 			n += 1
 	return n
 
@@ -744,8 +743,10 @@ static func _wing(w: Node, carrier: Dictionary) -> Dictionary:
 static func _strike_target(w: Node, carrier: Dictionary) -> Variant:
 	var ordered = carrier.get("enemy")
 	if ordered != null and not ordered.dead:
-		var op: Vector3 = ordered.root.position if ordered.get("is_building", false) else ordered.node.position
-		return ordered if Vector2(op.x - carrier.node.position.x, op.z - carrier.node.position.z).length() <= STRIKE_REACH else null   # (out of reach: the carrier is closing)
+		var ord_node = ordered.get("root") if ordered.get("is_building", false) else ordered.get("node")
+		if is_instance_valid(ord_node):
+			var op: Vector3 = ord_node.position
+			return ordered if Vector2(op.x - carrier.node.position.x, op.z - carrier.node.position.z).length() <= STRIKE_REACH else null   # (out of reach: the carrier is closing)
 	if not bool(_wing(w, carrier).get("auto", true)):
 		return null   # orders only: nothing goes up unless you point at something
 	var o := int(carrier.owner)
@@ -872,7 +873,7 @@ static func recovery_point(carrier: Dictionary, u: Dictionary, from: Vector3) ->
 
 static func carrier_flight(w: Node, u: Dictionary, delta: float) -> bool:
 	var carrier = u.get("carrier")
-	if carrier == null or carrier.dead or carrier.owner != u.owner:
+	if carrier == null or carrier.dead or carrier.owner != u.owner or not is_instance_valid(carrier.get("node")):
 		u.carrier = null
 		u.air_state = "returning"
 		u.had_base = true
@@ -883,10 +884,11 @@ static func carrier_flight(w: Node, u: Dictionary, delta: float) -> bool:
 		return true
 	if u.air_state == "ready":
 		var enemy = u.get("enemy")
-		var point: Vector3 = enemy.node.position if enemy != null and not enemy.dead else u.get("target", null) if u.get("target") != null else u.node.position
+		var enemy_node = (enemy.get("root") if enemy.get("is_building", false) else enemy.get("node")) if enemy != null and not enemy.dead else null
+		var point: Vector3 = enemy_node.position if is_instance_valid(enemy_node) else (u.get("target") if u.get("target") != null else u.node.position)
 		var Air = load("res://scripts/air_operations.gd")
 		var returning: bool = Air.mission_blocked(w, u, point, 4.0, float(u.range) * 0.75) != ""
-		if (enemy == null or enemy.dead) and u.get("target") == null:
+		if (enemy == null or enemy.dead or not is_instance_valid(enemy_node)) and u.get("target") == null:
 			u.idle_air = float(u.get("idle_air", 0.0)) + delta
 		else:
 			u.idle_air = 0.0
@@ -894,7 +896,7 @@ static func carrier_flight(w: Node, u: Dictionary, delta: float) -> bool:
 			u.air_state = "returning"
 		else:
 			return false
-	# Home to the deck: fly straight to the carrier and land.
+	# Home to the deck: fly straight to the carrier, level wings, and land.
 	u.enemy = null
 	u.target = null
 	var deck: Vector3 = carrier.node.position
@@ -912,9 +914,12 @@ static func carrier_flight(w: Node, u: Dictionary, delta: float) -> bool:
 	var rem_d := flat.length()
 	var want_y: float = lerpf(deck_y, cruise_y, clampf((rem_d - 6.0) / 34.0, 0.0, 1.0)) if rem_d < 40.0 else cruise_y
 	next_pos.y = maxf(move_toward(at.y, want_y, 12.0 * delta), floor_y + 1.5)
+	var dy := next_pos.y - at.y
 	u.node.position = next_pos
 	u.heading = atan2(dir.x, dir.y)
-	u.node.rotation.y = u.heading
+	u.bank = move_toward(float(u.get("bank", 0.0)), 0.0, 2.4 * delta)
+	u.pitch = move_toward(float(u.get("pitch", 0.0)), clampf(-atan2(dy, maxf(step, 0.01)), -0.18, 0.18), 1.8 * delta)
+	u.node.basis = Basis(Vector3.UP, u.heading) * Basis(Vector3.RIGHT, float(u.pitch)) * Basis(Vector3.BACK, float(u.bank))
 	u.moving = true
 	return true
 

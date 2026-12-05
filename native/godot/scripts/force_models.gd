@@ -253,20 +253,16 @@ static func craft_model(c: RefCounted, key: String, owner: int) -> Dictionary:
 	elif key == "attackJet":
 		attack_aircraft(c, st)
 	else:
-		var attack: bool = key == "attackJet"
-		var length := 8.5 if attack else 7.3
+		var length := 7.3
 		c.fuselage(st, length, [[0.0, 0.45, 0.28], [0.2, 0.62, 0.4], [0.5, 0.52, 0.4], [0.75, 0.33, 0.3], [0.92, 0.12, 0.15], [1.0, 0.01, 0.01]], c.PAINT)
 		g.prim(st, c._sphere(0.34), Transform3D(Basis().scaled(Vector3(0.85, 0.85, 2.2)), Vector3(0, 0.35, 1.35)), c.GLASS)
 		for side: float in [-1.0, 1.0]:
-			c.surface(st, Vector3(side * 0.45, 0, 1.3), Vector3(side * 0.45, 0, -1.4), Vector3(side * (4.5 if attack else 3.3), 0, 0.2 if attack else -0.9), Vector3(side * (4.5 if attack else 3.3), 0, -1.1 if attack else -1.7), 0.12, 0.04, Vector3.UP, c.PAINT)
+			c.surface(st, Vector3(side * 0.45, 0, 1.3), Vector3(side * 0.45, 0, -1.4), Vector3(side * 3.3, 0, -0.9), Vector3(side * 3.3, 0, -1.7), 0.12, 0.04, Vector3.UP, c.PAINT)
 			c.surface(st, Vector3(0, 0.1, -2.4), Vector3(0, 0.1, -3.6), Vector3(side * 1.65, 0.1, -3.1), Vector3(side * 1.65, 0.1, -3.8), 0.06, 0.03, Vector3.UP, c.PAINT)
 			c.missile(st, Vector3(side * 2.1, -0.25, -0.1), 1.15)
 			c.roundel(st, Vector3(side * 2.6, 0.06, -0.8), 0.23)
-			if attack:
-				g.cyl(st, 0.32, 1.8, Vector3(side * 0.9, 0.2, -2.4), "z", c.DARK, 12, 0.29)
-				c.missile(st, Vector3(side * 3.2, -0.22, -0.3), 1.0)
 		c.surface(st, Vector3(0, 0.2, -2.6), Vector3(0, 0.2, -3.7), Vector3(0, 1.4, -3.1), Vector3(0, 1.4, -3.8), 0.09, 0.04, Vector3.RIGHT, c.PAINT)
-		if not attack: g.cyl(st, 0.28, 0.3, Vector3(0, 0, -3.7), "z", c.METAL, 12)
+		g.cyl(st, 0.28, 0.3, Vector3(0, 0, -3.7), "z", c.METAL, 12)
 	g._attach(parts.root, st)
 	return parts
 

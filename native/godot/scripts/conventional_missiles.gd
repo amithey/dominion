@@ -25,7 +25,7 @@ const MISSILES := {
 		"desc": "Homes on the nearest air-defence radar within 40 m of where it is aimed: SAM sites, missile defence batteries and anti-aircraft vehicles take three times the damage and fall silent for 30 s. Fire it before your aircraft or missiles go in."},
 }
 ## What an anti-radiation missile homes on.
-const EMITTERS := ["samSite", "samLauncher", "aaVehicle", "abmLauncher", "irisT", "laserAD", "saudiThaad", "aegisCruiser", "type45"]
+const EMITTERS := ["samSite", "samLauncher", "aaVehicle", "shortRangeSAM", "abmLauncher", "irisT", "laserAD", "saudiThaad", "aegisCruiser", "type45", "counterBatteryRadar", "ewVehicle"]
 const HOMING := 40.0
 const SILENCE := 30.0
 
@@ -34,19 +34,31 @@ static func apply(world: Node) -> void:
 	for key in MISSILES:
 		types[key] = MISSILES[key].duplicate(true)
 
-## The anti-radiation missile's aim: the nearest enemy radar near `at`, or `at`.
+## The anti-radiation missile's aim: the nearest hostile radar near `at`, or `at`.
 static func home(w: Node, at: Vector3, owner: int) -> Vector3:
 	var best = null
 	var best_d := HOMING
 	for e in w.units + w.buildings:
-		if e.dead or int(e.owner) == owner or not e.key in EMITTERS:
+		if e.dead or int(e.owner) == owner or not w.hostile(owner, int(e.owner)) or not e.key in EMITTERS:
 			continue
-		var p: Vector3 = e.node.position
+		var p_node = e.get("root") if e.get("is_building", false) else e.get("node")
+		if not is_instance_valid(p_node):
+			continue
+		var p: Vector3 = p_node.position
 		var d := Vector2(p.x - at.x, p.z - at.z).length()
 		if d < best_d:
 			best_d = d
 			best = p
 	return best if best != null else at
+
+## Silences surviving hostile air-defence and radar emitters struck by an anti-radiation missile.
+static func silence(w: Node, hit: Array, owner: int) -> void:
+	var until := float(w.game_time) + SILENCE
+	for ent in hit:
+		if ent.get("dead", false) or int(ent.get("owner", owner)) == owner:
+			continue
+		if str(ent.get("key", "")) in EMITTERS:
+			ent["disabled_until"] = maxf(float(ent.get("disabled_until", 0.0)), until)
 
 ## The damage factor of a warhead `special` on `ent`, or -1 when it is not one of these.
 static func mult(special: String, ent: Dictionary, building: bool) -> float:

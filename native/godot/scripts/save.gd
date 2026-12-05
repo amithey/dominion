@@ -176,7 +176,7 @@ func capture() -> Dictionary:
 			"taxi_from": _v(u.get("taxi_from", u.node.position)), "taxi_progress": u.get("taxi_progress", 0.0),
 			"takeoff_roll": u.get("takeoff_roll", 0.0),
 			"departure": _v(u.departure) if u.has("departure") else null,
-			"air_base": _v(u.air_base.node.position) if u.get("air_base") != null else null,
+			"air_base": _v(u.air_base.node.position) if u.get("air_base") != null and not u.air_base.dead and is_instance_valid(u.air_base.get("node")) else null,
 			"landing_start": _v(u.get("landing_start", u.node.position)), "landing_progress": u.get("landing_progress", 0.0),
 			"ground_attack": _v(u.ground_attack) if u.has("ground_attack") else null,
 			"repairing":u.get("repairing",false), "last_hit":u.get("last_hit",-100.0),
@@ -184,8 +184,8 @@ func capture() -> Dictionary:
 			"xp": u.get("xp", 0.0),
 			"cargo": u.get("cargo", []).duplicate(true),   # troops aboard a helicopter (airlift.gd)
 			"wing": _wing_of(u),   # an aircraft carrier's air wing (war_tools.gd)
-			"carrier_at": _v(u.carrier.node.position) if u.get("carrier") != null and not u.carrier.dead else null,   # the carrier an aircraft of its wing flies for
-			"garrison_at": _v(u.garrison_building.root.position) if u.get("garrison_building") != null and not u.garrison_building.dead else null,
+			"carrier_at": _v(u.carrier.node.position) if u.get("carrier") != null and not u.carrier.dead and is_instance_valid(u.carrier.get("node")) else null,   # the carrier an aircraft of its wing flies for
+			"garrison_at": _v(u.garrison_building.root.position) if u.get("garrison_building") != null and not u.garrison_building.dead and is_instance_valid(u.garrison_building.get("root")) else null,
 		})
 	var edges := []
 	for e in world.logistics.edges.values():
@@ -397,6 +397,7 @@ func _restore_landing_operation(ship: Dictionary, saved: Dictionary, restored_un
 
 func restore(data: Dictionary) -> void:
 	world.clear_match()
+	world.game_time = float(data.get("game_time", 0.0))
 	# Spawned units derive stats from research and rival technology. Restore
 	# these first; otherwise a fresh load equips veterans with starting stats.
 	world.research.restore(data.get("research", {}))

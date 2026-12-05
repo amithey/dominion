@@ -3,8 +3,6 @@ extends RefCounted
 ## arsenal_catalog.gd; existing keys stay compatible with saved games.
 ## Evidence and dates: native/ARSENAL-RESEARCH-2026-10-06.md.
 
-const ALL := ["blue", "red", "green", "gold", "russia", "india", "japan", "turkiye", "israel"]
-
 ## Who fields a shared unit (absent: every nation).
 const ONLY := {
 	"bomber": ["blue", "red", "russia"],

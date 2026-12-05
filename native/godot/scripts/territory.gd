@@ -22,7 +22,6 @@ const TICK := 2.0
 enum Terrain { WATER, PLAINS, FOREST, MOUNTAIN, COAST }
 const TERRAIN_NAMES := ["Water", "Plains", "Forest", "Mountain", "Coast"]
 const STATUS_YIELD := {"sovereign": 1.0, "integrated": 0.75, "occupied": 0.4, "contested": 0.15}
-const RIBBON := 2.4
 const LAND_PRICE := 1000.0 ## money for one hex of unclaimed land, bought at a settlement's town hall
 const PURCHASES := 4       ## hexes each settlement may buy
 ## How far a settlement's land reaches, in rings of hexes round its centre:

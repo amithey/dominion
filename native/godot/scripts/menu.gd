@@ -1197,10 +1197,6 @@ static func _summary_text(s: Dictionary, short: bool) -> String:
 	if str(s.get("difficulty", "")) != "": parts.append(str(s.difficulty))
 	return "  ·  ".join(parts)
 
-func newest_save() -> String:
-	var slots := list_saves(false)
-	return slots[0].name if not slots.is_empty() else ""
-
 # ---------------------------------------------------------------- settings file
 
 func load_settings() -> void:

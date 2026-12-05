@@ -20,8 +20,8 @@ const MAP_PATH := "res://data/map-seed1.json"
 const SOLDIER_HEIGHT := 2.35       # the browser's readable RTS scale
 const SOLDIER_SPEED := 5.2         # metres per second while running
 const RUN_CLIP_SPEED := 4.6        # speed the run clip was authored for (no foot sliding)
-const PEOPLE_RUN_CLIP_SPEED := 3.7 # and for the Blender-made people (people.gd)
 const People := preload("res://scripts/people.gd")
+const PEOPLE_RUN_CLIP_SPEED := People.RUN_SPEED * (SOLDIER_HEIGHT / 2.03) # and for the Blender-made people (people.gd)
 const Flight := preload("res://scripts/flight.gd")
 const Firepower := preload("res://scripts/firepower.gd")
 const TANK_SPEED := 4.2
@@ -230,6 +230,8 @@ var traffic_ctrl: Node = null   # route_traffic.gd: ambient road, rail and shipp
 const GRID := 8.0
 const ForceCatalog := preload("res://scripts/force_catalog.gd")
 const WarCosts := preload("res://scripts/war_costs.gd")
+const WarTools := preload("res://scripts/war_tools.gd")
+const Bunker := preload("res://scripts/bunker.gd")
 const AdditionalPowers := preload("res://scripts/additional_powers.gd")
 const AdditionalFactions := preload("res://scripts/additional_factions.gd")
 var grid := {}
@@ -1323,36 +1325,34 @@ func spawn_unit(key: String, at: Vector3, owner: int) -> Dictionary:
 		turret = dress_vehicle(model, owner)
 		dust = make_dust()
 		node.add_child(dust)
-	elif person != null:
-		pass
 	var ring := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 1.25 if not vehicle else 3.3
-	torus.outer_radius = torus.inner_radius + 0.08
-	torus.rings = 24
-	torus.ring_segments = 4
-	ring.mesh = torus
-	var ring_mat := StandardMaterial3D.new()
-	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	ring_mat.albedo_color = Color("9ff29b")
-	ring.material_override = ring_mat
+	ring.mesh = cached_ring_mesh(1.25 if not vehicle else 3.3, 0.08, 24)
+	ring.material_override = cached_material("ring", func():
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color("9ff29b")
+		return m)
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ring.position.y = 0.12
 	ring.visible = false
 	node.add_child(ring)
 	var players := model.find_children("*", "AnimationPlayer", true, false)
+	var live_meshes := model.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.name != "Wreck")
 	var unit := {
 		"node": node, "ring": ring, "vehicle": vehicle, "selected": false, "target": null,
 		"player": players[0] if not players.is_empty() else null, "clip": "", "owner": owner,
 		"speed": TANK_SPEED if vehicle else SOLDIER_SPEED, "heading": 0.0, "moving": false,
-		"turret": turret, "turret_yaw": 0.0, "dust": dust, "phase": at.x * 0.37 + at.z * 0.21,
-		"meshes": model.find_children("*", "MeshInstance3D", true, false) if vehicle else [],
-		"model": model, "clip_speed": PEOPLE_RUN_CLIP_SPEED if person != null else RUN_CLIP_SPEED,
-		"axles": built.get("axles", []), "radar": built.get("radar"), "muzzle": built.get("muzzle", 4.2),
-		"gun": built.get("gun"), "gun_base": built.gun.position if built.get("gun") != null else Vector3.ZERO, "tracks": built.get("tracks", []), "track_loop": built.get("track_loop", 16.5), "wreck": built.get("wreck"),
+		"turret": turret, "turret_lod1": built.get("turret_lod1"), "turret_yaw": 0.0, "dust": dust, "phase": at.x * 0.37 + at.z * 0.21,
+		"meshes": live_meshes if vehicle else [], "shadow_meshes": live_meshes,
+		"model": model, "model_file": built.get("model_file"), "clip_speed": PEOPLE_RUN_CLIP_SPEED if person != null else RUN_CLIP_SPEED,
+		"axles": built.get("axles", []), "radar": built.get("radar"), "radar_lod1": built.get("radar_lod1"), "muzzle": built.get("muzzle", 4.2),
+		"gun": built.get("gun"), "gun_base": built.gun.position if built.get("gun") != null else Vector3.ZERO,
+		"gun_base_rot": built.gun.rotation if built.get("gun") != null else Vector3.ZERO,
+		"tracks": built.get("tracks", []), "track_loop": built.get("track_loop", 16.5), "wreck": built.get("wreck"),
 	}
 	# Combat stats come from the browser's config.js via the map export.
 	var def: Dictionary = unit_defs.get(key, {"hp": 100, "dmg": 10, "range": 13, "cooldown": 1.0, "aggro": 24})
+	var eng_kind := _engine_kind(key, false, false, false)
 	unit.merge({
 		"key": key, "hp": float(def.hp), "max_hp": float(def.hp), "dmg": float(def.dmg),
 		"speed": float(def.speed) if def.has("speed") else unit.speed,
@@ -1360,8 +1360,8 @@ func spawn_unit(key: String, at: Vector3, owner: int) -> Dictionary:
 		"reload": randf() * minf(float(def.cooldown), 0.25), "search": randf() * 0.35, "enemy": null,
 		"attack_move": false, "dead": false, "dead_time": 0.0, "stance": "",
 		"path": PackedVector3Array(), "path_goal": Vector3.INF, "repath": 0.0, "build_site": null,
-		"engine_kind": _engine_kind(key, false, false, false),
-		"engine": audio.add_engine(node, _engine_kind(key, false, false, false)) if vehicle else null,
+		"engine_kind": eng_kind,
+		"engine": audio.add_engine(node, eng_kind) if vehicle else null,
 	})
 	if unit.player:
 		# Looked up once: searching the clip list every frame was most of the CPU time.
@@ -1444,11 +1444,23 @@ const UNIFORMS := [
 ]
 const VEHICLE_PAINT := [Color("3a4029"), Color("7a6b4b"), Color("4a4f4f"), Color("4d4131")]
 var unit_materials := {}
+var ring_meshes := {}
 
 func cached_material(key: String, make: Callable) -> Material:
 	if not unit_materials.has(key):
 		unit_materials[key] = make.call()
 	return unit_materials[key]
+
+func cached_ring_mesh(inner_r: float, thick: float, rings_n: int) -> TorusMesh:
+	var key := "%.2f:%.2f:%d" % [inner_r, thick, rings_n]
+	if not ring_meshes.has(key):
+		var torus := TorusMesh.new()
+		torus.inner_radius = inner_r
+		torus.outer_radius = inner_r + thick
+		torus.rings = rings_n
+		torus.ring_segments = 4
+		ring_meshes[key] = torus
+	return ring_meshes[key]
 
 func matte(color: Color, roughness := 0.88, metallic := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -1561,16 +1573,12 @@ func make_dust() -> GPUParticles3D:
 func spawn_craft(key: String, at: Vector3, owner: int) -> Dictionary:
 	var parts: Dictionary = craft.build(key, owner)
 	var node: Node3D = parts.root
+	var shadow_meshes := node.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.name != "Wreck")
 	add_child(node)
 	var naval := key in NAVAL
-	var length: float = 8.0 if key == "missileBoat" else float(SHIP_LENGTH.get(key, preload("res://scripts/war_tools.gd").SHIP_LENGTH.get(key, 8.0)))
+	var length: float = 8.0 if key == "missileBoat" else float(SHIP_LENGTH.get(key, WarTools.SHIP_LENGTH.get(key, 8.0)))
 	var ring := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = length * 0.55 if naval else 3.0
-	torus.outer_radius = torus.inner_radius + 0.12
-	torus.rings = 32
-	torus.ring_segments = 4
-	ring.mesh = torus
+	ring.mesh = cached_ring_mesh(length * 0.55 if naval else 3.0, 0.12, 32)
 	ring.material_override = cached_material("ring", func():
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -1580,26 +1588,30 @@ func spawn_craft(key: String, at: Vector3, owner: int) -> Dictionary:
 	ring.visible = false
 	node.add_child(ring)
 	var wake: GPUParticles3D = null
-	if naval:
+	if naval and not WarTools.is_submarine({"key": key}):
 		wake = craft.wake(length)
 		node.add_child(wake)
 	if parts.turret:
 		parts.turret.set_meta("axis", Vector3.UP)
 	var def: Dictionary = unit_defs.get(key, {"hp": 300, "dmg": 30, "range": 22, "cooldown": 2.0, "aggro": 30, "speed": 14})
+	var is_heli: bool = key in ["helicopter", "gunship", "scoutHelicopter", "navalHelicopter", "heavyLift", "heavyBomberDrone"] or parts.rotor != null or not parts.get("tail_rotors", []).is_empty() or not parts.get("y_rotors", []).is_empty()
+	var eng_kind := _engine_kind(key, naval, key in AIR, is_heli)
 	var unit := {
 		"node": node, "ring": ring, "vehicle": true, "selected": false, "target": null, "player": null, "clip": "",
 		"owner": owner, "speed": float(def.speed) * 0.45, "heading": 0.0, "moving": false,
-		"turret": parts.turret, "turret_yaw": 0.0, "dust": wake, "phase": at.x * 0.37 + at.z * 0.21, "meshes": [],
-		"naval": naval, "fly": key in AIR, "rotor": parts.rotor, "rotor2": parts.get("rotor2"), "y_rotors": parts.get("y_rotors", []), "radar": parts.radar,
+		"turret": parts.turret, "turret_lod1": parts.get("turret_lod1"), "turret_yaw": 0.0, "dust": wake, "phase": at.x * 0.37 + at.z * 0.21,
+		"meshes": [], "shadow_meshes": shadow_meshes, "model": parts.get("raw"), "model_file": parts.get("model_file"), "wreck": parts.get("wreck"),
+		"naval": naval, "fly": key in AIR, "rotor": parts.rotor, "rotor2": parts.get("rotor2"), "y_rotors": parts.get("y_rotors", []),
+		"radar": parts.radar, "radar_lod1": parts.get("radar_lod1"),
 		"props": parts.get("props", []), "tail_rotors": parts.get("tail_rotors", []),
-		"altitude": {"attackJet": 22.0, "lightFighter": 26.0, "scoutHelicopter": 21.0}.get(key, ALTITUDE.get(key, preload("res://scripts/war_tools.gd").ALTITUDE.get(key, 0.0))), "bank": 0.0, "length": length,
+		"altitude": {"attackJet": 22.0, "lightFighter": 26.0, "scoutHelicopter": 21.0}.get(key, ALTITUDE.get(key, WarTools.ALTITUDE.get(key, 0.0))), "bank": 0.0, "length": length,
 		"key": key, "hp": float(def.hp), "max_hp": float(def.hp), "dmg": float(def.dmg),
 		"range": float(def.range), "cooldown": float(def.cooldown), "aggro": float(def.get("aggro", def.range)),
 		"reload": randf() * minf(float(def.cooldown), 0.25), "search": randf() * 0.35, "enemy": null,
 		"attack_move": false, "dead": false, "dead_time": 0.0, "stance": "",
 		"path": PackedVector3Array(), "path_goal": Vector3.INF, "repath": 0.0, "build_site": null,
-		"engine_kind": _engine_kind(key, naval, key in AIR, parts.rotor != null or not parts.get("tail_rotors", []).is_empty()),
-		"engine": audio.add_engine(node, _engine_kind(key, naval, key in AIR, parts.rotor != null or not parts.get("tail_rotors", []).is_empty())), "orbit": at,
+		"engine_kind": eng_kind,
+		"engine": audio.add_engine(node, eng_kind), "orbit": at,
 	}
 	if key in AIR:
 		AirOperations.initialize(unit)
@@ -1615,7 +1627,7 @@ func _engine_kind(key: String, naval: bool, fly: bool, is_heli := false) -> Stri
 		return "heli" if is_heli else "jet"
 	if naval:
 		return "ship"
-	if key in ["tank", "heavyTank", "ifv", "heavyAPC", "spg", "mlrs", "sam", "mobileRadar", "spaag", "mineLayer", "mineClearer", "recoveryVehicle"]:
+	if key in ["tank", "heavyTank", "ifv", "heavyAPC", "artillery", "k9", "tos1a", "mlrs", "heavyRocket", "aaVehicle", "mineLayer", "mineClearer", "recoveryVehicle", "combatUGV"]:
 		return "tank"
 	return "vehicle"
 
@@ -1643,7 +1655,7 @@ func place_on_ground(unit: Dictionary, at: Vector3) -> void:
 		# Aircraft hold their altitude over land or sea and bank into turns.
 		var floor_y := maxf(height_at(at.x, at.z), float(map.seaLevel))
 		var fixed_wing: bool = unit.key in FIXED_WING
-		var bob := sin(Time.get_ticks_msec() / 700.0 + unit.phase) * 0.35 if not fixed_wing else 0.0
+		var bob := sin(game_time * 1.4286 + unit.phase) * 0.35 if not fixed_wing else 0.0
 		# Its height is held with a limited climb and descent, and its nose follows (flight.gd).
 		node.position = Vector3(at.x, Flight.altitude(self, unit, at, floor_y, fixed_wing) + bob, at.z)
 		unit.alt_set = node.position.y
@@ -1653,9 +1665,9 @@ func place_on_ground(unit: Dictionary, at: Vector3) -> void:
 		# Ships ride the swell: a gentle heave, pitch and roll.
 		# A small boat is tossed about and quickly; a long hull barely moves, and slowly. Under way the bow lifts,
 		# and in a turn the hull heels outward. A submarine, below the surface, hardly feels the swell.
-		var t := Time.get_ticks_msec() / 1000.0
+		var t := game_time
 		var hull: float = maxf(float(unit.get("length", 12.0)), 4.0)
-		var sub: bool = unit.key.ends_with("ub") or unit.key == "submarine"
+		var sub: bool = WarTools.is_submarine(unit)
 		var sway := clampf(10.0 / hull, 0.35, 1.5) * (0.3 if sub else 1.0)
 		var beat := sqrt(10.0 / hull)
 		var way: float = float(unit.get("sailing_speed", 0.0))
@@ -1988,8 +2000,9 @@ func update_detail_level() -> void:
 		if u.get("shadowing", true) != shadow_near:
 			u.shadowing = shadow_near
 			var mode := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow_near else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			for mesh in u.node.find_children("*", "MeshInstance3D", true, false):
-				mesh.cast_shadow = mode
+			for mesh in u.get("shadow_meshes", []):
+				if is_instance_valid(mesh):
+					mesh.cast_shadow = mode
 
 func _physics_process(delta: float) -> void:
 	if match_stopped(): return
@@ -1998,7 +2011,7 @@ func _physics_process(delta: float) -> void:
 	if _wreck_elapsed >= 1.0:
 		_wreck_elapsed = 0.0
 		trim_wrecks()
-	var now := Time.get_ticks_msec() / 1000.0
+	var now := game_time
 	var t0 := clock()
 	var tb := t0
 	rebuild_grid()
@@ -2021,7 +2034,7 @@ func _physics_process(delta: float) -> void:
 		tb = lap("  air defence", tb)
 		Modern.update(self, delta)  # medics
 		tb = lap("  medics", tb)
-		preload("res://scripts/war_tools.gd").update(self, delta)  # engineers, recovery, sensors (war_tools.gd)
+		WarTools.update(self, delta)  # engineers, recovery, sensors (war_tools.gd)
 		tb = lap("  war tools", tb)
 		Future.update(self, delta)  # microwave pulses, wingmen
 		tb = lap("  future", tb)
@@ -2071,7 +2084,7 @@ func _physics_process(delta: float) -> void:
 			tb = lap("  ambience", tb)
 		FactionPowers.update(self, delta)  # rivals' national powers; effects run out
 		tb = lap("  faction powers", tb)
-		preload("res://scripts/bunker.gd").update(self, delta)
+		Bunker.update(self, delta)
 		if fortifications != null:
 			fortifications.update(delta)
 		tb = lap("  bunkers", tb)
@@ -2097,9 +2110,7 @@ func _physics_process(delta: float) -> void:
 		update_combat(unit, delta)
 		spent("  targeting and firing", t_fight)
 		var t_parts := clock()
-		if unit.get("model_file") == null and unit.get("tracks", []).is_empty():
-			pass
-		elif camera != null:
+		if camera != null:
 			# Fine animation (wheels, track pads, the gun's lift) only where the detailed model shows (LOD0, up to 60 m).
 			unit.detail = camera.global_position.distance_squared_to(unit.node.global_position) < 4900.0
 		# Engines run down on the apron (parked, being rearmed) and spool up again to taxi out.
@@ -2120,6 +2131,8 @@ func _physics_process(delta: float) -> void:
 				unit.rotor2.rotate_y(-delta * 28.0 * spin)   # a tandem helicopter's rear rotor turns the other way
 		if unit.get("radar") != null:
 			unit.radar.rotate_y(delta * 1.6)
+		if unit.get("radar_lod1") != null:
+			unit.radar_lod1.rotate_y(delta * 1.6)
 		if unit.get("detail", true) or unit.get("fly", false):
 			for pr in unit.get("props", []):
 				if is_instance_valid(pr):
@@ -2150,6 +2163,8 @@ func _physics_process(delta: float) -> void:
 				aim = 0.0 if unit.moving else sin(now * 0.25 + unit.phase) * 0.9
 			unit.turret_yaw = lerp_angle(unit.turret_yaw, aim, minf(1.0, delta * (2.2 if unit.enemy != null else 0.8)))
 			unit.turret.basis = Basis(unit.turret.get_meta("axis"), unit.turret_yaw)
+			if unit.get("turret_lod1") != null:
+				unit.turret_lod1.basis = unit.turret.basis
 			if unit.get("gun") != null and unit.get("detail", true):
 				# The gun lifts to the target (more for the shell's drop at range) and kicks back when it fires.
 				var elev := 0.0
@@ -2158,7 +2173,8 @@ func _physics_process(delta: float) -> void:
 					var flat := Vector2(gap.x, gap.z).length()
 					elev = atan2(gap.y - 1.6, maxf(flat, 1.0)) + clampf(flat * 0.0016, 0.0, 0.12)
 				unit.gun_elev = lerpf(float(unit.get("gun_elev", 0.0)), clampf(elev, -0.14, 0.35), minf(1.0, delta * 2.5))
-				unit.gun.rotation.x = -unit.gun_elev
+				var base_rot: Vector3 = unit.get("gun_base_rot", Vector3.ZERO)
+				unit.gun.rotation = Vector3(base_rot.x - unit.gun_elev, base_rot.y, base_rot.z)
 				var kick: float = float(unit.get("gun_kick", 0.0))
 				unit.gun_kick = maxf(0.0, kick - delta * 2.2)
 				unit.gun.position = unit.gun_base + Vector3(0, 0, -0.45 * kick * kick)
@@ -2246,11 +2262,13 @@ func _physics_process(delta: float) -> void:
 			spent("  standing", t_idle)
 			continue
 		# Keep a dry vehicle's order/path intact while waiting for fuel.
-		if not preload("res://scripts/war_costs.gd").can_pay(self, int(unit.owner), 0.0, preload("res://scripts/war_costs.gd").fuel_per_metre(unit) * 0.1):
-			preload("res://scripts/war_costs.gd").blocked(self, unit, "fuel")
-			Motion.halt(unit, delta)
-			animate(unit, false)
-			continue
+		if unit.vehicle:
+			var min_oil := WarCosts.fuel_per_metre(unit) * 0.1
+			if min_oil > 0.0 and not WarCosts.can_pay(self, int(unit.owner), 0.0, min_oil):
+				WarCosts.blocked(self, unit, "fuel")
+				Motion.halt(unit, delta)
+				animate(unit, false)
+				continue
 		var t_steer := clock()
 		var waypoint := steer_point(unit, goal, chasing, delta)
 		spent("  steering", t_steer)
@@ -2795,7 +2813,10 @@ func clear_match() -> void:
 		battle_scars.clear()
 	if ai != null:
 		ai._hq_cache.clear()
-	preload("res://scripts/war_tools.gd").restore(self, {})
+	naval_navigation = null
+	_eff_simple.clear()
+	game_time = 0.0
+	WarTools.restore(self, {})
 
 func rebuild_nav_mesh() -> int:
 	var tiles := ceili(float(nav_n - 1) / NAV_TILE)
@@ -5497,7 +5518,7 @@ func move_craft(unit: Dictionary, delta: float) -> void:
 	elif unit.enemy != null and (unit.target == null or unit.attack_move):
 		var gap := flat_distance(unit, unit.enemy)
 		# A carrier stands off at its air wing's reach and lets its aircraft strike (war_tools.standoff).
-		var reach: float = preload("res://scripts/war_tools.gd").standoff(self, unit) if unit.key == "carrier" else unit.range * 0.8
+		var reach: float = WarTools.standoff(self, unit) if unit.key == "carrier" else unit.range * 0.8
 		goal = unit.enemy.node.position if (gap > reach or fixed) else null
 		if fixed and unit.get("egress") == null and gap < 45.0:
 			var approach: Vector3 = unit.enemy.node.position - pos
@@ -5574,32 +5595,11 @@ func move_craft(unit: Dictionary, delta: float) -> void:
 			unit.yaw_rate = move_toward(float(unit.get("yaw_rate", 0.0)), 0.0, 5.0 * delta)
 	else:
 		unit.heading = lerp_angle(unit.heading, want, minf(1.0, delta * 0.9))
-	if unit.naval:
-		# Look ahead: if the bow would run aground, try turning either way.
-		var ahead: Vector3 = pos + Basis(Vector3.UP, unit.heading) * Vector3.BACK * unit.length
-		if not is_water(ahead):
-			var turned := false
-			for swing in [0.6, -0.6, 1.2, -1.2, 1.8, -1.8]:
-				var h: float = unit.heading + swing
-				if is_water(pos + Basis(Vector3.UP, h) * Vector3.BACK * unit.length):
-					unit.heading = lerp_angle(unit.heading, h, minf(1.0, delta * 3.0))
-					turned = true
-					break
-			if not turned:
-				unit.target = null
-				unit.moving = false
-				place_on_ground(unit, pos)
-				return
 	var speed: float = unit.speed * (1.0 if fixed or unit.fly else 0.8)
 	var step := Basis(Vector3.UP, unit.heading) * Vector3.BACK * minf(to.length() + (20.0 if fixed else 0.0), speed * delta)
 	if unit.fly and not fixed:
 		step = Flight.hover_step(unit, to, delta)   # a helicopter carries momentum: it eases away and flares to a stop
 	var next := pos + step
-	if unit.naval and not is_water(next, DEEP * 0.6):
-		unit.target = null
-		unit.moving = false
-		place_on_ground(unit, pos)
-		return
 	if unit.fly:
 		Flight.attitude(unit, fixed, delta)
 	else:
@@ -5701,7 +5701,7 @@ func target_class(t: Dictionary) -> String:
 		tc = "naval"
 	elif t.key in infantry_keys:
 		tc = "infantry"
-	elif t.key in armor_keys or preload("res://scripts/additional_factions.gd").base(t.key) in armor_keys:
+	elif t.key in armor_keys or AdditionalFactions.base(t.key) in armor_keys:
 		tc = "armor"
 	t["_tclass"] = tc
 	return tc
@@ -5724,7 +5724,7 @@ func effectiveness(attacker: Dictionary, target: Dictionary) -> float:
 	var target_kind: String = target_class(target)
 	if target_kind == "air" and target.key == "heavyBomberDrone" and akey in ["soldier", "commando", "machineGunTeam", "scoutTeam"]:
 		return 1.0
-	var cache_kind := "sub" if target_kind == "naval" and preload("res://scripts/war_tools.gd").is_submarine(target) else target_kind
+	var cache_kind := "sub" if target_kind == "naval" and WarTools.is_submarine(target) else target_kind
 	# Plain weapon-against-class answers are remembered (attacker key -> target class -> multiplier);
 	# special keys never enter the table, and units restricted by the force catalogue skip it.
 	var by_kind = _eff_simple.get(akey)
@@ -5732,8 +5732,8 @@ func effectiveness(attacker: Dictionary, target: Dictionary) -> float:
 		var known = by_kind.get(cache_kind)
 		if known != null:
 			return known
-	if not preload("res://scripts/force_catalog.gd").can_target(self, attacker, target):
-		if preload("res://scripts/force_catalog.gd").ROLES.has(akey):
+	if not ForceCatalog.can_target(self, attacker, target):
+		if ForceCatalog.ROLES.has(akey):
 			attacker["_fc_restricted"] = true
 		return 0.0
 	if akey == "interceptorDrone" and not (target.get("fly", false) and target.get("key", "") in ["drone", "loiterer", "shahed", "harop", "akinci", "wingman", "interceptorDrone", "heavyBomberDrone", "carrierDrone"]): return 0.0
@@ -5896,7 +5896,7 @@ func fire(unit: Dictionary, enemy: Dictionary) -> bool:
 		if fired and unit.get("fly", false) and not unit.dead:
 			AirOperations.consume(unit)
 		return fired
-	if not preload("res://scripts/war_costs.gd").shot(self, unit, ""): return false
+	if not WarCosts.shot(self, unit, ""): return false
 	_fire_gun(unit, enemy)
 	return true
 
@@ -5906,7 +5906,7 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 	if weapon == "bomb" and flat_distance(unit, enemy) > 11.0: return false
 	if weapon == "torpedo" and not enemy.get("naval", false): return false
 	if weapon == "swarm" and units.filter(func(u): return not u.dead and u.key == "shahed" and u.owner == unit.owner).size() >= Arsenal.SWARM_MAX: return false
-	if not preload("res://scripts/war_costs.gd").shot(self, unit, weapon): return false
+	if not WarCosts.shot(self, unit, weapon): return false
 	var target: Vector3 = enemy.node.position + Vector3.UP * (2.0 if enemy.get("is_building", false) else (0.0 if enemy.get("fly", false) else 0.8))
 	var dir := Basis(Vector3.UP, unit.heading) * Vector3.BACK
 	var from: Vector3 = unit.node.position + dir * 1.5 + Vector3.UP * (1.6 if not unit.get("fly", false) else -0.8)
@@ -6134,10 +6134,10 @@ func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 	if research:
 		amount *= research.damage_mult(source) * research.armor_mult(unit)
 	amount *= Modern.jam_mult(self, source)  # a jammed drone flies blind
-	amount *= preload("res://scripts/bunker.gd").cover(self, unit, source)  # bunkers shield from ground fire
+	amount *= Bunker.cover(self, unit, source)  # bunkers shield from ground fire
 	if fortifications != null:
 		amount *= fortifications.cover(unit, source)  # infantry-dug trenches & dugouts
-	amount *= preload("res://scripts/additional_factions.gd").explosive_armor(unit.key, str(source.get("key", "")))
+	amount *= AdditionalFactions.explosive_armor(unit.key, str(source.get("key", "")))
 	amount *= Vet.damage_mult(source) * Vet.taken_mult(unit)  # veterans (veterancy.gd)
 	if source.has("owner"):
 		unit.last_by = int(source.owner)   # who struck last (a reactor's ruin is laid at their door: wmd.gd)
@@ -6145,7 +6145,7 @@ func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 		amount *= generals.damage_mult(source) * generals.taken_mult(unit)  # a general's traits
 	if directorate != null:
 		amount *= directorate.damage_mult(source, unit)  # AI: autonomy, the fusion cell, targeting and undersea sensing
-	amount *= preload("res://scripts/war_tools.gd").damage_mult(self, source, unit)  # radars, airborne warning, jamming, submarine hunters
+	amount *= WarTools.damage_mult(self, source, unit)  # radars, airborne warning, jamming, submarine hunters
 	if unit.get("garrison_building") != null and not source.get("pierce", false):
 		amount *= UrbanGarrison.COVER_MULT   # fortified in a building
 	amount *= TacticsTerrain.damage_mult(self, source, unit)   # firing down from the high ground
@@ -6233,11 +6233,12 @@ func kill(unit: Dictionary, expended := false) -> void:
 		var at: Vector3 = unit.node.position
 		effects.explosion(at + Vector3.UP, 3.2, true)
 		effects.burn(at, 24.0)
-		if not charred:
-			charred = matte(Color("1b1916"), 1.0)
-		for mesh_instance in unit.meshes:
-			for i in range(mesh_instance.mesh.get_surface_count()):
-				mesh_instance.set_surface_override_material(i, charred)
+		if unit.get("wreck") == null:
+			if not charred:
+				charred = matte(Color("1b1916"), 1.0)
+			for mesh_instance in unit.meshes:
+				for i in range(mesh_instance.mesh.get_surface_count()):
+					mesh_instance.set_surface_override_material(i, charred)
 		if unit.dust:
 			unit.dust.emitting = false
 		if unit.engine:
@@ -6263,6 +6264,8 @@ func kill(unit: Dictionary, expended := false) -> void:
 		elif unit.turret != null:
 			# The blast knocks the turret askew (a turretless vehicle has none to knock).
 			unit.turret.basis = Basis(unit.turret.get_meta("axis"), unit.turret_yaw + randf_range(-0.6, 0.6)).rotated(Vector3.RIGHT, randf_range(-0.2, 0.2))
+			if unit.get("turret_lod1") != null:
+				unit.turret_lod1.basis = unit.turret.basis
 	elif unit.player and unit.get("death_clip", "") != "":
 		unit.player.get_animation(unit.death_clip).loop_mode = Animation.LOOP_NONE
 		unit.player.speed_scale = 1.0
@@ -6427,8 +6430,20 @@ func update_dead(unit: Dictionary, delta: float, index: int) -> void:
 				effects.impact(node.position)
 		elif not unit.get("crashed", false):
 			unit.crashed = true
-			effects.explosion(node.position, 2.6, floor_y > float(map.seaLevel))
-			effects.burn(node.position, 16.0)
+			var on_land := floor_y > float(map.seaLevel)
+			effects.explosion(node.position, 2.6, on_land)
+			if on_land:
+				effects.burn(node.position, 16.0)
+				if unit.get("wreck") != null and unit.get("model") != null:
+					for lod_name in ["LOD0", "LOD1"]:
+						var lod: Node3D = unit.model.get_node_or_null(lod_name) as Node3D
+						if lod != null:
+							lod.visible = false
+					node.position.y = floor_y
+					node.rotation = Vector3(0.0, unit.heading, 0.0)
+					unit.wreck.visible = true
+		elif floor_y <= float(map.seaLevel):
+			node.position.y -= delta * 1.2
 		if unit.dead_time > 14.0:
 			node.queue_free()
 			units.remove_at(index)

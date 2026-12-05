@@ -109,10 +109,11 @@ static func apply(w: Node) -> void:
 		w.building_defs[key].cost = building_cost(w, 0, key, w.building_defs[key].cost)
 	Regional.apply(w)
 static func ai_unlocked(w: Node, owner: int, key: String) -> bool:
+	if load("res://scripts/arsenal_catalog.gd").unit_blocked(w, owner, key) != "": return false
 	if not load("res://scripts/force_catalog.gd").ai_unlocked(w, owner, key): return false
 	if key == "coastalDrone": return w.research != null and w.research.ai_tech(owner) >= float(w.research.era_of("microchips")) * 2.0
-	if not UNITS.has(key): return true
-	var need: String = UNITS[key].requires
+	var need: String = str(UNITS[key].requires) if UNITS.has(key) else (str(w.research.UNIT_REQUIRES.get(key, w.unit_defs.get(key, {}).get("requires", ""))) if w.research != null else str(w.unit_defs.get(key, {}).get("requires", "")))
+	if need == "": return true
 	return w.research != null and w.research.ai_tech(owner) >= float(w.research.era_of(need)) * 2.0
 static func building_cost(w: Node, owner: int, key: String, cost: Dictionary) -> Dictionary:
 	var result := cost.duplicate()

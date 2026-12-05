@@ -10,7 +10,6 @@ const MODE_LOGISTICS := 1
 const MODE_AIR_DEFENCE := 2
 const MODE_EMERGENCY := 3
 
-const MODE_NAMES := ["Standard", "Supply (F2)", "Air Def (F3)", "Emergency (F4)"]
 const MODE_DESCS := [
 	"",
 	"LENS: LOGISTICS — Green: supplied · Red: cut off · Amber: single-road bottleneck",

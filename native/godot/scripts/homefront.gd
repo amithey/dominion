@@ -34,7 +34,6 @@ const PRIORITY_POWER_KEYS := ["hq", "hospital", "fireStation", "commandCenter", 
 
 const ROAD_SPEED := 19.5
 const OFFROAD_SPEED := 10.8
-const ARRIVE_DIST := 11.5
 const SOLAR_BACKUP_RADIUS := 62.0
 const SUBSTATION_SHOCK_RADIUS := 92.0
 

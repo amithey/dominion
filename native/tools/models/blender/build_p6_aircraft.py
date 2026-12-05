@@ -546,9 +546,10 @@ def _build_fixed_wing_lod(s, lod=0):
             pname = "Propeller" if i == 0 else f"Propeller_{i}"
             pp = bc.CraftPart(pname, seed=60 + i)
             sgn_p = -1.0 if pusher else 1.0
-            pp.cyl("paint", (px, py_p, pz_p - 0.08 * sgn_p), prad * 0.15, 0.30 * sgn_p, seg=8 if lod else 14, r2=0.02, axis="z")
+            spin_len = min(0.30, max(0.055, prad * 0.42))
+            pp.cyl("paint", (px, py_p, pz_p - 0.26 * spin_len * sgn_p), prad * 0.15, spin_len * sgn_p, seg=8 if lod else 14, r2=max(0.008, prad * 0.02), axis="z")
             with pp.frame((px, py_p, pz_p), pitch=math.pi * 0.5):
-                pp.rotor_hub_and_blades(prad, pblades, lod=lod, chord=max(0.05, prad * 0.11), yellow_tips=not unmanned)
+                pp.rotor_hub_and_blades(prad, pblades, lod=lod, chord=max(0.026, prad * 0.13), yellow_tips=not unmanned)
             rig.add(pname, "Fuselage", (px, py_p, pz_p), pp)
 
     if d.get("radome"):

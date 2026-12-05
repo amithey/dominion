@@ -6,7 +6,7 @@ DOMINION is a real-time strategy game of nations for Windows: cities, supply, re
 It is built with Godot 4.7 in `native/godot`. Steam is the intended distribution target; this repository does not claim a
 published Steam release.
 
-**Current version: 1.0.9 ALPHA.** Playable start to finish, but little tested: expect rough edges.
+**Current version: 1.0.10 ALPHA.** Playable start to finish, but little tested: expect rough edges.
 
 ## Play
 
@@ -20,18 +20,24 @@ victory or defeat. If something goes wrong, use **Report a problem** (About, Esc
 
 From a source checkout on Windows, double-click `Start-Game.bat`, or run `dist/DOMINION.exe` after a release build.
 
-## What is new in 1.0.9 ALPHA
+## What is new in 1.0.10 ALPHA
 
-- **Gameplay fixes from an audit (Nov 18–25):** loading a save no longer carries state over from the match before it; a
-  renamed unit keeps its name; a defeated nation can no longer act; combat stops after peace is signed; transport seats
-  are counted correctly; combat cover, submarine targeting and stealth, Golden Dome, airlift fuel and carrier flight
-  physics are fixed.
-- **Faster large battles:** target search looks only at enemy sides, fog of war is cached per tick and crowd separation
-  does less work per unit (about 15% faster steps in a 234-unit battle).
-- **Movement:** tanks no longer creep or circle near crowded marks; a parked vehicle steps sideways out of a passing
-  friend's lane instead of being pushed ahead of it.
-- **Testing:** the quick test suite runs automatically on GitHub for every push and pull request, and five false test
-  failures were fixed.
+- **Stability & save/load safety:** fixed freed-node crashes when saving or stepping carrier/airbase flight logic after
+  a parent carrier or base is destroyed; fixed save-restore `game_time` ordering and full naval-navigation / cache reset
+  on `clear_match()`.
+- **Gameplay, AI & missile fixes:** anti-radiation missiles now lock only onto hostile emitters (never neutral/allied
+  SAMs), detect `shortRangeSAM`/`counterBatteryRadar`/`ewVehicle`, and silence surviving emitters for 30 s; rival AI
+  respects Era 1–5 research/programme gates instead of unlocking future units at Regional tech, while fielding its full
+  combat roster.
+- **Visual-dynamics & physics fidelity:** bound and synced `Turret_LOD1` and `Radar_LOD1` across all 803 unit models so
+  turrets and radars articulate smoothly at default RTS camera zoom; fixed `orca` XLUUV submergence and removed surface
+  foam wakes on submarines; restored authored gun rest pitch, aircraft land crash `Wreck` swaps and sea sinking, carrier
+  return roll leveling, rotorcraft/tracked audio mapping, and `game_time`-locked soft-pause determinism.
+- **Blender 5.2 3D assets (45 models):** repaired 20 drone/UAV `.glb` models (removed corrupt orphan GLTF nodes and
+  oversized hubs swallowing small propellers) and added 25 new `.glb` models covering `supplyTruck` (10 national trucks),
+  `raider` (B-21), `sixthGen` (6 fighters), `wingman` (4 CCAs), `orca` (2 XLUUVs), and `railgunShip` (2 warships).
+- **Performance & cleanup:** pooled selection rings, cached shadow meshes, repaired LOD0 distance culling, cached
+  operating-cost lookups, skipped dead `.glb` material overrides, and cleaned up unreachable code across 8 scripts.
 
 Earlier versions are described in [native/README.md](native/README.md) and on the
 [releases page](https://github.com/amithey/dominion/releases).

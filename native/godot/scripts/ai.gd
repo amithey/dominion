@@ -22,14 +22,15 @@ var nations: Array[Dictionary] = []
 
 # Which building each unit needs (ai.js).
 const TRAINED_AT := {"soldier": "barracks", "rocketSoldier": "barracks", "commando": "barracks", "sniper": "barracks",
-	"tank": "tankFactory", "apc": "tankFactory", "artillery": "tankFactory", "samLauncher": "tankFactory",
-	"helicopter": "helipad", "jet": "airfield", "drone": "airfield", "gunboat": "shipyard", "destroyer": "shipyard", "corvette": "shipyard",
+	"tank": "tankFactory", "apc": "tankFactory", "artillery": "tankFactory", "mlrs": "tankFactory", "aaVehicle": "tankFactory", "samLauncher": "tankFactory",
+	"helicopter": "helipad", "gunship": "helipad", "jet": "airfield", "stealthFighter": "airfield", "bomber": "airfield", "raider": "airfield", "drone": "airfield",
+	"gunboat": "shipyard", "destroyer": "shipyard", "corvette": "shipyard", "submarine": "shipyard", "nuclearSub": "shipyard", "seaDrone": "shipyard", "railgunShip": "shipyard",
 	"fpvTeam": "barracks", "atgmTeam": "barracks", "manpads": "barracks", "medic": "barracks", "himars": "tankFactory",
-	"ewVehicle": "tankFactory", "loiterer": "airfield", "raptor": "airfield", "df17": "tankFactory",
-	"shahedLauncher": "tankFactory", "irisT": "tankFactory", "hpmVehicle": "tankFactory", "orca": "shipyard", "sixthGen": "airfield",
+	"ewVehicle": "tankFactory", "laserAD": "tankFactory", "abmLauncher": "tankFactory", "loiterer": "airfield", "shahed": "airfield", "raptor": "airfield", "df17": "tankFactory",
+	"shahedLauncher": "tankFactory", "irisT": "tankFactory", "hpmVehicle": "tankFactory", "orca": "shipyard", "sixthGen": "airfield", "wingman": "airfield",
 	"tos1a": "tankFactory", "brahmos": "tankFactory", "aegisCruiser": "shipyard", "akinci": "airfield", "harop": "airfield"}
 ## Modern units rival armies field alongside the export's training pool.
-const MODERN_POOL := ["fpvTeam", "atgmTeam", "manpads", "medic", "himars", "ewVehicle", "loiterer", "raptor", "df17", "shahedLauncher", "irisT", "hpmVehicle", "orca", "sixthGen", "tos1a", "brahmos", "aegisCruiser", "akinci", "harop"]
+const MODERN_POOL := ["fpvTeam", "atgmTeam", "manpads", "medic", "mlrs", "aaVehicle", "himars", "ewVehicle", "laserAD", "abmLauncher", "gunship", "stealthFighter", "bomber", "raider", "submarine", "nuclearSub", "seaDrone", "railgunShip", "loiterer", "shahed", "raptor", "df17", "shahedLauncher", "irisT", "hpmVehicle", "orca", "sixthGen", "tos1a", "brahmos", "aegisCruiser", "akinci", "harop"]
 ## Missiles a rival at war fires at the player, by its technology level.
 const STRIKE_TYPES := [[2.0, ["tactical", "cruise"]], [4.0, ["tactical", "cruise", "ballistic", "bunkerMissile", "antiRadar"]], [6.0, ["cruise", "ballistic", "hypersonic", "bunkerMissile", "antiRadar", "thermobaricMissile"]]]
 const STRIKE_TARGETS := ["hq", "cityCenter", "villageCenter", "airfield", "tankFactory", "barracks", "missileSilo", "powerPlant", "port", "samSite"]
@@ -42,8 +43,8 @@ func setup(world_node: Node, ai: Dictionary, difficulty: String, speed := 1.0) -
 	build_order = ai.buildOrder
 	# Only units the native world can draw yet (no aircraft).
 	train_pool = ai.trainPool.filter(func(k): return TRAINED_AT.has(k))
-	for key in MODERN_POOL + preload("res://scripts/additional_factions.gd").BASE.keys() + ForceCatalog.ROLES.keys():
-		if not key in train_pool and world.unit_defs.has(key):
+	for key in TRAINED_AT.keys() + MODERN_POOL + preload("res://scripts/additional_factions.gd").BASE.keys() + ForceCatalog.ROLES.keys():
+		if key != "wingman" and not key in train_pool and world.unit_defs.has(key):
 			train_pool.append(key)
 	for id in range(1, world.map.nations.size()):
 		# Each rival's own difficulty, as chosen in the New Game picker.
@@ -244,8 +245,9 @@ func think(n: Dictionary, home: Dictionary, delta: float) -> void:
 					# Nothing at home can hurt it (riflemen against a tank): it raises
 					# what can, at once, rather than watching the enemy at its gates.
 					var answer := _answer_to(n, u)
-					if answer != "" and float(n.money) >= weighted_cost(world.unit_defs[answer].get("cost", {})) and deploy(n.id, answer):
-						n.money -= weighted_cost(world.unit_defs[answer].get("cost", {}))
+					var ans_cost := weighted_cost(world.unit_defs[answer].get("cost", {})) * preload("res://scripts/national_profile.gd").cost_mult(world, n.id, answer) if answer != "" else INF
+					if answer != "" and float(n.money) >= ans_cost and deploy(n.id, answer):
+						n.money -= ans_cost
 						defenders = world.units.filter(func(d): return d.owner == n.id and available(d) and world.effectiveness(d,u)>0)
 				if not defenders.is_empty():
 					world.order_attack(defenders, u)
@@ -368,7 +370,7 @@ func production_sites(owner: int, key: String, sites_by_type: Variant = null) ->
 func _answer_to(n: Dictionary, threat: Dictionary) -> String:
 	var options: Array = ["samLauncher", "aaVehicle", "manpads"] if threat.get("fly", false) else ["rocketSoldier", "atgmTeam", "tank"]
 	for key in options:
-		if world.unit_defs.has(key) and world.unit_allowed(n.id, key) and not production_sites(n.id, key).is_empty():
+		if world.unit_defs.has(key) and world.unit_allowed(n.id, key) and preload("res://scripts/additional_factions.gd").ai_unlocked(world, n.id, key) and preload("res://scripts/progression.gd").unit_blocked(world, n.id, key) == "" and not production_sites(n.id, key).is_empty():
 			return key
 	return ""
 

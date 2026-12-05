@@ -226,7 +226,7 @@ static func mission_blocked(world: Node, u: Dictionary, point: Vector3, action_s
 		return "" if outbound <= fuel else "Destination beyond flight range."
 	var remaining := fuel - outbound - RESERVE_SECONDS * burn_rate(u)
 	var carrier = u.get("carrier")
-	if carrier != null and not carrier.dead:
+	if carrier != null and not carrier.dead and is_instance_valid(carrier.get("node")):
 		if distance(carrier.node.position, point) > load("res://scripts/war_tools.gd").STRIKE_REACH:
 			return "Target beyond carrier strike range."
 		var deck: Vector3 = load("res://scripts/war_tools.gd").recovery_point(carrier, u, release)
@@ -259,7 +259,7 @@ static func action_radius(u: Dictionary) -> float:
 	var base = u.get("carrier")
 	if base == null:
 		base = u.get("air_base")
-	if base == null or base.dead:
+	if base == null or base.dead or not is_instance_valid(base.get("node")):
 		return 0.0
 	var approach_distance := 30.0 if u.key in ROTARY else 85.0
 	if u.get("carrier") != null:
