@@ -2156,6 +2156,8 @@ func _physics_process(delta: float) -> void:
 			spent("  engine sound", t_audio)
 		if unit.turret:
 			var aim: float
+			if unit.enemy != null and not is_instance_valid(unit.enemy.get("node")):
+				unit.enemy = null   # a patrolling or payload unit skips update_combat, which would have dropped a freed target
 			if unit.enemy != null:
 				var d: Vector3 = unit.enemy.node.position - unit.node.position
 				aim = wrapf(atan2(d.x, d.z) - unit.heading, -PI, PI)
