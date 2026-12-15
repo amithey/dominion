@@ -43,4 +43,5 @@ func run() -> void:
 			passed += 1
 		print(key," valid=",valid," vertices=",field.size()," ms=",cost)
 	print("LANDSCAPE ",passed,"/",MapList.KEYS.size())
+	print("LANDSCAPE PASS" if passed==MapList.KEYS.size() else "LANDSCAPE FAIL")
 	quit(0 if passed==MapList.KEYS.size() else 1)

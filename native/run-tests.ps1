@@ -9,14 +9,20 @@
 #   -Quick     skips the long ones (the 12-minute match and the AI war)
 #   -Shard N -Shards M  runs only every M-th test starting at N (0-based), so M
 #              machines can split the list (the GitHub Actions workflow does this)
+#   -Only     comma-separated script names without .gd, e.g. save-integrity-check,grass-profile
 #   -Godot     path to the Godot console executable (default: .local-tools)
-param([switch]$Exported, [switch]$Quick, [switch]$WindowedChecks, [string]$TrafficSave, [int]$Shard = 0, [int]$Shards = 1, [string]$Godot = '')
+param([switch]$Exported, [switch]$Quick, [switch]$WindowedChecks, [string]$TrafficSave, [int]$Shard = 0, [int]$Shards = 1, [string]$Godot = '', [string]$Only = '')
 $ErrorActionPreference = 'Continue'
 $repo = Split-Path -Parent $PSScriptRoot
 $godot = if ($Godot) { $Godot } else { Join-Path $repo '.local-tools\godot\Godot_v4.7.2-stable_win64_console.exe' }
 $exe = Join-Path $repo 'dist\DOMINION.exe'
 
 $tests = @(
+    @('grass layout and terrain normals', @('--script', 'res://tools/grass-profile.gd'), 'GRASS_PROFILE PASS', 180),
+    @('climate fields across all maps', @('--script', 'res://tools/audit-landscape.gd'), 'LANDSCAPE PASS', 900),
+    @('weather, lighting, wildlife and photography', @('--script', 'res://tools/audit-nature.gd'), 'AUDIT_NATURE PASS', 300),
+    @('audio asset and channel coverage', @('--script', 'res://tools/audit-audio.gd'), 'AUDIT_AUDIO PASS', 300),
+    @('secondary orders across the unit roster', @('--script', 'res://tools/audit-unit-secondary.gd'), 'AUDIT_UNIT-SECONDARY PASS', 900),
     @('building cards: refinery, mountain mine, reactor, railway storage, bank ceiling, embassies, hospitals', @('--script', 'res://tools/building-cards-check.gd'), 'BUILDING_CARDS PASS', 180),
     @('queued orders, supply links, trade and national powers', @('--script', 'res://tools/gameplay-regressions-check.gd'), 'GAMEPLAY_REGRESSIONS PASS', 240),
     @('road and rail traffic: the Settings switch, Defaults and the world flag', @('--script', 'res://tools/road-traffic-setting-check.gd'), 'ROAD_TRAFFIC_SETTING PASS', 120),
@@ -204,6 +210,15 @@ foreach ($script in $additional) {
     $tests += ,@($script.BaseName, $arguments, $null, $limit)
 }
 
+if ($Only) {
+    if ($Exported) { throw '-Only requires source scripts' }
+    $tests = @(foreach ($scriptName in ($Only -split ',')) {
+        $resource = "res://tools/$($scriptName.Trim()).gd"
+        $matchesForScript = @($tests | Where-Object { $_[1] -contains $resource })
+        if (-not $matchesForScript.Count) { throw "No enabled test for $resource" }
+        foreach ($entry in $matchesForScript) { ,$entry }
+    })
+}
 if ($Shards -gt 1) { $tests = @(for ($i = $Shard; $i -lt $tests.Count; $i += $Shards) { ,$tests[$i] }) }
 $results = @()
 $runId = [guid]::NewGuid().ToString('N')
@@ -214,11 +229,14 @@ foreach ($t in $tests) {
     if ($Exported -and ($testArgs[0] -like 'res://*' -or $testArgs[0] -eq '--script')) { continue }  # alternate scenes and tools are not part of the release
     if ($Exported) { $runner = $exe; $argsList = @('--headless') }
     else { $runner = $godot; $argsList = @('--headless', '--path', ('"{0}"' -f (Join-Path $PSScriptRoot 'godot'))) }
-    if ($WindowedChecks -and $name -in $graphics) { $argsList = @($argsList | Where-Object { $_ -ne '--headless' }) }
+    if ($WindowedChecks -and ($name -in $graphics -or $testArgs -contains 'res://tools/performance-check.gd')) { $argsList = @($argsList | Where-Object { $_ -ne '--headless' }) }
     $argsList += $testArgs
-    $out = Join-Path $env:TEMP "dominion-test-$runId.log"
+    $out = Join-Path $testProfile "test-$($results.Count).log"
     $start = Get-Date
     $previousAppData = $env:APPDATA
+    if (-not $Exported) {
+        $argsList = @('--log-file', ('"{0}"' -f "$out.engine")) + $argsList
+    }
     try {
         $env:APPDATA = $testProfile
         $p = Start-Process -FilePath $runner -ArgumentList $argsList -RedirectStandardOutput $out -RedirectStandardError "$out.err" -PassThru -NoNewWindow -ErrorAction Stop
@@ -229,10 +247,10 @@ foreach ($t in $tests) {
     if (-not $p.WaitForExit($limit * 1000)) { $p.Kill(); $status = 'TIMEOUT' }
     else {
         $log = (Get-Content $out -Raw) + (Get-Content "$out.err" -Raw)
-        $errors = ([regex]::Matches($log, 'SCRIPT ERROR')).Count
+        $errors = ([regex]::Matches($log, 'SCRIPT ERROR|SHADER ERROR|Too many instances using shader instance variables|global_shader_uniforms\.instance_buffer_pos')).Count
         $completed = ($log -match '(?m)\b0 (failed|failures)\s*$') -or $(if ($pass) { $log -match [regex]::Escape($pass) } else { $log -match '\bPASS\b' })
         if ($p.ExitCode -ne 0 -or $log -cmatch '\bFAIL\b' -or -not $completed) { $status = 'FAIL' }
-        elseif ($errors -gt 0) { $status = "FAIL ($errors script errors)" }
+        elseif ($errors -gt 0) { $status = "FAIL ($errors script or shader errors)" }
         else { $status = 'PASS' }
     }
     $seconds = [int]((Get-Date) - $start).TotalSeconds
@@ -242,9 +260,13 @@ foreach ($t in $tests) {
         if (Test-Path "$out.err") { Get-Content "$out.err" -Tail 60 }
         '::endgroup::'
     }
-    $results += [pscustomobject]@{ Test = $name; Result = $status; Seconds = $seconds }
+    if ($status -ne 'PASS') { "Logs: $out and $out.err" }
+    $results += [pscustomobject]@{ Test = $name; Result = $status; Seconds = $seconds; Log = $out; Errors = "$out.err" }
     '{0,-40} {1,-22} {2,4}s' -f $name, $status, $seconds
 }
+$summaryPath = Join-Path $testProfile 'summary.json'
+ConvertTo-Json -InputObject $results -Depth 3 | Set-Content -LiteralPath $summaryPath -Encoding utf8
+"Test report: $summaryPath"
 $failed = @($results | Where-Object { $_.Result -ne 'PASS' })
 ''
 if ($failed.Count -eq 0) { "ALL $($results.Count) TEST SUITES PASSED" } else { "$($failed.Count) OF $($results.Count) FAILED: $(($failed | ForEach-Object Test) -join ', ')" }
