@@ -1,17 +1,39 @@
 extends RefCounted
-## Plant cards (assets/art/foliage/*): crossed quads that show a cell of an atlas of plants, drawn with
-## shaders/cards.gdshader. One MultiMesh per 32 m cell and plant kind; felled with the other vegetation (world.clear_site_grass).
+## Procedural grass blades and crossed wildflower cards from assets/art/foliage. One MultiMesh per 32 m cell and plant kind; felled with the other vegetation (world.clear_site_grass).
 const ART := "res://assets/art/foliage/"
 ## kind -> [atlas file, grid, card width (m), card height (m), quads in the star, wind sway, cut]
 const KINDS := {
-	"grass": ["grass_tufts_atlas_2048", Vector2(4, 3), 1.05, 0.9, 3, 0.10, 0.42],
+	"grass": ["grass_tufts_atlas_2048", Vector2(4, 3), 1.45, 0.73, 3, 0.085, 0.42],
 	"flowers": ["wildflowers_atlas_2048", Vector2(3, 2), 0.7, 0.8, 2, 0.14, 0.45],
 }
 static var _meshes := {}
 static var _materials := {}
 
+## Tapered, leaning blades avoid the hard crossed silhouettes of grass cards.
+## One mesh and material per kind. Instance scale, yaw, moisture and tone vary.
+static func _blades() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 487
+	for j in 16:
+		var a := float(j)*2.39996
+		var outward := Vector3(cos(a),0,sin(a))
+		var root := outward*rng.randf_range(.05,.67)
+		var side := Vector3(-outward.z,0,outward.x)*rng.randf_range(.025,.062)
+		var tip := root+outward*rng.randf_range(.07,.29)+Vector3.UP*rng.randf_range(.23,.63)
+		var tone := rng.randf()
+		for v in [root-side,root+side,tip]:
+			st.set_uv(Vector2(tone,1 if v.y>0 else 0))
+			st.set_normal(Vector3.UP)
+			st.add_vertex(v)
+	return st.commit()
+
 static func mesh(kind: String) -> ArrayMesh:
 	if _meshes.has(kind):
+		return _meshes[kind]
+	if kind == "grass":
+		_meshes[kind] = _blades()
 		return _meshes[kind]
 	var def: Array = KINDS[kind]
 	var st := SurfaceTool.new()
@@ -37,6 +59,10 @@ static func material(kind: String) -> ShaderMaterial:
 		return _materials[kind]
 	var def: Array = KINDS[kind]
 	var m := ShaderMaterial.new()
+	if kind == "grass":
+		m.shader = load("res://shaders/meadow.gdshader")
+		_materials[kind] = m
+		return m
 	m.shader = load("res://shaders/cards.gdshader")
 	m.set_shader_parameter("atlas", load(ART + def[0] + ".png"))
 	var normal = load(ART + def[0] + "_normal.png")
@@ -63,7 +89,7 @@ static func patch(kind: String, spots: Array) -> MultiMeshInstance3D:
 		var s: Dictionary = spots[i]
 		var sc: float = s.scale
 		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(s.yaw)).scaled(Vector3(sc, sc, sc)), s.pos))
-		mm.set_instance_custom_data(i, Color(float(s.cell), float(s.tone), 0.0, 0.0))
+		mm.set_instance_custom_data(i, Color(float(s.cell), float(s.tone), float(s.get("dry",0.0)), 0.0))
 	var node := MultiMeshInstance3D.new()
 	node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	node.multimesh = mm

@@ -11,9 +11,10 @@ uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear_mipmap;
 uniform vec3 shallow_color : source_color = vec3(0.12, 0.40, 0.43);
 uniform vec3 deep_color : source_color = vec3(0.012, 0.075, 0.13);
-uniform float clarity = 0.16;          // how quickly colour saturates with depth
+uniform float tropical = .3;
+uniform float clarity = 0.20;          // how quickly colour saturates with depth
 uniform float swell = 0.32;            // wave height in metres
-uniform float foam_width = 0.4;
+uniform float foam_width = 0.52;
 
 varying vec3 world_pos;
 varying float crest;   // 0 in a trough .. 1 on a crest of the swell
@@ -58,7 +59,9 @@ void vertex() {
 
 void fragment() {
 	// Ripple normal from the gradient of an animated noise field.
-	float e = 0.6;
+	vec2 luv = (world_pos.xz - lake_rect.xy) / lake_rect.zw;
+	float lake = (luv.x >= 0.0 && luv.y >= 0.0 && luv.x <= 1.0 && luv.y <= 1.0) ? texture(lake_tex, luv).r : 0.0;
+	float e = 0.72;
 	float h0 = ripples(world_pos.xz, TIME);
 	float hx = ripples(world_pos.xz + vec2(e, 0.0), TIME);
 	float hz = ripples(world_pos.xz + vec2(0.0, e), TIME);
@@ -68,7 +71,9 @@ void fragment() {
 	float c0 = noise(q);
 	float cx = noise(q + vec2(0.012, 0.0));
 	float cz = noise(q + vec2(0.0, 0.012));
-	vec3 wn = normalize(vec3((h0 - hx) * 1.4 + (c0 - cx) * 5.0 * near_chop, e, (h0 - hz) * 1.4 + (c0 - cz) * 5.0 * near_chop));
+	vec2 gradient = vec2(h0-hx,h0-hz)*.72 + vec2(c0-cx,c0-cz)*.83*near_chop;
+	gradient *= (1.0-.63*lake)*mix(.48,1.0,near_chop);
+	vec3 wn = normalize(vec3(gradient.x,e,gradient.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 
 	// Vertical water depth below this pixel, from the scene depth buffer.
@@ -80,15 +85,29 @@ void fragment() {
 	float path = max(length(view.xyz) - length(VERTEX), 0.0);
 
 	// Refract the seabed, less so in very shallow water.
-	vec2 offset = wn.xz * 0.035 * clamp(depth * 0.5, 0.0, 1.0);
+	vec2 offset = NORMAL.xy * 0.022 * clamp(depth * 0.5, 0.0, 1.0);
 	float raw_off = texture(depth_tex, SCREEN_UV + offset).r;
 	vec4 view_off = INV_PROJECTION_MATRIX * vec4((SCREEN_UV + offset) * 2.0 - 1.0, raw_off, 1.0);
 	if (-view_off.z / view_off.w < -VERTEX.z) offset = vec2(0.0); // don't refract things above water
 	vec3 behind = textureLod(screen_tex, SCREEN_UV + offset, 0.0).rgb;
 
 	float absorb = 1.0 - exp(-path * clarity);
-	vec3 water = mix(shallow_color, deep_color, smoothstep(0.0, 1.0, 1.0 - exp(-depth * 0.09)));
-	vec3 seen = mix(behind * mix(vec3(1.0), shallow_color * 1.6, 0.55), water, absorb);
+	// World-space bathymetry keeps the shelf attached to the seabed as the
+	// camera rotates. Fade the outer grid into open water before its cutoff.
+	vec2 edge_distance = min(luv,1.0-luv)*lake_rect.zw;
+	float offshore = 1.0-smoothstep(0.0,26.0,min(edge_distance.x,edge_distance.y));
+	float bed = mix(texture(depth_map,luv).g*24.0,24.0,offshore);
+	float shelf = smoothstep(.4,6.0,bed+(h0-.5)*1.3);
+	vec3 lagoon = mix(shallow_color,vec3(.027,.40,.333),.38+.55*tropical);
+	vec3 shelf_blue = mix(vec3(.013,.116,.159),vec3(.012,.218,.231),tropical);
+	vec3 water = mix(lagoon,shelf_blue,shelf);
+	water = mix(water,deep_color+vec3(.005,.027,.059),smoothstep(5.0,18.0,bed));
+	water *= .93+.16*noise(world_pos.xz*.0027);
+	float caustic = 1.0-smoothstep(.01,.09,abs(h0-.50));
+	water += vec3(.044,.085,.065)*caustic*(1.0-shelf)*near_chop;
+	vec3 seen = mix(behind * vec3(.62,.83,.82), water, absorb);
+	float grazing = pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),4.0);
+	seen = mix(seen,vec3(.37,.55,.70),grazing*.64);
 	// Light shining through the thin crest of a wave: a green-turquoise glow on the swell's tops, strongest in deep water.
 	seen += vec3(0.02, 0.10, 0.10) * smoothstep(0.55, 1.0, crest) * smoothstep(1.0, 6.0, depth) * (1.0 - smoothstep(35.0, 110.0, length(VERTEX)));   // near only: from afar the swell would draw stripes
 
@@ -106,10 +125,6 @@ void fragment() {
 	}
 
 	// Lakes are still water: darker and clearer, and no surf at their shores.
-	vec2 luv = (world_pos.xz - lake_rect.xy) / lake_rect.zw;
-	float lake = (luv.x >= 0.0 && luv.y >= 0.0 && luv.x <= 1.0 && luv.y <= 1.0) ? texture(lake_tex, luv).r : 0.0;
-	// A lake takes its own colour from its depth: clear turquoise over the sandy shallows, a deep blue-green in the middle, with the
-	// bed still showing through near the shore.
 	float lake_depth = smoothstep(0.0, 3.2, depth);
 	vec3 lake_water = mix(vec3(0.15, 0.48, 0.47), vec3(0.02, 0.14, 0.25), lake_depth);
 	float see_bed = (1.0 - smoothstep(0.0, 1.4, depth)) * 0.4;
@@ -118,7 +133,9 @@ void fragment() {
 	// Shore foam: a thin broken line at the waterline with lacy streaks behind it.
 	float band = 1.0 - smoothstep(0.0, foam_width * mix(1.0, 0.35, lake), depth);
 	float lace = noise(world_pos.xz * 0.05 + vec2(TIME * 0.01, 0.0));
-	float foam = smoothstep(0.5, 0.75, lace + band * 0.45) * band;
+	float wash = .34+.14*sin(TIME*1.85+h0*7.0)+.12*(lace-.5);
+	float breaker = 1.0-smoothstep(.025,.16,abs(depth-wash));
+	float foam = smoothstep(.39,.72,lace+band*.41)*band + breaker*.53*(1.0-lake);
 	// Broken surf, not a solid white outline drawn around every coastline.
 	float breakup = mix(0.25, 1.0, smoothstep(0.38, 0.65, lace));
 	foam = clamp(foam + pow(band, 6.0) * 0.25, 0.0, 1.0) * breakup * mix(0.78, 0.3, lake);
@@ -133,8 +150,8 @@ void fragment() {
 	float fog = fog_at(world_pos.xz);   // fog of war
 	ALBEDO = vec3(0.92, 0.95, 0.95) * foam * (1.0 - fog);
 	EMISSION = seen * (1.0 - foam) * (1.0 - fog);
-	ROUGHNESS = mix(0.035, 0.6, foam);
+	ROUGHNESS = mix(.18-.06*near_chop, .65, foam);
 	METALLIC = 0.0;
-	SPECULAR = 0.55 * (1.0 - fog);
+	SPECULAR = 0.35 * (1.0 - fog);
 	ALPHA = 1.0;
 }

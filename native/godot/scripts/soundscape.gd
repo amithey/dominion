@@ -191,9 +191,9 @@ func surface(pos: Vector3) -> String:
 	var h: float = w.height_at(pos.x,pos.z) - float(w.map.seaLevel)
 	if h <= 0.08:
 		return "water"
-	if w.ambience != null and w.ambience.winter > .52:
+	if w.ambience != null and w.ambience.winter*w.climate.y > .52:
 		return "snow"
-	if h < .9:
+	if h < .9 or w.soil_at(pos.x,pos.z).r > .78:
 		return "sand"
 	if w.track_at(pos.x,pos.z) > .4:
 		return "stone"
@@ -300,7 +300,7 @@ func scan() -> void:
 		var ambient := "grove"
 		if w.is_water(focus,0):
 			ambient = "river"
-		elif w.ambience != null and w.ambience.winter > .52:
+		elif w.ambience != null and w.ambience.winter*w.climate.y > .52:
 			ambient = "frost"
 		elif w.ambience != null and w.ambience.dusk > .4:
 			ambient = "night"

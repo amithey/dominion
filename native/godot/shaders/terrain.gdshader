@@ -45,6 +45,8 @@ varying vec3 world_pos;
 varying vec3 world_normal;
 varying vec4 weights;               // grass, dirt, sand, rock
 varying float macro;
+varying vec3 ecology;
+global uniform float leaf_turn;
 
 float noise(vec2 p) { return textureLod(noise_tex, p, 0.0).r; }
 float map_height(vec2 p) {
@@ -61,6 +63,7 @@ void vertex() {
 	vec2 p = world_pos.xz;
 	float h = world_pos.y - sea_level;
 	float slope = 1.0 - world_normal.y;
+	ecology = COLOR.rgb;
 	macro = noise(p * 0.0035);
 	float detail = noise(p * 0.021 + 0.31);
 	float sand = 1.0 - smoothstep(0.45, 1.5, h + (detail - 0.5) * 1.6);
@@ -77,6 +80,9 @@ void vertex() {
 		rock = max(rock, smoothstep(0.22, 0.32, broad + (detail - 0.5) * 0.05) * 0.95);
 	}
 	rock *= 1.0 - sand * 0.7;
+	float parched = smoothstep(.62,.93,ecology.r);
+	sand = max(sand,parched*(.6+.36*detail)*(1.0-rock));
+	dirt = max(dirt,ecology.g*.62 + parched*.45);
 	dirt *= (1.0 - rock) * (1.0 - sand);
 	weights = vec4(max(0.0, 1.0 - sand - rock - dirt), dirt, sand, rock);
 }
@@ -105,7 +111,12 @@ void fragment() {
 	vec2 p = world_pos.xz;
 	float nd = 1.0 - smoothstep(35.0, 115.0, length(VERTEX));
 	vec3 n = normalize(world_normal);
-	vec4 w = weights / max(weights.x + weights.y + weights.z + weights.w, 0.001);
+	// Keep drainage boundaries irregular even where the mesh is coarse.
+	float moisture = 1.0-ecology.r;
+	float edge = texture(noise_tex,p*.028).r-.5;
+	float brush = texture(noise_tex,p*.005+vec2(.13,.36)).r;
+	vec4 w = max(weights + (weights*(1.0-weights))*vec4(-1.0,.9,1.1,1.5)*edge,vec4(0));
+	w /= max(dot(w,vec4(1.0)),.001);
 	vec3 albedo = vec3(0.0);
 	vec3 wn = vec3(0.0);
 	const vec3 X = vec3(1, 0, 0);
@@ -123,7 +134,8 @@ void fragment() {
 			+ to_world(two_scale_normal(rock_normal, world_pos.xy, nd), n, X, vec3(0, 1, 0)) * blend.z;
 		// Hillsides read as pale, warm stone, not as a dark smudge from above: the photograph is darkened by its
 		// own shading, so it is lifted and drawn toward a limestone tone (rock faces away from the sun stay readable).
-		vec3 stone = mix(rock * vec3(1.8, 1.65, 1.45), vec3(0.50, 0.45, 0.38), 0.38);
+		vec3 stone = rock * mix(vec3(1.28,1.37,1.48),vec3(1.85,1.47,1.1),smoothstep(.21,.76,brush));
+		stone *= .82+.31*smoothstep(.34,.66,macro+edge*.29);
 		albedo += stone * w.w;
 		wn += rn * w.w;
 	}
@@ -134,20 +146,24 @@ void fragment() {
 	// Bare earth and worn ground: warmer and lighter than the grey photograph, so a hillside reads as
 	// dry soil between the grass and the stone and never as a dark smear.
 	albedo = mix(albedo, albedo * vec3(1.5, 1.32, 1.08), w.y * 0.85);
-	vec3 meadow = mix(vec3(0.24, 0.34, 0.18), vec3(0.38, 0.42, 0.24), smoothstep(0.32, 0.68, macro));
-	albedo = mix(albedo, meadow, w.x * (1.0 - nd) * 0.48);
-	// The grass photo is a bright spring lime; pull it toward a deeper summer green.
-	albedo = mix(albedo, albedo * vec3(0.86, 0.87, 0.76), w.x);
-	albedo *= mix(0.8, 1.1, macro);
-	albedo = mix(albedo, albedo * vec3(1.06, 1.0, 0.84), smoothstep(0.55, 0.75, noise(p * 0.0017 + 0.13)) * w.x);
+	// Large fields keep their colour from tactical to strategic distance.
+	float arid = smoothstep(.12,.78,ecology.r+edge*.15+(brush-.5)*.36+leaf_turn*.14);
+	vec3 meadow = mix(vec3(.074,.19,.103),vec3(.37,.294,.105),arid);
+	float lightness = dot(albedo,vec3(.24,.66,.10));
+	albedo = mix(albedo,meadow*(.44+lightness*2.8),w.x*(.59+.30*(1.0-nd)));
+	albedo *= mix(vec3(1),vec3(1.5,1.19,.82),w.z);
+	albedo *= mix(.72,1.13,smoothstep(.15,.83,macro*.58+brush*.42));
+	float litter = smoothstep(.06,.95,ecology.g+edge*.21)*(1.0-w.z);
+	albedo *= mix(vec3(1),vec3(.59,.52,.42),litter);
+	albedo *= 1.0-.21*smoothstep(.51,.84,ecology.b);
+	albedo *= mix(vec3(1),vec3(.85,1.04,.93),moisture*w.x);
 
-	// Dirt tracks (tracks.gd): the grass worn through to pale earth, with two darker ruts and a ragged edge.
 	{
 		vec2 tuv = (p - tracks_rect.xy) / tracks_rect.zw;
 		float tr = (tuv.x >= 0.0 && tuv.y >= 0.0 && tuv.x <= 1.0 && tuv.y <= 1.0) ? texture(tracks_tex, tuv).r : 0.0;
 		float ragged = noise(p * 0.35);
 		tr = smoothstep(0.2 + ragged * 0.16, 0.6, tr) * (1.0 - smoothstep(1.2, 3.5, world_pos.y - sea_level) * 0.0);
-		vec3 earth = mix(vec3(0.46, 0.38, 0.27), vec3(0.58, 0.5, 0.37), noise(p * 0.12));
+		vec3 earth = mix(vec3(0.23, 0.156, 0.086), vec3(0.41, 0.316, 0.192), noise(p * 0.12));
 		albedo = mix(albedo, earth * (0.8 + 0.3 * macro), tr * 0.78 * step(sea_level + 0.5, world_pos.y));
 	}
 
@@ -157,11 +173,13 @@ void fragment() {
 
 	// Wet band just above the water and a darker, smoother seabed below it.
 	float h = world_pos.y - sea_level;
-	float wet = 1.0 - smoothstep(0.0, 0.7, h);
-	albedo *= mix(1.0, 0.62, wet);
+	float wet = 1.0 - smoothstep(.04,.51,h + edge*.17);
+	float lip = (1.0-smoothstep(.45,1.28,h))*w.z;
+	albedo = mix(albedo,vec3(.60,.445,.251)*(.38+1.55*lightness+edge*.19),lip*.71);
+	albedo *= mix(1.0, 0.48, wet);
 	// Restrained mineral strata on steep stone, using existing macro/noise.
-	float strata = sin(world_pos.y * 1.6 + macro * 9.0) * 0.5 + 0.5;
-	albedo *= 1.0 - w.w * (1.0 - n.y) * strata * 0.14;
+	float strata = sin(world_pos.y * 2.8 + macro * 6.0 + edge*.65) * 0.5 + 0.5;
+	albedo *= 1.0 - w.w * (.06 + .24*(1.0 - n.y)) * strata;
 
 	// Winter: snow on flat ground above the shore, patchy at first, then whole. It lies under the territory
 	// and building overlays below, so the borders and the verdicts stay readable in snow.
@@ -237,11 +255,11 @@ void fragment() {
 		float e2 = 1.5;
 		vec2 q1 = p * 0.045;
 		vec2 q2 = p * 0.13;
-		float a0 = noise(q1) * 0.82 + noise(q2) * 0.18;
+		float a0 = noise(q1) * 0.7 + noise(q2) * 0.3;
 		float ax = noise(q1 + vec2(e2 * 0.045, 0.0)) * 0.7 + noise(q2 + vec2(e2 * 0.13, 0.0)) * 0.3;
 		float az = noise(q1 + vec2(0.0, e2 * 0.045)) * 0.7 + noise(q2 + vec2(0.0, e2 * 0.13)) * 0.3;
 		float amount = (w.x + w.y * 0.8) * (1.0 - smoothstep(0.15, 0.3, 1.0 - n.y)) * (1.0 - smoothstep(180.0, 420.0, length(VERTEX)));
-		wn = normalize(wn) + vec3((a0 - ax), 0.0, (a0 - az)) * 2.1 * amount;
+		wn = normalize(wn) + vec3((a0 - ax), 0.0, (a0 - az)) * 1.08 * amount;
 	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(wn), 0.0)).xyz);
 }

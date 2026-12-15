@@ -31,6 +31,7 @@ var _ack: AudioStreamPlayer
 var _industry_mat: ParticleProcessMaterial
 var _home_mat: ParticleProcessMaterial
 var _puff: QuadMesh
+var snow_factor := 1.0
 var winter := 0.0
 var dusk := 0.0
 var _base_sun_color := Color.WHITE
@@ -50,12 +51,15 @@ var _nature_mix := 0.0
 
 func _init(world: Node) -> void:
 	w = world
+	if w.get("climate") != null:
+		snow_factor = w.climate.y
 
 func _ready() -> void:
 	# The renderer keeps a global between scenes: a new match or a summer save
 	# must not inherit the last match's snow.
 	winter = snow_at(float(w.game_time))
-	RenderingServer.global_shader_parameter_set("winter", winter)
+	RenderingServer.global_shader_parameter_set("leaf_turn",0.0)
+	RenderingServer.global_shader_parameter_set("winter", winter*snow_factor)
 	_industry_mat = _smoke_material(Color(0.62, 0.61, 0.6, 0.55), 1.6, 2.8, 5.0)
 	_home_mat = _smoke_material(Color(0.78, 0.77, 0.76, 0.35), 0.5, 1.2, 3.0)
 	var tex: Texture2D = preload("res://scripts/effects.gd").cloud_texture()   # a torn puff, as battle smoke
@@ -130,12 +134,15 @@ func update(delta: float) -> void:
 	var s := snow_at(float(w.game_time))
 	if absf(s - winter) > 0.004:
 		winter = s
-		RenderingServer.global_shader_parameter_set("winter", winter)
+		RenderingServer.global_shader_parameter_set("winter", winter*snow_factor)
 	_scan += delta
 	if _scan >= 1.0:
 		_scan = 0.0
 		_update_plumes()
 	_update_flocks(delta)
+	var age := fmod(float(w.game_time),YEAR)
+	var autumn := smoothstep(345,460,age)*(1.0-smoothstep(515,595,age))
+	RenderingServer.global_shader_parameter_set("leaf_turn",autumn*snow_factor)
 	_update_lighting_and_windows(delta)
 	_update_soundscape(delta)
 	for r in _rings.duplicate():
@@ -477,7 +484,7 @@ func _update_soundscape(delta: float) -> void:
 	var war_tension := float(w.audio._war_tension) if w.get("audio") != null else 0.0
 	var city_density := clampf(float(_near_buildings) / 4.0, 0.0, 1.0)
 	var want_city := zoom_close * city_density * (1.0 - clampf(float(_near_fires) * 0.5, 0.0, 0.7))
-	var want_nature := zoom_close * (1.0 - city_density * 0.85) * (1.0 - battle_mix * 0.85) * (1.0 - winter * 0.6)
+	var want_nature := zoom_close * (1.0 - city_density * 0.85) * (1.0 - battle_mix * 0.85) * (1.0 - winter * snow_factor * 0.6)
 	var want_crisis := maxf(zoom_close * clampf(float(_near_fires), 0.0, 1.0), maxf(battle_mix * 0.85, war_tension * 0.25))
 	var want_strat := zoom_far
 

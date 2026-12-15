@@ -72,6 +72,8 @@ const SHIP_LENGTH := {"gunboat": 7.5, "corvette": 10.5, "destroyer": 15.0, "subm
 const DEEP := -1.2   # water at least this deep (below sea level) carries a ship
 
 var map: Dictionary
+var climate := Vector3(.35,.86,.32)
+var terrain_field := PackedColorArray()
 var heights := PackedFloat32Array()
 var grid_size := 0
 var grid_origin := Vector2.ZERO
@@ -694,6 +696,11 @@ func apply_quality() -> void:
 
 # ---------------------------------------------------------------- terrain
 
+func soil_at(x: float, z: float) -> Color:
+	var c := clampi(roundi((x-grid_origin.x)/grid_step),0,grid_size-1)
+	var r := clampi(roundi((z-grid_origin.y)/grid_step),0,grid_size-1)
+	return terrain_field[r*grid_size+c]
+
 ## How worn the ground is at (x, z) by the dirt tracks (0 grass .. 1 bare).
 func track_at(x: float, z: float) -> float:
 	if tracks_mask.is_empty():
@@ -721,6 +728,9 @@ func normal_at(x: float, z: float) -> Vector3:
 	return Vector3(height_at(x - e, z) - height_at(x + e, z), 2.0 * e, height_at(x, z - e) - height_at(x, z + e)).normalized()
 
 func build_terrain() -> void:
+	var landscape := preload("res://scripts/landscape.gd")
+	climate = landscape.climate(match_config.get("map","island"))
+	terrain_field = landscape.field(self)
 	var n := grid_size
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -748,6 +758,7 @@ func build_terrain() -> void:
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = terrain_field
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -772,6 +783,7 @@ func build_sea() -> void:
 	var plane: ArrayMesh = preload("res://scripts/sea_mesh.gd").build(float(map.mapSize) * 0.5, 2100.0)
 	var material := ShaderMaterial.new()
 	material.shader = load("res://shaders/water.gdshader")
+	material.set_shader_parameter("tropical",climate.z)
 	material.set_shader_parameter("noise_tex", noise_texture)
 	sea_node = MeshInstance3D.new()
 	sea_node.mesh = plane
@@ -783,11 +795,12 @@ func build_sea() -> void:
 	material.set_shader_parameter("lake_rect", Vector4(grid_origin.x, grid_origin.y, grid_size * grid_step, grid_size * grid_step))
 	# Where the swell must die down: over land, lakes and water shallower than 1.5 m.
 	var calm := PackedByteArray()
-	calm.resize(heights.size())
+	calm.resize(heights.size()*2)
 	for i in range(heights.size()):
 		var depth: float = float(map.seaLevel) - heights[i]
-		calm[i] = int(clampf(1.0 - (depth - 0.3) / 1.2, 0.0, 1.0) * 255.0) if lake_mask[i] == 0 else 255
-	material.set_shader_parameter("depth_map", ImageTexture.create_from_image(Image.create_from_data(grid_size, grid_size, false, Image.FORMAT_R8, calm)))
+		calm[2*i+1] = roundi(clampf(depth/24.0,0.0,1.0)*255.0)
+		calm[2*i] = int(clampf(1.0 - (depth - 0.3) / 1.2, 0.0, 1.0) * 255.0) if lake_mask[i] == 0 else 255
+	material.set_shader_parameter("depth_map", ImageTexture.create_from_image(Image.create_from_data(grid_size, grid_size, false, Image.FORMAT_RG8, calm)))
 	sea_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sea_node.name = "Sea"
 	add_child(sea_node)
@@ -833,7 +846,7 @@ func build_environment() -> void:
 	env.glow_hdr_threshold = 1.35   # (only the sun's glints bloom, not the whole sea)
 	env.fog_enabled = true
 	env.fog_light_color = Color("b3c7d3")
-	env.fog_density = 0.0005
+	env.fog_density = 0.00036
 	env.fog_aerial_perspective = 0.45  # distant land takes on the sky's blue: depth
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
@@ -878,6 +891,7 @@ func mesh_transform(root: Node3D, node: Node3D) -> Transform3D:
 ## near the camera. Shrubs, ferns, logs, reeds and pebbles are Blender models (env_ground.gd).
 func build_grass() -> void:
 	var Cards := preload("res://scripts/foliage_cards.gd")
+	Cards.material("grass").set_shader_parameter("weather",noise_texture)
 	var high: bool = quality == "high"
 	var density := 0.5 if high else 0.34
 	var reach := 110.0 if high else 75.0
@@ -887,7 +901,6 @@ func build_grass() -> void:
 	var cell := 32.0
 	var per_cell := int(cell * cell * density)
 	var sea := float(map.seaLevel)
-	var green_cells := [0, 2, 5, 7, 9, 0, 5, 7]   # the green tufts of the atlas; the tan and wheat ones are the minority
 	var cx := -half
 	while cx < half:
 		var cz := -half
@@ -899,15 +912,20 @@ func build_grass() -> void:
 				var y := height_at(x, z)
 				var flat: bool = normal_at(x, z).y >= 0.94
 				var yaw := rng.randf() * TAU
-				if y < 1.8 or not flat or track_at(x, z) > 0.25:
+				if y < sea + 1.15 or not flat or track_at(x, z) > 0.25:
 					continue
 				var r := rng.randf()
-				var dry: float = clampf(noise_texture.noise.get_noise_2d(x * 0.55, z * 0.55) * 1.6 + 0.2, 0.0, 1.0)
-				var grass_cell: int = green_cells[rng.randi() % green_cells.size()] if (dry < 0.62 or rng.randf() < 0.5) else rng.randi() % 12
-				if r < 0.06:
-					spots.flowers.append({"pos": Vector3(x, y - 0.05, z), "scale": rng.randf_range(1.0, 1.6), "yaw": yaw, "cell": rng.randi() % Cards.cell_count("flowers"), "tone": rng.randf()})
+				var soil := soil_at(x,z)
+				var dry := soil.r
+				var tuft := smoothstep(-.52,.52,noise_texture.noise.get_noise_2d(x*6.0,z*6.0))
+				if r < smoothstep(.62,1.0,dry)*.93 or soil.g>.76 and tuft<.5:
+					continue
+				var size := lerpf(.62,1.42,tuft)*(1.0-.43*dry)
+				var tone := clampf(.45*tuft+.55*rng.randf(),0,1)
+				if r > .95 and tuft > .42 and dry < .68:
+					spots.flowers.append({"pos": Vector3(x, y - 0.05, z), "scale": size*rng.randf_range(.72, 1.16), "yaw": yaw, "cell": rng.randi() % Cards.cell_count("flowers"), "tone": tone, "dry": dry})
 				else:
-					spots.grass.append({"pos": Vector3(x, y - 0.05, z), "scale": rng.randf_range(1.0, 1.8), "yaw": yaw, "cell": grass_cell % Cards.cell_count("grass"), "tone": rng.randf()})
+					spots.grass.append({"pos": Vector3(x, y - 0.05, z), "scale": size*rng.randf_range(.85, 1.45), "yaw": yaw, "cell": 0, "tone": tone, "dry": dry})
 			for kind in spots:
 				var list: Array = spots[kind]
 				if list.size() < (6 if kind == "grass" else 1):
@@ -916,6 +934,7 @@ func build_grass() -> void:
 				node.set_meta("cell_center", Vector2(cx + cell * 0.5, cz + cell * 0.5))
 				node.visibility_range_end = reach * (0.8 if kind == "flowers" else 1.0)
 				node.visibility_range_end_margin = 12.0
+				node.material_override.set_shader_parameter("far_fade_start",node.visibility_range_end)
 				add_child(node)
 				grass_nodes.append(node)
 				var gk := Vector2i(floori((cx + cell * 0.5) / 32.0), floori((cz + cell * 0.5) / 32.0))

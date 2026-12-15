@@ -17,6 +17,8 @@ uniform vec3 far_color : source_color = vec3(0.30, 0.38, 0.17);
 
 varying float cell;
 varying float tone;
+varying float aridity;
+global uniform float leaf_turn;
 varying float height01;
 varying float distance_to_camera;
 
@@ -28,6 +30,7 @@ void vertex() {
 	fog_xz = origin.xz;
 	cell = INSTANCE_CUSTOM.x;
 	tone = INSTANCE_CUSTOM.y;
+	aridity = INSTANCE_CUSTOM.z;
 	height01 = 1.0 - UV.y;
 	float phase = origin.x * 0.09 + origin.z * 0.07;
 	float gust = sin(TIME * 1.4 + phase) * 0.65 + sin(TIME * 3.1 + phase * 2.0) * 0.25;
@@ -44,20 +47,22 @@ vec2 atlas_uv(vec2 uv) {
 
 void fragment() {
 	vec4 t = texture(atlas, atlas_uv(UV));
-	ALPHA = t.a;
+	float fade = smoothstep(far_fade_start*.62, far_fade_start*1.1, distance_to_camera);
+	ALPHA = t.a*(1.0-.56*fade);
 	ALPHA_SCISSOR_THRESHOLD = cut;
 	ALPHA_ANTIALIASING_EDGE = 0.25;
 	ALPHA_TEXTURE_COORDINATE = atlas_uv(UV) * vec2(textureSize(atlas, 0));
-	vec3 c = t.rgb * tint * mix(0.86, 1.1, tone);
+	vec3 c = t.rgb * tint * mix(.83, 1.16, tone);
 	// Darker toward the roots, lighter at the tips: depth inside a clump.
-	c *= mix(0.72, 1.06, smoothstep(0.0, 0.8, height01));
+	c *= mix(0.58, 1.16, smoothstep(0.0, 0.86, height01));
+	c *= mix(vec3(.69,.93,.82),vec3(1.5,.94,.58),smoothstep(.25,.85,aridity+leaf_turn*.25));
 	float far = smoothstep(far_fade_start, far_fade_start + 45.0, distance_to_camera);
 	c = mix(c, far_color * mix(0.9, 1.1, tone), far * 0.55);
 	c = snowy(c, winter * snow_amount * (0.4 + 0.6 * height01));
 	ALBEDO = c * (1.0 - fog_at(fog_xz));
 	NORMAL_MAP = texture(atlas_normal, atlas_uv(UV)).rgb;
 	NORMAL_MAP_DEPTH = 0.6;
-	BACKLIGHT = ALBEDO * 0.45;
+	BACKLIGHT = ALBEDO * 0.6;
 	ROUGHNESS = 0.78;
 	SPECULAR = 0.2;
 }

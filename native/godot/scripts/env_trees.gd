@@ -8,9 +8,9 @@ extends RefCounted
 const DIR := "res://assets/art/blender/env/"
 const NEAR_END := 58.0
 const FAR_BEGIN := 135.0
-const SPECIES := {"birch": 3, "oak": 3, "pine": 3, "spruce": 3, "poplar": 2, "willow": 2, "dead": 2}
+const SPECIES := {"palm": 2, "birch": 3, "oak": 3, "pine": 3, "spruce": 3, "poplar": 2, "willow": 2, "dead": 2}
 ## How tall the tree at scale 1 stands (metres); the map's own scale (1.1 to 1.6) comes on top.
-const HEIGHT := {"birch": 7.5, "oak": 8.0, "pine": 10.5, "spruce": 11.0, "poplar": 11.0, "willow": 7.5, "dead": 6.0}
+const HEIGHT := {"palm": 9.2, "birch": 7.5, "oak": 8.0, "pine": 10.5, "spruce": 11.0, "poplar": 11.0, "willow": 7.5, "dead": 6.0}
 ## Species by height above the sea (metres), each with its weight.
 const BANDS := [
 	[1.8, [["willow", 3], ["poplar", 3], ["oak", 3], ["birch", 1]]],
@@ -147,6 +147,14 @@ static func build(w: Node) -> void:
 					all.append({"x": ex, "z": ez, "scale": float(t.scale) * 0.75, "species": sp})
 	all.append_array(_woods(w))
 	for t in all:
+		# Change silhouettes after the companion pass to retain the same clearance keys.
+		if w.climate.z > .5 and t.species != "dead":
+			var h: float = w.height_at(t.x,t.z)-float(w.map.seaLevel)
+			var roll := _hash(t.x,t.z,33)
+			if h < 8.5 and roll < (.83 if h<3.0 else .49):
+				t.species = "palm"
+			elif w.climate.x>.8 and roll>.86:
+				t.species = "dead"
 		var variants: int = SPECIES[t.species]
 		var v := 1 + int(absf(t.x * 7.0 + t.z * 13.0)) % variants
 		var key := "%s_%d|%d|%d" % [t.species, v, floori(t.x / 96.0), floori(t.z / 96.0)]
@@ -157,7 +165,7 @@ static func build(w: Node) -> void:
 		var model: String = "tree_" + str(key).get_slice("|", 0)
 		var list: Array = cells[key]
 		for level in [0, 1, 2]:
-			var ps := parts(model + ["", "_mid", "_far"][level], w)
+			var ps := preload("res://scripts/palm.gd").parts(int(model.right(1)),level) if model.begins_with("tree_palm_") else parts(model + ["", "_mid", "_far"][level], w)
 			for part in ps:
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -172,7 +180,12 @@ static func build(w: Node) -> void:
 					var basis := lean * Basis(Vector3.UP, spin).scaled(Vector3(size, size * (0.92 + fposmod(absf(t.x), 0.16)), size))
 					mm.set_instance_transform(i, Transform3D(basis, Vector3(t.x, w.height_at(t.x, t.z) - 0.15, t.z)) * part.local)
 					var shade := fposmod(sin(t.x * 5.3 + t.z * 1.7) * 43758.5453, 1.0)
-					mm.set_instance_custom_data(i, Color(0.45 + shade * 0.1, 0.5 + shade * 0.08, 0.45, 1.0))
+					var evergreen: bool = t.species in CONIFERS or t.species=="palm"
+					var tint := Color(.46,.57,.56) if evergreen else Color(.47,.55,.42)
+					tint.r += (shade-.48)*.25 + float(w.climate.x)*.11
+					tint.g += (shade-.45)*.12
+					tint.a = 0.0 if evergreen else .45+.55*shade
+					mm.set_instance_custom_data(i,tint)
 					var spot := Vector2(t.x, t.z)
 					if not w.tree_parts.has(spot):
 						w.tree_parts[spot] = []

@@ -7,6 +7,8 @@ render_mode cull_disabled, diffuse_burley;
 uniform bool bark = false;
 
 varying vec3 tint;
+global uniform float leaf_turn;
+varying float deciduous;
 varying vec3 local;       // the tree's own coordinates, for the leaf clumps
 varying float facing_up;  // crowns facing the sky catch the light; the undersides sit in shade
 
@@ -22,6 +24,7 @@ void vertex() {
 	vec3 world_offset = vec3(gust * 0.0045 * height * height, 0.0, gust * 0.0025 * height * height);
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * world_offset;
 	tint = INSTANCE_CUSTOM.rgb;
+	deciduous = INSTANCE_CUSTOM.a;
 	local = VERTEX;
 	facing_up = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y * 0.5 + 0.5;
 }
@@ -37,7 +40,11 @@ void fragment() {
 		vec3 cell = floor(local * vec3(6.0, 5.0, 6.0));
 		float clump = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
 		c *= (0.88 + 0.24 * clump) * 0.78;
-		c *= mix(0.7, 1.08, facing_up);
+		c *= mix(.58,1.19,facing_up);
+		float lightness = dot(c,vec3(.25,.63,.12));
+		vec3 leaf = mix(vec3(1.58,.76,.18),vec3(1.9,.37,.08),smoothstep(.53,.96,deciduous));
+		c = mix(c,leaf*lightness,leaf_turn*deciduous);
+		c *= mix(vec3(.82,.97,1.12),vec3(1.08,1.02,.91),facing_up);
 		ALBEDO = snowy(c * mix(vec3(1.0), tint * 2.0, 0.6), winter * facing_up * 0.6) * (1.0 - fog_at(fog_xz));
 		BACKLIGHT = ALBEDO * 0.35;
 		ROUGHNESS = 0.8;

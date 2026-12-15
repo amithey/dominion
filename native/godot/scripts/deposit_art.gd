@@ -44,6 +44,8 @@ func build(type: String, at: Vector3, spin: float) -> Node3D:
 	_site = at
 	_turn = Basis(Vector3.UP, spin)
 	_conform = not water
+	if not water:
+		root.add_child(_apron(type,at))
 	var blend := _blender_body(type, at)
 	if blend != null:
 		root.add_child(blend)
@@ -372,6 +374,42 @@ func _mesh_for(type: String) -> ArrayMesh:
 
 ## The ground of the site: an irregular disc of the deposit's own earth,
 ## laid on the terrain so it reads from far away.
+## A loose crescent of fragments on the seam between deposit and soil.
+## One close-range surface attached to the deposit so fog and depletion hide it.
+func _apron(type: String, at: Vector3) -> MeshInstance3D:
+	var st := _begin()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector2(at.x,at.z))
+	var tint: Color = {"iron":Color("bb6e48"),"gold":Color("ba9563"),"diamond":Color("626c78"),
+		"silicon":Color("aeb9bc"),"uranium":Color("938854")}.get(type,Color("716b5e"))
+	var seam := rng.randf()*TAU
+	var populated := false
+	for i in 21:
+		var a := seam + rng.randf_range(-2.5,2.5)
+		var r := rng.randf_range(4.1,6.6)
+		var size := rng.randf_range(.14,.54)*(1.3-(r-4.1)*.28)
+		var p := Vector3(cos(a)*r,0,sin(a)*r)
+		var wp := at + _turn*p
+		if world.height_at(wp.x,wp.z) < world.map.seaLevel:
+			continue
+		populated = true
+		p.y = _ground(p)-.035
+		var top := p+Vector3(size*.25,size*.75,size*.11)
+		var shade := tint.lerp(Color("8f8475"),rng.randf()*.76)
+		for j in 5:
+			var angle := TAU*j/5.0
+			for v in [top,p+Vector3(cos(angle)*size,-.18,sin(angle)*size*.75),
+					p+Vector3(cos(angle+TAU/5)*size,-.18,sin(angle+TAU/5)*size*.75)]:
+				st.set_color(shade)
+				st.add_vertex(v)
+	var node := MeshInstance3D.new()
+	if populated:
+		node.mesh = _commit(st,_mat("fragments",func(): return _painted()))
+	node.visibility_range_end = 94
+	node.visibility_range_end_margin = 10
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
 func _patch(at: Vector3, spin: float, type: String) -> MeshInstance3D:
 	# Tints over the soil texture (which is mid-brown), so lighter than the look.
 	var colour: Color = {"oil": Color("15130f"), "iron": Color("d0805a"), "gold": Color("e8d8a8"),
@@ -397,11 +435,11 @@ func _patch(at: Vector3, spin: float, type: String) -> MeshInstance3D:
 		var wp: Vector3 = at + turn * p
 		# Lifted a little more on steep ground, where the drawn terrain and the
 		# height function part by more than on the flat.
-		var lift: float = 0.14 + (1.0 - world.normal_at(wp.x, wp.z).y) * 2.0
+		var lift: float = 0.075 + (1.0 - world.normal_at(wp.x, wp.z).y) * 1.1
 		return Vector3(p.x, world.height_at(wp.x, wp.z) - centre_y + lift, p.z)
 	var tint := func(ring: int) -> Color:
 		var f := float(ring) / rings
-		return Color(colour, 0.95 if type == "oil" and f < 0.99 else clampf((1.0 - f) * 2.2, 0.0, 0.92))
+		return Color(colour, (1.0-smoothstep(.35,1.0,f))*(.89 if type=="oil" else .96))
 	for ring in range(rings):
 		for i in range(n):
 			var a0: Vector3 = point.call(i, ring)
@@ -412,7 +450,8 @@ func _patch(at: Vector3, spin: float, type: String) -> MeshInstance3D:
 			var cb: Color = tint.call(ring + 1)
 			for v in [[a0, ca], [b0, cb], [b1, cb], [a0, ca], [b1, cb], [a1, ca]]:
 				st.set_color(v[1])
-				st.set_normal(Vector3.UP)
+				var wp: Vector3 = at+turn*v[0]
+				st.set_normal(world.normal_at(wp.x,wp.z))
 				st.add_vertex(v[0])
 	var mesh := st.commit()
 	var patch := MeshInstance3D.new()
@@ -425,7 +464,14 @@ func _patch(at: Vector3, spin: float, type: String) -> MeshInstance3D:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.roughness = 0.04 if type == "oil" else 0.95
 		m.metallic_specular = 0.9 if type == "oil" else 0.3
-		if type != "oil":
+		if type == "oil":
+			m.normal_enabled = true
+			m.normal_scale = .26
+			m.normal_texture = load("res://assets/terrain/dirt_normal.jpg")
+			m.uv1_triplanar = true
+			m.uv1_world_triplanar = true
+			m.uv1_scale = Vector3.ONE*.36
+		else:
 			# Real soil under the tint, so the site reads as disturbed ground, not paint.
 			m.albedo_texture = load("res://assets/terrain/dirt_color.jpg")
 			m.normal_enabled = true
@@ -489,11 +535,10 @@ func _pumpjack() -> Node3D:
 	drum.radial_segments = 16
 	tank.mesh = drum
 	tank.position = Vector3(-3.4, 1.3, -2.6)
+	tank.position.y += _ground(Vector3(-4.0,0,-1.2))
 	tank.material_override = _mat("tank", func():
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color("d9d4c7")
-		m.roughness = 0.5
-		m.metallic = 0.3
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/storage_drum.gdshader")
 		return m)
 	rig.add_child(tank)
 	var pipe := MeshInstance3D.new()
