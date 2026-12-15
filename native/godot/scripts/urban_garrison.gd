@@ -89,6 +89,8 @@ static func enter(w: Node, u: Dictionary, b: Dictionary) -> bool:
 	list.append(u)
 	b.garrison = list
 	u.garrison_building = b
+	if u.owner == 0 and w.get("audio") != null:
+		w.audio.scene_mix.cue("load","Selection")
 	if not u.has("pre_garrison_range"):
 		u.pre_garrison_range = float(u.range)
 	u.range = float(u.pre_garrison_range) * RANGE_BONUS
@@ -113,6 +115,8 @@ static func exit_unit(w: Node, u: Dictionary, b: Dictionary, idx := 0, emergency
 	u.erase("garrison_order")
 	if u.get("dead", false):
 		return
+	if u.owner == 0 and not emergency and w.get("audio") != null:
+		w.audio.scene_mix.cue("unload","Selection")
 	var centre: Vector3 = b.root.position if b != null and b.get("root") != null else u.node.position
 	var fp: float = float(b.get("footprint", 12.0)) if b != null else 10.0
 	var out_r := fp * 0.55 + 4.2

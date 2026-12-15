@@ -33,5 +33,7 @@ static func update(w: Node, delta: float) -> void:
 			if nation == null or nation.defeated or nation.money < cost: continue
 			nation.money -= cost
 		e.hp += amount
+		if w.get("audio") != null:
+			w.audio.scene_mix.repair_tick(e)
 		if e.get("is_building", false):
 			preload("res://scripts/building_fires.gd").sync_damage_state(w, e)

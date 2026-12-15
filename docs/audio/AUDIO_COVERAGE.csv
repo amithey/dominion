@@ -1,0 +1,189 @@
+object,id,profile,detail
+unit,worker,foot,surface
+unit,soldier,foot,surface
+unit,rocketSoldier,foot,surface
+unit,sniper,foot,surface
+unit,commando,foot,surface
+unit,tank,tank,tank
+unit,artillery,tank,tank
+unit,aaVehicle,tank,tank
+unit,samLauncher,vehicle,vehicle
+unit,helicopter,heli,heli
+unit,jet,jet,jet
+unit,bomber,jet,jet
+unit,drone,drone,drone
+unit,gunboat,ship,ship
+unit,submarine,sub,sub
+unit,destroyer,ship,ship
+unit,apc,vehicle,vehicle
+unit,mlrs,tank,tank
+unit,gunship,heli,heli
+unit,corvette,ship,ship
+unit,nuclearSub,sub,sub
+unit,fpvTeam,foot,surface
+unit,atgmTeam,foot,surface
+unit,manpads,foot,surface
+unit,medic,foot,surface
+unit,himars,vehicle,vehicle
+unit,ewVehicle,vehicle,vehicle
+unit,laserAD,vehicle,vehicle
+unit,abmLauncher,vehicle,vehicle
+unit,loiterer,drone,drone
+unit,stealthFighter,jet,jet
+unit,seaDrone,robot,robot
+unit,raptor,jet,jet
+unit,raider,jet,jet
+unit,df17,vehicle,vehicle
+unit,shahedLauncher,vehicle,vehicle
+unit,shahed,drone,drone
+unit,irisT,vehicle,vehicle
+unit,hpmVehicle,vehicle,vehicle
+unit,railgunShip,ship,ship
+unit,sixthGen,jet,jet
+unit,wingman,drone,drone
+unit,orca,sub,sub
+unit,tos1a,tank,tank
+unit,brahmos,vehicle,vehicle
+unit,aegisCruiser,ship,ship
+unit,akinci,drone,drone
+unit,harop,drone,drone
+unit,type45,ship,ship
+unit,k9,tank,tank
+unit,saudiThaad,vehicle,vehicle
+unit,superTucano,prop,prop
+unit,kcr60,ship,ship
+unit,interceptorDrone,drone,drone
+unit,heavyRocket,tank,tank
+unit,bushmaster,vehicle,vehicle
+unit,jf17,jet,jet
+unit,ctsGolden,foot,surface
+unit,shaheenDrone,drone,drone
+unit,suicideSquad,foot,surface
+unit,coastalDrone,drone,drone
+unit,mineLayer,tank,tank
+unit,mineClearer,tank,tank
+unit,recoveryVehicle,tank,tank
+unit,supplyTruck,vehicle,vehicle
+unit,decoy,vehicle,vehicle
+unit,counterBatteryRadar,vehicle,vehicle
+unit,coastalASM,vehicle,vehicle
+unit,aewc,jet,jet
+unit,ewJet,jet,jet
+unit,maritimePatrol,jet,jet
+unit,carrier,ship,ship
+unit,combatUGV,robot,robot
+unit,logisticsUGV,robot,robot
+unit,robotDog,robot,robot
+unit,heavyBomberDrone,drone,drone
+unit,heavyLift,heli,heli
+unit,navalHelicopter,heli,heli
+unit,asFrigate,ship,ship
+unit,landingShip,ship,ship
+unit,recoillessTeam,foot,surface
+unit,wheeledHowitzer,vehicle,vehicle
+unit,shortRangeSAM,vehicle,vehicle
+unit,machineGunTeam,foot,surface
+unit,mortarTeam,foot,surface
+unit,scoutTeam,foot,surface
+unit,ifv,tank,tank
+unit,heavyAPC,tank,tank
+unit,reconVehicle,vehicle,vehicle
+unit,directFire,vehicle,vehicle
+unit,towedHowitzer,vehicle,vehicle
+unit,attackJet,jet,jet
+unit,lightFighter,jet,jet
+unit,scoutHelicopter,heli,heli
+unit,missileBoat,ship,ship
+unit,carrierJet,jet,jet
+unit,carrierDrone,drone,drone
+building,hq,city,activity
+building,villageCenter,city,activity
+building,cityCenter,city,activity
+building,workerHouse,city,activity
+building,housing,city,activity
+building,residential,city,activity
+building,farm,grove,activity
+building,foodDepot,works,activity
+building,warehouse,works,activity
+building,extractor,works,activity
+building,powerPlant,grid,activity
+building,nuclearReactor,grid,activity
+building,market,city,activity
+building,port,harbor,activity
+building,cottage,city,activity
+building,apartments,city,activity
+building,luxuryVillas,city,activity
+building,techPark,grid,activity
+building,chipFab,grid,activity
+building,bank,city,activity
+building,cityHall,city,activity
+building,school,city,activity
+building,library,city,activity
+building,university,city,activity
+building,hospital,city,activity
+building,policeStation,city,activity
+building,lighthouse,harbor,activity
+building,worship,city,activity
+building,prison,city,activity
+building,embassy,city,activity
+building,stockExchange,city,activity
+building,railwayStation,works,activity
+building,fireStation,city,activity
+building,park,grove,activity
+building,stadium,city,activity
+building,tvStation,city,activity
+building,intelAgency,city,activity
+building,ammoDepot,works,activity
+building,barracks,city,activity
+building,tankFactory,works,activity
+building,helipad,heli,activity
+building,airfield,jet,activity
+building,shipyard,harbor,activity
+building,missileSilo,city,activity
+building,commandCenter,city,activity
+building,samSite,city,activity
+building,bunker,city,activity
+building,solarFarm,grid,activity
+building,oilRefinery,works,activity
+building,offshoreRig,harbor,activity
+building,fishingWharf,harbor,activity
+building,mountainMine,works,activity
+building,waterTreatment,grid,activity
+building,museum,city,activity
+building,courthouse,city,activity
+building,fishingPlatform,harbor,activity
+building,strategicComplex,city,activity
+building,specialLab,grid,activity
+building,aiDataCenter,grid,activity
+building,fusionCell,grid,activity
+nation,usa,en,system voice
+nation,china,zh,system voice
+nation,germany,de,system voice
+nation,iran,fa,system voice
+nation,russia,ru,system voice
+nation,india,hi,system voice
+nation,japan,ja,system voice
+nation,turkiye,tr,system voice
+nation,israel,he,system voice
+nation,uk,en,system voice
+nation,south_korea,ko,system voice
+nation,saudi,ar,system voice
+nation,brazil,pt,system voice
+nation,indonesia,id,system voice
+nation,ukraine,uk,system voice
+nation,north_korea,ko,system voice
+nation,egypt,ar,system voice
+nation,australia,en,system voice
+nation,pakistan,ur,system voice
+nation,iraq,ar,system voice
+nation,syria,ar,system voice
+nation,afghanistan,fa,system voice
+nation,yemen,ar,system voice
+nation,houthis,ar,system voice
+nation,ethiopia,am,system voice
+nation,nigeria,en,system voice
+nation,sudan,ar,system voice
+nation,south_sudan,en,system voice
+nation,france,fr,system voice
+nation,italy,it,system voice
+nation,netherlands,nl,system voice

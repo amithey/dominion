@@ -1018,6 +1018,8 @@ func _set_bus_volume(bus: String, v: float) -> void:
 	if i >= 0:
 		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.1) / 100.0) + _bus_trim(bus))
 		AudioServer.set_bus_mute(i, v <= 0.5)
+		if v <= .5 and bus in ["Master","Notifications"]:
+			world.audio.scene_mix.stop_speech()
 
 func _settings_graphics() -> void:
 	_setting("Quality", {"high": "Full effects: ambient occlusion, four shadow cascades, sharp at full resolution.", "balanced": "Lighter shadows and upscaling: smooth on most laptops.", "low": "Fewest effects, no grass: the fastest."}.get(world.quality, ""),
@@ -1034,11 +1036,54 @@ func _settings_graphics() -> void:
 		world.ui_scale = v
 		world.apply_ui_scale()))
 
+const Soundscape := preload("res://scripts/soundscape.gd")
+
+const MIX_BUSES := ["Music","SFX","Interface","Vehicles","Footsteps","Cities","Environment","Notifications"]
+const MIX_PRESETS := {
+	"Balanced":[75,85,80,85,95,85,90,90],
+	"Cinematic":[100,100,65,95,85,90,100,75],
+	"Strategic":[40,65,80,60,65,60,55,100],
+	"Headphones":[65,75,65,70,85,80,80,80],
+	"Night":[45,40,55,60,75,65,60,70]
+}
+
+func _apply_mix(preset: String) -> void:
+	for i in MIX_BUSES.size():
+		_set_bus_volume(MIX_BUSES[i],MIX_PRESETS[preset][i])
+
 func _settings_sound() -> void:
+	var presets := OptionButton.new()
+	presets.add_item("Custom")
+	for preset in MIX_PRESETS:
+		presets.add_item(preset)
+		var matches := true
+		for i in MIX_BUSES.size():
+			if _bus_volume(MIX_BUSES[i]) != MIX_PRESETS[preset][i]:
+				matches = false
+		if matches:
+			presets.select(presets.item_count-1)
+	presets.item_selected.connect(func(index):
+		if index > 0:
+			_apply_mix(presets.get_item_text(index))
+			save_settings()
+			open_settings())
+	_setting("Mix preset","Sets relative levels and keeps your master volume.",presets)
 	_setting("Master volume", "Everything the game plays.", _slider(_bus_volume("Master"), 0, 100, 1, func(v): return "%d%%" % v, func(v): _set_bus_volume("Master", v)))
-	_setting("Battle and world sounds", "Guns, engines, explosions, wind and surf.", _slider(_bus_volume("SFX"), 0, 100, 1, func(v): return "%d%%" % v, func(v): _set_bus_volume("SFX", v)))
-	_setting("Music", "The theme that plays under the campaign and the menus.", _slider(_bus_volume("Music"), 0, 100, 1, func(v): return "%d%%" % v, func(v): _set_bus_volume("Music", v)))
-	_setting("Interface clicks", "A soft click when you press a button.", _slider(_bus_volume("Interface"), 0, 100, 1, func(v): return "%d%%" % v, func(v): _set_bus_volume("Interface", v)))
+	_setting("Battle and world sounds", "Guns, engines, explosions, wind and surf.", _slider(_bus_volume("SFX"), 0, 100, 1, func(v): return "%d%%" % v, func(v): _set_bus_volume("SFX", v); presets.select(0)))
+	_setting("Music", "The theme that plays under the campaign and the menus.", _slider(_bus_volume("Music"), 0, 100, 1, func(v): return "%d%%" % v, func(v): _set_bus_volume("Music", v); presets.select(0)))
+	_setting("Interface clicks", "A soft click when you press a button.", _slider(_bus_volume("Interface"), 0, 100, 1, func(v): return "%d%%" % v, func(v): _set_bus_volume("Interface", v); presets.select(0)))
+
+	var hints := ["Moving vehicles, aircraft and ships.", "Squads on foot.", "Urban activity, construction and repairs.", "Wind, surf and wildlife.", "Reports, warnings and system speech."]
+	for i in Soundscape.BUSES.size():
+		var bus: String = Soundscape.BUSES[i]
+		_setting(bus,hints[i],_slider(_bus_volume(bus),0,100,1,func(v): return "%d%%" % v,func(v): _set_bus_volume(bus,v); presets.select(0)))
+	var labels := {"adaptive":"Adaptive music","hover":"Button hover","advisor":"Spoken reports","responses":"Unit responses","localized":"National languages","background":"Mute in background"}
+	for option in labels:
+		var hint: String = {"advisor":"Read key reports in English using system speech.","responses":"Use an installed voice for selection and orders.","localized":"Use the national language when installed, otherwise English.","adaptive":"Let the score respond to tension and nearby battles.","hover":"Play a quiet tone on entering buttons.","background":"Silence the game while another window has focus."}[option]
+		_setting(labels[option],hint,_switch(world.audio.scene_mix.options[option],func(enabled):
+			world.audio.scene_mix.options[option] = enabled
+			if not enabled and option in ["advisor","responses"]:
+				world.audio.scene_mix.stop_speech()))
 
 func _settings_controls() -> void:
 	_setting("Scroll at the screen edge", "Move the camera by touching the edge of the screen with the mouse.", _switch(world.edge_scroll, func(v): world.edge_scroll = v))
@@ -1108,6 +1153,10 @@ func _reset_settings() -> void:
 	_set_bus_volume("SFX", 100.0)
 	_set_bus_volume("Music", 100.0)
 	_set_bus_volume("Interface", 100.0)
+	for bus in Soundscape.BUSES:
+		_set_bus_volume(bus,100.0)
+	world.audio.scene_mix.options = Soundscape.SETTINGS.duplicate()
+	world.audio.scene_mix.stop_speech()
 	world.edge_scroll = true
 	world.pan_speed = 1.0
 	if world.saves:
@@ -1215,6 +1264,10 @@ func load_settings() -> void:
 	_set_bus_volume("SFX", float(cfg.get_value("audio", "effects", 100.0)))
 	_set_bus_volume("Music", float(cfg.get_value("audio", "music", 100.0)))
 	_set_bus_volume("Interface", float(cfg.get_value("audio", "clicks", 100.0)))
+	for bus in Soundscape.BUSES:
+		_set_bus_volume(bus,float(cfg.get_value("audio",bus,100.0)))
+	for option in Soundscape.SETTINGS:
+		world.audio.scene_mix.options[option] = bool(cfg.get_value("audio",option,Soundscape.SETTINGS[option]))
 	world.edge_scroll = bool(cfg.get_value("controls", "edge_scroll", true))
 	world.pan_speed = float(cfg.get_value("controls", "pan_speed", 1.0))
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(cfg.get_value("graphics", "vsync", true)) else DisplayServer.VSYNC_DISABLED)
@@ -1237,6 +1290,10 @@ func save_settings() -> void:
 	cfg.set_value("audio", "effects", _bus_volume("SFX"))
 	cfg.set_value("audio", "music", _bus_volume("Music"))
 	cfg.set_value("audio", "clicks", _bus_volume("Interface"))
+	for bus in Soundscape.BUSES:
+		cfg.set_value("audio",bus,_bus_volume(bus))
+	for option in Soundscape.SETTINGS:
+		cfg.set_value("audio",option,world.audio.scene_mix.options[option])
 	cfg.set_value("graphics", "vsync", DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED)
 	cfg.set_value("graphics", "max_fps", Engine.max_fps)
 	cfg.set_value("graphics", "show_fps", world.show_fps)

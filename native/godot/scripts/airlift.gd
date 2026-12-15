@@ -516,6 +516,8 @@ static func _pickup_step(w: Node, t: Dictionary) -> void:
 static func embark(w: Node, heli: Dictionary, u: Dictionary) -> void:
 	if not heli.has("cargo"): heli.cargo = []
 	var gen_id := int(u.get("general", -1))
+	if heli.owner == 0 and w.get("audio") != null:
+		w.audio.scene_mix.cue("load","Selection")
 	heli.cargo.append({"key": u.key, "hp": float(u.hp), "places": places(w, heli, u), "xp": float(u.get("xp", 0.0)), "general": gen_id})
 	if gen_id >= 0 and w.get("generals") != null:
 		for g in w.generals.roster:
@@ -617,6 +619,8 @@ static func unload(w: Node, heli: Dictionary) -> Array:
 					break
 			w.generals._rebuild()
 		out.append(u)
+	if heli.owner == 0 and not out.is_empty() and w.get("audio") != null:
+		w.audio.scene_mix.cue("unload","Selection")
 	heli.cargo = remaining
 	if w.get("economy") != null:
 		w.economy.recalculate()

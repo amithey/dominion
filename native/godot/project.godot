@@ -22,6 +22,10 @@ boot_splash/image="res://icon.png"
 boot_splash/fullsize=false
 boot_splash/use_filter=true
 
+[audio]
+
+general/text_to_speech=true
+
 [display]
 window/size/viewport_width=1280
 window/size/viewport_height=800

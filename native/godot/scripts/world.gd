@@ -1361,7 +1361,7 @@ func spawn_unit(key: String, at: Vector3, owner: int) -> Dictionary:
 		"attack_move": false, "dead": false, "dead_time": 0.0, "stance": "",
 		"path": PackedVector3Array(), "path_goal": Vector3.INF, "repath": 0.0, "build_site": null,
 		"engine_kind": eng_kind,
-		"engine": audio.add_engine(node, eng_kind) if vehicle else null,
+		"engine": null,
 	})
 	if unit.player:
 		# Looked up once: searching the clip list every frame was most of the CPU time.
@@ -1611,7 +1611,7 @@ func spawn_craft(key: String, at: Vector3, owner: int) -> Dictionary:
 		"attack_move": false, "dead": false, "dead_time": 0.0, "stance": "",
 		"path": PackedVector3Array(), "path_goal": Vector3.INF, "repath": 0.0, "build_site": null,
 		"engine_kind": eng_kind,
-		"engine": audio.add_engine(node, eng_kind), "orbit": at,
+		"engine": null, "orbit": at,
 	}
 	if key in AIR:
 		AirOperations.initialize(unit)
@@ -2150,10 +2150,6 @@ func _physics_process(delta: float) -> void:
 				for tr in unit.tracks:
 					tr.set_instance_shader_parameter("track_u", unit.track_u)
 		spent("  wheels and rotors", t_parts)
-		if unit.engine:
-			var t_audio := clock()
-			audio.engine_update(unit.engine, unit.moving, delta, unit.get("engine_kind", "vehicle"))
-			spent("  engine sound", t_audio)
 		if unit.turret:
 			var aim: float
 			if unit.enemy != null:
@@ -2645,6 +2641,8 @@ var _speed_before_pause := 1.0
 var _last_real_ms := 0
 
 func set_speed(speed: float) -> void:
+	if audio != null and speed != game_speed:
+		audio.scene_mix.cue("pause" if speed <= 0 else "resume","Interface")
 	if speed <= 0.0 and game_speed > 0.0:
 		_speed_before_pause = game_speed
 	game_speed = speed
@@ -2674,6 +2672,7 @@ func continue_after_end() -> void:
 
 func start_match(difficulty: String) -> void:
 	game_over = ""
+	audio.reset_match()
 	continuing_after_end = false
 	game_speed = 1.0
 	apply_pace()
@@ -2770,6 +2769,7 @@ func capture_menu() -> void:
 
 ## Removes every building, unit and road, before a saved game is restored.
 func clear_match() -> void:
+	audio.reset_match()
 	effects.clear_projectiles()
 	if hud != null:
 		hud.close_end()
@@ -5348,12 +5348,15 @@ func build_site(key: String, at: Vector3) -> bool:
 		hud.notice("Not enough %s" % economy.missing(def.cost))
 		return false
 	var site := place_building(key, at, 0, false)
+	audio.scene_mix.cue("start","Selection")
 	close_navigation(site.root.position, DISTRICT_NAV_SIZE if is_district(key) else site.footprint)
 	refresh_streets()
 	call_worker(site)
 	return true
 
 func select_building(b) -> void:
+	if b != null and not is_same(b,selected_building) and b.owner == 0:
+		audio.scene_mix.cue("site","Selection")
 	selected_building = b
 	hud.show_building(b)
 	if b == null:
@@ -6224,8 +6227,6 @@ func kill(unit: Dictionary, expended := false) -> void:
 	if unit.get("fly", false) or unit.get("naval", false):
 		if not expended:
 			effects.explosion(unit.node.position + Vector3.UP, 2.4, false)
-		if unit.engine:
-			unit.engine.stop()
 		if unit.dust:
 			unit.dust.emitting = false
 		return
@@ -6241,8 +6242,6 @@ func kill(unit: Dictionary, expended := false) -> void:
 					mesh_instance.set_surface_override_material(i, charred)
 		if unit.dust:
 			unit.dust.emitting = false
-		if unit.engine:
-			unit.engine.stop()
 		if unit.player:
 			unit.player.pause()
 		# Shards of armour fly out; half the time the ammunition cooks off and
@@ -6916,6 +6915,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				var mark = target.node.position if target != null else ground_point(event.position)
 				if mark != null:
 					ambience.ping(mark, target != null or event.ctrl_pressed)
+					audio.scene_mix.respond(true)
 			# Workers right-clicked onto one of your unfinished buildings build it.
 			var site = building_under(event.position) if target == null and selected.any(func(u): return u.key == "worker" and u.owner == 0) else null
 			if site != null and site.owner == 0 and not site.built and not site.dead:

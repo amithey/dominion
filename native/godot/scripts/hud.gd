@@ -2974,6 +2974,8 @@ func _focus_end(control: Button) -> void:
 	if is_instance_valid(control) and control.is_inside_tree(): control.grab_focus()
 
 func show_end(title: String, subtitle: String) -> void:
+	if world.get("audio") != null:
+		world.audio.scene_mix.cue("victory" if world.game_over=="victory" else "loss")
 	close_end()
 	var dim := ColorRect.new()
 	dim.name = "EndShade"

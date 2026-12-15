@@ -108,6 +108,8 @@ func attacker_name(source: Dictionary, from: int) -> String:
 	return str(w.map.nations[from].name) if from < w.map.nations.size() else "an enemy"
 
 func _mark(e: Dictionary) -> void:
+	if w != null and w.get("audio") != null and not w.get_tree().paused:
+		w.audio.scene_mix.report(e)
 	if int(SEV[e.sev]) >= 1:
 		unread += 1
 		if e.sev == "crit":

@@ -40,6 +40,9 @@ var _city_player: AudioStreamPlayer
 var _crisis_player: AudioStreamPlayer
 var _strat_player: AudioStreamPlayer
 var _nature_player: AudioStreamPlayer
+var _density_wait := 0.0
+var _near_buildings := 0
+var _near_fires := 0
 var _city_mix := 0.0
 var _crisis_mix := 0.0
 var _strat_mix := 0.0
@@ -410,14 +413,16 @@ func _update_lighting_and_windows(_delta: float) -> void:
 
 func _load_amb_stream(path: String) -> AudioStream:
 	if ResourceLoader.exists(path):
-		return load(path)
+		var stream: AudioStreamWAV = load(path)
+		preload("res://scripts/soundscape.gd").ensure_loop(stream)
+		return stream
 	return null
 
 func _setup_soundscape() -> void:
 	var bus := "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
 	_city_player = AudioStreamPlayer.new()
 	_city_player.stream = _load_amb_stream("res://audio/amb_city.wav")
-	_city_player.bus = bus
+	_city_player.bus = "Cities"
 	_city_player.volume_db = -80.0
 	add_child(_city_player)
 	if _city_player.stream != null:
@@ -441,7 +446,7 @@ func _setup_soundscape() -> void:
 
 	_nature_player = AudioStreamPlayer.new()
 	_nature_player.stream = _load_amb_stream("res://audio/amb_nature.wav")
-	_nature_player.bus = bus
+	_nature_player.bus = "Environment"
 	_nature_player.volume_db = -80.0
 	add_child(_nature_player)
 	if _nature_player.stream != null:
@@ -452,25 +457,28 @@ func _update_soundscape(delta: float) -> void:
 		return
 	var dist := float(w.cam_dist)
 	var focus: Vector3 = w.cam_focus
-	var near_buildings := 0
-	var near_fires := 0
-	if dist < 175.0:
+	delta /= maxf(Engine.time_scale,.0001)
+	_density_wait -= delta
+	if dist < 175.0 and _density_wait <= 0:
+		_density_wait = .2
+		_near_buildings = 0
+		_near_fires = 0
 		for b in w.buildings:
-			if b.dead or not b.built:
+			if b.dead or not b.built or not w.audio.scene_mix.audible(b):
 				continue
 			var d := Vector2(b.root.position.x - focus.x, b.root.position.z - focus.z).length()
 			if d < 95.0:
-				near_buildings += 1
+				_near_buildings += 1
 				if float(b.get("fire", 0.0)) > 0.02:
-					near_fires += 1
+					_near_fires += 1
 	var zoom_close := 1.0 - smoothstep(75.0, 175.0, dist)
 	var zoom_far := smoothstep(200.0, 310.0, dist)
 	var battle_mix := float(w.audio._battle_mix) if w.get("audio") != null else 0.0
 	var war_tension := float(w.audio._war_tension) if w.get("audio") != null else 0.0
-	var city_density := clampf(float(near_buildings) / 4.0, 0.0, 1.0)
-	var want_city := zoom_close * city_density * (1.0 - clampf(float(near_fires) * 0.5, 0.0, 0.7))
+	var city_density := clampf(float(_near_buildings) / 4.0, 0.0, 1.0)
+	var want_city := zoom_close * city_density * (1.0 - clampf(float(_near_fires) * 0.5, 0.0, 0.7))
 	var want_nature := zoom_close * (1.0 - city_density * 0.85) * (1.0 - battle_mix * 0.85) * (1.0 - winter * 0.6)
-	var want_crisis := maxf(zoom_close * clampf(float(near_fires), 0.0, 1.0), maxf(battle_mix * 0.85, war_tension * 0.25))
+	var want_crisis := maxf(zoom_close * clampf(float(_near_fires), 0.0, 1.0), maxf(battle_mix * 0.85, war_tension * 0.25))
 	var want_strat := zoom_far
 
 	_city_mix = move_toward(_city_mix, want_city, delta * 1.2)
