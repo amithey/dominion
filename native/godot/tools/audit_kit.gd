@@ -50,9 +50,16 @@ func take_errors() -> Array:
 ## Boots the world scene with `config` and starts a match; returns the world.
 func boot(config: Dictionary, difficulty := "easy", keep_systems := true) -> Node:
 	tree.set_meta("match_config", config)
-	tree.change_scene_to_file("res://world.tscn")
+	w = null
+	var result := tree.change_scene_to_file("res://world.tscn")
+	if result != OK:
+		fail("boot","world",error_string(result))
+		return null
 	for i in range(40000):
 		await tree.process_frame
+		if tree.current_scene != null and tree.current_scene.get_script()==null:
+			fail("boot","world","world script did not compile")
+			return null
 		if tree.current_scene != null and tree.current_scene.get("nav_ready") == true and tree.current_scene.get("menu") != null:
 			w = tree.current_scene
 			break
