@@ -11,6 +11,9 @@ uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear_mipmap;
 uniform vec3 shallow_color : source_color = vec3(0.12, 0.40, 0.43);
 uniform vec3 deep_color : source_color = vec3(0.012, 0.075, 0.13);
+global uniform vec4 weather_state;
+global uniform vec4 growing_season;
+uniform float river_half = 0.0;
 uniform float tropical = .3;
 uniform float clarity = 0.20;          // how quickly colour saturates with depth
 uniform float swell = 0.32;            // wave height in metres
@@ -42,6 +45,17 @@ vec3 gerstner(vec2 p, vec2 dir, float wavelength, float steep, float t) {
 	return vec3(normalize(dir).x * a * cos(f), a * sin(f), normalize(dir).y * a * cos(f));
 }
 
+// Match the meanders in map_generator.gd, keeping the open ocean independent.
+vec2 channel(vec2 p) {
+	if (river_half <= 0.) return vec2(0.);
+	vec2 u = p/river_half;
+	float north = abs(u.y+.28-sin(u.x*3.2)*.12);
+	float south = abs(u.y-.34-sin(u.x*2.6+1.3)*.1);
+	float along = north < south ? cos(u.x*3.2)*.384 : cos(u.x*2.6+1.3)*.26;
+	float strength = (1.-smoothstep(.053,.097,min(north,south)))*(1.-smoothstep(.82,1.,abs(u.x)));
+	return vec2(strength,along);
+}
+
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 d = gerstner(w.xz, vec2(1.0, 0.35), 38.0, 0.16, TIME)
@@ -51,7 +65,7 @@ void vertex() {
 	// the sea never rises through low land as a sheet of surf (open sea is deep).
 	vec2 luv = (w.xz - lake_rect.xy) / lake_rect.zw;
 	float ground = (luv.x >= 0.0 && luv.y >= 0.0 && luv.x <= 1.0 && luv.y <= 1.0) ? textureLod(depth_map, luv, 0.0).r : 0.0;
-	float calm = smoothstep(0.0, 1.0, ground);
+	float calm = max(channel(w.xz).x*.93,smoothstep(0.0, 1.0, ground));
 	VERTEX += d * (swell / 0.32) * (1.0 - calm);
 	world_pos = w + d * (swell / 0.32) * (1.0 - calm);
 	crest = clamp(d.y / 0.30 * 0.5 + 0.5, 0.0, 1.0) * (1.0 - calm);
@@ -61,6 +75,8 @@ void fragment() {
 	// Ripple normal from the gradient of an animated noise field.
 	vec2 luv = (world_pos.xz - lake_rect.xy) / lake_rect.zw;
 	float lake = (luv.x >= 0.0 && luv.y >= 0.0 && luv.x <= 1.0 && luv.y <= 1.0) ? texture(lake_tex, luv).r : 0.0;
+	vec2 stream = channel(world_pos.xz);
+	vec2 downstream = normalize(vec2(1.,stream.y));
 	float e = 0.72;
 	float h0 = ripples(world_pos.xz, TIME);
 	float hx = ripples(world_pos.xz + vec2(e, 0.0), TIME);
@@ -73,6 +89,13 @@ void fragment() {
 	float cz = noise(q + vec2(0.0, 0.012));
 	vec2 gradient = vec2(h0-hx,h0-hz)*.72 + vec2(c0-cx,c0-cz)*.83*near_chop;
 	gradient *= (1.0-.63*lake)*mix(.48,1.0,near_chop);
+	gradient *= 1.+weather_state.w*.45;
+	float flow = 0.;
+	if (stream.x>.01) {
+		vec2 aligned = vec2(dot(world_pos.xz,downstream),dot(world_pos.xz,vec2(-downstream.y,downstream.x)));
+		flow = noise((aligned-vec2(TIME*1.4,0.))*vec2(.015,.11));
+		gradient = mix(gradient,gradient*.5+downstream*(flow-.5)*.17,stream.x);
+	}
 	vec3 wn = normalize(vec3(gradient.x,e,gradient.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 
@@ -113,6 +136,8 @@ void fragment() {
 
 	// Territorial waters: the owner's border line along the hex edges and a
 	// soft band of colour inside it, as on land (the territory view washes more).
+	seen = mix(seen,vec3(.035,.145,.132)+vec3(.043,.084,.058)*flow,stream.x*.54);
+	seen *= 1.-weather_state.x*.18;
 	if (show_borders || show_territory) {
 		float near;
 		vec4 own = hex_territory(world_pos.xz, near);
@@ -145,11 +170,12 @@ void fragment() {
 	float cap_patch = smoothstep(0.58, 0.8, noise(world_pos.xz * 0.013 + 7.3));   // the wind raises them in places, not in rows
 	float caps = smoothstep(0.88, 1.0, crest + (cap_noise - 0.5) * 0.7) * cap_patch * smoothstep(3.0, 9.0, depth) * (1.0 - lake);
 	caps *= 1.0 - smoothstep(60.0, 220.0, length(VERTEX));   // far away they would only draw stripes
-	foam = max(foam, caps * 0.5);
+	foam = max(foam, caps * (.5+weather_state.w*.22));
+	foam = max(foam,stream.x*smoothstep(.67,.89,flow)*(1.-shelf)*.65);
 
 	float fog = fog_at(world_pos.xz);   // fog of war
 	ALBEDO = vec3(0.92, 0.95, 0.95) * foam * (1.0 - fog);
-	EMISSION = seen * (1.0 - foam) * (1.0 - fog);
+	EMISSION = seen * (1.-growing_season.w*.57) * (1.0 - foam) * (1.0 - fog);
 	ROUGHNESS = mix(.18-.06*near_chop, .65, foam);
 	METALLIC = 0.0;
 	SPECULAR = 0.35 * (1.0 - fog);

@@ -1021,6 +1021,12 @@ func _set_bus_volume(bus: String, v: float) -> void:
 		if v <= .5 and bus in ["Master","Notifications"]:
 			world.audio.scene_mix.stop_speech()
 
+const ENVIRONMENT_OPTIONS := {
+	"weather_enabled":["Weather","Rain, snow, mist, sand and storm sounds."],
+	"night_enabled":["Night lighting","Cool moonlight and lit windows during the night."],
+	"wildlife_enabled":["Wildlife","Local wildlife and flocks near the camera."]
+}
+
 func _settings_graphics() -> void:
 	_setting("Quality", {"high": "Full effects: ambient occlusion, four shadow cascades, sharp at full resolution.", "balanced": "Lighter shadows and upscaling: smooth on most laptops.", "low": "Fewest effects, no grass: the fastest."}.get(world.quality, ""),
 		_segmented([["High", "high"], ["Balanced", "balanced"], ["Low", "low"]], world.quality, func(v):
@@ -1035,6 +1041,10 @@ func _settings_graphics() -> void:
 	_setting("Interface size", "Larger text makes labels easier to read. Choose 100% for the clearest interface.", _segmented([["70%", 0.7], ["80%", 0.8], ["90%", 0.9], ["100%", 1.0]], world.ui_scale, func(v):
 		world.ui_scale = v
 		world.apply_ui_scale()))
+
+	for setting in ENVIRONMENT_OPTIONS:
+		var entry: Array = ENVIRONMENT_OPTIONS[setting]
+		_setting(entry[0],entry[1],_switch(world.get(setting),func(on): world.set(setting,on)))
 
 const Soundscape := preload("res://scripts/soundscape.gd")
 
@@ -1094,7 +1104,7 @@ func _settings_controls() -> void:
 	keys.add_theme_constant_override("v_separation", 3)
 	for pair in [["Left click / drag", "Select one unit / select a group"], ["Shift + left click", "Add or remove a unit from the selection"], ["W A S D / arrows", "Move the camera (Shift: faster)"], ["Wheel", "Zoom"], ["Middle button + drag", "Turn and tilt the view"], ["Shift + middle drag", "Drag the map"],
 			["Right click", "Move, attack; on a site with workers: build"], ["Shift + right click", "Add a site to the workers' list"], ["Ctrl + right click", "Attack-move"], ["Alt + right click", "Bombard an area"],
-			["B", "Build list"], ["G  M  I  T  Y", "Diplomacy, market, intelligence, territory, research"], ["Tab / K / U / L", "Cabinet / defence / United Nations / message log"], ["Space / + / -", "Pause or resume / faster / slower"], ["Home", "Return to your capital"], ["O", "Mark an operational zone"], ["F5 / F9", "Quick save / load"], ["F11", "Full screen / window"], ["Esc", "Cancel, close a window, then pause"]]:
+			["B", "Build list"], ["G  M  I  T  Y", "Diplomacy, market, intelligence, territory, research"], ["Tab / K / U / L", "Cabinet / defence / United Nations / message log"], ["Space / + / -", "Pause or resume / faster / slower"], ["Home", "Return to your capital"], ["O", "Mark an operational zone"], ["F5 / F9", "Quick save / load"], ["F6 / F7", "Photo mode / capture photo"], ["F11", "Full screen / window"], ["Esc", "Cancel, close a window, then pause"]]:
 		var k := Label.new()
 		k.text = pair[0]
 		k.add_theme_color_override("font_color", UI.GOLD)
@@ -1140,6 +1150,8 @@ func _settings_game() -> void:
 		if world.hud != null and world.hud.has_method("refresh_cheats"): world.hud.refresh_cheats()))
 
 func _reset_settings() -> void:
+	for setting in ENVIRONMENT_OPTIONS:
+		world.set(setting,true)
 	world.ui_scale = 1.0
 	world.apply_ui_scale()
 	world.quality = "balanced"
@@ -1255,6 +1267,8 @@ func load_settings() -> void:
 		return
 	world.ui_scale = float(cfg.get_value("graphics", "ui_scale", world.ui_scale))
 	world.apply_ui_scale()
+	for setting in ENVIRONMENT_OPTIONS:
+		world.set(setting,bool(cfg.get_value("graphics",setting,true)))
 	var q: String = cfg.get_value("graphics", "quality", world.quality)
 	if q != world.quality:
 		world.quality = q
@@ -1282,6 +1296,8 @@ func load_settings() -> void:
 
 func save_settings() -> void:
 	var cfg := ConfigFile.new()
+	for setting in ENVIRONMENT_OPTIONS:
+		cfg.set_value("graphics",setting,world.get(setting))
 	cfg.set_value("graphics", "quality", world.quality)
 	cfg.set_value("graphics", "fullscreen", is_fullscreen())
 	cfg.set_value("audio", "volume", _bus_volume("Master"))

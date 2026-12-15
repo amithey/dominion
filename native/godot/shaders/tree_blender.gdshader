@@ -15,11 +15,12 @@ varying float facing_up;  // crowns facing the sky catch the light; the undersid
 #include "res://shaders/fog.gdshaderinc"
 varying vec2 fog_xz;
 
+global uniform vec4 weather_state;
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	fog_xz = origin.xz;
 	float phase = origin.x * 0.043 + origin.z * 0.061;
-	float gust = sin(TIME * 0.9 + phase) * 0.6 + sin(TIME * 2.1 + phase * 1.7) * 0.25;
+	float gust = (1.+weather_state.w*.85)*(sin(TIME * 0.9 + phase) * 0.6 + sin(TIME * 2.1 + phase * 1.7) * 0.25);
 	float height = max(VERTEX.y, 0.0);
 	vec3 world_offset = vec3(gust * 0.0045 * height * height, 0.0, gust * 0.0025 * height * height);
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * world_offset;

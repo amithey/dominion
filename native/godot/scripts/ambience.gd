@@ -139,7 +139,11 @@ func update(delta: float) -> void:
 	if _scan >= 1.0:
 		_scan = 0.0
 		_update_plumes()
-	_update_flocks(delta)
+	var birds_on: bool = w.get("wildlife_enabled") != false
+	for f in _flocks:
+		f.root.visible = birds_on
+	if birds_on:
+		_update_flocks(delta)
 	var age := fmod(float(w.game_time),YEAR)
 	var autumn := smoothstep(345,460,age)*(1.0-smoothstep(515,595,age))
 	RenderingServer.global_shader_parameter_set("leaf_turn",autumn*snow_factor)
@@ -406,9 +410,11 @@ func _update_lighting_and_windows(_delta: float) -> void:
 	if w.get("defcon") != null and w.defcon != null and w.defcon.level() <= 2:
 		defcon_tension = 0.35 if w.defcon.level() == 2 else 0.65
 	var target_dusk := clampf(maxf(cycle_dusk * 0.75, defcon_tension), 0.0, 0.85)
+	if w.get("weather") != null:
+		target_dusk = maxf(target_dusk,w.weather.night)
 	if absf(target_dusk - dusk) > 0.005:
 		dusk = target_dusk
-		if w.get("sun") != null and w.sun != null:
+		if w.get("weather") == null and w.get("sun") != null and w.sun != null:
 			if not _sun_captured:
 				_base_sun_color = w.sun.light_color
 				_base_sun_energy = w.sun.light_energy

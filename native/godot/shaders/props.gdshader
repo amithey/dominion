@@ -7,6 +7,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 global uniform float winter;
+global uniform vec4 growing_season;
 
 varying vec3 world_pos;
 varying vec3 local;
@@ -36,4 +37,7 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = 0.8 + 0.1 * (1.0 - foot);
 	SPECULAR = 0.3;
+	float lamp = smoothstep(.84,.91,COLOR.r)*smoothstep(.8,.86,COLOR.g)*(1.-smoothstep(.78,.82,COLOR.b))*smoothstep(3.18,3.28,local.y);
+	EMISSION = vec3(1.,.68,.27)*lamp*growing_season.w*2.6;
+	ROUGHNESS = mix(ROUGHNESS,.38,growing_season.z*.65);
 }

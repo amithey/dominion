@@ -72,6 +72,13 @@ const SHIP_LENGTH := {"gunboat": 7.5, "corvette": 10.5, "destroyer": 15.0, "subm
 const DEEP := -1.2   # water at least this deep (below sea level) carries a ship
 
 var map: Dictionary
+var weather_enabled := true
+var wildlife_enabled := true
+var night_enabled := true
+var fauna: Node3D
+var trails: Node
+var photo: CanvasLayer
+var weather: Node3D
 var climate := Vector3(.35,.86,.32)
 var terrain_field := PackedColorArray()
 var heights := PackedFloat32Array()
@@ -402,6 +409,12 @@ func _ready() -> void:
 	camera.near = 1
 	camera.far = 2600
 	add_child(camera)
+	weather = preload("res://scripts/weather.gd").new(self)
+	add_child(weather)
+	fauna = preload("res://scripts/fauna.gd").new(self)
+	add_child(fauna)
+	trails = preload("res://scripts/trails.gd").new(self)
+	add_child(trails)
 	cam_focus = start + Vector3(0, 0, 1)
 	make_hud()
 	portraits = preload("res://scripts/portraits.gd").new()
@@ -473,6 +486,8 @@ func _ready() -> void:
 		ai.setup(self, map.ai, difficulty, ai_speed)
 	menu = preload("res://scripts/menu.gd").new()
 	add_child(menu)
+	photo = preload("res://scripts/photo_mode.gd").new(self)
+	add_child(photo)
 	selection_marker = MeshInstance3D.new()
 	var marker_mesh := TorusMesh.new()
 	marker_mesh.rings = 48
@@ -691,6 +706,9 @@ func apply_quality() -> void:
 			if not b.dead: clear_site_grass(b.root.position, logistics.radius if is_district(b.key) else b.footprint)
 	if effects != null:
 		effects.warm()
+	for node in tree_nodes:
+		if node.has_meta("tree_lod"):
+			preload("res://scripts/env_trees.gd").configure_lod(node,quality)
 	for patch in grass_nodes:
 		patch.visible = quality != "low"
 
@@ -784,6 +802,7 @@ func build_sea() -> void:
 	var material := ShaderMaterial.new()
 	material.shader = load("res://shaders/water.gdshader")
 	material.set_shader_parameter("tropical",climate.z)
+	material.set_shader_parameter("river_half",float(map.mapSize)*.5 if match_config.get("map")=="rivers" else 0.0)
 	material.set_shader_parameter("noise_tex", noise_texture)
 	sea_node = MeshInstance3D.new()
 	sea_node.mesh = plane
@@ -1265,6 +1284,10 @@ func refresh_streets() -> void:
 			var k := posmod(int(roundf(rad_to_deg(atan2(towards.z, towards.x)) / 60.0)), 6)
 			mask |= 1 << k
 		districts.set_streets(b.pad, mask)
+		if b.key == "farm":
+			var rows: Node = b.model.get_node_or_null("CropRows")
+			if rows != null:
+				rows.set_instance_shader_parameter("streets",mask)
 	logistics.rebuild_mesh()
 
 # ---------------------------------------------------------------- deposits
@@ -6679,7 +6702,7 @@ func _process(delta: float) -> void:
 	update_placement()
 	update_transport()
 	# The clouds drift slowly; the sky's light is only refreshed every half second.
-	sky_drift += Vector2(0.0030, 0.0011) * delta
+	sky_drift += Vector2(0.0030, 0.0011) * delta * (1.0 + weather.state.w)
 	if Time.get_ticks_msec() / 1000.0 - sky_pushed > 0.5:
 		sky_pushed = Time.get_ticks_msec() / 1000.0
 		cloud_sky_material.set_shader_parameter("drift", sky_drift)
@@ -7082,6 +7105,10 @@ func _input(event: InputEvent) -> void:
 		hud.notice(preload("res://scripts/cheats.gd").everything(self))  # testing: all research, money and stores
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F1:
 		hud.toggle_help()
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F6 and photo != null:
+		photo.enter()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F5:
 		saves.save("quicksave")
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F9:

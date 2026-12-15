@@ -53,6 +53,15 @@ environment/defaults/default_clear_color=Color(0.09,0.13,0.17,1)
 
 [shader_globals]
 
+weather_state={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+growing_season={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+
 leaf_turn={
 "type": "float",
 "value": 0.0

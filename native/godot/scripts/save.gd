@@ -653,6 +653,11 @@ func restore(data: Dictionary) -> void:
 	if world.occupation:
 		world.occupation.restore(data.get("zones", []))
 	world.diplomacy.contacts.restore(data.get("diplomatic_contacts", {}))
+	if world.get("trails") != null:
+		world.trails.clear()
+	if world.get("weather") != null:
+		world.weather.sky_tick = -1
+		world.weather.apply(world.game_time)
 	if world.match_stopped():
 		world.hud.show_end(world.game_over.to_upper(), "Loaded a finished match. Continue playing to resume.")
 

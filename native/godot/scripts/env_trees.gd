@@ -192,19 +192,20 @@ static func build(w: Node) -> void:
 					w.tree_parts[spot].append([mm, i])
 				var node := MultiMeshInstance3D.new()
 				node.multimesh = mm
-				# Three levels of detail: the full tree close up, the same tree on cheaper shapes (a third of the triangles, hardly
-				# different at that range) out to 135 m, and the plain one beyond.
-				if level == 0:
-					node.visibility_range_end = NEAR_END
-					node.visibility_range_end_margin = 8.0
-				elif level == 1:
-					node.visibility_range_begin = NEAR_END
-					node.visibility_range_begin_margin = 8.0
-					node.visibility_range_end = FAR_BEGIN
-					node.visibility_range_end_margin = 14.0
-				else:
-					node.visibility_range_begin = FAR_BEGIN
-					node.visibility_range_begin_margin = 14.0
-				node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+				node.set_meta("tree_lod",level)
+				configure_lod(node,w.quality)
 				w.add_child(node)
 				w.tree_nodes.append(node)
+
+static func configure_lod(node: MultiMeshInstance3D, quality: String) -> void:
+	var lod: int = node.get_meta("tree_lod")
+	var high := quality=="high"
+	var low := quality=="low"
+	var near := NEAR_END if high else (23.0 if low else 40.0)
+	var far := FAR_BEGIN if high else (70.0 if low else 102.0)
+	node.visibility_range_begin = [0.,near,far][lod]
+	node.visibility_range_end = [near,far,0.][lod]
+	node.visibility_range_begin_margin = [0.,4.,8.][lod]
+	node.visibility_range_end_margin = [4.,8.,0.][lod]
+	node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF if high else GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if lod==2 or (low and lod==1) else GeometryInstance3D.SHADOW_CASTING_SETTING_ON

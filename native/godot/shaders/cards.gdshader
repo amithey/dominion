@@ -25,6 +25,7 @@ varying float distance_to_camera;
 #include "res://shaders/fog.gdshaderinc"
 varying vec2 fog_xz;
 
+global uniform vec4 weather_state;
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	fog_xz = origin.xz;
@@ -33,7 +34,7 @@ void vertex() {
 	aridity = INSTANCE_CUSTOM.z;
 	height01 = 1.0 - UV.y;
 	float phase = origin.x * 0.09 + origin.z * 0.07;
-	float gust = sin(TIME * 1.4 + phase) * 0.65 + sin(TIME * 3.1 + phase * 2.0) * 0.25;
+	float gust = (1.+weather_state.w*.85)*(sin(TIME * 1.4 + phase) * 0.65 + sin(TIME * 3.1 + phase * 2.0) * 0.25);
 	float bend = height01 * height01;
 	vec3 world_offset = vec3(gust * sway * bend, 0.0, sin(TIME * 1.1 + phase * 1.3) * sway * 0.6 * bend);
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * world_offset;

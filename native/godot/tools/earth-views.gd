@@ -22,6 +22,8 @@ func run() -> void:
 		return
 	w.set_physics_process(false)
 	w.set_process(false)
+	w.photo.previous = {"layers":[]}
+	w.photo.hide_overlays()
 	w.hud.hide()
 	w.info_layer.hide()
 	var coast: Vector3 = w.find_coast(w.start)
@@ -43,10 +45,33 @@ func run() -> void:
 		if not dep.water:
 			views["resource"] = [dep.pos,32,.65,1.4]
 			break
+	for building in w.buildings:
+		if building.key=="farm" and building.owner==0:
+			views["harvest"] = [building.root.position,31,.74,.3]
+			break
+	views["storm"] = views.town
+	views["night"] = views.town
+	views["mist"] = views.ridge
 	views["autumn"] = views.grove
 	views["snow"] = views.grove
+	w.wildlife_enabled = true
+	for x in range(-5,6):
+		for z in range(-5,6):
+			w.cam_focus = Vector3(x*50,0,z*50)
+			w.cam_dist = 22
+			w.fauna._process(.2)
+			if w.fauna.animals.multimesh.visible_instance_count>0:
+				views["wildlife"] = [w.fauna.first_deer,16,.33,.8]
+				break
+		if views.has("wildlife"):
+			break
+	if map_id=="rivers":
+		var half_size: float = w.map.mapSize*.5
+		views = {"river":[Vector3(0,0,-.28*half_size),107,.53,1.86],
+			"bend":[Vector3(.45*half_size,0,half_size*(.34+sin(.45*2.6+1.3)*.1)),150,.78,.97]}
 	print("GPU ",RenderingServer.get_video_adapter_name()," quality ",w.quality," map ",map_id)
 	for key in views:
+		w.game_time = float({"storm":108,"night":350,"mist":195,"autumn":467,"snow":620,"harvest":267}.get(key,0))
 		RenderingServer.global_shader_parameter_set("leaf_turn",w.climate.y if key=="autumn" else 0.0)
 		RenderingServer.global_shader_parameter_set("winter",w.climate.y if key=="snow" else 0.0)
 		var v: Array = views[key]

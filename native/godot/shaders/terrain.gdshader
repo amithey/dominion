@@ -47,6 +47,7 @@ varying vec4 weights;               // grass, dirt, sand, rock
 varying float macro;
 varying vec3 ecology;
 global uniform float leaf_turn;
+global uniform vec4 growing_season;
 
 float noise(vec2 p) { return textureLod(noise_tex, p, 0.0).r; }
 float map_height(vec2 p) {
@@ -55,6 +56,13 @@ float map_height(vec2 p) {
 
 
 
+uniform sampler2D rut_tex : filter_linear, repeat_disable;
+uniform vec2 rut_origin = vec2(100000.);
+float rut(vec2 point) {
+	vec2 uv = (point-rut_origin)/128.;
+	if (any(lessThan(uv,vec2(0.))) || any(greaterThan(uv,vec2(1.)))) return 0.;
+	return textureLod(rut_tex,uv,0.).r;
+}
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -194,6 +202,7 @@ void fragment() {
 		vec3 snow_tone = vec3(0.60, 0.67, 0.76) * (0.75 + 1.1 * luma);
 		albedo = mix(albedo, snow_tone, cover * 0.8);
 	}
+	albedo = mix(albedo,albedo*vec3(.60,.49,.39),rut(p)*.8);
 	if ((show_territory || show_borders) && world_pos.y > sea_level - 0.2) {
 		float near;
 		vec4 own = hex_territory(world_pos.xz, near);
@@ -245,9 +254,13 @@ void fragment() {
 			albedo = mix(albedo, mark, rim * 0.85);
 		}
 	}
+	float rain = growing_season.z;
+	float pool = rain*smoothstep(.47,.64,ecology.b+.17*(brush-.5)+edge*.13)*smoothstep(.96,.999,n.y)*(1.-winter);
+	albedo *= 1.-rain*.14-pool*.16;
+	wn = mix(wn,n,pool*.76);
 	ALBEDO = albedo * (1.0 - fog_at(world_pos.xz));   // fog of war
-	ROUGHNESS = mix(mix(0.92, 0.82, w.w), 0.35, wet);
-	SPECULAR = mix(0.35, 0.5, wet);
+	ROUGHNESS = mix(mix(0.92, 0.82, w.w), 0.28, max(wet,pool));
+	SPECULAR = mix(0.35, 0.59, max(wet,pool));
 	// Gentle swells and hollows the height grid is too coarse to carry: the surface normal is tilted by broad noise, so the
 	// ground catches the low sun in long soft bands. Nothing moves (units, buildings and roads stand on the real heights), and
 	// the effect fades on steep ground, which has its own relief, and in the distance, where it would only shimmer.

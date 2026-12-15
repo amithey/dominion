@@ -10,6 +10,7 @@ uniform vec3 horizon : source_color = vec3(0.70, 0.82, 0.94);
 uniform vec3 ground : source_color = vec3(0.55, 0.62, 0.66);
 uniform float cloud_amount = 0.62;     // 0 clear .. 1 overcast
 uniform vec2 drift = vec2(0.0, 0.0);
+uniform float darkness = 0.;
 uniform float energy = 1.15;
 
 float fbm(vec2 p) {
@@ -47,6 +48,15 @@ void sky() {
 		float fade = smoothstep(-0.02, 0.22, up);   // clouds melt into the haze at the horizon
 		col = mix(col, vec3(0.95, 0.97, 1.0), veil * fade);
 		col = mix(col, cloud_col, dense * fade * 0.97);
+	}
+	if (darkness>.001) {
+		vec2 point = dir.xy / max(.12,abs(dir.z)+.25)*285.;
+		vec2 cell = floor(point);
+		float star = fract(sin(dot(cell,vec2(12.39,78.17)))*43758.5);
+		float sparkle = smoothstep(.994,1.,star)*(1.-smoothstep(.02,.4,length(fract(point)-.5)));
+		float moon = smoothstep(.99933,.99952,dot(dir,normalize(vec3(-.6,.42,-.8))));
+		vec3 night = mix(vec3(.088,.126,.223),vec3(.009,.021,.075),smoothstep(.0,.64,up));
+		col = mix(col,night+col*.1+(moon*2.+sparkle)*smoothstep(.01,.21,up),darkness);
 	}
 	COLOR = col * energy;
 }

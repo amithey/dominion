@@ -87,6 +87,7 @@ func build(key: String, centre: Vector3, seed: float, owner_id := 0, size := 0) 
 			residential(key, container, st, rng)
 		3:
 			farmstead(key, container, st, rng)
+			_sow(container,seed)
 		4:
 			barracks(key, container, st, rng)
 		_:
@@ -403,6 +404,39 @@ func residential(key: String, container: Node3D, st: SurfaceTool, rng: RandomNum
 		for k in range(6):
 			tree(st, slot(k, 6.2) + Vector3(rng.randf_range(-0.6, 0.6), 0, rng.randf_range(-0.6, 0.6)), rng, 0.85)
 		return
+
+## Match crop spacing on district.gdshader, with access lanes cut by the same street mask.
+func _sow(container: Node3D, seed: float) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(seed*1700)
+	var angle := seed*2.3+.4
+	var along := Vector3(cos(angle),0,sin(angle))
+	var across := Vector3(-along.z,0,along.x)
+	for row in range(-6,6):
+		for i in range(-37,38):
+			var p := along*(i*.23)+across*((row+.25)*TAU/3.8)
+			if p.length()<4.1 or p.length()>8.75 or p.distance_to(slot(3,6.4))<2.75:
+				continue
+			p += across*rng.randf_range(-.21,.21)
+			var shade := rng.randf()
+			for dir in [along,across]:
+				var top := p+Vector3.UP*(.55+.35*shade)+across*.12
+				for vertex in [p-dir*.17,p+dir*.17,top]:
+					st.set_normal(Vector3.UP)
+					st.set_uv(Vector2(shade,1 if vertex.y>0 else 0))
+					st.add_vertex(vertex)
+	var crops := MeshInstance3D.new()
+	crops.name = "CropRows"
+	crops.mesh = st.commit()
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/crops.gdshader")
+	crops.material_override = mat
+	crops.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	crops.visibility_range_end = 135
+	crops.visibility_range_end_margin = 15
+	container.add_child(crops)
 
 func farmstead(key: String, container: Node3D, st: SurfaceTool, rng: RandomNumberGenerator) -> void:
 	main_building(key, container, 6.2, slot(0, 1.5))  # barn, farmhouse and silo (farm.glb)

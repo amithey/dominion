@@ -16,6 +16,7 @@ uniform sampler2D grass_tex : source_color, filter_linear_mipmap_anisotropic, re
 uniform sampler2D dirt_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 global uniform float winter;
+global uniform vec4 growing_season;
 uniform float hex_radius = 12.0;
 uniform float core = 5.0;
 instance uniform int style = 0;
@@ -98,7 +99,8 @@ void fragment() {
 		float row = sin(dot(p, vec2(-dir.y, dir.x)) * 3.8);
 		vec3 soil = texture(dirt_tex, w * 0.28).rgb * vec3(0.52, 0.44, 0.34);
 		vec3 crop = mix(srgb(vec3(0.26, 0.42, 0.12)), srgb(vec3(0.62, 0.52, 0.18)), smoothstep(0.32, 0.72, noise(w * 0.035 + seed)));
-		col = mix(soil, crop, smoothstep(-0.15, 0.35, row));
+		crop = mix(crop*vec3(.73,1.08,.65),vec3(.52,.31,.052),growing_season.y);
+		col = mix(soil, crop, smoothstep(-0.15, 0.35, row)*(.19+.81*growing_season.x));
 		float margin = smoothstep(1.3, 0.1, to_rim);
 		col = mix(col, meadow * 0.95, margin);
 		rough = 0.95;
@@ -165,6 +167,9 @@ void fragment() {
 		float drift = smoothstep(0.25, 0.7, grain + winter * 0.6);
 		col = mix(col, vec3(0.70, 0.74, 0.80), winter * drift * (1.0 - road * 0.8) * 0.9);
 	}
+	float water = growing_season.z*smoothstep(.29,.65,stain+.13*grain);
+	col *= 1.-water*.24;
+	rough = mix(rough,.31,water);
 	ALBEDO = col;
 	ROUGHNESS = rough;
 	SPECULAR = 0.25;

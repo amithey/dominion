@@ -31,11 +31,9 @@ func setup(world_node: Node, cfg: Dictionary) -> void:
 	transport = cfg.transport
 	rail_bonus = float(cfg.get("railProductionBonus", 0.25))
 	_mesh = MeshInstance3D.new()
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.vertex_color_is_srgb = true  # colours below are picked in sRGB
-	material.roughness = 0.9
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shaders/routes.gdshader")
+	material.set_shader_parameter("grains",world.noise_texture)
 	_mesh.material_override = material
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mesh)
@@ -461,6 +459,8 @@ func rebuild_mesh() -> void:
 				# Two lanes: a verge, asphalt, white edge lines and a dashed centre line.
 				_strip(st, a, b, 5.4, 0.0, verge, 0.06)
 				_strip(st, a, b, 4.4, 0.0, asphalt, 0.09)
+				for lane in [-1.54,-.66,.66,1.54]:
+					_strip(st,a,b,.28,lane,Color("343532"),.103)
 				for offset in [-1.95, 1.95]:
 					_strip(st, a, b, 0.12, offset, edge_line, 0.11)
 				var run := Vector2(b.x - a.x, b.z - a.z).length()
