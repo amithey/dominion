@@ -56,6 +56,8 @@ func _batch(insect: bool, count: int) -> MultiMeshInstance3D:
 				_part(st,Vector3(s*.155,.32,z*.46),Vector3(.094,.68,.093),dark,side)
 		_part(st,Vector3(0,1.19,-.73),Vector3(.12,.15,.24),cream)
 	var node := MultiMeshInstance3D.new()
+	# Camera-local batches are populated from _process, including when paused.
+	node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
