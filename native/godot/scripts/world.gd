@@ -736,13 +736,25 @@ func height_at(x: float, z: float) -> float:
 	var r := int(gz)
 	var fx := gx - c
 	var fz := gz - r
-	var i := r * grid_size + c
+	return _grid_height(r * grid_size + c, fx, fz)
+
+func _grid_height(i: int, fx: float, fz: float) -> float:
 	var top := lerpf(heights[i], heights[i + 1], fx)
 	var bottom := lerpf(heights[i + grid_size], heights[i + grid_size + 1], fx)
 	return lerpf(top, bottom, fz)
 
 func normal_at(x: float, z: float) -> Vector3:
 	var e := grid_step
+	# At integral grid spacing, all four neighbours share interpolation weights.
+	# Keep the original clamped sampling on the rim and for fractional spacings.
+	if e == 1.0 or e == 2.0 or e == 4.0:
+		var gx := (x-grid_origin.x)/e
+		var gz := (z-grid_origin.y)/e
+		if gx>=1 and gz>=1 and gx<grid_size-2.001 and gz<grid_size-2.001:
+			var i := int(gz)*grid_size+int(gx)
+			var fx := gx-int(gx)
+			var fz := gz-int(gz)
+			return Vector3(_grid_height(i-1,fx,fz)-_grid_height(i+1,fx,fz),2.*e,_grid_height(i-grid_size,fx,fz)-_grid_height(i+grid_size,fx,fz)).normalized()
 	return Vector3(height_at(x - e, z) - height_at(x + e, z), 2.0 * e, height_at(x, z - e) - height_at(x, z + e)).normalized()
 
 func build_terrain() -> void:
@@ -929,9 +941,9 @@ func build_grass() -> void:
 				var x := cx + rng.randf() * cell
 				var z := cz + rng.randf() * cell
 				var y := height_at(x, z)
-				var flat: bool = normal_at(x, z).y >= 0.94
+				# Consume yaw even for rejected samples to preserve the seeded landscape.
 				var yaw := rng.randf() * TAU
-				if y < sea + 1.15 or not flat or track_at(x, z) > 0.25:
+				if y < sea + 1.15 or track_at(x, z) > 0.25 or normal_at(x, z).y < 0.94:
 					continue
 				var r := rng.randf()
 				var soil := soil_at(x,z)
@@ -2810,7 +2822,19 @@ func capture_menu() -> void:
 	get_tree().quit()
 
 ## Removes every building, unit and road, before a saved game is restored.
+# Entity dictionaries use reference counting. Mutual targets otherwise survive
+# both in-place reloads and transitions to a different scene.
+func _release_targets() -> void:
+	for u in units:
+		u.enemy = null
+	for b in buildings:
+		b.enemy = null
+
+func _exit_tree() -> void:
+	_release_targets()
+
 func clear_match() -> void:
+	_release_targets()
 	audio.reset_match()
 	effects.clear_projectiles()
 	if hud != null:
