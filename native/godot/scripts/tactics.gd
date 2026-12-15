@@ -58,7 +58,7 @@ static func reachable(unit: Dictionary, target: Dictionary) -> bool:
 static func pick_target(w: Node, unit: Dictionary, radius: float, engaged_with := -1) -> Variant:
 	var own: int = unit.owner
 	var foes: Array = w.diplomacy.enemies_of(own) if w.diplomacy != null else []
-	if engaged_with < 0 and foes.is_empty():
+	if foes.is_empty():
 		return null
 	var best = null
 	var best_score := INF

@@ -104,6 +104,16 @@ func _physics_process(delta: float) -> void:
 			n.defeated = true
 	if world.match_stopped(): return
 	var clock: int = world.clock()
+	# One ordered pass instead of scanning every city for each government.
+	# This index lasts one step only. A new site must advance immediately.
+	var sites := {}
+	if nations.size()>1:
+		for b in world.buildings:
+			if b.owner==0 or b.dead or (b.built and b.hp>=b.max_hp):
+				continue
+			if not sites.has(b.owner):
+				sites[b.owner] = []
+			sites[b.owner].append(b)
 	for n in nations:
 		if n.defeated:
 			continue
@@ -111,10 +121,11 @@ func _physics_process(delta: float) -> void:
 		if home == null:
 			n.defeated = true
 			continue
-		think(n, home, delta)
+		think(n, home, delta, sites.get(n.id,[]) if nations.size()>1 else world.buildings)
 	world.spent("ai", clock)
 
-func think(n: Dictionary, home: Dictionary, delta: float) -> void:
+func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
+	var initial_count: int = world.buildings.size()
 	if world.match_config.get("style","standard")=="sandbox":
 		n.next_attack = maxf(n.next_attack,99999.0)
 	var s: float = n.speed
@@ -186,8 +197,10 @@ func think(n: Dictionary, home: Dictionary, delta: float) -> void:
 	if n.money > 3500.0 and world.territory != null and randf() < delta * s * 0.02:
 		world.territory.ai_purchase(n.id)
 
-	# Self-building: AI sites rise on their own.
-	for b in world.buildings:
+	# Direct callers and construction ticks use the current list, including new sites.
+	if sites == null or initial_count != world.buildings.size():
+		sites = world.buildings
+	for b in sites:
 		if b.owner != n.id or b.dead:
 			continue
 		if b.built and b.hp < b.max_hp:

@@ -230,6 +230,8 @@ func price_shock(res: String) -> float:
 
 ## The change to nation `owner`'s income from every event in force.
 func income_of(owner: int) -> float:
+	if active.is_empty():
+		return 0.0
 	var id := ident(owner)
 	var m := 0.0
 	for key in active:

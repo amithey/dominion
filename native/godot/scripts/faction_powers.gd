@@ -242,7 +242,9 @@ static func effects_on(w: Node, nation: int) -> Array:
 ## Income multiplier for `nation` from sanctions, sabotage, bans and a closed strait.
 static func income_mult(w: Node, nation: int) -> float:
 	var m := 1.0
-	for e in _active(w):
+	for e in w.power_effects:
+		if float(e.until) <= w.game_time:
+			continue
 		if e.kind == "income" and int(e.nation) == nation:
 			m *= float(e.value)
 		elif e.kind == "hormuz" and int(e.by) != nation:
@@ -251,7 +253,10 @@ static func income_mult(w: Node, nation: int) -> float:
 
 ## Military production of `nation` stopped by export controls.
 static func production_blocked(w: Node, nation: int) -> bool:
-	return _active(w).any(func(e): return e.kind == "production" and int(e.nation) == nation)
+	for e in w.power_effects:
+		if e.kind == "production" and int(e.nation)==nation and float(e.until)>w.game_time:
+			return true
+	return false
 
 ## Sea trade of `nation` stopped by a closed strait.
 static func sea_closed(w: Node, nation: int) -> bool:
