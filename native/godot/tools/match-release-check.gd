@@ -17,8 +17,22 @@ func unload() -> WeakRef:
 	var a := {"marker":marker}
 	var b := {"enemy":a}
 	a.enemy = b
+	a.chase_of = b
+	b.chase_of = a
 	world.units.append(a)
 	world.units.append(b)
+	var site := {"marker":marker}
+	var resource := {"extractor":site}
+	site.deposit = resource
+	world.buildings.append(site)
+	world.deposits.append(resource)
+	var resident := {"marker":marker,"garrison_building":site}
+	site.garrison = [resident]
+	world.units.append(resident)
+	var shelter := {}
+	var occupant := {"marker":marker,"garrisoned_in":shelter}
+	shelter.garrison = [occupant]
+	world.units.append(occupant)
 	world.free()
 	return watch
 

@@ -95,6 +95,8 @@ static func build_file(w: Node, path: String, owner: int) -> Dictionary:
 	if scene == null:
 		return {}
 	var root: Node3D = scene.instantiate()
+	# Retain the packed asset only as long as an instance is alive.
+	root.set_meta("_model_source", scene)
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = mi.mesh
 		if mesh == null:

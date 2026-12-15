@@ -164,6 +164,20 @@ static func build(w: Node) -> void:
 	for key in cells:
 		var model: String = "tree_" + str(key).get_slice("|", 0)
 		var list: Array = cells[key]
+		# Rotation, ground contact and colour are identical for every LOD and mesh part.
+		for t in list:
+			var spin := fmod(t.x * 12.9898 + t.z * 78.233, TAU)
+			t.lean = Basis(Vector3(cos(spin), 0, sin(spin)), fposmod(t.z * 0.13, 0.06) - 0.03)
+			t.turn = Basis(Vector3.UP, spin)
+			t.stretch = 0.92 + fposmod(absf(t.x), 0.16)
+			t.origin = Vector3(t.x, w.height_at(t.x, t.z) - 0.15, t.z)
+			var shade := fposmod(sin(t.x * 5.3 + t.z * 1.7) * 43758.5453, 1.0)
+			var evergreen: bool = t.species in CONIFERS or t.species=="palm"
+			var tint := Color(.46,.57,.56) if evergreen else Color(.47,.55,.42)
+			tint.r += (shade-.48)*.25 + float(w.climate.x)*.11
+			tint.g += (shade-.45)*.12
+			tint.a = 0.0 if evergreen else .45+.55*shade
+			t.tint = tint
 		for level in [0, 1, 2]:
 			var ps := preload("res://scripts/palm.gd").parts(int(model.right(1)),level) if model.begins_with("tree_palm_") else parts(model + ["", "_mid", "_far"][level], w)
 			for part in ps:
@@ -175,17 +189,9 @@ static func build(w: Node) -> void:
 				for i in range(list.size()):
 					var t: Dictionary = list[i]
 					var size: float = float(HEIGHT[t.species]) * float(t.scale) / float(part.height)
-					var spin := fmod(t.x * 12.9898 + t.z * 78.233, TAU)
-					var lean := Basis(Vector3(cos(spin), 0, sin(spin)), fposmod(t.z * 0.13, 0.06) - 0.03)
-					var basis := lean * Basis(Vector3.UP, spin).scaled(Vector3(size, size * (0.92 + fposmod(absf(t.x), 0.16)), size))
-					mm.set_instance_transform(i, Transform3D(basis, Vector3(t.x, w.height_at(t.x, t.z) - 0.15, t.z)) * part.local)
-					var shade := fposmod(sin(t.x * 5.3 + t.z * 1.7) * 43758.5453, 1.0)
-					var evergreen: bool = t.species in CONIFERS or t.species=="palm"
-					var tint := Color(.46,.57,.56) if evergreen else Color(.47,.55,.42)
-					tint.r += (shade-.48)*.25 + float(w.climate.x)*.11
-					tint.g += (shade-.45)*.12
-					tint.a = 0.0 if evergreen else .45+.55*shade
-					mm.set_instance_custom_data(i,tint)
+					var basis: Basis = t.lean * t.turn.scaled(Vector3(size, size * t.stretch, size))
+					mm.set_instance_transform(i, Transform3D(basis, t.origin) * part.local)
+					mm.set_instance_custom_data(i,t.tint)
 					var spot := Vector2(t.x, t.z)
 					if not w.tree_parts.has(spot):
 						w.tree_parts[spot] = []
