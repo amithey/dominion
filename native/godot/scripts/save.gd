@@ -298,6 +298,10 @@ func load_slot(slot: String) -> bool:
 		world.hud.notice("The saved game cannot be loaded: %s. The file is kept as %s.bad.json." % [why, slot])
 		_keep_bad(slot)
 		return false
+	for edge in data.edges:
+		if not world.logistics.transport.has(edge.kind):
+			world.hud.notice("This save contains an unknown transport type")
+			return false
 	if data.map != world.MAP_PATH:
 		world.hud.notice("This save belongs to another map")
 		return false
@@ -316,6 +320,31 @@ func load_slot(slot: String) -> bool:
 	world.hud.notice("Game loaded")
 	return true
 
+static func _number(value) -> bool:
+	return (value is float or value is int) and is_finite(float(value))
+
+static func _coordinates(values, length := 3) -> bool:
+	if not (values is Array) or values.size()!=length:
+		return false
+	for v in values:
+		if not _number(v):
+			return false
+	return true
+
+static func _record_ok(record, building: bool) -> bool:
+	if not (record is Dictionary) or not (record.get("key") is String) or record.key.is_empty():
+		return false
+	if not _coordinates(record.get("pos")) or not _number(record.get("owner")) or not _number(record.get("hp")):
+		return false
+	if building:
+		return record.get("built") is bool and _number(record.get("progress")) and _number(record.get("queue_prog")) and record.get("queue") is Array and record.get("queue_costs",[]) is Array
+	if not _number(record.get("heading")) or not (record.get("orders",{}) is Dictionary):
+		return false
+	for key in ["target","air_base","landing_start","carrier_at","garrison_at","ground_attack"]:
+		if record.get(key)!=null and not _coordinates(record[key]):
+			return false
+	return true
+
 ## "" when `data` has everything restore() reads without a default, otherwise what is missing.
 static func problem_with(data) -> String:
 	if not (data is Dictionary):
@@ -329,6 +358,29 @@ static func problem_with(data) -> String:
 		return "its lists are damaged"
 	if not (data.economy is Dictionary) or not (data.economy.get("res") is Dictionary) or not data.economy.has("civilians"):
 		return "its economy is damaged"
+	# Validate before loading a different scene or clearing the running match.
+	if not _number(data.game_time) or data.game_time<0 or not (data.get("match_config",{}) is Dictionary):
+		return "its clock or match settings are damaged"
+	if not _number(data.economy.civilians):
+		return "its population is damaged"
+	for amount in data.economy.res.values():
+		if not _number(amount):
+			return "its resources are damaged"
+	for nation in data.ai:
+		if not (nation is Dictionary) or not _number(nation.get("id")) or not _number(nation.get("build_idx")):
+			return "its nation data is damaged"
+	for b in data.buildings:
+		if not _record_ok(b,true):
+			return "a building is damaged"
+	for u in data.units:
+		if not _record_ok(u,false):
+			return "a unit is damaged"
+	for edge in data.edges:
+		if not (edge is Dictionary) or not _number(edge.get("owner")) or not (edge.get("kind") is String):
+			return "its transport data is damaged"
+		for key in ["a","b","half"]:
+			if not _coordinates(edge.get(key),2):
+				return "its transport coordinates are damaged"
 	if not (data.camera is Dictionary):
 		return "its camera is damaged"
 	var focus = data.camera.get("focus")
@@ -340,15 +392,22 @@ static func problem_with(data) -> String:
 	if not (data.diplomacy is Dictionary):
 		return "its diplomacy is damaged"
 	for key in ["score", "war", "alliance", "pact", "nap"]:
-		if not data.diplomacy.has(key):
+		var table = data.diplomacy.get(key)
+		if not (table is Array) or table.size()!=data.diplomacy.score.size():
 			return "its diplomacy is damaged"
+		for row in table:
+			if not (row is Array) or row.size()!=table.size():
+				return "its diplomatic relations are damaged"
+			for value in row:
+				if not _number(value) and not (key!="score" and value is bool):
+					return "its diplomatic values are damaged"
 	return ""
 
 ## A save that cannot be read is kept beside the others as <slot>.bad.json, not overwritten by an autosave.
 func _keep_bad(slot: String) -> void:
 	var from := path_of(slot)
 	if FileAccess.file_exists(from) and not slot.ends_with(".bad"):
-		DirAccess.copy_absolute(from, "user://saves/%s.bad.json" % slot)
+		DirAccess.copy_absolute(from, path_of(slot + ".bad"))
 
 func _restore_secondary_orders(u: Dictionary, orders: Dictionary, restored_units: Array) -> void:
 	var passenger_target := int(orders.get("board", -1))
@@ -512,9 +571,9 @@ func restore(data: Dictionary) -> void:
 							if slot >= 0:
 								world.AirOperations.assign(world, u, b, slot)
 						break
-		if s.target != null:
+		if s.get("target") != null:
 			u.target = _p(s.target)
-			u.attack_move = bool(s.attack_move)
+			u.attack_move = bool(s.get("attack_move",false))
 		world.place_on_ground(u, _p(s.pos))
 		if u.get("air_state", "ready") in ["ready", "returning", "no base", "parked", "standby", "landing", "taxi_in", "rearming", "taxi_out", "takeoff"] and u.get("fly", false):
 			u.node.position = _p(s.pos)
