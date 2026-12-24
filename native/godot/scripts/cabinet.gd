@@ -593,6 +593,8 @@ func _power() -> void:
 	_label(col, str(p.get("desc", "")), 13, UI.TEXT)
 	var wait: float = Powers.ready_in(world, 0)
 	_label(col, "Ready" if wait <= 0.0 else "Ready in %ds" % int(ceil(wait)), 15, UI.GOOD if wait <= 0.0 else UI.MUTED)
+	for q in Powers.Policies.list(world):
+		if q.by == 0: _label(col, "In force: %s%s" % [q.name, " (%s)" % world.diplomacy.name_of(q.at) if q.at >= 0 else ""], 13, UI.GOLD)
 
 ## World news: each event in force (world_events.gd), why, and what it does to you.
 func _world() -> void:

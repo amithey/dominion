@@ -115,6 +115,7 @@ $tests = @(
     @('about 100 checks on the new weapons in live combat', @('--script', 'res://tools/weapons-live-100.gd'), 'WEAPONS_LIVE PASS', 2400),
     @('every nation strengths and weaknesses: economy, science, military, diplomacy', @('--script', 'res://tools/national-profile-check.gd'), 'NATIONAL_PROFILE PASS', 600),
     @('the newer factions weapons and every nation political power', @('--script', 'res://tools/faction-powers-check.gd'), 'FACTION_POWERS PASS', 900),
+    @('national policies: sanctions, bans, cuts, guarantees and contracts stay until lifted, for you and rivals', @('--script', 'res://tools/national-policies-check.gd'), 'NATIONAL_POLICIES PASS', 300),
     @('ten additional nations: production, combat, powers, AI and persistence', @('--script', 'res://tools/additional-factions-check.gd'), 'ADDITIONAL_FACTIONS PASS', 900),
     @('additional nations: resource boundaries, interrupted powers, cargo and saved cooldowns', @('--script', 'res://tools/additional-factions-100.gd'), 'ADDITIONAL_FACTIONS_100 PASS', 300),
     @('about 100 checks playing on every map', @('--script', 'res://tools/gameplay-maps-100.gd'), 'GAMEPLAY_MAPS PASS', 7200),

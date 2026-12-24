@@ -136,7 +136,7 @@ func cause_of(key: String) -> String:
 		"rare_earths":
 			if at_war_ids("china", ["usa", "japan", "germany", "france", "italy", "netherlands", "india", "south_korea", "uk", "australia"]):
 				return "China is at war with an industrial power"
-			if _power("production"):
+			if w.get("power_effects") != null and w.power_effects.any(func(e): return e.kind == "production" and float(e.until) > w.game_time and ident(int(e.by)) == "china"):
 				return "China's export controls are in force"
 		"recession":
 			for x in MAJORS:

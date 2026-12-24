@@ -166,13 +166,16 @@ func run() -> void:
 	check(d.rel(0, 1) < r0, "and cost relations with it")
 	check(FP.blocked(w, 0, 2).begins_with("Ready in"), "the power must recharge before it is used again")
 	w.game_time += 181.0
-	check(FP.income_mult(w, 1) == 1.0, "sanctions wear off after three minutes")
+	check(absf(FP.income_mult(w, 1) - 0.7) < 0.001, "sanctions do not wear off by themselves")
+	FP.Policies.lift(w, "blue", 0, 1)
+	check(FP.income_mult(w, 1) == 1.0, "they end when they are lifted")
 	# China: export controls stop a rival's military production.
 	play_as(0, "red")
 	w.power_ready.clear()
 	FP.use(w, 0, 1)
 	check(FP.production_blocked(w, 1) and not FP.production_blocked(w, 0), "Rare-Earth Export Controls stop the target's military factories, not yours")
 	w.game_time += 91.0
+	FP.Policies.lift(w, "red", 0, 1)
 	# The European Union: partners join in.
 	play_as(0, "green")
 	w.power_ready.clear()
@@ -181,6 +184,7 @@ func run() -> void:
 	FP.use(w, 0, 1)
 	check(absf(FP.income_mult(w, 1) - 0.8) < 0.001 and d.rel(2, 1) < r21, "a Sanctions Package cuts income 20% and turns your partners against the target")
 	w.game_time += 241.0
+	FP.Policies.lift(w, "green", 0, 1)
 	# Iran: the Strait of Hormuz.
 	play_as(0, "gold")
 	w.power_ready.clear()
@@ -193,6 +197,7 @@ func run() -> void:
 	check(range(1, d.n).all(func(n): return d.rel(0, n) < rels[n - 1] or d.at_war(0, n)), "the whole world resents it")
 	w.game_time += 121.0
 	d.make_peace(0, 3)
+	FP.Policies.review(w)   # (the strait opens with the peace)
 	# Russia: hybrid sabotage.
 	play_as(0, "russia")
 	w.power_ready.clear()

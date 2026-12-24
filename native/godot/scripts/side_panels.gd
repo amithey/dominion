@@ -190,11 +190,14 @@ func _nation_card(id: int) -> void:
 	var P := preload("res://scripts/faction_powers.gd")
 	var power: Dictionary = P.power_of(hud.world, 0)
 	if not power.is_empty() and power.target:
-		var why: String = P.blocked(hud.world, 0, id)
+		var mine: String = P.identity(hud.world, 0)
+		var on: bool = P.Policies.on(hud.world, mine, 0, id)   # in force: the same button lifts it
+		var why: String = "" if on else P.blocked(hud.world, 0, id)
 		var use_power := func() -> String:
-			P.use(hud.world, 0, id)
+			if on: P.Policies.lift(hud.world, mine, 0, id)
+			else: P.use(hud.world, 0, id)
 			return ""
-		var use: Button = hud._button(actions, str(power.name), use_power, why == "", "good")
+		var use: Button = hud._button(actions, ("Lift: " if on else "") + str(power.name), use_power, why == "", "bad" if on else "good")
 		use.tooltip_text = str(power.desc) + ("" if why == "" else "  (" + why + ")")
 	if d.allied(0, id):
 		for enemy in range(1, d.n):
@@ -216,7 +219,7 @@ func _power_card() -> void:
 	card.add_child(hud._text(str(p.desc), 13, hud.UI.TEXT))
 	var wait: float = P.ready_in(w, 0)
 	card.add_child(hud._text("Ready" if wait <= 0.0 else "Ready again in %d s" % int(ceilf(wait)), 13, hud.UI.GOOD if wait <= 0.0 else hud.UI.MUTED))
-	if not p.target:
+	if not p.target and not P.Policies.on(w, P.identity(w, 0), 0):
 		var row: HBoxContainer = hud._row(card, 6)
 		var why: String = P.blocked(w, 0)
 		var button: Button = hud._button(row, "Use: " + str(p.name), func():
@@ -224,9 +227,10 @@ func _power_card() -> void:
 			hud.refresh_side(), why == "", "good")
 		button.tooltip_text = str(p.desc) + ("" if why == "" else " (" + why + ")")
 		if why != "" and wait <= 0.0: card.add_child(hud._text(why, 13, hud.UI.MUTED))
+	_policies(card)
 	var active_until := 0.0
 	for effect in w.power_effects:
-		if int(effect.by) == 0 and str(effect.kind).begins_with("extra_") and effect.kind != "extra_food_aid":
+		if not effect.has("policy") and int(effect.by) == 0 and str(effect.kind).begins_with("extra_") and effect.kind != "extra_food_aid":
 			active_until = maxf(active_until, float(effect.until))
 	if active_until > w.game_time:
 		card.add_child(hud._text("Effect active for up to %d s" % ceili(active_until - w.game_time), 13, hud.UI.GOOD))
@@ -234,6 +238,27 @@ func _power_card() -> void:
 		card.add_child(hud._text("Food aid shipment in transit", 13, hud.UI.GOOD))
 	# Your own strengths and weaknesses, in the same disclosure as the rivals' cards.
 	preload("res://scripts/nation_profile_view.gd").append_to(card, preload("res://scripts/national_profile.gd").id_of(w, 0), func(): hud._fit_window(hud._win_scroll.scroll_vertical))
+
+## The policies that stand: yours, each with the button that lifts it, and what others hold against you.
+func _policies(card: VBoxContainer) -> void:
+	var w: Node = hud.world
+	var Policies := preload("res://scripts/national_policies.gd")
+	var all: Array = Policies.list(w)
+	for own in [true, false]:
+		var some: Array = all.filter(func(p): return p.by == 0 if own else p.by != 0 and (p.at == 0 or p.policy == "gold"))
+		if some.is_empty(): continue
+		card.add_child(hud._text("In force until you lift it" if own else "In force on you", 13, hud.UI.GOLD))
+		for p in some:
+			var row: HBoxContainer = hud._row(card, 6)
+			var who: String = "" if own and p.at < 0 else w.diplomacy.name_of(p.at if own else p.by) + ": "
+			var line: Label = hud._text("%s%s, %s" % [who, p.name, Policies.words(w, p, 0 if p.at < 0 else p.at)], 13, hud.UI.TEXT if own else hud.UI.BAD)
+			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(line)
+			if Policies.may_lift(p, 0):
+				hud._button(row, "Lift" if Policies.against(p) else "End", func() -> String:
+					Policies.lift(w, p.policy, p.by, p.at)
+					return "", true, "bad")
 
 ## Every nation against every other, you included: one square per pair.
 func _world_chart() -> void:

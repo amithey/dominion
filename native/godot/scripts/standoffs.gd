@@ -353,6 +353,7 @@ func _grant(k: String, winner: int, loser: int) -> void:
 		"pay": _pay(winner, loser, 500.0)
 		"demilitarise": limits[loser] = w.game_time + 600.0
 		"sanctions":
+			w.power_ready[loser] = maxf(float(w.power_ready.get(loser, 0.0)), w.game_time + 300.0)   # (they do not come straight back)
 			w.power_effects = w.power_effects.filter(func(e): return not (int(e.get("by", -1)) == loser and int(e.get("nation", -1)) == winner))
 		"prisoners": if w.soldiers != null: w.soldiers.exchange(winner, loser)
 		"pact":
@@ -558,17 +559,28 @@ func army_cap(id: int) -> float:
 
 # ---------------------------------------------------------------- pressure without war
 
+const Policies := preload("res://scripts/national_policies.gd")
+## Sanctions and export controls stand until you lift them (national_policies.gd): the same order lifts them.
+func sanctioning(id: int, tool := "sanction") -> bool:
+	return Policies.on(w, tool, 0, id)
+
 func sanction(id: int) -> String:
+	if sanctioning(id): return Policies.lift(w, "sanction", 0, id)
+	if w.diplomacy.allied(0, id): return "Not on an ally."
 	if not _spend(0, TOOLS.sanction): return "Sanctions cost %d influence." % int(TOOLS.sanction)
 	w.power_effects.append({"kind": "income", "nation": id, "by": 0, "value": 0.85, "until": w.game_time + 240.0})
+	Policies.adopt(w, "sanction", "Sanctions", 0, id, w.power_effects.size() - 1)
 	w.diplomacy.change(0, id, -14.0)
-	return "Sanctions on %s: its income falls 15%% for four minutes." % w.diplomacy.name_of(id)
+	return "Sanctions on %s: its income falls 15%% until you lift them." % w.diplomacy.name_of(id)
 
 func embargo(id: int) -> String:
+	if sanctioning(id, "embargo"): return Policies.lift(w, "embargo", 0, id)
+	if w.diplomacy.allied(0, id): return "Not on an ally."
 	if not _spend(0, TOOLS.embargo): return "Export controls cost %d influence." % int(TOOLS.embargo)
 	w.power_effects.append({"kind": "production", "nation": id, "by": 0, "value": 0.0, "until": w.game_time + 75.0})
+	Policies.adopt(w, "embargo", "Export controls", 0, id, w.power_effects.size() - 1)
 	w.diplomacy.change(0, id, -16.0)
-	return "%s's arms factories wait 75 seconds for your parts." % w.diplomacy.name_of(id)
+	return "%s's arms factories wait 75 seconds for your parts, then work 25%% slower until you lift the controls." % w.diplomacy.name_of(id)
 
 const LOAN := 600.0
 func lend(id: int) -> String:

@@ -166,6 +166,9 @@ func dossier_signature(id: int) -> String:
 	var s: RefCounted = world.standoffs
 	var out := "%s %s %d" % [file, asked, roundi(s.influence[0])]
 	if file == "force": out += " %s %d %d" % [s.crisis.get("stage", ""), roundi(s.yield_chance() * 50.0) if not s.crisis.is_empty() else 0, roundi(s.score(0, id) / 2.0)] + str(s.crisis.get("sides", ""))
+	if file == "press":
+		var P := preload("res://scripts/faction_powers.gd")
+		out += str(P.Policies.list(world).map(func(p): return [p.policy, p.by, p.at, P.Policies.words(world, p).get_slice(" in ", 0)]), ceili(P.ready_in(world, 0) / 5.0), world.diplomacy.at_war(0, id), world.diplomacy.allied(0, id))
 	if file == "reach":
 		var b: Dictionary = world.reach.blockade_of(id, 0)
 		out += str(world.reach.base_with(id).size(), world.reach.base_blocked(id), roundi(world.reach.base_chance(id) * 20.0), world.joint.blocked(id), int(world.joint.of_ally(id).get("faith", -9.0)) / 3, world.reach.blockade_blocked(id), roundi(float(b.get("strength", -1.0)) * 20.0), world.diplomacy.allied(0, id))
@@ -274,12 +277,32 @@ func _pressure(card: Node, id: int) -> void:
 	desk.label(card, "Influence %d. Its word is worth %d of 100." % [roundi(s.influence[0]), roundi(s.credibility_of(id))], 13, UI.CREAM, true)
 	var have := func(cost: float) -> String: return "" if float(s.influence[0]) >= cost else "Not enough influence"
 	var g := _grid(card)
-	_b(g, "Sanctions (%d)" % int(s.TOOLS.sanction), func(): return s.sanction(id), "Its income falls 15% for four minutes", have.call(s.TOOLS.sanction), false, UI.BAD)
-	_b(g, "Export controls (%d)" % int(s.TOOLS.embargo), func(): return s.embargo(id), "Its arms factories stop for 75 seconds", have.call(s.TOOLS.embargo), false, UI.BAD)
+	var out: bool = s.sanctioning(id)
+	var shut: bool = s.sanctioning(id, "embargo")
+	_b(g, "Lift sanctions" if out else "Sanctions (%d)" % int(s.TOOLS.sanction), func(): return s.sanction(id), "Its income falls 15% until you lift them", "" if out else have.call(s.TOOLS.sanction), out, UI.BAD)
+	_b(g, "Lift controls" if shut else "Export controls (%d)" % int(s.TOOLS.embargo), func(): return s.embargo(id), "Its arms factories stop for 75 seconds, then work 25% slower until you lift them", "" if shut else have.call(s.TOOLS.embargo), shut, UI.BAD)
+	_national_power(g, id)
 	_b(g, "Lend $%d" % int(s.LOAN), func(): return s.lend(id), "Repaid with a quarter more in seven minutes. A debtor listens.")
 	_b(g, "Arm its war ($350)", func(): return s.arm(id), "Weapons for somebody else's war with one of its enemies")
 	_b(g, "United Nations", func(): hud.toggle_panel("un"))
 	_b(g, "World market", func(): hud.toggle_panel("market"))
+	var Policies := preload("res://scripts/national_policies.gd")
+	var standing: Array = Policies.list(world).filter(func(p): return [p.by, p.at] in [[0, id], [id, 0]] or (p.at < 0 and p.by == id))
+	if not standing.is_empty(): desk.label(card, "In force", 12, UI.GOLD)
+	for p in standing:
+		desk.label(card, "%s: %s: %s" % [_who(p.by), p.name, Policies.words(world, p, p.at if p.at >= 0 else 0)], 12, UI.CREAM if p.by == 0 else UI.BAD, true)
+		if p.by != 0 and Policies.may_lift(p, 0): _b(card, "End it", func(): return Policies.lift(world, p.policy, p.by, p.at))
+
+## Your nation's own power, used on this nation or lifted from it, and what stands between the two of you.
+func _national_power(g: Node, id: int) -> void:
+	var P := preload("res://scripts/faction_powers.gd")
+	var power: Dictionary = P.power_of(world, 0)
+	if power.is_empty() or not power.target: return
+	var mine: String = P.identity(world, 0)
+	if P.Policies.on(world, mine, 0, id):
+		_b(g, "Lift: " + str(power.name), func(): return P.Policies.lift(world, mine, 0, id), str(power.desc), "", true, UI.GOLD)
+	else:
+		_b(g, str(power.name), func(): return P.use(world, 0, id), str(power.desc), P.blocked(world, 0, id), false, UI.GOLD)
 
 ## Troops where diplomacy sends them: a base on its soil, its army under your orders, your ships off its coast.
 func _reach(card: Node, id: int) -> void:

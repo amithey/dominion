@@ -182,8 +182,10 @@ func run() -> void:
 	w.diplomacy.set_score(0, 1, -80.0)
 	check(w.diplomacy.ai_wants_war(0, 1), "but a rival at -80 is not put off")
 	w.game_time += float(P.def("france").duration) + 1.0
+	check(P.bonus(w, 1, "deterred") > 0.0, "the guarantee holds until it is withdrawn")
+	FP.Policies.lift(w, "france", 0, 1)
 	w.diplomacy.set_score(0, 1, -50.0)
-	check(P.bonus(w, 1, "deterred") == 0.0 and w.diplomacy.ai_wants_war(0, 1), "and the guarantee expires")
+	check(P.bonus(w, 1, "deterred") == 0.0 and w.diplomacy.ai_wants_war(0, 1), "and withdrawn, it protects no more")
 	# Italy: an energy partnership pays the partner, brings oil and gas home and warms relations.
 	reset_power()
 	set_nation(0, "italy")
@@ -196,7 +198,7 @@ func run() -> void:
 	FP.use(w, 0, 1)
 	check(is_equal_approx(P.funds(w, 0, "oil"), minf(float(w.economy.caps.get("oil", INF)), oil0 + 150.0)) and is_equal_approx(P.funds(w, 0, "gas"), minf(float(w.economy.caps.get("gas", INF)), gas0 + 150.0)), "an energy partnership brings Italy oil and gas")
 	check(is_equal_approx(P.funds(w, 1, "money"), partner0 + 500.0) and w.diplomacy.rel(0, 1) >= relations0 + 14.0, "and the partner receives the money and relations rise 15")
-	# Netherlands: withheld chip tools stop the target's factories for a minute and cut its income for two.
+	# Netherlands: withheld chip tools stop the target's factories for a minute, slow them after it and cut its income.
 	reset_power()
 	set_nation(0, "netherlands")
 	set_nation(1, "uk")
@@ -208,7 +210,9 @@ func run() -> void:
 	w.game_time += 61.0
 	check(not FP.production_blocked(w, 1) and is_equal_approx(FP.income_mult(w, 1), 0.9), "after a minute the factories run again, the income cut stays")
 	w.game_time += 61.0
-	check(is_equal_approx(FP.income_mult(w, 1), 1.0), "and after two minutes the income cut ends")
+	check(is_equal_approx(FP.income_mult(w, 1), 0.9) and is_equal_approx(FP.production_mult(w, 1), 0.7), "slower than before, for as long as the embargo stands")
+	FP.Policies.lift(w, "netherlands", 0, 1)
+	check(is_equal_approx(FP.income_mult(w, 1), 1.0) and FP.production_mult(w, 1) == 1.0, "and lifted, it leaves nothing behind")
 	reset_power()
 	set_nation(0, "south_korea")
 	w.diplomacy.set_flag(w.diplomacy.war, 0, 1, true)
@@ -220,7 +224,9 @@ func run() -> void:
 	FP.use(w, 0, 1)
 	check(P.sea_closed(w, 1) and not P.sea_closed(w, 0) and is_equal_approx(FP.income_mult(w, 1), 0.85), "the insurance ban stops the rival's sea trade and cuts its income 15%")
 	tick(151)
-	check(not P.sea_closed(w, 1) and FP.income_mult(w, 1) == 1.0, "and lapses after 150 seconds")
+	check(P.sea_closed(w, 1) and is_equal_approx(FP.income_mult(w, 1), 0.85), "it does not lapse")
+	FP.Policies.lift(w, "uk", 0, 1)
+	check(not P.sea_closed(w, 1) and FP.income_mult(w, 1) == 1.0, "and ends when it is lifted")
 	reset_power()
 	set_nation(0, "indonesia")
 	w.diplomacy.set_flag(w.diplomacy.alliance, 0, 1, false)
@@ -234,7 +240,9 @@ func run() -> void:
 	FP.use(w, 0)
 	check(is_equal_approx(P.price_shock(w, "oil"), 0.35) and P.price_shock(w, "iron") == 0.0 and is_equal_approx(FP.income_mult(w, 0), 1.15), "an OPEC+ cut lifts the oil price and Saudi income")
 	tick(181)
-	check(P.price_shock(w, "oil") == 0.0, "the cut ends after 3 minutes")
+	check(is_equal_approx(P.price_shock(w, "oil"), 0.15) and is_equal_approx(FP.income_mult(w, 0), 1.07), "after 3 minutes other producers fill part of the gap")
+	FP.Policies.lift(w, "saudi", 0)
+	check(P.price_shock(w, "oil") == 0.0 and FP.income_mult(w, 0) == 1.0, "and the cut ends when Riyadh ends it")
 	reset_power()
 	set_nation(0, "pakistan")
 	w.diplomacy.set_flag(w.diplomacy.alliance, 0, 1, false)

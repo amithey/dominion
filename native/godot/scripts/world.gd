@@ -3597,6 +3597,8 @@ func update_training(delta: float) -> void:
 			rail *= towns.hall.production(b)   # an occupied, striking or hard-driven town
 		if un != null and b.key in FactionPowers.MILITARY:
 			rail *= un.production_mult(b.owner)   # a UN arms embargo (un.gd)
+		if b.key in FactionPowers.MILITARY:
+			rail *= FactionPowers.production_mult(self, b.owner)   # export controls after their first shock
 		if b.owner == 0 and research:
 			rail *= 1.0 + research.bonus("prodPct") + research.bonus("trainPct") + economy.plant_bonus()  # production and commissioned AI logistics
 		if b.owner == 0 and economy.cold:

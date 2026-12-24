@@ -1,5 +1,6 @@
 extends RefCounted
 ## All state uses world.power_effects / power_ready and is included by the existing save service.
+const Policies := preload("res://scripts/national_policies.gd")
 const Regional := preload("res://scripts/regional_powers.gd")
 const F := preload("res://scripts/additional_factions.gd")
 ## Each nation's lever on another state, researched nation by nation:
@@ -9,21 +10,21 @@ const POWERS := {
 	"yemen": Regional.POWERS.yemen, "houthis": Regional.POWERS.houthis, "ethiopia": Regional.POWERS.ethiopia,
 	"nigeria": Regional.POWERS.nigeria, "sudan": Regional.POWERS.sudan, "south_sudan": Regional.POWERS.south_sudan,
 	"uk": {"name": "Maritime Insurance Ban", "target": true, "hostile": true, "cooldown": 360.0, "duration": 150.0, "costs": {"money": 400}, "needs": [],
-		"desc": "$400: the London market stops insuring a rival's cargo. Its sea trade halts and income falls 15% for 150 s. Relations -12. Not on an ally."},
+		"desc": "$400: the London market stops insuring a rival's cargo. Its sea trade halts and its income falls 15% until you lift the ban. Relations -12. Not on an ally."},
 	"south_korea": {"name": "Arms Export Deal", "target": true, "hostile": false, "cooldown": 360.0, "duration": 0.0, "costs": {"iron": 80}, "needs": ["tankFactory"],
 		"desc": "80 iron: a friendly partner (relations +10 or better) buys tanks and howitzers on credit. Two tanks and a gun join its army; you earn $900 and relations +15. Needs a supplied tank factory."},
 	"saudi": {"name": "OPEC+ Output Cut", "target": false, "hostile": false, "cooldown": 420.0, "duration": 180.0, "costs": {"money": 400}, "needs": [],
-		"desc": "$400 in withheld sales: the cartel cuts output. Oil price jumps for 3 minutes and your income +15%. Washington is displeased (-8)."},
+		"desc": "$400 in withheld sales: the cartel cuts output. For 3 minutes the oil price is 35% higher and your income +15%; then other producers fill part of the gap (oil +15%, income +7%) until you end the cut. Washington is displeased (-8)."},
 	"brazil": {"name": "Food Diplomacy", "target": true, "hostile": false, "cooldown": 300.0, "duration": 0.0, "costs": {"food": 150}, "needs": ["port"],
 		"desc": "Send 150 food to a trade partner with a supplied port. After 30 s at sea: relations +18, food delivered. War, lost ports or sabotage can sink it; a closed strait delays it."},
 	"indonesia": {"name": "Export Ban", "target": true, "hostile": true, "cooldown": 360.0, "duration": 120.0, "costs": {"money": 200}, "needs": ["extractor"],
-		"desc": "$200: stop nickel and palm oil exports to a rival that needs them. Its factories, shipyards and airfields stop for 45 s and income -10% for 2 minutes. Relations -10. Not on an ally. Needs a supplied extractor."},
+		"desc": "$200: stop nickel and palm oil exports to a rival that needs them. Its factories, shipyards and airfields stop for 45 s, then work 30% slower, and its income falls 10% until you lift the ban. Relations -10. Not on an ally. Needs a supplied extractor."},
 	"ukraine": {"name": "Long-Range Drone Strikes", "target": true, "hostile": true, "cooldown": 300.0, "duration": 120.0, "costs": {"money": 400, "silicon": 30}, "needs": [],
 		"desc": "$400 + 30 silicon: long-range drones hit an enemy you are at war with. Two refineries, power plants or factories lose 35% health; its income -12% for 2 minutes."},
 	"north_korea": {"name": "Crypto Heist", "target": true, "hostile": true, "cooldown": 360.0, "duration": 0.0, "costs": {"money": 150}, "needs": [],
 		"desc": "$150: state hackers rob a rival's banks: a quarter of its treasury, up to $900, is yours. Half the time it is traced (relations -15). Not on an ally."},
 	"egypt": {"name": "Suez Canal", "target": true, "hostile": false, "cooldown": 360.0, "duration": 120.0, "costs": {"money": 200}, "needs": ["port"],
-		"desc": "$200: priority canal passage for a nation at peace with you: its trade voyages are 30% shorter for 2 minutes, relations +12. At war, the canal closes to the enemy instead: its sea trade stops for 2 minutes. Needs a supplied port."},
+		"desc": "$200: priority canal passage for a nation at peace with you: its trade voyages are 30% shorter for as long as you grant it, relations +12. At war, the canal closes to the enemy instead: its sea trade stops until the war ends or you open the canal. Needs a supplied port."},
 	"australia": {"name": "Critical Minerals Pact", "target": true, "hostile": false, "cooldown": 360.0, "duration": 0.0, "costs": {"iron": 80, "uranium": 20}, "needs": ["extractor"],
 		"desc": "80 iron + 20 uranium: a minerals pact with a friendly partner (relations +10 or better). Ore delivered, you earn $700, relations +15. Needs a supplied extractor."},
 	"pakistan": {"name": "Mutual Defence Pact", "target": true, "hostile": false, "cooldown": 420.0, "duration": 0.0, "costs": {"money": 400}, "needs": [],
@@ -149,7 +150,7 @@ static func use_forward_deterrence(w: Node, owner: int, target: int) -> void:
 			w.diplomacy.change(rival, owner, -6.0)
 
 ## Netherlands: the lithography and chip tools its firms make are withheld. The target's military factories stand
-## still for a minute and its income falls a tenth for as long as the power lasts.
+## still for a minute, then work slower, and its income falls a tenth, until the embargo is lifted.
 static func use_chip_embargo(w: Node, owner: int, target: int) -> void:
 	effect(w, "production", target, 0.0, 60.0, owner)
 	effect(w, "income", target, 0.9, float(def("netherlands").duration), owner)
@@ -198,7 +199,7 @@ static func price_shock(w: Node, res: String) -> float:
 	var up := 0.0
 	if res == "oil":
 		for e in w.power_effects:
-			if e.kind == "oil_shock" and float(e.until) > w.game_time: up = maxf(up, float(e.value))
+			if e.kind == "oil_shock" and float(e.until) > w.game_time: up = maxf(up, Policies.value(w, e))
 	return up
 
 ## Indonesia: no nickel and no palm oil for a rival.
@@ -324,13 +325,13 @@ static func use(w: Node, owner: int, target: int) -> String:
 	match id:
 		"uk":
 			use_insurance_ban(w, owner, target)
-			return "%s: the London market stops insuring %s's cargo. Its sea trade stops and its income falls." % [me, who]
+			return "%s: the London market stops insuring %s's cargo. Its sea trade stops and its income falls until the ban is lifted." % [me, who]
 		"france":
 			use_forward_deterrence(w, owner, target)
 			return "%s extends its nuclear deterrent over %s: rivals will not start a war with it." % [me, who]
 		"netherlands":
 			use_chip_embargo(w, owner, target)
-			return "%s withholds its chip tools from %s: its factories stand still and its income falls." % [me, who]
+			return "%s withholds its chip tools from %s: its factories stand still for a minute, then work slower, and its income falls until the embargo is lifted." % [me, who]
 		"italy":
 			use_energy_partnership(w, owner, target)
 			return "%s invests in %s's energy sector: contracts bring oil and gas home." % [me, who]
@@ -363,7 +364,7 @@ static func use(w: Node, owner: int, target: int) -> String:
 	return "%s activated %s." % [w.diplomacy.name_of(owner), def(id).name]
 ## A closed strait, an insurance ban or a closed canal (on this nation).
 static func sea_closed(w: Node, owner: int) -> bool:
-	return w.power_effects.any(func(e): return float(e.until) > w.game_time and ((e.kind == "hormuz" and int(e.by) != owner) or (e.kind == "sea_ban" and int(e.nation) == owner)))
+	return w.power_effects.any(func(e): return Policies.closes_sea(w, e, owner))
 ## A targeted ban closes either end. A strait closure exempts its own operator's voyages.
 static func route_closed(w: Node, operator: int, partner: int) -> bool:
 	return sea_closed(w, operator) or w.power_effects.any(func(e): return e.kind == "sea_ban" and int(e.nation) == partner and float(e.until) > w.game_time)

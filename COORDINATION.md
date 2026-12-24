@@ -1,5 +1,12 @@
 # Working in parallel: Claude and Codex
 
+2026-12-24 Claude: national powers that are policies (sanctions, export controls, bans, the OPEC+ cut, Hormuz, Suez, the French
+guarantee, Houthi pressure, Ethiopian and Nigerian contracts) and the world level's sanctions stay until lifted. New
+national_policies.gd owns them: entries of world.power_effects that carry `policy`, `at`, `since`, and `shock`/`then` for a full
+stop that settles into a slowdown. Read an effect through Policies.value(), not e.value, and military production through
+FactionPowers.production_mult(). End one with Policies.lift(). A new standing power: add its row to STANDING.
+Check: tools/national-policies-check.gd.
+
 2026-12-24 Claude: nature and surroundings after Defilade. Trees and shrubs rebuilt (tools/models/blender/build_trees.py: crowns of
 leaf-cluster cards, shaders/tree_cards.gdshader) with clusters and a 10 m tall-grass field rendered in Blender
 (build_foliage_textures.py). Terrain: straw and olive meadows, sand ripples, whole snow, two-rut dirt tracks (tracks.gd lines()).

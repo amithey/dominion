@@ -63,5 +63,5 @@ const DATA := {
 		},
 	},
 	"power": {"name": "Forward Deterrence", "target": true, "hostile": false, "cooldown": 600.0, "duration": 900.0, "costs": {"money": 600}, "needs": ["strategicComplex"],
-		"desc": "$600: nuclear-capable aircraft are stationed on a partner's soil and it joins the exercises, for 15 minutes. Rivals will not start a war with it; Paris keeps command and the partner gets no warhead. Relations with the partner rise 10; nations hostile to it think less of France. A war already begun goes on. Needs a partner at peace (+20 relations or better) and a supplied Strategic Weapons Complex."},
+		"desc": "$600: nuclear-capable aircraft are stationed on a partner's soil and it joins the exercises, for as long as you extend the guarantee. Rivals will not start a war with it; Paris keeps command and the partner gets no warhead. Relations with the partner rise 10; nations hostile to it think less of France. A war already begun goes on. Needs a partner at peace (+20 relations or better) and a supplied Strategic Weapons Complex."},
 }

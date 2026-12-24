@@ -23,16 +23,19 @@ extends RefCounted
 ##   Israel         Mossad Operation (Rising Lion, June 2025): sabotage,
 ##                  a stolen dossier and stolen research in one strike
 ## State lives on the world: power_ready {nation: game time} and power_effects.
+## Sanctions, export controls and the like are policies: in force until lifted (national_policies.gd).
+
+const Policies := preload("res://scripts/national_policies.gd")
 
 const POWERS := {
 	"blue": {"name": "Dollar Sanctions", "target": true, "cooldown": 300.0, "duration": 180.0,
-		"desc": "Cut a nation off from the dollar system: its income falls 30% for 3 minutes. Relations with it fall 15."},
+		"desc": "Cut a nation off from the dollar system: its income falls 30% until you lift it. Relations with it fall 15."},
 	"red": {"name": "Rare-Earth Export Controls", "target": true, "cooldown": 360.0, "duration": 90.0,
-		"desc": "Stop rare-earth exports to a nation: its factories, shipyards and airfields stand still for 90 seconds. Relations with it fall 15."},
+		"desc": "Stop rare-earth exports to a nation: its factories, shipyards and airfields stand still for 90 seconds, then work 40% slower until you lift the controls. Relations with it fall 15."},
 	"green": {"name": "Sanctions Package", "target": true, "cooldown": 300.0, "duration": 240.0,
-		"desc": "A joint package: the nation's income falls 20% for 4 minutes, and every nation you have a pact or alliance with thinks less of it too. Relations with it fall 10."},
+		"desc": "A joint package: the nation's income falls 20% until you lift it, and every nation you have a pact or alliance with thinks less of it too. Relations with it fall 10."},
 	"gold": {"name": "Close the Strait of Hormuz", "target": false, "cooldown": 480.0, "duration": 120.0,
-		"desc": "Only while at war: every other nation's sea trade stops for 2 minutes and their income falls 15%. Everyone's relations with you fall 10."},
+		"desc": "Only while at war: every other nation's sea trade stops and its income falls 15%. After 2 minutes the nations you are not fighting go round it (income -5%); your enemies stay shut out until you open the strait or the war ends. Everyone's relations with you fall 10."},
 	"russia": {"name": "Hybrid Sabotage", "target": true, "cooldown": 300.0, "duration": 150.0,
 		"desc": "Deniable sabotage in a rival: an undersea cable cut, a depot set on fire, a rail line wrecked. One of its buildings loses 30% of its health and its income falls 12% for 150 s. Suspected, never proven: relations with it fall 8. Not on an ally."},
 	"india": {"name": "Strategic Autonomy", "target": false, "cooldown": 300.0, "duration": 0.0,
@@ -75,6 +78,8 @@ static func blocked(w: Node, owner: int, target := -1) -> String:
 		return "Nation is unavailable"
 	if p.is_empty():
 		return "No national power"
+	if Policies.on(w, identity(w, owner), owner, target if p.target else -1):
+		return "Already in force"
 	if ready_in(w, owner) > 0.0:
 		return "Ready in %d s" % int(ceilf(ready_in(w, owner)))
 	var d: Node = w.diplomacy
@@ -114,30 +119,31 @@ static func use(w: Node, owner: int, target := -1) -> String:
 	var who: String = d.name_of(target) if target >= 0 else ""
 	var me: String = "You" if owner == 0 else d.name_of(owner)
 	var text := ""
+	var before: int = w.power_effects.size()
 	if preload("res://scripts/additional_powers.gd").has_power(identity(w, owner)):
 		text = preload("res://scripts/additional_powers.gd").use(w, owner, target)
 	match identity(w, owner):
 		"blue":
 			_effect(w, "income", target, 0.7, until, owner)
 			d.change(owner, target, -15.0)
-			text = "%s cut %s off from the dollar: its income falls 30%% for 3 minutes, its currency and prices with it (Diplomacy: its card and Statistics)." % [me, who]
+			text = "%s cut %s off from the dollar: its income falls 30%% until the sanctions are lifted, its currency and prices with it (Diplomacy: its card and Statistics)." % [me, who]
 		"red":
 			_effect(w, "production", target, 0.0, until, owner)
 			d.change(owner, target, -15.0)
-			text = "%s stopped rare-earth exports to %s: its factories stand still for 90 seconds." % [me, who]
+			text = "%s stopped rare-earth exports to %s: its factories stand still for 90 seconds, then work slower until the controls are lifted." % [me, who]
 		"green":
 			_effect(w, "income", target, 0.8, until, owner)
 			d.change(owner, target, -10.0)
 			for other in range(d.n):
 				if other != owner and other != target and not d.defeated(other) and (d.allied(owner, other) or d.pact[owner][other]):
 					d.change(other, target, -10.0)
-			text = "%s adopted a sanctions package against %s: its income falls 20%% for 4 minutes." % [me, who]
+			text = "%s adopted a sanctions package against %s: its income falls 20%% until it is lifted." % [me, who]
 		"gold":
 			_effect(w, "hormuz", owner, 0.85, until, owner)
 			for other in range(d.n):
 				if other != owner and not d.defeated(other):
 					d.change(owner, other, -10.0)
-			text = "%s closed the Strait of Hormuz: all other sea trade stops for 2 minutes." % me
+			text = "%s closed the Strait of Hormuz: all other sea trade stops. Its enemies stay shut out until it opens." % me
 		"russia":
 			text = _hybrid(w, owner, target, until)
 		"india":
@@ -164,6 +170,8 @@ static func use(w: Node, owner: int, target := -1) -> String:
 				text = "Talks in Istanbul: %s and %s make peace." % [who, d.name_of(other)]
 		"israel":
 			text = _mossad(w, owner, target)
+	if Policies.standing(identity(w, owner)):
+		Policies.adopt(w, identity(w, owner), str(p.name), owner, target if p.target else -1, before)
 	w.power_ready[owner] = w.game_time + float(p.cooldown)
 	w.power_uses.append({"owner": owner, "power": identity(w, owner), "target": target, "time": w.game_time})
 	if w.hud != null and (owner == 0 or target == 0 or identity(w, owner) in ["gold", "india"]):
@@ -224,7 +232,11 @@ static func _active(w: Node) -> Array:
 ## -30%, 2:31 left"). The effects themselves are public (a sanction is announced).
 static func effects_on(w: Node, nation: int) -> Array:
 	var out := []
+	for p in Policies.list(w):
+		if (p.at == nation and Policies.against(p)) or (p.policy == "gold" and p.by != nation):
+			out.append(["%s: %s, until lifted" % [p.name, Policies.words(w, p, nation)], p.by])
 	for e in _active(w):
+		if e.has("policy"): continue
 		var left := int(ceilf(float(e.until) - w.game_time))
 		var clock := "%d:%02d left" % [left / 60, left % 60]
 		var by: int = int(e.get("by", -1))
@@ -244,25 +256,33 @@ static func income_mult(w: Node, nation: int) -> float:
 	var m := 1.0
 	if w.get("towns") != null:
 		m *= w.towns.income_mult(nation) * w.politics.income_mult(nation)   # a rival's towns won and lost, its laws and blocs
+	var policies := 1.0
 	for e in _active(w):
-		if e.kind == "income" and int(e.nation) == nation:
-			m *= float(e.value)
-		elif e.kind == "hormuz" and int(e.by) != nation:
-			m *= float(e.value)
+		if (e.kind == "income" and int(e.nation) == nation) or (e.kind == "hormuz" and int(e.by) != nation):
+			if e.has("policy"): policies *= Policies.value(w, e, nation)
+			else: m *= float(e.value)
+	return m * maxf(policies, Policies.FLOOR)
+
+## How fast the military factories of `nation` work under export controls: the harshest one counts, 0 a full stop.
+static func production_mult(w: Node, nation: int) -> float:
+	var m := 1.0
+	for e in _active(w):
+		if e.kind == "production" and int(e.nation) == nation: m = minf(m, Policies.value(w, e))
 	return m
 
 ## Military production of `nation` stopped by export controls.
 static func production_blocked(w: Node, nation: int) -> bool:
-	return _active(w).any(func(e): return e.kind == "production" and int(e.nation) == nation)
+	return production_mult(w, nation) <= 0.0
 
 ## Sea trade of `nation` stopped by a closed strait.
 static func sea_closed(w: Node, nation: int) -> bool:
-	return _active(w).any(func(e): return (e.kind == "hormuz" and int(e.by) != nation) or (e.kind == "sea_ban" and int(e.nation) == nation))   # (and an insurance ban or a closed canal: additional_powers.gd)
+	return w.power_effects.any(func(e): return Policies.closes_sea(w, e, nation))   # (and an insurance ban or a closed canal: additional_powers.gd)
 
 const MILITARY := ["barracks", "tankFactory", "airfield", "helipad", "shipyard", "missileSilo"]
 
 ## Rival nations use their powers: mostly on the player when at war with it.
 static func update(w: Node, delta: float) -> void:
+	Policies.review(w)
 	preload("res://scripts/additional_powers.gd").step(w, delta)
 	w.power_effects = _active(w)
 	if w.ai == null:
@@ -271,6 +291,7 @@ static func update(w: Node, delta: float) -> void:
 	if w.power_think > 0.0:
 		return
 	w.power_think = 5.0
+	Policies.reconsider(w)
 	var d: Node = w.diplomacy
 	for n in w.ai.nations:
 		if n.defeated or ready_in(w, n.id) > 0.0 or power_of(w, n.id).is_empty():
@@ -284,7 +305,7 @@ static func update(w: Node, delta: float) -> void:
 			continue
 		var foe := -1
 		for other in range(d.n):
-			if other != n.id and not d.defeated(other) and d.at_war(n.id, other):
+			if other != n.id and not d.defeated(other) and d.at_war(n.id, other) and not Policies.on(w, identity(w, n.id), n.id, other):
 				foe = other
 				if other == 0: break
 		match identity(w, n.id):

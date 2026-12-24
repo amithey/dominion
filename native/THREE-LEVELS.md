@@ -20,6 +20,7 @@ The mouse wheel moves between three levels, and the interface and the decisions 
 | `divisions.gd` | `divisions` | divisions, orders, plans that gain strength while prepared, organisation, supply, encirclement, surrender |
 | `home_politics.gd` | `politics` | six blocs, ministers, laws in three readings, budget, elections, coups |
 | `standoffs.gd` | `standoffs` | influence, credibility, crises, war score, peace terms, guarantees, red lines, sanctions, loans |
+| `national_policies.gd` | (`power_effects`) | sanctions, export controls and national powers that stay in force until lifted |
 | `spy_rings.gd` | `rings` | sources, operations in three stages, evidence, moles, double agents |
 | `close_quarters.gd` | `quarters` | walls by side and floor, ammunition, facing lines, a unit led by hand |
 | `projection.gd` | `reach` | divisions by sea and air, bases abroad, blockades |

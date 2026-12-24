@@ -98,7 +98,9 @@ func run() -> void:
 	check(is_equal_approx(Powers.income_mult(w, 1), 0.7), "active sanctions survive JSON load")
 	check(w.power_uses.size() == 1, "power usage history survives load")
 	w.game_time += 181
-	check(Powers.income_mult(w, 1) == 1 and Powers.ready_in(w, 0) > 0, "loaded sanctions expire while their cooldown continues")
+	check(is_equal_approx(Powers.income_mult(w, 1), 0.7) and Powers.ready_in(w, 0) > 0, "loaded sanctions stay in force")
+	Powers.Policies.lift(w, "blue", 0, 1)
+	check(Powers.income_mult(w, 1) == 1 and Powers.ready_in(w, 0) > 0, "and can be lifted while their cooldown continues")
 	w.game_time = 500
 	w.power_ready.clear()
 	w.power_effects.clear()
