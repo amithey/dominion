@@ -194,7 +194,6 @@ func think(n: Dictionary, home: Dictionary, delta: float) -> void:
 			b.repairing = true
 		if not b.built and b.get("ai_build", false) and not cyber:
 			b.progress = minf(1.0, b.progress + delta * s * preload("res://scripts/additional_factions.gd").construction_mult(world, n.id) * (1.0 + preload("res://scripts/additional_powers.gd").bonus(world, n.id, "buildPct")) / maxf(float(b.def.buildTime), 8.0))
-			b.model.scale.y = b.full_scale_y * lerpf(0.06, 1.0, b.progress)
 			if b.progress >= 1.0:
 				world.finish_building(b)
 

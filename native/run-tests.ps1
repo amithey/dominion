@@ -69,6 +69,7 @@ $tests = @(
     @('the sea economic zone: rigs on sea fields, rival waters, fish and extractor hints, contractors, gas output', @('--script', 'res://tools/offshore-check.gd'), 'OFFSHORE PASS', 300),
     @('a living world: smoke, the seasons'' snow, birds, order rings, torn-cloud battle smoke, slim unit bars', @('--script', 'res://tools/life-check.gd'), 'LIFE PASS', 400),
     @('construction progress, travelling crew and waiting-worker feedback', @('--script', 'res://tools/construction-feedback-check.gd'), 'CONSTRUCTION_FEEDBACK: 22 checks, 0 failures', 300),
+    @('building sites: materials handed back, turned buildings, press-drag placement, dragged defence lines, workers mending buildings', @('--script', 'res://tools/construction-check.gd'), 'CONSTRUCTION_CHECK: 19 checks, 0 failures', 600),
     @('floating resource markers, camera angles and current-click offshore placement', @('--script', 'res://tools/resource-marker-check.gd'), 'RESOURCE_MARKER: 39 checks, 0 failures', 300),
     @('report follow-up: unit roles, quieter resources, sealed pine crowns, guide actions, diplomacy feedback and adaptive music', @('--script', 'res://tools/report-polish-check.gd'), 'REPORT_POLISH PASS', 600),
     @('fourth settlement and continued play across 28 factions and all 24 maps', @('--script', 'res://tools/campaign-expansion-check.gd'), 'EXPANSION PASS', 2400),

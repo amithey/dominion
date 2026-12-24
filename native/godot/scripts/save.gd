@@ -113,7 +113,7 @@ func capture() -> Dictionary:
 			continue
 		building_ids[b.node] = buildings.size()
 		buildings.append({
-			"key": b.key, "owner": b.owner, "pos": _v(b.root.position), "built": b.built,
+			"key": b.key, "owner": b.owner, "pos": _v(b.root.position), "built": b.built, "turn": int(b.get("turn", 0)),
 			"local_improvement": b.get("local_improvement", ""),
 			"rally_point": _v(b.rally_point) if b.has("rally_point") else null,
 			"wounds": world.wounds.state(b) if world.wounds != null else [], "wound_deficit": float(b.get("wound_deficit", 0.0)),
@@ -140,6 +140,8 @@ func capture() -> Dictionary:
 				orders.enemy_unit = unit_ids[u.enemy.node]
 		if u.get("build_site") != null and not u.build_site.dead:
 			orders.site = building_ids.get(u.build_site.node, -1)
+		if u.get("repair_site") != null and not u.repair_site.dead:
+			orders.mending = building_ids.get(u.repair_site.node, -1)
 		for job in u.get("build_queue", []):
 			if not job.dead and building_ids.has(job.node):
 				orders.get_or_add("jobs", []).append(building_ids[job.node])
@@ -430,7 +432,7 @@ func restore(data: Dictionary) -> void:
 	world.economy.operating_notices.clear()
 	# Buildings, then their districts' streets and the walk grid.
 	for s in data.buildings:
-		var b: Dictionary = world.place_building(s.key, _p(s.pos), int(s.owner), bool(s.built))
+		var b: Dictionary = world.place_building(s.key, _p(s.pos), int(s.owner), bool(s.built), int(s.get("turn", 0)))
 		world.economy.civil.apply_improvement(b, str(s.get("local_improvement", "")))
 		b.hp = float(s.hp)
 		if str(s.get("reconstruction_tag", "")) != "": b.reconstruction_tag = s.reconstruction_tag
@@ -449,7 +451,7 @@ func restore(data: Dictionary) -> void:
 		b.fire = float(s.get("fire", 0.0))
 		b.fire_by = int(s.get("fire_by", -1))
 		if not b.built and b.has("full_scale_y"):
-			b.model.scale.y = b.full_scale_y * lerpf(0.06, 1.0, b.progress)
+			pass  # (construction.gd shows how far it has come)
 		elif b.built:
 			if world.wounds != null and s.get("wounds") is Array:
 				world.wounds.restore(b, s.wounds, float(s.get("wound_deficit", 0.0)))   # its holes, where they were
@@ -554,6 +556,9 @@ func restore(data: Dictionary) -> void:
 		var site := int(orders.get("site", -1))
 		if site >= 0 and site < world.buildings.size():
 			cu.build_site = world.buildings[site]
+		var mending := int(orders.get("mending", -1))
+		if mending >= 0 and mending < world.buildings.size():
+			cu.repair_site = world.buildings[mending]
 		cu.build_queue = []
 		for job in orders.get("jobs", []):
 			if int(job) >= 0 and int(job) < world.buildings.size():

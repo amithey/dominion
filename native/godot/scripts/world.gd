@@ -180,6 +180,9 @@ var hud: CanvasLayer
 var placing := ""
 var ghost: Node3D
 var ghost_ok := ""
+var place_turn := 0            # sixths of a circle the building being placed is turned by
+var place_anchor := Vector2.INF  # where the mouse went down on a site: dragging from there turns the building
+var construction: Node3D = null  # construction.gd: building sites, plans and repair crews
 var replace_target = null   # your own building that the one being placed would replace (placement_problem)
 var selected_building = null
 var selection_marker: MeshInstance3D
@@ -300,6 +303,7 @@ const Vet := preload("res://scripts/veterancy.gd")
 const FactionArsenal := preload("res://scripts/faction_arsenal.gd")
 const FactionPowers := preload("res://scripts/faction_powers.gd")
 const SiteClearing := preload("res://scripts/site_clearing.gd")
+const Construction := preload("res://scripts/construction.gd")
 const Picking := preload("res://scripts/picking.gd")
 const Topography := preload("res://scripts/topography.gd")
 const UrbanGarrison := preload("res://scripts/urban_garrison.gd")
@@ -393,6 +397,8 @@ func _ready() -> void:
 	logistics.setup(self, map.logistics)
 	districts = preload("res://scripts/districts.gd").new()
 	districts.setup(self)
+	construction = Construction.new(self)
+	add_child(construction)
 	craft.setup(self)
 	if not "--stylised-vehicles" in OS.get_cmdline_user_args():
 		armor = preload("res://scripts/armor.gd").new()
@@ -1130,10 +1136,10 @@ func snap_to_hex(at: Vector3) -> Vector3:
 func is_district(key: String) -> bool:
 	return key != "extractor" and not building_defs.get(key, {}).get("water", false)
 
-func place_building(key: String, at: Vector3, owner: int, built: bool) -> Dictionary:
+func place_building(key: String, at: Vector3, owner: int, built: bool, turn := 0) -> Dictionary:
 	clear_ruins(key, at)
 	if is_district(key):
-		return place_district(key, at, owner, built)
+		return place_district(key, at, owner, built, turn)
 	var b := {"key": key, "x": at.x, "z": at.z}
 	var model := building_model(key, at.x, at.z)
 	var footprint := footprint_of(key)
@@ -1173,7 +1179,8 @@ func place_building(key: String, at: Vector3, owner: int, built: bool) -> Dictio
 
 ## Civilization-style: the building owns the whole hex, with a district tile,
 ## props and streets (districts.gd).
-func place_district(key: String, at: Vector3, owner: int, built: bool) -> Dictionary:
+## `turn` (sixths of a circle) faces the building another way; the hex and its streets stay as they are.
+func place_district(key: String, at: Vector3, owner: int, built: bool, turn := 0) -> Dictionary:
 	var centre := snap_to_hex(at)
 	var city := 0
 	for hex in district_hex:
@@ -1184,6 +1191,7 @@ func place_district(key: String, at: Vector3, owner: int, built: bool) -> Dictio
 	root.position = Vector3(centre.x, parts.floor_y, centre.z)
 	add_child(root)
 	parts.pad.position.y = centre.y - parts.floor_y
+	if not key in Construction.FIXED: parts.container.rotation.y = TAU / 6.0 * turn
 	root.add_child(parts.pad)
 	root.add_child(parts.container)
 	building_spots.append(Vector3(centre.x, DISTRICT_NAV_SIZE, centre.z))
@@ -1191,6 +1199,7 @@ func place_district(key: String, at: Vector3, owner: int, built: bool) -> Dictio
 	SiteClearing.fell(self, SiteClearing.conflicts(self, key, centre).trees)  # the whole hex is cleared
 	var entity := register_building(key, owner, built, root, parts.container, footprint, centre)
 	entity.pad = parts.pad
+	entity.turn = turn
 	entity.hex = logistics.world_hex(centre)
 	district_hex[entity.hex] = entity
 	return entity
@@ -1219,8 +1228,8 @@ func register_building(key: String, owner: int, built: bool, root: Node3D, model
 			if dep.get("water", false): dep.node.hide()
 			deposit_marker(dep, false)
 	if not built:
-		model.scale.y *= 0.06
-		entity.full_scale_y = model.scale.y / 0.06
+		entity.full_scale_y = model.scale.y
+		if construction != null: construction.begin(entity)  # it rises course by course (construction.gd)
 	var national_hp: float = preload("res://scripts/additional_factions.gd").building_health(self, owner, key)
 	entity.hp *= national_hp
 	entity.max_hp *= national_hp
@@ -1868,6 +1877,7 @@ func order_move(selected: Array, point: Vector3, attack := false) -> void:
 		u.erase("digging_target")
 		u.erase("digging")
 		u.build_site = null  # a new order takes a worker off its construction site
+		u.erase("repair_site")
 		u.build_queue = []   # and off its list of jobs
 		u.forced = false
 		u.best_rem = INF
@@ -3208,15 +3218,13 @@ func update_construction(delta: float) -> void:
 				skill += float(directorate.applications.bonuses(b.owner).get("prodPct", 0.0))
 			skill *= preload("res://scripts/additional_factions.gd").construction_mult(self, b.owner)
 			b.progress = minf(1.0, b.progress + delta / maxf(float(b.def.buildTime), 1.0) * (1.0 + 0.5 * (count - 1)) * skill)
-			b.model.scale.y = b.full_scale_y * lerpf(0.06, 1.0, b.progress)
-			if randf() < delta * 1.5:
-				effects.impact(at + Vector3(randf_range(-3, 3), 0.3, randf_range(-3, 3)))
 		if b.progress >= 1.0:
 			finish_building(b)
 		elif site_timer <= 0.0 and count == 0 and b.owner == 0:
 			call_worker(b)
 	if site_timer <= 0.0:
 		site_timer = 0.5
+	if construction != null: construction.update_repairs(delta)
 
 ## Sends workers to an unfinished site (a right click on it, or the Resume
 ## button): each walks to its own side of the site and builds.
@@ -3322,7 +3330,7 @@ func call_worker(site: Dictionary) -> void:
 	var best = null
 	var best_d := INF
 	for u in units:
-		if u.dead or u.owner != site.owner or u.key != "worker" or u.build_site != null or u.target != null or u.get("digging") != null or u.get("digging_target") != null:
+		if u.dead or u.owner != site.owner or u.key != "worker" or u.build_site != null or u.get("repair_site") != null or u.target != null or u.get("digging") != null or u.get("digging_target") != null:
 			continue
 		var d: float = u.node.position.distance_to(site.root.position)
 		if d < best_d:
@@ -3338,6 +3346,7 @@ func call_worker(site: Dictionary) -> void:
 	best.site_tries = 0
 
 func finish_building(b: Dictionary) -> void:
+	if construction != null: construction.finish(b)  # its own materials back, before anything reads it as built
 	b.built = true
 	b.progress = 1.0
 	b.model.scale.y = b.full_scale_y
@@ -5032,13 +5041,16 @@ func begin_placement(key: String) -> void:
 	placing = key
 	if buildable != null:
 		buildable.show_for(key)  # hexes where it can and cannot go
-	ghost = Node3D.new()
-	ghost.add_child(building_model(key, 0, 0))
+	place_turn = 0
+	ghost = construction.make_ghost(key)
 	add_child(ghost)
-	set_ghost_colour(Color(0.4, 1.0, 0.5, 0.45))
+	set_ghost_colour(Construction.GOOD)
+	if Construction.can_turn(self, key):
+		hud.notice("Click to place the %s. Hold and drag to choose which way it faces." % def.name)
 
 func cancel_placement() -> void:
 	placing = ""
+	place_anchor = Vector2.INF
 	if buildable != null:
 		buildable.show_for("")
 	if ghost:
@@ -5046,13 +5058,7 @@ func cancel_placement() -> void:
 		ghost = null
 
 func set_ghost_colour(color: Color) -> void:
-	var m := StandardMaterial3D.new()
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = color
-	for mesh_instance in ghost.find_children("*", "MeshInstance3D", true, false):
-		mesh_instance.material_override = m
-		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	construction.colour_ghost(ghost, color)
 
 ## "" when the building can go here, otherwise the reason it cannot.
 func placement_problem(key: String, at: Vector3) -> String:
@@ -5324,6 +5330,9 @@ func update_placement(mouse := Vector2.INF) -> void:
 	if placing == "" or ghost == null:
 		return
 	if mouse == Vector2.INF: mouse = get_viewport().get_mouse_position()
+	if place_anchor != Vector2.INF:
+		turn_placement(mouse)  # the site is chosen: the mouse now turns the building
+		return
 	var point = ground_point(mouse)
 	if building_defs[placing].get("water", false):
 		point = Plane(Vector3.UP, float(map.seaLevel)).intersects_ray(camera.project_ray_origin(mouse), camera.project_ray_normal(mouse))
@@ -5338,13 +5347,24 @@ func update_placement(mouse := Vector2.INF) -> void:
 	at.y = height_at(at.x, at.z)
 	if building_defs[placing].get("water", false): at.y = float(map.seaLevel) + 0.5
 	ghost.position = at
+	construction.lay_ghost(ghost, place_turn)
 	var problem := placement_problem(placing, at)
 	var tint_key: String = problem + ("|replace:" + str(replace_target.key) if replace_target != null else "")
 	if tint_key != ghost_ok:
 		ghost_ok = tint_key
-		set_ghost_colour((Color(1.0, 0.75, 0.25, 0.5) if replace_target != null else Color(0.4, 1.0, 0.5, 0.45)) if problem == "" else Color(1.0, 0.35, 0.3, 0.45))
+		set_ghost_colour((Construction.SWAP if replace_target != null else Construction.GOOD) if problem == "" else Construction.BAD)
 		if replace_target != null:
 			hud.notice("This replaces your %s (half of its cost comes back)." % replace_target.def.name)
+
+## While the button is held on a site the building faces the mouse, in sixths of a circle (its hex has six sides).
+func turn_placement(mouse: Vector2) -> void:
+	if mouse.distance_to(place_anchor) < 14.0:
+		return
+	var point = ground_point(mouse)
+	if point == null or Vector2(point.x - ghost.position.x, point.z - ghost.position.z).length() < 2.0:
+		return
+	place_turn = posmod(roundi(atan2(point.x - ghost.position.x, point.z - ghost.position.z) / (TAU / 6.0)), 6)
+	construction.lay_ghost(ghost, place_turn)
 
 func _missing_with_credits(cost: Dictionary, old, timber_money := 0.0) -> String:
 	var credits := {"money": timber_money}
@@ -5374,6 +5394,7 @@ func confirm_placement(keep: bool) -> void:
 		hud.notice(problem)
 		return
 	var key := placing
+	var turn := place_turn
 	var old = replace_target
 	replace_target = null
 	var found := SiteClearing.conflicts(self, key, at)
@@ -5392,21 +5413,21 @@ func confirm_placement(keep: bool) -> void:
 				return
 			if old != null and not old.dead:
 				demolish(old)
-			build_site(key, at))
+			build_site(key, at, turn))
 		cancel_placement()
 		return
 	if old != null and not old.dead:
 		demolish(old)
-	if build_site(key, at) and (not keep or not economy.can_afford(building_defs[key].cost)):
+	if build_site(key, at, turn) and (not keep or not economy.can_afford(building_defs[key].cost)):
 		cancel_placement()
 
 ## Pays for and lays out the player's building `key` at `at`, and sends a worker.
-func build_site(key: String, at: Vector3) -> bool:
+func build_site(key: String, at: Vector3, turn := 0) -> bool:
 	var def: Dictionary = building_defs[key]
 	if not economy.pay(def.cost):
 		hud.notice("Not enough %s" % economy.missing(def.cost))
 		return false
-	var site := place_building(key, at, 0, false)
+	var site := place_building(key, at, 0, false, turn)
 	audio.scene_mix.cue("start","Selection")
 	close_navigation(site.root.position, DISTRICT_NAV_SIZE if is_district(key) else site.footprint)
 	refresh_streets()
@@ -6736,6 +6757,7 @@ func _process(delta: float) -> void:
 	if camera == null:
 		return  # still loading (_ready awaits the noise texture and navigation)
 	update_placement()
+	update_line_preview()
 	update_transport()
 	# The clouds drift slowly; the sky's light is only refreshed every half second.
 	sky_drift += Vector2(0.0030, 0.0011) * delta * (1.0 + weather.state.w)
@@ -6815,6 +6837,30 @@ func ground_point(screen: Vector2) -> Variant:
 		t += 2.0
 	return null
 
+## Builds the chosen defence line from its start (def_line_start) to `point`.
+func order_defence_line(selected: Array, point: Vector3) -> void:
+	var line_kind := order_mode.substr(5)
+	if line_kind in ["atMine", "apMine"]:
+		preload("res://scripts/war_tools.gd").order_mine_line(self, selected, def_line_start, point, "ap" if line_kind == "apMine" else "at")
+	elif fortifications != null:
+		fortifications.order_line(selected, line_kind, def_line_start, point)
+	def_line_start = null
+
+## The line as it would be built, while its end is being chosen.
+func update_line_preview() -> void:
+	var end = ground_point(get_viewport().get_mouse_position()) if def_line_start != null and order_mode.begins_with("line:") else null
+	if end == null:
+		construction.hide_line()
+		return
+	var line_kind := order_mode.substr(5)
+	var forts := preload("res://scripts/fortifications.gd")
+	var mines: bool = line_kind in ["atMine", "apMine"]
+	var tools := preload("res://scripts/war_tools.gd")
+	if mines:
+		construction.preview_line(def_line_start, end, "minefields", tools.MINE_COST, tools.MINE_RADIUS * 1.45, 3.0, 10)
+	else:
+		construction.preview_line(def_line_start, end, forts._label(line_kind), forts.cost_of(line_kind), 4.0 if forts.is_obstacle(line_kind) else 3.7, 3.8)
+
 func _unhandled_input(event: InputEvent) -> void:
 	if hud != null and hud.modal_input_active():
 		return
@@ -6882,8 +6928,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				cancel_transport()
 		elif event.button_index == MOUSE_BUTTON_LEFT and placing != "":
 			if event.pressed:
+				place_anchor = Vector2.INF
 				update_placement(event.position)  # click coordinates can be newer than the last preview frame
-				confirm_placement(event.shift_pressed)  # Shift keeps placing
+				if Construction.can_turn(self, placing) and placement_problem(placing, ghost.position) == "":
+					place_anchor = event.position  # held: dragging turns it, letting go builds it
+				else:
+					confirm_placement(event.shift_pressed)  # Shift keeps placing
+			elif place_anchor != Vector2.INF:
+				turn_placement(event.position)
+				place_anchor = Vector2.INF
+				confirm_placement(event.shift_pressed)
 		elif event.button_index == MOUSE_BUTTON_RIGHT and placing != "":
 			if event.pressed:
 				cancel_placement()
@@ -6917,16 +6971,17 @@ func _unhandled_input(event: InputEvent) -> void:
 							if hud != null:
 								hud.notice("Defence line start set: click the end point (or right-click to cancel).")
 							return
-						var line_kind := order_mode.substr(5)
-						if line_kind in ["atMine", "apMine"]:
-							preload("res://scripts/war_tools.gd").order_mine_line(self, selected, def_line_start, point, "ap" if line_kind == "apMine" else "at")
-						elif fortifications != null:
-							fortifications.order_line(selected, line_kind, def_line_start, point)
-						def_line_start = null
+						order_defence_line(selected, point)
 					else:
 						passage.check_order(selected, point, func(): order_move(selected,point,true))
 			elif not order_mode.begins_with("line:") or def_line_start == null:
 				order_mode = ""
+			else:
+				# Dragged from the start to the end in one stroke: letting go builds the line.
+				var end = ground_point(event.position)
+				if end != null and Vector2(end.x - def_line_start.x, end.z - def_line_start.z).length() > 6.0:
+					order_defence_line(units.filter(func(u): return u.selected and not u.dead and u.owner == 0), end)
+					order_mode = ""
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed and event.double_click:
 				# A double click on one of your units takes every unit of its kind on screen.
@@ -6998,6 +7053,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			var site = building_under(event.position) if target == null and selected.any(func(u): return u.key == "worker" and u.owner == 0) else null
 			if site != null and site.owner == 0 and not site.built and not site.dead:
 				order_build(selected.filter(func(u): return u.key == "worker" and u.owner == 0), site, event.shift_pressed)
+				var others: Array = selected.filter(func(u): return u.key != "worker")
+				var near = ground_point(event.position)
+				if not others.is_empty() and near != null:
+					order_move(others, near)
+			elif site != null and site.owner == 0 and Construction.needs_repair(site):
+				construction.order_repair(selected.filter(func(u): return u.key == "worker" and u.owner == 0), site)  # and a damaged one is mended
 				var others: Array = selected.filter(func(u): return u.key != "worker")
 				var near = ground_point(event.position)
 				if not others.is_empty() and near != null:

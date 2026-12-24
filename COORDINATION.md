@@ -7,6 +7,14 @@ Sun and ambient figures now live in world.gd (SUN_COLOR, SUN_ENERGY 2.35, AMBIEN
 contrast 1.16. MultiMeshes that use vertex colours need use_colors under OpenGL, or they draw black. OpenGL also skips the
 sRGB decode, so judge colours under Vulkan (Mesa lavapipe works in a Linux cloud session).
 
+2026-12-24 Claude (building construction, after Defilade): new construction.gd owns how a
+building looks while b.built is false (plan, digger, scaffolding, crane, walls rising by a cut
+plane); its materials on b.model are handed back in finish_building. Model scale.y no longer
+shows progress. Buildings carry b.turn (sixths of a circle, saved); rotate b.model, not b.root.
+Placement: press holds the site, drag turns it, release builds. Workers right-clicked onto a
+damaged building mend it (u.repair_site). Check: tools/construction-check.gd; pictures:
+tools/construction-views.gd; models: native/tools/models/blender/build_construction.py.
+
 2026-10-08 Codex: user requested real customer play, 100 scenarios, fixes,
 commit/push and server publication. Version 0.9.79 includes reversible quality
 presets/grass, focused-input camera guards, loading feedback, replayable guide,
