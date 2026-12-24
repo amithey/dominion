@@ -300,7 +300,7 @@ func pangaea_checks() -> void:
 	var block: Dictionary = w.place_building("barracks", spot, 0, true)
 	w.close_navigation(block.root.position, block.footprint)
 	# The navigation server takes in the changed tile a few frames later.
-	var nav_map: RID = w.get_world_3d().navigation_map
+	var nav_map: RID = w.walk_map
 	var it0: int = NavigationServer3D.map_get_iteration_id(nav_map)
 	for i in range(120):
 		await physics_frame
@@ -429,10 +429,18 @@ func pangaea_checks() -> void:
 	for t in times: mean += t / times.size()
 	check(mean < 12.0, "a step costs %.1f ms on average (budget 12)" % mean)
 	check(times[int(times.size() * 0.99) - 1] < 45.0, "and %.1f ms at the 99th percentile (budget 45)" % times[int(times.size() * 0.99) - 1])
-	var t1 := Time.get_ticks_usec()
-	var extra: Dictionary = w.place_building("farm", find_site("farm", 2, 10), 0, true)
-	w.close_navigation(extra.root.position, extra.footprint)
-	var build_ms := (Time.get_ticks_usec() - t1) / 1000.0
+	# (the middle of five: one placement alone is at the mercy of whatever else the machine did in those 20 ms)
+	var builds: Array[float] = []
+	for i in range(5):
+		var t1 := Time.get_ticks_usec()
+		var site: Variant = find_site("farm", 2, 12)
+		if site == null: break
+		var extra: Dictionary = w.place_building("farm", site, 0, true)
+		w.close_navigation(extra.root.position, extra.footprint)
+		builds.append((Time.get_ticks_usec() - t1) / 1000.0)
+		await physics_frame
+	builds.sort()
+	var build_ms: float = builds[2] if builds.size() == 5 else INF
 	check(build_ms < 25.0, "placing a building and updating the walk grid takes %.1f ms (budget 25)" % build_ms)
 
 func run() -> void:
