@@ -205,11 +205,14 @@ func _cloud(at: Vector3, radius: float, seconds: float) -> Node3D:
 
 ## Whether smoke stands between two points (or round either of them).
 func hides(a: Vector3, b: Vector3) -> bool:
+	var line := Vector2(b.x - a.x, b.z - a.z)
+	var len2 := maxf(line.length_squared(), 0.0001)
+	var now: float = w.game_time
 	for c in clouds:
-		if w.game_time - float(c.from) < 0.8:
-			continue
-		var near := Geometry2D.get_closest_point_to_segment(Vector2(c.at.x, c.at.z), Vector2(a.x, a.z), Vector2(b.x, b.z))
-		if near.distance_to(Vector2(c.at.x, c.at.z)) < float(c.radius) * 0.8:
+		var to := Vector2(c.at.x - a.x, c.at.z - a.z)
+		var off := to - line * clampf(to.dot(line) / len2, 0.0, 1.0)
+		var r: float = c.radius * 0.8
+		if off.length_squared() < r * r and now - float(c.from) >= 0.8:
 			return true
 	return false
 

@@ -100,8 +100,6 @@ static func pick_target(w: Node, unit: Dictionary, radius: float, engaged_with :
 			var d2 := (op.x - at.x) * (op.x - at.x) + (op.z - at.z) * (op.z - at.z)
 			if d2 > r2:
 				continue
-			if smoke_up and w.field_command.blinded(unit, other):
-				continue   # hidden by a smoke screen (field_command.gd)
 			if engaged_with >= 0:
 				var fighting = other.get("enemy")
 				if not (fighting is Dictionary) or int(fighting.get("owner", -1)) != engaged_with:
@@ -130,7 +128,8 @@ static func pick_target(w: Node, unit: Dictionary, radius: float, engaged_with :
 				score -= 1.0
 			if int(other.get("escorted", 0)) > 0:
 				score += 1.5   # its loyal wingmen draw the fire (future_weapons.command)
-			if score < best_score:
+			# Smoke last, and only for one that would be chosen: it is the costliest test (field_command.gd).
+			if score < best_score and not (smoke_up and w.field_command.blinded(unit, other)):
 				best_score = score
 				best = other
 	if best != null or engaged_with >= 0:
