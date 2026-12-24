@@ -8,12 +8,42 @@ const REACH := 170.0       # farthest a track runs to join a place, metres
 const WIDTH := 1.9         # half width of the worn strip, metres
 const WOBBLE := 9.0        # how far a track wanders off the straight line, metres
 
+const FINE := 0.5          # metres per texel of the drawn lines
+const FINE_REACH := 3.6    # how far from the middle of a track the drawn lines reach, metres
+static var _paths: Array = []   # the middle lines of the last build, as unbroken runs of points
+
+## The same tracks for the eye: the distance from the middle of the nearest track, 1 on it to 0 at FINE_REACH, finely enough for the
+## terrain shader to draw two wheel ruts with grass between them. Call it after build().
+static func lines(w: Node) -> Image:
+	var side: float = w.grid_size * w.grid_step
+	var n := int(side / FINE)
+	var bytes := PackedByteArray()
+	bytes.resize(n * n)
+	var r := int(ceil(FINE_REACH / FINE))
+	for path in _paths:
+		for k in range(path.size() - 1):
+			var a: Vector2 = path[k]
+			var b: Vector2 = path[k + 1]
+			var ab := b - a
+			var inverse := 1.0 / maxf(ab.length_squared(), 0.0001)
+			var ci := int((a.x - w.grid_origin.x) / FINE)
+			var cj := int((a.y - w.grid_origin.y) / FINE)
+			for j in range(maxi(cj - r, 0), mini(cj + r + 3, n)):
+				for i in range(maxi(ci - r - 2, 0), mini(ci + r + 3, n)):
+					var p := Vector2(w.grid_origin.x + (i + 0.5) * FINE, w.grid_origin.y + (j + 0.5) * FINE)
+					var d := p.distance_to(a + ab * clampf((p - a).dot(ab) * inverse, 0.0, 1.0))
+					var v := int(255.0 * maxf(0.0, 1.0 - d / FINE_REACH))
+					if v > bytes[j * n + i]:
+						bytes[j * n + i] = v
+	return Image.create_from_data(n, n, false, Image.FORMAT_R8, bytes)
+
 static func _hash(a: float, b: float) -> float:
 	return fposmod(sin(a * 12.9898 + b * 78.233) * 43758.5453, 1.0)
 
 ## The mask, one byte per cell of the height grid (255 = bare, worn ground). `w` is the world (height_at, map, grid_*).
 static func build(w: Node) -> PackedByteArray:
 	var n: int = w.grid_size
+	_paths.clear()
 	var mask := PackedByteArray()
 	mask.resize(n * n)
 	var sea := float(w.map.seaLevel)
@@ -66,6 +96,9 @@ static func _track(w: Node, mask: PackedByteArray, n: int, sea: float, a: Vector
 			last = Vector2.INF
 			continue
 		_stamp(w, mask, n, p)
+		if last == Vector2.INF:
+			_paths.append([])
+		_paths[-1].append(p)
 		last = p
 
 static func _stamp(w: Node, mask: PackedByteArray, n: int, p: Vector2) -> void:

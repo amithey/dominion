@@ -1,5 +1,12 @@
 # Working in parallel: Claude and Codex
 
+2026-12-24 Claude: nature and surroundings after Defilade. Trees and shrubs rebuilt (tools/models/blender/build_trees.py: crowns of
+leaf-cluster cards, shaders/tree_cards.gdshader) with clusters and a 10 m tall-grass field rendered in Blender
+(build_foliage_textures.py). Terrain: straw and olive meadows, sand ripples, whole snow, two-rut dirt tracks (tracks.gd lines()).
+Sun and ambient figures now live in world.gd (SUN_COLOR, SUN_ENERGY 2.35, AMBIENT_ENERGY 0.64) and weather.gd reads them;
+contrast 1.16. MultiMeshes that use vertex colours need use_colors under OpenGL, or they draw black. OpenGL also skips the
+sRGB decode, so judge colours under Vulkan (Mesa lavapipe works in a Linux cloud session).
+
 2026-10-08 Codex: user requested real customer play, 100 scenarios, fixes,
 commit/push and server publication. Version 0.9.79 includes reversible quality
 presets/grass, focused-input camera guards, loading feedback, replayable guide,

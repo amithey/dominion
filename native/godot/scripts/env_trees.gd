@@ -1,6 +1,6 @@
 extends RefCounted
-## The island's trees, made in Blender (native/tools/models/blender/build_trees.py -> assets/art/blender/env/tree_<species>_<n>.glb and
-## ..._far.glb): birch, oak, Scots pine, spruce, poplar, willow and dead trees. The species of each tree follows the ground it stands
+## The island's trees (native/tools/models/blender/build_trees.py -> assets/art/blender/env/tree_<species>_<n>.glb, ..._mid.glb and
+## ..._far.glb; crowns of leaf clusters rendered in Blender): birch, oak, Scots pine, spruce, poplar, willow and dead trees. The species of each tree follows the ground it stands
 ## on (willows and poplars by the water, oaks and birches in the lowland, pines and spruces on the high ground, dead trees on the
 ## bare heights) and its grove (a grove leans to one species, so the woods look like stands, not a mixed bag). One MultiMesh per 96 m
 ## cell, species, variant and part; a detailed copy near the camera and a cheap one from 120 m on. They are felled with the rest
@@ -21,6 +21,7 @@ const BANDS := [
 const CONIFERS := ["pine", "spruce"]
 static var _parts := {}
 static var _shader: Shader
+static var _cards: ShaderMaterial
 
 static func _hash(x: float, z: float, k := 0.0) -> float:
 	return fposmod(sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453, 1.0)
@@ -48,6 +49,14 @@ static func species_for(w: Node, x: float, z: float, grove: int) -> String:
 	var stand := fposmod(sin(float(grove) * 91.7 + 3.1) * 43758.5453, 1.0) if grove >= 0 else own
 	return _choose(pool, stand if own < 0.7 else own)
 
+## The crowns' one material: every species shares the leaf atlas.
+static func cards() -> ShaderMaterial:
+	if _cards == null:
+		_cards = ShaderMaterial.new()
+		_cards.shader = load("res://shaders/tree_cards.gdshader")
+		_cards.set_shader_parameter("atlas", load("res://assets/art/foliage/leaf_clusters.png"))
+	return _cards
+
 ## The parts of one model, dressed: [{mesh, local, height}], the wood and the crown each with its own material.
 static func parts(model: String, w: Node) -> Array:
 	if _parts.has(model):
@@ -69,6 +78,9 @@ static func parts(model: String, w: Node) -> Array:
 		var dressed: Mesh = mesh.duplicate()
 		for s in range(dressed.get_surface_count()):
 			var src: Material = mesh.surface_get_material(s)
+			if src != null and src.resource_name == "leafcard":
+				dressed.surface_set_material(s, cards())
+				continue
 			var mat := ShaderMaterial.new()
 			mat.shader = _shader
 			mat.set_shader_parameter("bark", src != null and src.resource_name == "wood")
@@ -155,6 +167,9 @@ static func build(w: Node) -> void:
 				t.species = "palm"
 			elif w.climate.x>.8 and roll>.86:
 				t.species = "dead"
+			elif w.climate.x>.8 and t.species in ["pine","spruce","birch","poplar"]:
+				t.species = "oak"   # a low, broad desert tree, not a northern wood
+				t.scale = float(t.scale)*.62
 		var variants: int = SPECIES[t.species]
 		var v := 1 + int(absf(t.x * 7.0 + t.z * 13.0)) % variants
 		var key := "%s_%d|%d|%d" % [t.species, v, floori(t.x / 96.0), floori(t.z / 96.0)]
@@ -169,6 +184,7 @@ static func build(w: Node) -> void:
 			for part in ps:
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.use_colors = true   # (left out, the OpenGL renderer reads the instance colour as black)
 				mm.use_custom_data = true
 				mm.mesh = part.mesh
 				mm.instance_count = list.size()
@@ -181,10 +197,13 @@ static func build(w: Node) -> void:
 					mm.set_instance_transform(i, Transform3D(basis, Vector3(t.x, w.height_at(t.x, t.z) - 0.15, t.z)) * part.local)
 					var shade := fposmod(sin(t.x * 5.3 + t.z * 1.7) * 43758.5453, 1.0)
 					var evergreen: bool = t.species in CONIFERS or t.species=="palm"
-					var tint := Color(.46,.57,.56) if evergreen else Color(.47,.55,.42)
+					var tint := Color(.47,.50,.47) if evergreen else Color(.49,.50,.44)
 					tint.r += (shade-.48)*.25 + float(w.climate.x)*.11
 					tint.g += (shade-.45)*.12
 					tint.a = 0.0 if evergreen else .45+.55*shade
+					if w.climate.z > .5:
+						tint.a = minf(tint.a,.8)   # no golden trees in the tropics
+					mm.set_instance_color(i,Color.WHITE)
 					mm.set_instance_custom_data(i,tint)
 					var spot := Vector2(t.x, t.z)
 					if not w.tree_parts.has(spot):
