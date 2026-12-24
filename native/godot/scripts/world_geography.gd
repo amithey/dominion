@@ -160,6 +160,12 @@ const MAPS := {
 		[116.40, 39.90, "china", "Beijing"], [139.69, 35.69, "japan", "Tokyo"], [77.21, 28.61, "india", "New Delhi"],
 		[126.98, 37.57, "", "Seoul"], [106.90, 47.90, "", "Ulaanbaatar"], [105.85, 21.03, "", "Hanoi"],
 		[121.56, 25.03, "", "Taipei"], [120.98, 14.60, "", "Manila"], [106.85, -6.20, "", "Jakarta"]]},
+	# Europe, Africa and Asia in one window: the capitals stand at least 200 m apart.
+	"old_world": {"window": [-14.0, 144.0, -20.0, 78.0], "starts": [
+		[-0.13, 51.51, "uk", "London"], [12.50, 41.90, "italy", "Rome"], [37.62, 55.75, "russia", "Moscow"],
+		[35.21, 31.77, "israel", "Jerusalem"], [51.39, 35.69, "iran", "Tehran"], [77.21, 28.61, "india", "New Delhi"],
+		[116.40, 39.90, "china", "Beijing"], [139.69, 35.69, "japan", "Tokyo"], [7.49, 9.06, "nigeria", "Abuja"],
+		[-3.70, 40.42, "", "Madrid"], [46.72, 24.69, "", "Riyadh"], [82.92, 55.03, "", "Novosibirsk"], [106.85, -6.20, "", "Jakarta"]]},
 }
 
 static func window(key: String) -> Array:

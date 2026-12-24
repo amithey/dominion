@@ -108,6 +108,8 @@ func run() -> void:
 		["east_asia", 85.0, 28.6, "high", "the Himalaya"], ["east_asia", 88.0, 32.5, "high", "the Tibetan plateau"],
 		["east_asia", 134.0, 40.0, "water", "the Sea of Japan"], ["east_asia", 88.0, 15.0, "water", "the Bay of Bengal"],
 		["east_asia", 78.5, 22.0, "land", "India"], ["east_asia", 105.0, 45.0, "land", "Mongolia"],
+		["old_world", -12.0, 45.0, "water", "the Atlantic"], ["old_world", 18.5, 35.0, "water", "the Mediterranean"], ["old_world", 88.0, 12.0, "water", "the Bay of Bengal"],
+		["old_world", 20.0, 22.0, "land", "the Sahara"], ["old_world", 95.0, 62.0, "land", "Siberia"], ["old_world", 86.0, 30.0, "high", "the Himalaya and Tibet"],
 	]
 	var built := {}
 	for pr in probes:

@@ -13,6 +13,7 @@ extends RefCounted
 ##   great_lakes  Great Lakes   1520 m   9 regions on a continent full of lakes
 ##   pangaea      Pangaea       1680 m   10 regions on one supercontinent split by a range
 ##   ten_isles    Ten Isles     1760 m   10 islands round an ocean, with a lone central isle
+##   old_world    The Old World 2400 m   Europe, Africa and Asia, 13 real capitals: for the world view (world_view.gd)
 ##
 ## The larger maps ("slots") place their capitals on a ring, joined by broad,
 ## flat land routes; a match uses as many of them as it has nations
@@ -50,9 +51,10 @@ const MAPS := {
 	"gulf": {"name": "The Gulf and Hormuz", "size": 1600, "slots": 8, "real": true, "desc": "The real map of the Gulf, from Baghdad to the Arabian Sea and from Tehran to Sanaa: the Strait of Hormuz between Iran and Arabia, with Bandar Abbas on its northern shore. Each nation whose capital lies here starts there."},
 	"red_sea": {"name": "Red Sea and the Horn", "size": 1600, "slots": 9, "real": true, "desc": "The real map from Cairo to the Horn of Africa: the Red Sea and the Bab-el-Mandeb, the Nile states and Ethiopia's highlands. Each nation whose capital lies here starts there."},
 	"east_asia": {"name": "East Asia", "size": 1760, "slots": 9, "real": true, "desc": "The real map, from India to Japan and from Mongolia to Java: the Himalaya, the Tibetan plateau and the island chains. Island nations need a navy."},
+	"old_world": {"name": "The Old World", "size": 2400, "slots": 13, "real": true, "desc": "The largest map: the real world from Ireland to Japan and from Siberia to Java and the Congo. Thirteen capitals, whole fronts between them, and oceans to cross. Roll the wheel down to rule it as one world."},
 }
 ## The real-world maps (world_geography.gd): their capitals stand where the real ones do.
-const REAL := ["middle_east", "europe", "east_asia", "gulf", "red_sea"]
+const REAL := ["middle_east", "europe", "east_asia", "gulf", "red_sea", "old_world"]
 const Geography = preload("res://scripts/world_geography.gd")
 ## Continents and Distant Lands: the islands between the homelands.
 const DISTANT := [Vector2(0.0, -0.62), Vector2(0.03, -0.25), Vector2(-0.03, 0.12), Vector2(0.04, 0.45)]
@@ -438,7 +440,7 @@ func _heights() -> void:
 	_origin = -(half + MARGIN)
 	_n = int(ceil((size + MARGIN * 2.0) / STEP)) + 1
 	_h.resize(_n * _n)
-	var mountains: float = {"steppe": 0.12, "atolls": 0.3, "strait": 0.5, "rivers": 0.45, "gulf": 0.3, "red_sea": 0.35, "small": 0.35, "bastion_isle": 0.45, "twin": 0.8, "archipelago": 0.55, "continent": 1.25, "highlands": 1.9, "twin_bays": 0.85, "great_lakes": 0.6, "pangaea": 1.1, "grand_basin": 0.9, "ten_isles": 0.45, "middle_east": 0.3, "europe": 0.3, "east_asia": 0.3, "continents_plus": 0.9, "fractal": 0.7}.get(style, 0.8)
+	var mountains: float = {"steppe": 0.12, "atolls": 0.3, "strait": 0.5, "rivers": 0.45, "gulf": 0.3, "red_sea": 0.35, "small": 0.35, "bastion_isle": 0.45, "twin": 0.8, "archipelago": 0.55, "continent": 1.25, "highlands": 1.9, "twin_bays": 0.85, "great_lakes": 0.6, "pangaea": 1.1, "grand_basin": 0.9, "ten_isles": 0.45, "middle_east": 0.3, "europe": 0.3, "east_asia": 0.3, "old_world": 0.3, "continents_plus": 0.9, "fractal": 0.7}.get(style, 0.8)
 	var lakes: float = {"continent": 0.42, "pangaea": 0.42, "great_lakes": 0.28, "twin_bays": 0.45, "grand_basin": 0.38}.get(style, 2.0)   # noise above this is a lake
 	var expanded := style in ROUTED
 	for r in range(_n):

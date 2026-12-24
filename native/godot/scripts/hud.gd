@@ -123,6 +123,10 @@ func setup(world_node: Node, economy_node: Node) -> void:
 	world.map_lenses = preload("res://scripts/map_lenses.gd").new()
 	add_child(world.map_lenses)
 	world.map_lenses.setup(world, self)
+	world.world_view = preload("res://scripts/world_view.gd").new()
+	add_child(world.world_view)
+	world.world_view.setup(world, self)
+	move_child(world.world_view, 0)   # names and counters lie on the map, under every panel
 	_build_top_bar()
 	_build_production()
 	_build_selection()
@@ -1080,6 +1084,7 @@ func _build_help() -> void:
 	scroll.add_child(col)
 	for line in [["Move the camera", "W A S D or arrows, the screen edge, or Shift + middle mouse drag"],
 			["Turn / tilt / zoom", "Hold the middle mouse button and drag to turn and tilt  ·  mouse wheel zooms toward the cursor"],
+			["The whole world", "Keep rolling the wheel down (or press Z): armies become counters you can select and order, and nations can be clicked to talk, trade, ally or go to war. Roll up over a place, or double click it, to dive back to the battle."],
 			["Select", "Click or drag a box  ·  Shift + click adds or removes  ·  double click: all of that kind on screen"],
 			["Unit badges", "Far away: W worker · INF infantry · ARM armour · ART artillery · AA air defence · AIR aircraft · SEA ship. × = how many. Gold frame: selected."],
 			["Cabinet", "Tab: the whole state at a glance, every ministry in its colour"],

@@ -99,7 +99,7 @@ func to_map(p: Vector3) -> Vector2:
 ## Map space (north up) to the turned picture on screen.
 func view_transform() -> Transform2D:
 	var centre := size * 0.5
-	var yaw: float = world.cam_yaw if world != null else 0.0
+	var yaw: float = world.view_yaw if world != null else 0.0
 	return Transform2D(yaw, Vector2(_fit, _fit), 0.0, centre) * Transform2D(0.0, -centre)
 
 func to_world(point: Vector2) -> Vector3:
