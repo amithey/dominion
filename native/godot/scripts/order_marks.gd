@@ -134,6 +134,8 @@ func _route(u: Dictionary, goal: Vector3, colour: Color, strength := 1.0) -> voi
 		points.append(path[i])
 	if points.size() == 1 or points[points.size() - 1].distance_to(goal) > 1.0:
 		points.append(goal)
+	for leg in u.get("legs", []):
+		points.append(leg.at)   # the legs still to come (field_command.gd)
 	var travelled := 0.0
 	var offset := fmod(_clock * 2.6, DASH + GAP)
 	var dashes := 0

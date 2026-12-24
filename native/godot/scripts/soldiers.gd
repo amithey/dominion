@@ -504,12 +504,14 @@ func update(delta: float) -> void:
 		Stance.hold(u, kneel, s >= PINNED)
 		if not w.thinks(u):
 			continue
+		if s >= PINNED:
+			_consider_surrender(u)
+			if u.dead:
+				continue
 		if u.get("cover") != null and u.target == null and not in_cover(u):
 			u.erase("cover")   # it was moved off its spot
 		if u.enemy != null:
 			_seek_cover(u)
-			if s >= PINNED:
-				_consider_surrender(u)
 		elif u.has("resume") and u.target == null and u.search > 0.0 and s <= 0.0:
 			u.target = u.resume    # nobody left to fight here: on with the attack
 			u.attack_move = true

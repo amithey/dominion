@@ -13,17 +13,19 @@ func ok(cond: bool, msg: String) -> void:
 func _initialize() -> void:
 	call_deferred("_run")
 
-func shot(name: String, at: Vector3, distance: float) -> void:
+func shot(name: String, at: Vector3, distance: float, from := Vector3(0.75, 0.35, 0.6)) -> void:
 	if not "shots" in OS.get_cmdline_user_args():
 		return
 	var cam := Camera3D.new()
 	cam.fov = 40
 	w.add_child(cam)
 	cam.current = true
-	cam.look_at_from_position(at + Vector3(0.75, 0.35, 0.6).normalized() * distance, at + Vector3(0, 0.7, 0))
+	cam.look_at_from_position(at + from.normalized() * distance, at + Vector3(0, 0.7, 0))
+	RenderingServer.render_loop_enabled = true
 	for i in range(12): await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("res://build/soldiers-%s.png" % name)
+	RenderingServer.render_loop_enabled = false
 	w.camera.current = true
 	cam.queue_free()
 
@@ -60,6 +62,10 @@ func _run() -> void:
 	w.start_match("normal")
 	if w.menu.get("_root") != null: w.menu._root.hide()
 	paused = false
+	if "shots" in OS.get_cmdline_user_args():
+		RenderingServer.render_loop_enabled = false
+		w.hud.hide()
+		for n in w.find_children("*", "MultiMeshInstance3D", true, false): n.hide()
 	preload("res://tools/test_kit.gd").quiet(w)
 	await process_frame
 	w.diplomacy.declare_war(0, 1)
@@ -88,7 +94,7 @@ func _run() -> void:
 		s.suppress(a, -1.0); a.suppressed = 0.0
 		ok(s.taken_mult(a, foe) < 0.65 and s.taken_mult(a, behind) > 0.99, "cover stops fire from its side only")
 		await ticks(20)
-		await shot("cover", a.node.position, 7.0)
+		await shot("cover", a.node.position, 7.0, a.cover.toward * -1.0 + Vector3(0.5, 0.35, 0))
 	w.order_move([a], at + Vector3(-14, 0, 0))
 	ok(a.get("cover") == null and a.target != null, "an order takes it out of cover")
 	await ticks(200)
@@ -104,7 +110,8 @@ func _run() -> void:
 	s.burst(at, 5.0, 0)
 	ok(s.aim_mult(b) < 1.0 and s.reload_mult(b) > 1.0, "a pinned squad shoots worse and slower")
 	await ticks(14)
-	await shot("pinned", at, 5.0)
+	b.suppressed = 1.0
+	await shot("pinned", at, 6.0)
 	await ticks(180)
 	ok(not s.pinned(b), "it wears off when the fire stops")
 	wipe()

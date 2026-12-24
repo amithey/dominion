@@ -156,6 +156,7 @@ var order_marks: Node3D = null   # order_marks.gd: routes and flags of the selec
 var stats: RefCounted = null     # world_stats.gd: every nation's figures over time (Diplomacy, Statistics)
 var crisis: RefCounted = null    # crisis.gd: what lost buildings and infrastructure do to a nation (economic, political, humanitarian, diplomatic crises)
 var sitrep: RefCounted = null    # sitrep.gd: what happens to you, grouped (alerts, minimap pings, the report window)
+var field_command: RefCounted = null   # field_command.gd: groups, routes, smoke, falling back, tracks
 var soldiers: RefCounted = null   # soldiers.gd: cover, suppression, the wounded, prisoners
 var fortifications: RefCounted = null   # fortifications.gd: infantry-dug trenches & field dugouts
 var tree_nodes: Array[Node3D] = []
@@ -1781,6 +1782,8 @@ func order_attack(selected: Array, enemy: Dictionary) -> void:
 			continue
 		if soldiers != null:
 			soldiers.ordered(u)
+		if field_command != null:
+			field_command.ordered(u)
 		u.erase("payload_order")
 		u.erase("patrol")
 		# Establish hostility before splash filters run, including the first shell.
@@ -1847,6 +1850,8 @@ func order_move(selected: Array, point: Vector3, attack := false) -> void:
 		_cancel_airlift_order(u)
 		if soldiers != null:
 			soldiers.ordered(u)
+		if field_command != null:
+			field_command.ordered(u)
 		u.erase("payload_order")
 		u.erase("patrol")
 		# A return to base is cancelled by a new order while there is flight time left.
@@ -2146,6 +2151,7 @@ func _physics_process(delta: float) -> void:
 		tb = lap("  garrisons", tb)
 		if soldiers != null:
 			soldiers.update(delta)   # cover, suppression, the wounded
+			field_command.update(delta)   # smoke, routes, withdrawals, broken tracks
 			tb = lap("  soldiers", tb)
 	spent("build+train", t0)
 	var t_units := clock()
@@ -2306,6 +2312,12 @@ func _physics_process(delta: float) -> void:
 			settle(unit)
 			spread_out(unit, slot, delta)
 			spent("  standing", t_idle)
+			continue
+		# A broken track: it stands where it is, its orders kept, until the crew has mended it (field_command.gd).
+		if unit.has("track_left"):
+			Motion.halt(unit, delta)
+			animate(unit, false)
+			settle(unit)
 			continue
 		# Keep a dry vehicle's order/path intact while waiting for fuel.
 		if unit.vehicle:
@@ -2750,6 +2762,9 @@ func start_match(difficulty: String) -> void:
 	tests = preload("res://scripts/nuclear_tests.gd").new(self)
 	directorate = preload("res://scripts/ai_directorate.gd").new(self)
 	soldiers = preload("res://scripts/soldiers.gd").new(self)
+	if field_command != null:
+		field_command.clear()
+	field_command = preload("res://scripts/field_command.gd").new(self)
 	if ambience == null:
 		ambience = preload("res://scripts/ambience.gd").new(self)
 		add_child(ambience)
@@ -2860,6 +2875,8 @@ func clear_match() -> void:
 		fortifications.import_state([])
 	if soldiers != null:
 		soldiers.clear()
+	if field_command != null:
+		field_command.clear()
 	if wmd != null:
 		wmd.restore({})
 	if battle_scars != null and battle_scars.has_method("clear"):
@@ -5906,6 +5923,9 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 	if unit.enemy == null or unit.reload > 0.0:
 		return
 	var enemy: Dictionary = unit.enemy
+	if field_command != null and field_command.blinded(unit, enemy):
+		unit.reload = 0.3   # nothing to aim at in the smoke
+		return
 	var d := gap_to(unit, enemy)
 	if d > unit.range * TacticsTerrain.range_mult(self, unit) * 1.03:
 		return  # a unit holding at the edge of range still has its shot (high ground reaches further: tactics_terrain.gd)
@@ -6211,6 +6231,7 @@ func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 	amount *= TacticsTerrain.damage_mult(self, source, unit)   # firing down from the high ground
 	if soldiers != null:
 		amount *= soldiers.taken_mult(unit, source)   # behind cover, flat on the ground
+		amount *= field_command.facing_mult(unit, source)   # a tank's front, flank or rear
 	unit["hit_by"] = str(source.get("munition", ""))
 	unit.hp -= amount
 	if sitrep != null:
@@ -6234,6 +6255,8 @@ func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 		unit.enemy = source
 	if unit.hp <= 0.0:
 		kill(unit)
+	elif field_command != null:
+		field_command.struck(unit, amount, source)   # a broken track, smoke
 
 func show_building_damage(b: Dictionary) -> void:
 	if not is_instance_valid(b.get("damage_label")):
@@ -6997,7 +7020,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				var point = ground_point(event.position)
 				if point != null:
 					request_bombard(selected,point)
-			elif event.ctrl_pressed or Input.is_physical_key_pressed(KEY_CTRL):
+			elif (event.ctrl_pressed or Input.is_physical_key_pressed(KEY_CTRL)) and not event.shift_pressed:
 				var point = ground_point(event.position)
 				if point != null:
 					passage.check_order(selected, point, func(): order_move(selected,point,true))
@@ -7022,6 +7045,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					engagement.authorize(target.owner,func():
 						if not target.dead:
 							order_attack(selected.filter(func(u):return not u.dead),target))
+			elif event.shift_pressed and field_command != null and ground_point(event.position) != null:
+				var leg: Vector3 = ground_point(event.position)
+				passage.check_order(selected, leg, func(): field_command.add_leg(selected, leg, event.ctrl_pressed))   # one more leg on the route
 			else:
 				var point = ground_point(event.position)
 				if point != null:
@@ -7117,6 +7143,18 @@ func _input(event: InputEvent) -> void:
 		hud.toggle_panel("un")   # the United Nations
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_O and occupation != null:
 		occupation.begin_zone()  # the next click marks an operational zone
+	if event is InputEventKey and event.pressed and not event.echo and field_command != null and not (menu != null and menu.get("_root") != null and menu._root.visible):
+		var mine: Array = units.filter(func(u): return u.selected and not u.dead and u.owner == 0)
+		if event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_9 and not event.alt_pressed and not event.shift_pressed:
+			if field_command.key(event.physical_keycode - KEY_0, event.ctrl_pressed):
+				get_viewport().set_input_as_handled()
+				return
+		elif event.physical_keycode == KEY_H and not mine.is_empty():
+			field_command.stop(mine)
+		elif event.physical_keycode == KEY_V and not mine.is_empty():
+			field_command.smoke(mine)
+		elif event.physical_keycode == KEY_X and not mine.is_empty():
+			field_command.fall_back(mine)
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_J:
 		preload("res://scripts/airlift.gd").unload_selected(self)   # helicopters land their troops
 		if selected_building != null and int(selected_building.owner) == 0:

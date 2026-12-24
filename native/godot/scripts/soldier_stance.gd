@@ -44,6 +44,8 @@ func _process_modification_with_delta(delta: float) -> void:
 	blend = move_toward(blend, want, BLEND * delta)
 	lean = move_toward(lean, hunch * want, BLEND * delta)
 	if blend <= 0.0:
+		if want > 0.0:
+			return   # (the first pass after waking comes with no time gone by)
 		active = false
 		return
 	var k := smoothstep(0.0, 1.0, blend)

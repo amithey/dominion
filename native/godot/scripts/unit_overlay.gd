@@ -128,7 +128,7 @@ func _roles(font: Font, grid: Dictionary) -> void:
 		_draw_label(font, text, 12, box.position + Vector2(6, 13), Color("f5ecd8"))
 
 static func shortage_text(reason: String) -> String:
-	return {"fuel": "NO FUEL", "aviation fuel": "NO AVIATION FUEL", "ammunition budget": "NO AMMUNITION"}.get(reason, reason.to_upper())
+	return {"fuel": "NO FUEL", "aviation fuel": "NO AVIATION FUEL", "ammunition budget": "NO AMMUNITION", "track": "TRACK BROKEN", "wheel": "WHEEL BROKEN"}.get(reason, reason.to_upper())
 
 ## A full district pad appears as soon as it is ordered. Explain what is
 ## still being built without requiring the player to select every site.
@@ -211,7 +211,7 @@ func _draw() -> void:
 	for u in world.units:
 		# (cheap tests first: most units have neither rank nor shortage)
 		var ranked: bool = int(u.get("rank", 0)) > 0 or u.has("general")
-		var short: bool = int(u.owner) == 0 and str(u.get("operating_shortage", "")) != ""
+		var short: bool = int(u.owner) == 0 and (str(u.get("operating_shortage", "")) != "" or u.has("track_left"))
 		var load_shown: bool = int(u.owner) == 0 and u.has("cargo") and (not (u.cargo as Array).is_empty() or u.get("selected", false))
 		if not (ranked or short or load_shown) or u.dead or u.get("stowed", false) or not u.node.visible:
 			continue
@@ -227,7 +227,7 @@ func _draw() -> void:
 		var p := cam.unproject_position(top)
 		if not view.has_point(p):
 			continue
-		var text := shortage_text(str(u.operating_shortage))
+		var text := shortage_text(str(u.get("operating_shortage", "")) if not u.has("track_left") else preload("res://scripts/field_command.gd").broken_name(u).trim_prefix("broken "))
 		var width := text_width(font, text, 11)
 		var box := Rect2(p + Vector2(-width * 0.5 - 4, -54), Vector2(width + 8, 14))   # above role and health
 		draw_rect(box, Color(0.35, 0.06, 0.05, 0.85))

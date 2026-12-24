@@ -87,6 +87,7 @@ static func pick_target(w: Node, unit: Dictionary, radius: float, engaged_with :
 			lists.append(w.units)
 	else:
 		lists.append(w.units)
+	var smoke_up: bool = w.get("field_command") != null and not w.field_command.clouds.is_empty()
 	var fog_on: bool = w.fog != null and w.fog.enabled
 	var my_sight: float = float(w.fog.sight_of(unit)) if fog_on else INF
 	for list in lists:
@@ -97,6 +98,8 @@ static func pick_target(w: Node, unit: Dictionary, radius: float, engaged_with :
 			var d2 := (op.x - at.x) * (op.x - at.x) + (op.z - at.z) * (op.z - at.z)
 			if d2 > r2:
 				continue
+			if smoke_up and w.field_command.blinded(unit, other):
+				continue   # hidden by a smoke screen (field_command.gd)
 			if engaged_with >= 0:
 				var fighting = other.get("enemy")
 				if not (fighting is Dictionary) or int(fighting.get("owner", -1)) != engaged_with:

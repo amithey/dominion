@@ -181,7 +181,8 @@ func capture() -> Dictionary:
 			"ground_attack": _v(u.ground_attack) if u.has("ground_attack") else null,
 			"repairing":u.get("repairing",false), "last_hit":u.get("last_hit",-100.0),
 			"disabled_until": u.get("disabled_until", 0.0), "intercept_ready": u.get("intercept_ready", 0.0),
-			"xp": u.get("xp", 0.0),
+			"xp": u.get("xp", 0.0), "group": u.get("group", 0), "track_left": u.get("track_left", 0.0),
+			"legs": u.get("legs", []).map(func(l): return {"at": _v(l.at), "attack": l.attack}),
 			"cargo": u.get("cargo", []).duplicate(true),   # troops aboard a helicopter (airlift.gd)
 			"wing": _wing_of(u),   # an aircraft carrier's air wing (war_tools.gd)
 			"carrier_at": _v(u.carrier.node.position) if u.get("carrier") != null and not u.carrier.dead and is_instance_valid(u.carrier.get("node")) else null,   # the carrier an aircraft of its wing flies for
@@ -481,6 +482,12 @@ func restore(data: Dictionary) -> void:
 		if float(s.get("xp", 0.0)) > 0.0:
 			world.Vet.set_xp(u, float(s.xp))
 		u.cargo = Array(s.get("cargo", [])).duplicate(true)
+		if int(s.get("group", 0)) > 0:
+			u.group = int(s.group)
+		if float(s.get("track_left", 0.0)) > 0.0:
+			u.track_left = float(s.track_left)
+		if not (s.get("legs", []) as Array).is_empty():
+			u.legs = (s.legs as Array).map(func(l): return {"at": _p(l.at), "attack": bool(l.attack)})
 		u.repairing = s.get("repairing",false)
 		u.last_hit = float(s.get("last_hit",-100.0))
 		for timer in ["disabled_until", "intercept_ready"]:
@@ -645,6 +652,8 @@ func restore(data: Dictionary) -> void:
 	if world.get("soldiers") == null:
 		world.soldiers = preload("res://scripts/soldiers.gd").new(world)
 	world.soldiers.restore(data.get("soldiers", {}))
+	if world.get("field_command") == null:
+		world.field_command = preload("res://scripts/field_command.gd").new(world)
 	if world.get("homefront") != null:
 		world.homefront.restore(data.get("homefront", {}))
 	if world.get("sitrep") != null and world.sitrep != null:
