@@ -150,7 +150,10 @@ static func drive(w: Node, unit: Dictionary, to: Vector3, remaining: float, chas
 		turn_rate = clampf(float(unit.get("cur_speed", 0.0)) / circle, 0.3, VEHICLE_TURN)
 	# Coming about is work, not being stuck (world.gd's stall clock), as long as it does not go on for ever.
 	if vehicle:
-		unit.coming_about = float(unit.get("coming_about", 0.0)) + delta if absf(err) > 0.6 else 0.0
+		if absf(err) > 0.6:
+			unit.coming_about = float(unit.get("coming_about", 0.0)) + delta
+		elif float(unit.get("cur_speed", 0.0)) > 1.5:
+			unit.coming_about = 0.0   # under way again: only then is the next turn a new one
 	var old_heading: float = unit.heading
 	# Proportional steering: a full-rate turn only when well off the line,
 	# easing in as the heading comes round, so a hull settles on its course

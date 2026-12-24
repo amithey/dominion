@@ -2404,7 +2404,7 @@ func _physics_process(delta: float) -> void:
 				unit.go_serial = int(unit.get("path_serial", 0))
 				unit.best_go = to_go
 			# Waiting in line behind a comrade is not being stuck.
-			if remaining < float(unit.get("best_rem", INF)) - 0.4 or (to_go > remaining * 1.4 + 10.0 and to_go < float(unit.get("best_go", INF)) - 1.2) or float(unit.get("traffic_cap", INF)) < 0.6 or (float(unit.get("coming_about", 0.0)) > 0.0 and float(unit.coming_about) < 9.0):
+			if remaining < float(unit.get("best_rem", INF)) - 0.4 or (to_go > remaining * 1.4 + 10.0 and to_go < float(unit.get("best_go", INF)) - 1.2) or float(unit.get("traffic_cap", INF)) < 0.6 or (float(unit.get("coming_about", 0.0)) > 0.0 and float(unit.coming_about) < 4.0):
 				unit.best_rem = minf(remaining, float(unit.get("best_rem", INF)))
 				unit.best_go = minf(to_go, float(unit.get("best_go", INF)))
 				unit.stall = 0.0
@@ -3219,6 +3219,23 @@ func shore_step(unit: Dictionary, goal: Vector3, travel: Vector3, delta: float) 
 			return pos + back.limit_length(step)
 	return pos
 
+## A route that goes out and comes back past the hull: it takes up the route where it comes past. The point it steers
+## at runs along the route ahead of it (Tactics.look_ahead), so on such a spur that point came back under the hull and
+## went round it, and a heavy hull that turns slowly went on turning after it in the middle of a street.
+func _cut_spur(unit: Dictionary, pos: Vector3) -> void:
+	var here := Vector2(pos.x, pos.z)
+	var from := Vector2(unit.path[0].x, unit.path[0].z)
+	var gone := here.distance_to(from)
+	for i in range(1, unit.path.size()):
+		if gone > 14.0:
+			return
+		var next := Vector2(unit.path[i].x, unit.path[i].z)
+		if Geometry2D.get_closest_point_to_segment(here, from, next).distance_to(here) < 1.5:
+			unit.path = unit.path.slice(i)
+			return
+		gone += from.distance_to(next)
+		from = next
+
 # Next point to head for; plans (and re-plans while chasing) the route.
 func steer_point(unit: Dictionary, goal: Vector3, chasing: bool, delta: float) -> Vector3:
 	unit.repath -= delta
@@ -3232,6 +3249,8 @@ func steer_point(unit: Dictionary, goal: Vector3, chasing: bool, delta: float) -
 	var pos: Vector3 = unit.node.position
 	while unit.path.size() > 1 and Vector2(unit.path[0].x - pos.x, unit.path[0].z - pos.z).length() < 1.5:
 		unit.path.remove_at(0)
+	if unit.vehicle and unit.path.size() > 1:
+		_cut_spur(unit, pos)
 	return unit.path[0] if not unit.path.is_empty() else unit.node.position
 
 # Headless check: a route across the base must go around every building.
