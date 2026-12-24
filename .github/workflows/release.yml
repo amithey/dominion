@@ -1,0 +1,122 @@
+# Builds DOMINION.exe and the installer on a Windows machine of GitHub's, with the
+# same script as a local release (native/build-windows.ps1), and checks the result.
+#   - Run by hand from the Actions page (or "gh workflow run"): the files go to a
+#     DRAFT pre-release named after the version, with the notes in
+#     native/release-notes/<version>.md. Nothing is public until it is published.
+#   - On a pull request that touches the build itself: builds and checks only.
+name: Release build
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - native/build-windows.ps1
+      - native/verify-release.ps1
+      - native/installer/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+env:
+  GODOT_VERSION: 4.7.2-stable
+  TEMPLATES: 4.7.2.stable
+
+jobs:
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 150
+    permissions:
+      contents: write   # to create the draft release
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: .local-tools/godot
+          key: godot-${{ env.GODOT_VERSION }}-win64
+
+      - name: Download Godot ${{ env.GODOT_VERSION }}
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\godot.zip"
+          Invoke-WebRequest "https://github.com/godotengine/godot/releases/download/$env:GODOT_VERSION/Godot_v$($env:GODOT_VERSION)_win64.exe.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath .local-tools/godot -Force
+
+      - name: Windows export template
+        shell: pwsh
+        run: |
+          $tpz = "$env:RUNNER_TEMP\templates.zip"
+          curl.exe -sSL --fail --retry 3 -o $tpz "https://github.com/godotengine/godot/releases/download/$env:GODOT_VERSION/Godot_v$($env:GODOT_VERSION)_export_templates.tpz"
+          if ($LASTEXITCODE -ne 0) { throw 'The export templates could not be downloaded.' }
+          $target = New-Item -ItemType Directory -Force "$env:APPDATA\Godot\export_templates\$env:TEMPLATES"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [IO.Compression.ZipFile]::OpenRead($tpz)
+          foreach ($name in 'windows_release_x86_64.exe', 'windows_debug_x86_64.exe', 'version.txt') {
+            $entry = $archive.Entries | Where-Object { $_.Name -eq $name } | Select-Object -First 1
+            if (-not $entry) { throw "$name is not in the export templates." }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $target $name), $true)
+          }
+          $archive.Dispose()
+          Remove-Item $tpz
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }
+
+      - name: Cache imported assets
+        uses: actions/cache/restore@v4
+        with:
+          path: native/godot/.godot
+          key: godot-import-${{ env.GODOT_VERSION }}-${{ github.sha }}
+          restore-keys: godot-import-${{ env.GODOT_VERSION }}-
+
+      - name: Build and verify
+        shell: pwsh
+        run: |
+          # (a clean checkout is the committed source, so the working folder is what is built)
+          powershell -NoProfile -ExecutionPolicy Bypass -File native\build-windows.ps1 -Working
+          if ($LASTEXITCODE -ne 0) { throw "The build failed ($LASTEXITCODE)" }
+
+      - name: Install it and run the installed game
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\installed"
+          $setup = Start-Process dist\DOMINION-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$dir" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer ended with $($setup.ExitCode)" }
+          foreach ($t in @('--menu-test', 'MENU_TEST PASS'), @('--save-test', 'SAVE_TEST PASS'), @('--ui-test', 'UI_TEST PASS')) {
+            $log = "$env:RUNNER_TEMP\installed$($t[0]).log"
+            $game = Start-Process "$dir\DOMINION.exe" -ArgumentList '--headless', '--log-file', $log, '--', $t[0] -PassThru
+            $null = $game.Handle
+            if (-not $game.WaitForExit(600000)) { $game.Kill(); throw "$($t[0]) did not end" }
+            $text = Get-Content $log -Raw
+            if ($text -notmatch [regex]::Escape($t[1]) -or $text -match 'SCRIPT ERROR') { Get-Content $log -Tail 60; throw "$($t[0]) failed in the installed game" }
+            "$($t[1]) in the installed game"
+          }
+
+      - name: Manifest
+        shell: pwsh
+        run: |
+          $files = @(& native\verify-release.ps1 -Directory "$PWD\dist")
+          ConvertTo-Json -InputObject $files -Compress | Set-Content dist\release-manifest.json -Encoding utf8
+          Get-Content dist\release-manifest.json
+
+      - name: Draft pre-release
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Select-String -Path native\godot\project.godot -Pattern '^config/version="(.+)"').Matches[0].Groups[1].Value
+          $notes = "native\release-notes\$version.md"
+          if (-not (Test-Path $notes)) { throw "$notes is missing" }
+          gh release create "v$version-alpha" --draft --prerelease --target $env:GITHUB_SHA --title "DOMINION $version ALPHA" --notes-file $notes dist\DOMINION-Setup.exe dist\DOMINION.exe dist\release-manifest.json
+          if ($LASTEXITCODE -ne 0) { throw 'The draft release was not created.' }

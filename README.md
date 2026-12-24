@@ -54,7 +54,8 @@ and implementation details.
   headless Godot on six parallel Windows machines for every push to `main` and every pull request.
 - Release build: `native/build-windows.ps1` builds the committed source and the installer; `native/verify-release.ps1`
   checks the result. Each release bumps the version in `native/godot/project.godot`, `native/godot/export_presets.cfg`
-  and `native/godot/tools/alpha-check.gd`.
+  and `native/godot/tools/alpha-check.gd`, and adds `native/release-notes/<version>.md`. The **Release build** workflow
+  ([release.yml](.github/workflows/release.yml), run by hand) does the same on GitHub and leaves a draft pre-release.
 - Latest audit: [FIXES-AUDIT-2026-11-18.md](native/FIXES-AUDIT-2026-11-18.md) (earlier: [customer review round 5](native/CUSTOMER-REVIEW-ROUND-5-2026-10-30.md),
   [1.0 alpha report](native/ALPHA-1.0-REPORT.md)).
 
