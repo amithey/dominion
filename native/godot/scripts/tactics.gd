@@ -172,6 +172,8 @@ static func pick_target(w: Node, unit: Dictionary, radius: float, engaged_with :
 				continue
 			if own > 0 and w.fog != null and not w.fog.rival_knows(own, b):
 				continue
+			if w.get("towns") != null and w.towns.spares(unit, b):
+				continue   # a town is worth more standing: it is taken, not levelled (towns.gd)
 			var d: float = w.gap_to(unit, b)
 			if d < best_d:
 				best_d = d

@@ -255,6 +255,7 @@ func success_chance(op_key: String, nation: int, team := 1) -> float:
 		p += world.research.bonus("spyPct")  # Covert Ops levels, Cyber Warfare
 	p -= 0.15 if active(nation, "alert") else 0.0
 	p += team_bonus(team)
+	if world.get("rings") != null and world.rings.has_source(nation, world.rings.field_of(op_key)): p += 0.10   # somebody inside
 	return clampf(p, 0.05, 0.95)
 
 ## Resolve only a completed assignment. Submission and resolution are separate.
@@ -273,6 +274,7 @@ func _resolve(mission: Dictionary) -> String:
 	var op: Dictionary = ops()[op_key]
 	var d: Node = world.diplomacy
 	var p := clampf(success_chance(op_key, nation, size) + (int(agent.skill) - 1) * float(cfg.skillBonus), 0.05, 0.97)
+	if mission.has("odds"): p = float(mission.odds)   # played out in stages (spy_rings.gd)
 	var r := randf() if roll < 0.0 else roll
 	var nat_name: String = d.name_of(nation)
 	if op_key == RegimeChange.KEY:
@@ -293,7 +295,7 @@ func _resolve(mission: Dictionary) -> String:
 		var caught := []
 		if PROGRAMS[op_key][4] > 0.0:
 			for member in team:
-				if randf() < clampf(0.55 - (int(member.skill) - 1) * 0.07 + 0.03 * extra, 0.15, 0.65):
+				if randf() < clampf(0.55 - (int(member.skill) - 1) * 0.07 + 0.03 * extra, 0.15, 0.65) * float(mission.get("escape", 1.0)):
 					member.status = "captured"
 					member.captured_by = nation
 					caught.append(member)
@@ -308,7 +310,7 @@ func _resolve(mission: Dictionary) -> String:
 		else:
 			message = "Operation failed, but %s escaped cleanly." % (("Agent \"%s\"" % agent.name) if size == 1 else "the team")
 	# Attribution is independent of success: successful interference can be exposed.
-	if randf() < exposure_chance(op_key, nation, size):
+	if randf() < exposure_chance(op_key, nation, size) * float(mission.get("exposure", 1.0)):
 		message += _expose(nation, op_key)
 	if r >= p:
 		add_report(nation, op_key, message, 0.0)
@@ -329,6 +331,7 @@ func _succeed(op_key: String, nation: int, role: String) -> String:
 			return _collect(nation, op_key == "openSources")
 		"counterSweep":
 			security_until = clock + 180.0
+			if world.get("rings") != null: world.rings.reviewed()   # moles and turned agents
 			return "Domestic security review complete: interception +25 percentage points for 3 minutes."
 		"withdrawNetwork":
 			heat[nation] = maxf(0.0, heat[nation] - 35.0)
@@ -520,10 +523,14 @@ func enemy_attempt(force_outcome := "") -> String:
 	defence -= float(preload("res://scripts/national_profile.gd").bonuses(world, attacker).get("spyPct", 0.0))
 	var text := ""
 	var where := Vector3.INF
+	if force_outcome == "" and world.get("rings") != null and world.rings.misled(attacker):
+		changed.emit()
+		return ""   # their officer met your double agent
 	if force_outcome == "caught" or (force_outcome == "" and randf() < clampf(defence, 0.1, 0.9)):
 		d.change(0, attacker, -8.0)
 		add_report(attacker, "counterintel", "Enemy agent from %s captured and interrogated" % name, 8.0)
 		world.research.add_points(40.0)
+		if world.get("rings") != null: world.rings.caught(attacker)
 		text = "COUNTER-INTELLIGENCE: an agent from %s was caught. Interrogation yields intelligence and +40 research." % name
 	else:
 		var r := randf()
@@ -781,6 +788,7 @@ func advance(delta: float) -> void:
 
 func _expose(nation: int, key: String) -> String:
 	var severe := key in ["assassinate", "armRebels", "falseFlag"]
+	if world.get("rings") != null: world.rings.exposed(nation, key)   # they hold the proof (spy_rings.gd)
 	world.diplomacy.change(0, nation, -40.0 if severe else -20.0)
 	for other in range(1, world.diplomacy.n):
 		if other != nation and not world.diplomacy.defeated(other):
@@ -798,7 +806,7 @@ func _collect(nation: int, public_only: bool) -> String:
 	var nat = world.market.ai_nation(nation)
 	var quality := "low" if public_only else ("high" if network[nation] >= 55.0 else "medium")
 	var uncertainty := 0.35 if quality == "low" else (0.1 if quality == "high" else 0.2)
-	var army := float(world.diplomacy.army_strength(nation))
+	var army: float = float(world.diplomacy.army_strength(nation)) * (world.rings.planted(nation, quality) if world.get("rings") != null else 1.0)
 	var funds := float(nat.money) if nat else 0.0
 	var ties: Array = []
 	for other in range(world.diplomacy.n):

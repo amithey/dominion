@@ -83,7 +83,7 @@ static func drive(w: Node, unit: Dictionary, to: Vector3, remaining: float, chas
 	var slope := clampf(1.0 - grade * (1.6 if vehicle else 1.5), 0.6 if vehicle else 0.45, 1.12)
 	# A formation marches at the pace of its slowest member until it fights.
 	var pace: float = unit.get("pace", INF) if not chasing else INF
-	var top: float = minf(minf(unit.speed, pace), float(unit.get("traffic_cap", INF))) * slope * align
+	var top: float = minf(minf(unit.speed, pace) * (2.6 if unit.has("rail") else 1.0), float(unit.get("traffic_cap", INF))) * slope * align
 	if w.game_time < float(unit.get("mine_slow_until", -1.0)):
 		top *= 0.32   # crippled track / shrapnel wound from a minefield blast
 	if not vehicle and w.get("soldiers") != null and w.soldiers.pinned(unit):

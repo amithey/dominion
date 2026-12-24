@@ -92,6 +92,8 @@ func declare_war(a: int, b: int, reason := "") -> void:
 		world.support.war_declared(a, b)   # the attacked rally; an unprovoked democracy pays
 	if world != null and world.get("un") != null and world.un != null and not (world.get("modes") != null and world.modes.active() and world.modes.enemy in [a, b]):   # (the war a defence or front line match is about is not up for a vote)
 		world.un.war_declared(a, b, reason)   # an aggression goes before the Security Council
+	if world != null and world.get("standoffs") != null:
+		world.standoffs.war_declared(a, b, reason)   # was it announced? who had promised to help? (standoffs.gd)
 	for grid in [alliance, pact, nap]:
 		set_flag(grid, a, b, false)
 	set_score(a, b, -100.0)
@@ -215,6 +217,8 @@ func ai_wants_war(id: int, other: int) -> bool:
 		return false   # a deterrent just proven by a nuclear test (nuclear_tests.gd)
 	if world != null and preload("res://scripts/additional_powers.gd").bonus(world, other, "deterred") > 0.0 and rel(id, other) > -70.0:
 		return false   # a French nuclear guarantee over `other` (additional_powers.use_forward_deterrence)
+	if world != null and world.get("standoffs") != null and rel(id, other) > -85.0 and world.standoffs.deters(id, other):
+		return false   # a guarantee or a red line that is believed (standoffs.gd)
 	return rel(id, other) < -35.0 or (other == 0 and rel(id, 0) < 0.0 and randf() < aggression_of(id) * 0.5)
 
 ## A rival government's aggression: its own difficulty (ai.gd), else the match's.

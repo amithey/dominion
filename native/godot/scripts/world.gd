@@ -160,6 +160,13 @@ var sitrep: RefCounted = null    # sitrep.gd: what happens to you, grouped (aler
 var modes: RefCounted = null   # game_modes.gd: waves against your capital, a moving front line
 var convoys: RefCounted = null   # convoys.gd: supply lorries, ambushes, escorts
 var field_command: RefCounted = null   # field_command.gd: groups, routes, smoke, falling back, tracks
+var towns: RefCounted = null      # towns.gd: towns that change hands, provinces, occupation, mayors
+var divisions: RefCounted = null  # divisions.gd: groups with a general, plans, organisation, encirclement
+var politics: RefCounted = null   # home_politics.gd: blocs, ministers, laws, budget, elections
+var standoffs: RefCounted = null  # standoffs.gd: crises, peace terms, influence, credibility
+var rings: RefCounted = null      # spy_rings.gd: sources, staged operations, evidence, double agents
+## The systems of the theatre and world levels, in the order they are made, saved and restored.
+const LEVEL_SYSTEMS := {"politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings"}
 var drills: RefCounted = null     # combat_drills.gd: squad drills, positions, fire orders, broken parts, retreat
 var soldiers: RefCounted = null   # soldiers.gd: cover, suppression, the wounded, prisoners
 var fortifications: RefCounted = null   # fortifications.gd: infantry-dug trenches & field dugouts
@@ -1064,6 +1071,8 @@ func add_flag(root: Node3D, footprint: float, owner: int) -> void:
 	var colour := Color(map.nations[owner].color) if owner < map.nations.size() else Color.WHITE
 	flag.material_override = cached_material("flag:%d" % owner, func(): return matte(colour, 0.8))
 	flag.position = corner + Vector3(0.95, 2.8, 0)
+	pole.set_meta("owner_flag", owner)
+	flag.set_meta("owner_flag", owner)   # (taken down when the building changes hands: towns.gd)
 	root.add_child(flag)
 
 # Low reinforced-concrete blocks: a launch control bunker with a blast wall
@@ -1798,6 +1807,8 @@ func _air_order_allowed(u: Dictionary, point: Vector3, action := 8.0, release_ra
 func order_attack(selected: Array, enemy: Dictionary) -> void:
 	if enemy.get("dead", false) or not is_instance_valid(enemy.get("node")):
 		return
+	if towns != null and not towns.truces.is_empty() and not selected.is_empty():
+		towns.broke_truce(selected, enemy)
 	for u in selected:
 		if u.dead or u.owner == enemy.owner or effectiveness(u, enemy) <= 0.01 or u.dmg <= 0 or (drills != null and drills.deaf(u)):
 			continue
@@ -2181,6 +2192,9 @@ func _physics_process(delta: float) -> void:
 			convoys.update(delta)   # supply lorries on the roads
 			if drills != null:
 				drills.update(delta)   # squad drills, retreats, abandoned hulls
+		if towns != null:
+			for sys in LEVEL_SYSTEMS: get(sys).update(delta)   # towns, divisions, politics, crises, spies
+			tb = lap("  theatre and state", tb)
 		if modes != null:
 			modes.update(delta)   # defence and front line matches
 			tb = lap("  soldiers", tb)
@@ -2830,6 +2844,8 @@ func start_match(difficulty: String) -> void:
 	if drills != null:
 		drills.clear()
 	drills = preload("res://scripts/combat_drills.gd").new(self)
+	for sys in LEVEL_SYSTEMS: set(sys, null)
+	for sys in LEVEL_SYSTEMS: set(sys, load("res://scripts/%s.gd" % LEVEL_SYSTEMS[sys]).new(self))
 	if ambience == null:
 		ambience = preload("res://scripts/ambience.gd").new(self)
 		add_child(ambience)
@@ -2953,6 +2969,9 @@ func clear_match() -> void:
 		convoys.clear()
 	if drills != null:
 		drills.clear()
+	if towns != null:
+		towns.clear()
+		divisions.clear()
 	if modes != null:
 		modes.clear()
 	if wmd != null:
@@ -3554,6 +3573,8 @@ func update_training(delta: float) -> void:
 		if b.key in FactionPowers.MILITARY and FactionPowers.production_blocked(self, b.owner):
 			continue  # rare-earth export controls: the military factories wait
 		var rail: float = 1.0 + (logistics.rail_bonus if b.get("rail_supplied", false) else 0.0)
+		if towns != null:
+			rail *= towns.hall.production(b)   # an occupied, striking or hard-driven town
 		if un != null and b.key in FactionPowers.MILITARY:
 			rail *= un.production_mult(b.owner)   # a UN arms embargo (un.gd)
 		if b.owner == 0 and research:
@@ -3613,6 +3634,7 @@ func update_training(delta: float) -> void:
 		b.queue.pop_front()
 		take_order_receipt(b, 0)
 		var unit := spawn_unit(key, door, b.owner)
+		unit.born = game_time
 		unit.heading = atan2(out.x, out.z)
 		if unit.get("fly", false) and not key in AirOperations.TUBE_LAUNCHED and AirOperations.is_base(b) and AirOperations.park_new(self, unit, b):
 			pass  # parked on its slot on the apron, waiting for orders
@@ -5990,6 +6012,8 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 	if unit.enemy != null and (not is_instance_valid(unit.enemy.get("node")) or unit.enemy.dead
 		or (not unit.has("ground_attack") and not hostile(unit.owner, unit.enemy.owner))):
 		Tactics.drop(unit)
+	if unit.enemy != null and towns != null and not towns.truces.is_empty() and towns.calm(unit, unit.enemy):
+		Tactics.drop(unit)   # a local ceasefire (towns.gd)
 	unit.reload -= delta
 	unit.search -= delta
 	# Decisions run every six physics ticks (five times a second at 30 Hz);
@@ -6349,6 +6373,8 @@ func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 		if drills != null:
 			amount *= drills.damage_mult(source) * drills.taken_mult(unit, source)   # an ambush, a road, a speciality
 		amount *= field_command.facing_mult(unit, source)   # a tank's front, flank or rear
+	if divisions != null and source.has("key"):
+		amount *= divisions.damage_mult(source) * divisions.taken_mult(unit)   # a prepared attack, an exhausted division, a dug-in one
 	unit["hit_by"] = str(source.get("munition", ""))
 	unit.hp -= amount
 	if sitrep != null:
@@ -6416,6 +6442,9 @@ func kill(unit: Dictionary, expended := false) -> void:
 		convoys.lost(unit)   # its load never reaches the town
 	if support != null:
 		support.lost(unit)   # the home front mourns (war_support.gd)
+	if towns != null and not unit.has("convoy"):
+		towns.hall.lost(unit)
+		standoffs.lost(unit)
 	if generals != null and (unit.has("general") or not unit.get("cargo", []).is_empty()):
 		generals.unit_lost(unit)   # the general aboard is killed or escapes wounded
 	if is_instance_valid(unit.get("bombard_marker")):
@@ -6549,6 +6578,8 @@ func destroy_building(b: Dictionary) -> void:
 		crisis.building_lost(b)   # the homeless; a striker of homes and power condemned
 	if events != null:
 		events.town_lost(b)   # refugees
+	if towns != null:
+		towns.destroyed(b)
 	b.queue.clear()
 	b.queue_costs = []
 	var at: Vector3 = b.root.position

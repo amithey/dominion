@@ -419,6 +419,7 @@ func open_new_game() -> void:
 	_setup_select("Rivals", counts, "players", options)
 	_setup_select("Rules", [["Standard", "standard"], ["Sandbox", "sandbox"], ["Defence", "defence"], ["Front line", "frontline"]], "style", options)
 	_setup_select("Fog of war", [["On", true], ["Off", false]], "fog", options)
+	_setup_select("Politics", [["On", true], ["Off", false]], "politics", options)
 	_setup_select("Difficulty", [["Easy", "easy"], ["Normal", "normal"], ["Hard", "hard"]], "difficulty", options)
 	_setup_select("Pace", [["Slow · 60%", 0.6], ["Relaxed · 75%", 0.75], ["Standard · 100%", 1.0]], "pace", options)
 	_rival_pickers(campaign)
@@ -474,7 +475,7 @@ func _setup_select(title: String, items: Array, key: String, parent: Control) ->
 	picker.custom_minimum_size.y = 40
 	for item in items:
 		picker.add_item(item[0])
-		if item[1] == (setup_difficulty if key == "difficulty" else setup_options.get(key, 0.75 if key == "pace" else null)):
+		if item[1] == (setup_difficulty if key == "difficulty" else setup_options.get(key, {"pace": 0.75, "politics": true}.get(key))):
 			picker.select(picker.item_count - 1)
 	picker.item_selected.connect(func(index):
 		if key == "difficulty":

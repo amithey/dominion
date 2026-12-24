@@ -2914,8 +2914,13 @@ func _show_letter() -> void:
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.custom_minimum_size = Vector2(360, 0)
 	column.add_child(body)
-	var buttons := _row(column, 10)
-	buttons.alignment = BoxContainer.ALIGNMENT_END
+	var buttons: Container
+	if letter.size() > 4 and letter[4].size() > 3:
+		buttons = HFlowContainer.new()   # (four answers do not fit on one line)
+		column.add_child(buttons)
+	else:
+		buttons = _row(column, 10)
+		buttons.alignment = BoxContainer.ALIGNMENT_END
 	var strike: bool = letter[3]=="AUTHORIZE STRIKE"
 	var answers: Array = letter[4] if letter.size() > 4 else []
 	# A letter from abroad does not wait for ever: it used to stay on the screen
@@ -2953,6 +2958,7 @@ func _show_letter() -> void:
 		var b := Button.new()
 		b.text = choice[0]
 		b.custom_minimum_size = Vector2(120, 38)
+		if answer.size() > 3: b.tooltip_text = str(answer[3])
 		b.focus_mode = Control.FOCUS_NONE
 		# Green for the agreeable answer, red for the grave one; anything else
 		# keeps the ordinary plate.

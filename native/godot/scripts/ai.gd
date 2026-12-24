@@ -207,7 +207,7 @@ func think(n: Dictionary, home: Dictionary, delta: float) -> void:
 		for ship in preload("res://scripts/ai_navy.gd").transports(world, n.id):
 			aboard += (ship.get("cargo", []) as Array).size()
 		var army_size: int = army.size() + aboard
-		if army_size < int(row(n).maxArmy) or fleet_short:
+		if army_size < int(float(row(n).maxArmy) * (world.standoffs.army_cap(n.id) if world.standoffs != null else 1.0)) or fleet_short:
 			var sites_by_type := {}
 			var options: Array = train_pool.filter(func(k): return not production_sites(n.id, k, sites_by_type).is_empty() and world.unit_allowed(n.id, k) and preload("res://scripts/additional_factions.gd").ai_unlocked(world, n.id, k) and preload("res://scripts/progression.gd").unit_blocked(world, n.id, k) == "")
 			if army_size >= int(row(n).maxArmy):
@@ -288,7 +288,8 @@ func think(n: Dictionary, home: Dictionary, delta: float) -> void:
 			var squad: Array = army.slice(guard, guard + maxi(int(row(n).squad), int(army.size() * 0.6)))
 			var target = nearest_enemy_asset(home.root.position, enemies, n.id)
 			if squad.size() >= maxi(3, int(row(n).squad) - 2) and target != null:
-				world.order_move(squad, target.root.position, true)
+				if world.divisions == null or not world.divisions.ai_attack(n.id, squad, target):
+					world.order_move(squad, target.root.position, true)
 			n.next_attack = minf(n.next_attack, float(row(n).firstAttack) * 0.35 / s)
 
 	# Missile strikes: a nation at full war with the player, with the

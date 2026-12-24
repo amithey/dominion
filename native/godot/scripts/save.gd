@@ -185,7 +185,7 @@ func capture() -> Dictionary:
 			"repairing":u.get("repairing",false), "last_hit":u.get("last_hit",-100.0),
 			"disabled_until": u.get("disabled_until", 0.0), "intercept_ready": u.get("intercept_ready", 0.0),
 			"drills": preload("res://scripts/combat_drills.gd").keep(u),   # call sign, tally, speciality, broken parts
-			"xp": u.get("xp", 0.0), "group": u.get("group", 0), "track_left": u.get("track_left", 0.0), "wave": u.get("wave", 0),
+			"division": int(u.get("division", 0)), "xp": u.get("xp", 0.0), "group": u.get("group", 0), "track_left": u.get("track_left", 0.0), "wave": u.get("wave", 0),
 			"legs": u.get("legs", []).map(func(l): return {"at": _v(l.at), "attack": l.attack}),
 			"cargo": u.get("cargo", []).duplicate(true),   # troops aboard a helicopter (airlift.gd)
 			"wing": _wing_of(u),   # an aircraft carrier's air wing (war_tools.gd)
@@ -242,8 +242,16 @@ func capture() -> Dictionary:
 		"convoys": world.convoys.capture() if world.get("convoys") != null else {},   # town stores, supply lorries, their guards
 		"drills": world.drills.capture() if world.get("drills") != null else {},   # abandoned hulls
 		"soldiers": world.soldiers.capture() if world.get("soldiers") != null else {},   # the wounded, prisoners
+		"deep": _deep(),   # towns, divisions, home politics, crises, spy rings
 		"power_effects": world.power_effects.duplicate(true),   # sanctions, export controls, a closed strait
 	}
+
+## The theatre and world levels' systems (world.LEVEL_SYSTEMS).
+func _deep() -> Dictionary:
+	var out := {}
+	for sys in world.LEVEL_SYSTEMS:
+		if world.get(sys) != null: out[sys] = world.get(sys).capture()
+	return out
 
 func save(slot: String) -> bool:
 	var snapshot := capture()
@@ -493,6 +501,8 @@ func restore(data: Dictionary) -> void:
 		u.cargo = Array(s.get("cargo", [])).duplicate(true)
 		if int(s.get("group", 0)) > 0:
 			u.group = int(s.group)
+		if int(s.get("division", 0)) > 0:
+			u.division = int(s.division)   # (divisions.gd)
 		if int(s.get("wave", 0)) > 0:
 			u.wave = int(s.wave)   # an attacker of a defence match (game_modes.gd)
 		preload("res://scripts/combat_drills.gd").put_back(u, s.get("drills", {}))
@@ -670,6 +680,10 @@ func restore(data: Dictionary) -> void:
 	if world.get("drills") == null:
 		world.drills = preload("res://scripts/combat_drills.gd").new(world)
 	world.drills.restore(data.get("drills", {}))
+	for sys in world.LEVEL_SYSTEMS:
+		if world.get(sys) == null: world.set(sys, load("res://scripts/%s.gd" % world.LEVEL_SYSTEMS[sys]).new(world))
+	for sys in world.LEVEL_SYSTEMS:
+		world.get(sys).restore(data.get("deep", {}).get(sys, {}))
 	if world.get("modes") == null:
 		world.modes = preload("res://scripts/game_modes.gd").new(world)
 	world.modes.restore(data.get("modes", {}))

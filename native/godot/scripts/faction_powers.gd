@@ -242,6 +242,8 @@ static func effects_on(w: Node, nation: int) -> Array:
 ## Income multiplier for `nation` from sanctions, sabotage, bans and a closed strait.
 static func income_mult(w: Node, nation: int) -> float:
 	var m := 1.0
+	if w.get("towns") != null:
+		m *= w.towns.income_mult(nation) * w.politics.income_mult(nation)   # a rival's towns won and lost, its laws and blocs
 	for e in _active(w):
 		if e.kind == "income" and int(e.nation) == nation:
 			m *= float(e.value)
