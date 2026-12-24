@@ -189,6 +189,14 @@ func _draw() -> void:
 			tint.a = (1.0 - age) * 0.95
 			draw_arc(at, 4.0 + age * 15.0, 0.0, TAU, 20, tint, 2.0)
 			draw_arc(at, 2.0 + age * 7.0, 0.0, TAU, 14, tint, 1.5)
+	var modes = world.get("modes")
+	if modes != null and modes.active():
+		for s in modes.sectors:   # the front line match: whose sector, and the line between
+			draw_circle(to_map(s.at), 4.0, Color("0b1b1d"))
+			draw_circle(to_map(s.at), 3.0, modes.colour(int(s.owner)))
+		var front: PackedVector3Array = modes.line_points() if not modes.sectors.is_empty() else PackedVector3Array()
+		if front.size() > 1:
+			draw_line(to_map(front[0]), to_map(front[front.size() - 1]), Color("ffffff", 0.8), 1.5)
 	var pulse := fmod(float(world.game_time) * 0.9, 1.0)
 	for cp in _crisis_points():
 		var cat := to_map(cp.pos)

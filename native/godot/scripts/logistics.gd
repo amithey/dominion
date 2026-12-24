@@ -9,6 +9,7 @@ extends Node3D
 ## rebuilding a damaged link is a cheaper repair. AI nations connect isolated
 ## settlements to their capital by road.
 
+const Convoys := preload("res://scripts/convoys.gd")
 const DIRECTIONS := [Vector2i(1, 0), Vector2i(1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(0, 1)]
 
 var world: Node
@@ -341,13 +342,14 @@ func update_supply() -> void:
 			continue
 		var s = settlement_of(b, towns)
 		var hex := world_hex(s.root.position) if s != null else Vector2i(99999, 99999)
-		var supplied: bool = s != null and reachable.get(b.owner, {}).has(hex)
+		var linked: bool = s != null and reachable.get(b.owner, {}).has(hex)
+		var supplied: bool = linked and (s.key == "hq" or Convoys.fed(s))   # at war its store must not run out (convoys.gd)
 		# A platform at sea ships what it draws by tanker, not by a town's road:
 		# it is supplied while the nation has its capital.
 		if b.def.get("water", false):
 			supplied = not reachable.get(b.owner, {}).is_empty()
 		if b.owner == 0 and b.built and b.def.get("settlement") != null and b.has("supplied") and b.supplied != supplied:
-			world.hud.notice("%s: %s" % [b.def.name, "supply restored" if supplied else "supply cut — reconnect roads or rails"])
+			world.hud.notice("%s: %s" % [b.def.name, "supply restored" if supplied else ("supply cut — its lorries do not get through" if linked else "supply cut — reconnect roads or rails")])
 		b.supplied = supplied
 		b.rail_supplied = s != null and s.key != "hq" and rail_reachable.get(b.owner, {}).has(hex)
 
