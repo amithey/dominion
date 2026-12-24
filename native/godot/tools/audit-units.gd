@@ -191,7 +191,7 @@ func run() -> void:
 			var n: int = Arsenal.launch_swarm(w, u, enemy)
 			hurt = n > 0
 		else:
-			for shot in range(10):
+			for shot in range(40):   # at the edge of its range a rifle misses 58 in 100: ten in a row happens, forty does not
 				if enemy.dead or enemy.hp < hp0:
 					break
 				if u.dead:
