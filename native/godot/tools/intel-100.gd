@@ -402,15 +402,21 @@ func run() -> void:
 	check(outcomes.money > 0 and outcomes.research > 0 and outcomes.sabotage > 0, "hostile services steal money, research and bomb buildings (%s)" % str(outcomes))
 	var def_off: float = 0.0
 	var def_on: float = 0.0
+	# Every agent at home would already hold the odds at their 90% ceiling: with the service abroad the review shows.
+	var posts: Array = e.agents.map(func(a): return a.status)
+	for a in e.agents: a.status = "away"
 	for trial in range(2):
 		if trial == 1: e.security_until = e.clock + 999.0
 		var got := 0
 		for i in range(80):
 			e.enemy_next = 0.0
+			for b in w.buildings:   # (saboteurs must not bomb the agency half-way: it is part of the odds)
+				if b.owner == 0 and not b.dead: b.hp = b.max_hp
 			if e.enemy_attempt("").contains("caught"): got += 1
 		if trial == 0: def_off = got
 		else: def_on = got
 	e.security_until = 0.0
+	for i in range(posts.size()): e.agents[i].status = posts[i]
 	check(def_on > def_off, "a counter-intelligence review catches more of them (%d against %d of 80)" % [int(def_on), int(def_off)])
 	check(outcomes.caught > 0, "some are caught even without a review (%d of 60)" % outcomes.caught)
 
