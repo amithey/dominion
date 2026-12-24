@@ -10,6 +10,11 @@ extends CanvasLayer
 
 const SETTINGS := "user://settings.cfg"
 const GOLD := Color("c1af86")   ## atlas sand accent
+const STYLE_NOTES := {
+	"sandbox": "Sandbox: rivals develop their nations without sending attack waves.",
+	"defence": "Defence: a few minutes to dig in, then ten growing waves march on your capital. Hold it to win.",
+	"frontline": "Front line: seven sectors lie between you and your nearest rival. Take them one after another; whoever holds them all wins.",
+}
 const DIFFICULTIES := [
 	["easy", "Easy", "Rivals grow slowly and rarely attack. The first wave comes after about 13 minutes."],
 	["normal", "Normal", "A fair fight: stronger economies, earlier and larger attacks."],
@@ -411,7 +416,7 @@ func open_new_game() -> void:
 	for players in range(2, world.MatchSetup.capacity(str(setup_options.map)) + 1):
 		counts.append(["One rival" if players == 2 else "%d rivals" % (players - 1), players])
 	_setup_select("Rivals", counts, "players", options)
-	_setup_select("Rules", [["Standard", "standard"], ["Sandbox", "sandbox"]], "style", options)
+	_setup_select("Rules", [["Standard", "standard"], ["Sandbox", "sandbox"], ["Defence", "defence"], ["Front line", "frontline"]], "style", options)
 	_setup_select("Fog of war", [["On", true], ["Off", false]], "fog", options)
 	_setup_select("Difficulty", [["Easy", "easy"], ["Normal", "normal"], ["Hard", "hard"]], "difficulty", options)
 	_setup_select("Pace", [["Slow · 60%", 0.6], ["Relaxed · 75%", 0.75], ["Standard · 100%", 1.0]], "pace", options)
@@ -420,7 +425,7 @@ func open_new_game() -> void:
 	explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	explanation.add_theme_font_size_override("font_size", 13)
 	explanation.add_theme_color_override("font_color", UI.MUTED)
-	explanation.text = ("Sandbox: rivals develop their nations without sending attack waves." if setup_options.style == "sandbox" else DIFFICULTIES[["easy", "normal", "hard"].find(setup_difficulty)][2])
+	explanation.text = STYLE_NOTES.get(setup_options.style, DIFFICULTIES[["easy", "normal", "hard"].find(setup_difficulty)][2])
 	campaign.add_child(explanation)
 	# Always visible, independently of the campaign sheet's scrolling body.
 	_footer.show()
@@ -782,7 +787,7 @@ func _update_briefing() -> void:
 	var hardness: String = difficulty[1]
 	if mix.size() > 1:
 		hardness = "  ".join(["easy", "normal", "hard"].filter(func(l): return mix.has(l)).map(func(l): return "%d %s" % [mix[l], l]))
-	_briefing.text = "%s\n%d rival%s  ·  %s  ·  %s  ·  %s" % [world.MatchSetup.NATIONS[int(setup_options.nation)], rivals, "" if rivals == 1 else "s", _map_name(str(setup_options.map)), "sandbox" if setup_options.style=="sandbox" else "standard rules", "%s · %d%% pace" % [hardness, roundi(float(setup_options.get("pace", 0.75)) * 100.0)]]
+	_briefing.text = "%s\n%d rival%s  ·  %s  ·  %s  ·  %s" % [world.MatchSetup.NATIONS[int(setup_options.nation)], rivals, "" if rivals == 1 else "s", _map_name(str(setup_options.map)), {"sandbox": "sandbox", "defence": "defence against waves", "frontline": "front line"}.get(setup_options.style, "standard rules"), "%s · %d%% pace" % [hardness, roundi(float(setup_options.get("pace", 0.75)) * 100.0)]]
 
 func open_load() -> void:
 	_clear()

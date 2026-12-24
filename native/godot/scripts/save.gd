@@ -125,11 +125,11 @@ func capture() -> Dictionary:
 		})
 	var unit_ids := {}
 	for u in world.units:
-		if not u.dead:
+		if not u.dead and not u.has("convoy"):   # (supply lorries: convoys.gd saves its own)
 			unit_ids[u.node] = unit_ids.size()
 	var units := []
 	for u in world.units:
-		if u.dead:
+		if u.dead or u.has("convoy"):
 			continue
 		var orders := {}
 		if u.get("forced", false) and u.get("enemy") != null and not u.enemy.dead:
@@ -181,7 +181,7 @@ func capture() -> Dictionary:
 			"ground_attack": _v(u.ground_attack) if u.has("ground_attack") else null,
 			"repairing":u.get("repairing",false), "last_hit":u.get("last_hit",-100.0),
 			"disabled_until": u.get("disabled_until", 0.0), "intercept_ready": u.get("intercept_ready", 0.0),
-			"xp": u.get("xp", 0.0), "group": u.get("group", 0), "track_left": u.get("track_left", 0.0),
+			"xp": u.get("xp", 0.0), "group": u.get("group", 0), "track_left": u.get("track_left", 0.0), "wave": u.get("wave", 0),
 			"legs": u.get("legs", []).map(func(l): return {"at": _v(l.at), "attack": l.attack}),
 			"cargo": u.get("cargo", []).duplicate(true),   # troops aboard a helicopter (airlift.gd)
 			"wing": _wing_of(u),   # an aircraft carrier's air wing (war_tools.gd)
@@ -234,6 +234,8 @@ func capture() -> Dictionary:
 		"war_tools": preload("res://scripts/war_tools.gd").capture(world),   # minefields
 		"homefront": world.homefront.capture() if world.get("homefront") != null else {},
 		"fortifications": world.fortifications.export_state() if world.get("fortifications") != null else [],
+		"modes": world.modes.capture() if world.get("modes") != null else {},   # waves, sectors
+		"convoys": world.convoys.capture() if world.get("convoys") != null else {},   # town stores, supply lorries, their guards
 		"soldiers": world.soldiers.capture() if world.get("soldiers") != null else {},   # the wounded, prisoners
 		"power_effects": world.power_effects.duplicate(true),   # sanctions, export controls, a closed strait
 	}
@@ -484,6 +486,8 @@ func restore(data: Dictionary) -> void:
 		u.cargo = Array(s.get("cargo", [])).duplicate(true)
 		if int(s.get("group", 0)) > 0:
 			u.group = int(s.group)
+		if int(s.get("wave", 0)) > 0:
+			u.wave = int(s.wave)   # an attacker of a defence match (game_modes.gd)
 		if float(s.get("track_left", 0.0)) > 0.0:
 			u.track_left = float(s.track_left)
 		if not (s.get("legs", []) as Array).is_empty():
@@ -652,6 +656,12 @@ func restore(data: Dictionary) -> void:
 	if world.get("soldiers") == null:
 		world.soldiers = preload("res://scripts/soldiers.gd").new(world)
 	world.soldiers.restore(data.get("soldiers", {}))
+	if world.get("modes") == null:
+		world.modes = preload("res://scripts/game_modes.gd").new(world)
+	world.modes.restore(data.get("modes", {}))
+	if world.get("convoys") == null:
+		world.convoys = preload("res://scripts/convoys.gd").new(world)
+	world.convoys.restore(data.get("convoys", {}))
 	if world.get("field_command") == null:
 		world.field_command = preload("res://scripts/field_command.gd").new(world)
 	if world.get("homefront") != null:

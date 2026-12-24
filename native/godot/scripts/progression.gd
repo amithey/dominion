@@ -48,7 +48,7 @@ const ERA_NAMES := ["Founding Era", "Regional Era", "Urban Era", "Industrial Era
 
 ## Whether a campaign set up with `options` climbs the ladder (menu.start).
 static func wanted(options: Dictionary) -> bool:
-	return str(options.get("style", "standard")) != "sandbox"
+	return str(options.get("style", "standard")) == "standard"
 
 static func on(w: Node) -> bool:
 	return w != null and w.get("match_config") != null and bool(w.match_config.get("progression", false))

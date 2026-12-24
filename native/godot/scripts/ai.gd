@@ -115,11 +115,11 @@ func _physics_process(delta: float) -> void:
 	world.spent("ai", clock)
 
 func think(n: Dictionary, home: Dictionary, delta: float) -> void:
-	if world.match_config.get("style","standard")=="sandbox":
+	if world.MatchSetup.passive(world.match_config):
 		n.next_attack = maxf(n.next_attack,99999.0)
 	var s: float = n.speed
 	n.payload_think = float(n.get("payload_think", 0.0)) - delta
-	if n.payload_think <= 0.0 and world.missiles != null and world.diplomacy.at_war(0, n.id) and world.match_config.get("style", "standard") != "sandbox":
+	if n.payload_think <= 0.0 and world.missiles != null and world.diplomacy.at_war(0, n.id) and not world.MatchSetup.passive(world.match_config):
 		n.payload_think = 14.0
 		var tech: float = n.get("tech", 0.0)
 		if tech >= 2.0:
@@ -295,7 +295,7 @@ func think(n: Dictionary, home: Dictionary, delta: float) -> void:
 	# Missile strikes: a nation at full war with the player, with the
 	# technology for it, fires at the player's towns and bases now and then.
 	# Air defence may intercept them (modern_warfare.gd).
-	if world.diplomacy.at_war(0, n.id) and world.missiles != null and world.match_config.get("style", "standard") != "sandbox":
+	if world.diplomacy.at_war(0, n.id) and world.missiles != null and not world.MatchSetup.passive(world.match_config):
 		var tech: float = float(n.get("tech", 0.0))
 		if tech >= 2.0:
 			n.next_missile = float(n.get("next_missile", 240.0 / s)) - delta
@@ -347,7 +347,7 @@ func missile_strike(n: Dictionary, home: Dictionary, tech: float) -> Dictionary:
 
 # Money-equivalent price (ai.js weights materials the AI does not stockpile).
 func available(u: Dictionary) -> bool:
-	return not u.dead and (u.dmg>0 or u.key in ForceCatalog.SCOUTS) and not world.disabled(u) and (not u.get("fly",false) or String(u.get("air_state","ready")) in ["ready","parked","standby"] and u.get("ammo",0)>0)
+	return not u.dead and not u.has("wave") and not u.has("convoy") and (u.dmg>0 or u.key in ForceCatalog.SCOUTS) and not world.disabled(u) and (not u.get("fly",false) or String(u.get("air_state","ready")) in ["ready","parked","standby"] and u.get("ammo",0)>0)
 
 func production_sites(owner: int, key: String, sites_by_type: Variant = null) -> Array:
 	var home: String = ForceCatalog.HOME.get(key, preload("res://scripts/additional_factions.gd").HOME.get(key, TRAINED_AT.get(key, "")))

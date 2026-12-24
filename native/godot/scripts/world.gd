@@ -156,6 +156,8 @@ var order_marks: Node3D = null   # order_marks.gd: routes and flags of the selec
 var stats: RefCounted = null     # world_stats.gd: every nation's figures over time (Diplomacy, Statistics)
 var crisis: RefCounted = null    # crisis.gd: what lost buildings and infrastructure do to a nation (economic, political, humanitarian, diplomatic crises)
 var sitrep: RefCounted = null    # sitrep.gd: what happens to you, grouped (alerts, minimap pings, the report window)
+var modes: RefCounted = null   # game_modes.gd: waves against your capital, a moving front line
+var convoys: RefCounted = null   # convoys.gd: supply lorries, ambushes, escorts
 var field_command: RefCounted = null   # field_command.gd: groups, routes, smoke, falling back, tracks
 var soldiers: RefCounted = null   # soldiers.gd: cover, suppression, the wounded, prisoners
 var fortifications: RefCounted = null   # fortifications.gd: infantry-dug trenches & field dugouts
@@ -1784,6 +1786,7 @@ func order_attack(selected: Array, enemy: Dictionary) -> void:
 			soldiers.ordered(u)
 		if field_command != null:
 			field_command.ordered(u)
+		u.erase("escort")
 		u.erase("payload_order")
 		u.erase("patrol")
 		# Establish hostility before splash filters run, including the first shell.
@@ -1852,6 +1855,7 @@ func order_move(selected: Array, point: Vector3, attack := false) -> void:
 			soldiers.ordered(u)
 		if field_command != null:
 			field_command.ordered(u)
+		u.erase("escort")
 		u.erase("payload_order")
 		u.erase("patrol")
 		# A return to base is cancelled by a new order while there is flight time left.
@@ -2101,7 +2105,7 @@ func _physics_process(delta: float) -> void:
 		if events != null:
 			events.update(delta)  # world events and their causes
 			tb = lap("  events", tb)
-		if victory != null:
+		if victory != null and (modes == null or not modes.active()):
 			victory.update(delta)  # paths to victory
 			tb = lap("  victory", tb)
 		if space != null:
@@ -2152,6 +2156,9 @@ func _physics_process(delta: float) -> void:
 		if soldiers != null:
 			soldiers.update(delta)   # cover, suppression, the wounded
 			field_command.update(delta)   # smoke, routes, withdrawals, broken tracks
+			convoys.update(delta)   # supply lorries on the roads
+		if modes != null:
+			modes.update(delta)   # defence and front line matches
 			tb = lap("  soldiers", tb)
 	spent("build+train", t0)
 	var t_units := clock()
@@ -2765,6 +2772,7 @@ func start_match(difficulty: String) -> void:
 	if field_command != null:
 		field_command.clear()
 	field_command = preload("res://scripts/field_command.gd").new(self)
+	convoys = preload("res://scripts/convoys.gd").new(self)
 	if ambience == null:
 		ambience = preload("res://scripts/ambience.gd").new(self)
 		add_child(ambience)
@@ -2786,7 +2794,11 @@ func start_match(difficulty: String) -> void:
 		ai._hq_cache.clear()
 	preload("res://scripts/war_tools.gd").restore(self, {})
 	hud.notice("%s difficulty. Build your economy, link your towns, and hold your capital." % difficulty.capitalize())
-	hud.start_guide()
+	if modes == null:
+		modes = preload("res://scripts/game_modes.gd").new(self)
+	modes.begin()
+	if not modes.active():
+		hud.start_guide()
 
 ## Walks the menu flow: main menu (paused, no AI) -> new game on normal (AI
 ## wakes, play resumes) -> pause -> save -> load from the menu.
@@ -2877,6 +2889,10 @@ func clear_match() -> void:
 		soldiers.clear()
 	if field_command != null:
 		field_command.clear()
+	if convoys != null:
+		convoys.clear()
+	if modes != null:
+		modes.clear()
 	if wmd != null:
 		wmd.restore({})
 	if battle_scars != null and battle_scars.has_method("clear"):
@@ -6293,6 +6309,8 @@ func kill(unit: Dictionary, expended := false) -> void:
 		fortifications.exit_unit(unit)
 	if sitrep != null and not expended:
 		sitrep.unit_lost(unit)
+	if convoys != null and unit.has("convoy"):
+		convoys.lost(unit)   # its load never reaches the town
 	if support != null:
 		support.lost(unit)   # the home front mourns (war_support.gd)
 	if generals != null and (unit.has("general") or not unit.get("cargo", []).is_empty()):
@@ -6944,7 +6962,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed and event.double_click:
 				# A double click on one of your units takes every unit of its kind on screen.
-				var hit = Picking.pick(camera, units.filter(func(u): return u.owner == 0 and not u.dead and u.node.is_visible_in_tree() and not u.get("stowed", false)), event.position)
+				var hit = Picking.pick(camera, units.filter(func(u): return u.owner == 0 and not u.dead and u.node.is_visible_in_tree() and not u.get("stowed", false) and not u.has("convoy")), event.position)
 				if hit != null:
 					select_same_kind(hit, event.shift_pressed)
 					dragging = false   # (the release is not a new click)
@@ -6961,7 +6979,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				var click := rect.size.length() < 8
 				# A click hits a unit anywhere on its outline on screen (picking.gd),
 				# not only near its centre: a whole submarine or destroyer is clickable.
-				var own: Array = units.filter(func(u): return u.owner == 0 and not u.dead and u.node.is_visible_in_tree() and not u.get("stowed", false))
+				var own: Array = units.filter(func(u): return u.owner == 0 and not u.dead and u.node.is_visible_in_tree() and not u.get("stowed", false) and not u.has("convoy"))
 				var hit = Picking.pick(camera, own, event.position) if click else null
 				var closest: Dictionary = hit if hit != null else {}
 				if not event.shift_pressed:
@@ -7045,6 +7063,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					engagement.authorize(target.owner,func():
 						if not target.dead:
 							order_attack(selected.filter(func(u):return not u.dead),target))
+			elif target == null and convoys != null and convoys.under(event.position) != null and convoys.order_escort(selected, convoys.under(event.position)) > 0:
+				pass   # troops onto one of your supply lorries: they guard its road
 			elif event.shift_pressed and field_command != null and ground_point(event.position) != null:
 				var leg: Vector3 = ground_point(event.position)
 				passage.check_order(selected, leg, func(): field_command.add_leg(selected, leg, event.ctrl_pressed))   # one more leg on the route
@@ -7078,7 +7098,7 @@ func select_same_kind(unit: Dictionary, add := false) -> int:
 	var view: Rect2 = get_viewport().get_visible_rect()
 	var count := 0
 	for u in units:
-		if u.owner != 0 or u.dead or not u.node.is_visible_in_tree() or u.get("stowed", false):
+		if u.owner != 0 or u.dead or not u.node.is_visible_in_tree() or u.get("stowed", false) or u.has("convoy"):
 			u.selected = false
 			u.ring.visible = false
 			continue

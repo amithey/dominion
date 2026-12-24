@@ -77,7 +77,7 @@ static func update(w: Node, ai: Node, n: Dictionary, home: Dictionary, delta: fl
 	var dt: float = st.t
 	st.t = 0.0
 	var enemies: Array = w.diplomacy.enemies_of(n.id)
-	if enemies.is_empty() or w.match_config.get("style", "standard") == "sandbox":
+	if enemies.is_empty() or w.MatchSetup.passive(w.match_config):
 		return
 	var ships := warships(w, n.id)
 	_defend(w, n, home, ships, enemies)

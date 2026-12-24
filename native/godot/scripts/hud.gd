@@ -1709,7 +1709,10 @@ func _update_selection() -> void:
 		else:
 			lines.append("Health %d/%d. %s" % [int(b.hp), int(b.max_hp), b.def.desc])
 			if not b.get("supplied", true):
-				lines.append("OUT OF SUPPLY: production stopped. Link this town to the capital by road or rail.")
+				if preload("res://scripts/convoys.gd").fed(world.logistics.settlement_of(b)):
+					lines.append("OUT OF SUPPLY: production stopped. Link this town to the capital by road or rail.")
+				else:
+					lines.append("OUT OF SUPPLY: production stopped. The lorries do not get through: clear the road and guard them.")
 			elif b.get("rail_supplied", false):
 				lines.append("Rail supplied: +25% production.")
 			if world.disabled(b):
@@ -1881,7 +1884,7 @@ func _city_card(b: Dictionary) -> void:
 		["food", "%+.1f" % food, "Food / s", "grows %.1f, eats %.1f" % [c.food_in, c.food_out], Color("8fd18a") if food >= 0.0 else Color("e8836f"), -1.0],
 		["money", "+%.2f" % c.tax, "Taxes / s", "cut off: none" if not c.supplied else "from %d people" % int(c.residents), UI.GOLD if c.supplied else Color("e8836f"), -1.0],
 		["land", "%d / %d" % [rings, ring_max], "Land rings", ("full" if rings >= ring_max else "%d more people" % maxi(need, 0)), UI.CREAM, float(rings) / ring_max],
-		["supply", "Linked" if c.supplied else "Cut off", "Supply", "rail +25%" if b.get("rail_supplied", false) else ("road" if c.supplied else "build a road"), Color("8fd18a") if c.supplied else Color("e8836f"), -1.0],
+		["supply", "Linked" if c.supplied else "Cut off", "Supply", ("%d of 3 loads" % preload("res://scripts/convoys.gd").store(b)) if world.get("convoys") != null and b.key != "hq" and world.convoys.at_war(0) else "rail +25%" if b.get("rail_supplied", false) else ("road" if c.supplied else "build a road"), Color("8fd18a") if c.supplied else Color("e8836f"), -1.0],
 	]
 	var sig := str(tiles)
 	_city_tiles.visible = true

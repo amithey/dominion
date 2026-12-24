@@ -11,6 +11,11 @@ static func in_opening(key: String) -> bool:
 		return false
 	var w = load("res://scripts/world.gd")
 	return not (key in w.AIR or key in w.NAVAL or key in w.VEHICLES)
+## Rules of a match: "defence" and "frontline" are game_modes.gd.
+const STYLES := ["standard", "sandbox", "defence", "frontline"]
+## Whether rivals keep their armies at home: always in a sandbox; in the two modes game_modes.gd commands the enemy.
+static func passive(options: Dictionary) -> bool:
+	return str(options.get("style", "standard")) != "standard"
 const DEFAULT := {"map":"island","players":4,"nation":0,"style":"standard","pace":0.75}
 ## How fast the world turns: everything (movement, building, training,
 ## research, the economy, the seasons, the rivals) runs at this share of the
@@ -39,12 +44,13 @@ static func normalize(options: Dictionary) -> Dictionary:
 	var out := {"map":map_key,
 		"players":clampi(_int(options.get("players",4),4),2,capacity(map_key)),
 		"nation":clampi(_int(options.get("nation",0),0),0,Factions.IDS.size()-1),
-		"style":"sandbox" if str(options.get("style","standard"))=="sandbox" else "standard",
+		"style":str(options.get("style","standard")) if str(options.get("style","standard")) in STYLES else "standard",
 		"pace":_pace(options.get("pace", 0.75))}
 	# Fog of war (fog_of_war.gd): on unless chosen off, or a sandbox match.
-	if str(options.get("opening", "")) == "light":
+	var mode: bool = out.style in ["defence", "frontline"]   # (game_modes.gd): an army from the first minute, and no era ladder
+	if str(options.get("opening", "")) == "light" and not mode:
 		out.opening = "light"   # a campaign from the New Game screen: a town, workers and a small guard
-	if bool(options.get("progression", false)) and out.style != "sandbox":
+	if bool(options.get("progression", false)) and out.style != "sandbox" and not mode:
 		out.progression = true   # the era ladder (progression.gd): a campaign from the New Game screen
 	out.fog = bool(options.get("fog", out.style != "sandbox")) if not (options.get("fog") is String) else str(options.fog) == "true"
 	if options.get("rivals") is Array:
