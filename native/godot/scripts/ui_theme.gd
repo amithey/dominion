@@ -428,6 +428,10 @@ static func install() -> void:
 	ThemeDB.fallback_font_size = t.default_font_size
 
 ## A white silhouette (ui/icons/README.md); null for a name that has none.
+static var _icons := {}   # held: a picture that only a _draw() uses would be freed before the frame is drawn
+
 static func icon(name: String) -> Texture2D:
-	var path := "res://ui/icons/%s.svg" % name
-	return load(path) if ResourceLoader.exists(path) else null
+	if not _icons.has(name):
+		var path := "res://ui/icons/%s.svg" % name
+		_icons[name] = load(path) if ResourceLoader.exists(path) else null
+	return _icons[name]

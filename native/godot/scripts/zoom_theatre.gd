@@ -213,7 +213,7 @@ func _lift_words(d: Dictionary, spot: Vector3) -> String:
 	var why: String = world.reach.lift_blocked(d, aim, spot)
 	if why != "": return why
 	var price: Dictionary = world.reach.lift_cost(d, aim)
-	var danger: int = world.reach.lift_danger(0, aim, world.divisions.centre(d), spot)
+	var danger: int = world.reach.lift_danger(0, aim, world.reach.lift_way(d, aim, spot))
 	return "%s, %s: lands in about %s, $%d and %d oil, %s" % [d.name, str(world.divisions.ORDERS[aim][0]).to_lower(), _clock(world.reach.lift_time(d, aim, spot)), price.money, price.oil, "%d threats on the way" % danger if danger > 0 else "no threat seen on the way"]
 
 static func _clock(seconds: float) -> String:

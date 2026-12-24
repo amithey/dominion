@@ -42,6 +42,65 @@ func view(at: Vector3, dist: float) -> void:
 	w.cam_dist_target = dist
 	for i in range(4): await process_frame
 
+## The parts beyond the first build: a wall opened, a facing line, a tank by hand, lifts, a base, a blockade.
+func reach(men: Array, second: Array, front: Vector3, way: Vector3) -> void:
+	for u in w.units: u.selected = false
+	var wall: Vector3 = land(front, way.rotated(Vector3.UP, 0.7), 26.0)
+	var house: Dictionary = w.place_building("barracks", w.snap_to_hex(wall), 2, true)
+	for i in range(3): await process_frame
+	for i in range(16):
+		w.quarters.struck(house, {"at": house.root.to_global(Vector3(0, 1.0, 8)), "normal": house.root.global_transform.basis * Vector3.BACK}, float(house.max_hp) * 0.03)
+	for u in men: u.selected = true
+	for u in w.units: u.ring.visible = u.selected
+	await view(front + (house.root.position - front) * 0.5, 50.0)
+	w.hud.zoom_ui.ground._walls = house
+	w.hud.zoom_ui.ground.set_process(false)
+	w.line_draw = {"men": men, "from": front + Vector3(-9, 0, 6), "to": front + Vector3(12, 0, 6), "screen": Vector2.ZERO, "on": true}
+	w.hud.zoom_ui.ground.queue_redraw()
+	await shot("8-walls")
+	w.line_draw = {}
+	w.hud.zoom_ui.ground.set_process(true)
+	for u in men: u.selected = u.key == "tank"
+	var tank: Dictionary = men.filter(func(u): return u.key == "tank")[0]
+	w.quarters.take(tank)
+	w.quarters.aim_at = tank.node.position + way * 16.0
+	await view(tank.node.position, 38.0)
+	await shot("8-control")
+	w.quarters.release()
+	w.diplomacy.set_score(0, 1, 90.0)
+	w.diplomacy.set_flag(w.diplomacy.alliance, 0, 1, true)
+	var spot: Vector3 = w.reach.station(1)
+	var shore = preload("res://scripts/airlift.gd").shore_point(w, spot, 120.0)
+	w.reach.open_base(1, 0, shore)
+	var ours: Vector3 = w.reach.station(0)
+	w.place_building("port", preload("res://scripts/airlift.gd").shore_point(w, ours, 90.0), 0, true)
+	w.standoffs.influence[0] = 90.0
+	w.economy.res.money = 90000.0
+	w.economy.res.oil = 9000.0
+	var a: Dictionary = w.divisions.form(second, 0)
+	for u in second: u.node.position = land(w.reach.gate_near(0, "sealift", ours, 200.0), way, 4.0)
+	print("sealift: ", w.divisions.command(a, "sealift", w.reach.base_with(1).at))
+	squad(["tank", "ifv", "soldier", "soldier", "soldier", "tank", "soldier", "soldier"], front - way * 25.0, 1)
+	w.standoffs.credibility[0] = 80.0
+	print("joint: ", w.joint.ask(1))
+	for i in range(80): w.reach.update(0.5)
+	w.hud.zoom_ui.theatre.choose(a)
+	await view(a.lift.at if a.has("lift") else ours, 420.0)
+	await shot("8-sealift")
+	w.hud.zoom_ui.theatre.picked = []
+	var sea: Vector3 = w.reach.station(2)
+	for i in range(3): w.spawn_unit("corvette", sea + Vector3(i * 6.0, 0, 0), 0)
+	print("blockade: ", w.reach.blockade(2))
+	for i in range(3): w.reach.update(0.5)
+	w.cam_dist_target = w.max_zoom()
+	await view(Vector3.ZERO, w.max_zoom())
+	w.hud.zoom_ui.state.file = "reach"
+	w.world_view.pick_nation(1)
+	await shot("8-forces")
+	w.world_view.pick_nation(2)
+	w.hud.zoom_ui.state.file = "reach"
+	await shot("8-blockade")
+
 func menus() -> void:
 	if w.menu._root == null: w.menu.setup(w)
 	w.menu._root.show()
@@ -145,6 +204,7 @@ func run() -> void:
 		w.standoffs.influence[0] = 60.0
 		w.standoffs.demand(1, ["reparations"])
 		await shot("3-world-crisis")
+	if args.size() > 2 and args[2] == "new": await reach(men, second, front, way)
 	if args.size() > 2 and args[2] in ["screens", "menus", "all"]:
 		w.standoffs.crisis = {}
 		await view(w.start, 90.0)

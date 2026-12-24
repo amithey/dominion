@@ -314,7 +314,7 @@ func _abroad() -> void:
 		var at := _screen(_up(b.at, 4.0))
 		if at == Vector2.INF: continue
 		draw_texture_rect(UI.icon("blockade"), Rect2(at - Vector2(13, 44), Vector2(26, 26)), false, tint)
-		words(at, "Blockade of %s: %d%%" % [world.diplomacy.name_of(b.on) if b.on > 0 else "your coast", roundi(b.strength * 100.0)] if b.strength > 0.0 else "Ships are on their way", UI.BRIGHT, 13)
+		words(at + Vector2(0, 34), "Blockade of %s: %d%%" % [world.diplomacy.name_of(b.on) if b.on > 0 else "your coast", roundi(b.strength * 100.0)] if b.strength > 0.0 else "Ships are on their way", UI.BRIGHT, 13)
 
 func _plan_arrow(kind: String, from: Vector3, to: Vector3, colour: Color, planned: bool, note: String) -> void:
 	var dir := to - from

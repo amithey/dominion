@@ -32,6 +32,7 @@ const HURT := 0.35              # of income, at full strength
 
 var w: Node
 var bases: Array = []           # {id, host, owner, at, name, node, since, warned}
+var _way := {}                  # the last sea route looked for: {key, route}
 var blockades: Array = []       # {by, on, at, since, strength, empty, asked}
 var _models := {}               # division id -> the craft you see
 var _t := 0.0
@@ -67,6 +68,7 @@ func lift_blocked(d: Dictionary, kind: String, to: Vector3) -> String:
 	if not w.passage.free_to_cross(d.owner, host) and base_at(d.owner, to).is_empty(): return "%s has not given you leave to land there: ask for passage, or for a base." % w.diplomacy.name_of(host)
 	if kind == "sealift":
 		if not w.coast_near(to, 45.0): return "Ships can only land troops near the sea."
+		if sea_way(gate_near(d.owner, kind, w.divisions.centre(d), GATHER), to).is_empty(): return "No sea joins the two places."
 	elif gate_near(d.owner, kind, to, LANDING) == Vector3.INF and men.any(func(u): return u.get("vehicle", false)): return "Its vehicles need an airfield or a base of yours at the other end. Infantry can drop anywhere."
 	var price := lift_cost(d, kind)
 	if not Costs.can_pay(w, d.owner, price.money, price.oil): return "The lift costs $%d and %d oil." % [price.money, price.oil]
@@ -77,14 +79,24 @@ func lift_cost(d: Dictionary, kind: String) -> Dictionary:
 	return {"money": ceili(n * KINDS[kind].money), "oil": ceili(n * KINDS[kind].oil)}
 
 func lift_time(d: Dictionary, kind: String, to: Vector3) -> float:
-	return BOARD_TIME * 0.5 + w.divisions.centre(d).distance_to(to) / float(KINDS[kind].speed)
+	var way := lift_way(d, kind, to)
+	return BOARD_TIME * 0.5 + length(way) / float(KINDS[kind].speed)
+
+func lift_way(d: Dictionary, kind: String, to: Vector3) -> Array:
+	var from: Vector3 = w.divisions.centre(d)
+	var gate := gate_near(d.owner, kind, from, GATHER)
+	var sea := sea_way(gate, to) if kind == "sealift" and gate != Vector3.INF else []
+	return sea if not sea.is_empty() else [from, to]
 
 ## What can reach the way a lift would take, of what you can see: a number for the plan.
-func lift_danger(owner: int, kind: String, from: Vector3, to: Vector3) -> int:
+func lift_danger(owner: int, kind: String, way: Array) -> int:
 	var n := 0
 	for t in _threats(owner, kind):
 		if owner == 0 and w.fog != null and not w.fog.shows(t[2]): continue
-		if Geometry3D.get_closest_point_to_segment(t[0], from, to).distance_to(t[0]) < float(t[1]): n += 1
+		for i in range(1, way.size()):
+			if Geometry3D.get_closest_point_to_segment(t[0], way[i - 1], way[i]).distance_to(t[0]) < float(t[1]):
+				n += 1
+				break
 	return n
 
 func order_lift(d: Dictionary, kind: String, to: Vector3) -> String:
@@ -132,13 +144,35 @@ func _board(d: Dictionary, dt: float) -> void:
 	_tell(d, "%s has left: %d units, %s." % [d.name, l.aboard.size(), KINDS[l.kind].name.to_lower()])
 
 func _route(d: Dictionary, l: Dictionary) -> Array:
-	if l.kind == "sealift" and w.naval_navigation != null:
-		var a = w.water_near(l.gate, 90)
-		var b = w.water_near(l.to, 60)
-		if a != null and b != null:
-			var sea: PackedVector3Array = w.naval_navigation.route(a, b)
-			if sea.size() > 1: return Array(sea)
+	if l.kind == "sealift":
+		var sea := sea_way(l.gate, l.to)
+		if not sea.is_empty(): return sea
 	return [l.gate, l.to]
+
+## The way over water between two places on the coast; empty when no sea joins them (a lake, a closed strait).
+func sea_way(from: Vector3, to: Vector3) -> Array:
+	var key := [Vector2i(roundi(from.x / 12.0), roundi(from.z / 12.0)), Vector2i(roundi(to.x / 12.0), roundi(to.z / 12.0))]
+	if _way.get("key") == key: return _way.route.duplicate()
+	var route := []
+	var a := _sea_by(from)
+	var b := _sea_by(to)
+	if a != Vector3.INF and b != Vector3.INF: route = Array(w.sea_lanes().route(a, b))
+	if route.size() == 1: route = [a, b]
+	_way = {"key": key, "route": route}
+	return route.duplicate()
+
+## Deep water of the sea, not of a lake, nearest to a place on the coast.
+func _sea_by(at: Vector3) -> Vector3:
+	for r in range(6, 96, 5):
+		for i in range(16):
+			var p := at + Vector3(cos(i * TAU / 16.0), 0, sin(i * TAU / 16.0)) * r
+			if w.is_water(p, w.DEEP * 1.5) and not w.lake_at(p): return p
+	return Vector3.INF
+
+static func length(route: Array) -> float:
+	var sum := 0.0
+	for i in range(1, route.size()): sum += route[i - 1].distance_to(route[i])
+	return sum
 
 ## [where, reach, who] of everything hostile that can stop a ship or an aircraft.
 func _threats(owner: int, kind: String) -> Array:

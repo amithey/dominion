@@ -1728,6 +1728,13 @@ func water_near(from: Vector3, reach := 90, depth_factor := 1.5):
 				return p
 	return null
 
+## The ships' own map of the water, made the first time something sails.
+func sea_lanes() -> RefCounted:
+	if naval_navigation == null:
+		naval_navigation = preload("res://scripts/naval_navigation.gd").new()
+		naval_navigation.setup(self)
+	return naval_navigation
+
 func place_on_ground(unit: Dictionary, at: Vector3) -> void:
 	var node: Node3D = unit.node
 	if unit.get("fly", false):
@@ -5728,9 +5735,7 @@ func move_craft(unit: Dictionary, delta: float) -> void:
 				# A close target behind the wing needs a new approach, not an endless tight orbit.
 				unit.egress = pos + Basis(Vector3.UP, unit.heading) * Vector3.BACK * 80.0
 	if unit.get("naval",false) and goal != null:
-		if naval_navigation == null:
-			naval_navigation = preload("res://scripts/naval_navigation.gd").new()
-			naval_navigation.setup(self)
+		sea_lanes()
 		naval_navigation.move(unit,goal,delta)   # (a ship under way is steered there; nothing below sees one)
 		if unit.dust:
 			unit.dust.emitting = unit.moving

@@ -119,10 +119,13 @@ func _run() -> void:
 	if far != Vector3.INF: there = preload("res://scripts/airlift.gd").shore_point(w, far, 110.0)
 	said = dv.command(crew, "sealift", there)
 	ok(said == "", "a landing on the enemy's coast is ordered: %s" % said)
+	var dry := 0
 	for i in range(9000):
 		await physics_frame
+		if crew.has("lift") and crew.lift.stage == "way" and not w.is_water(crew.lift.at): dry += 1
 		if not crew.has("lift"): break
 	ok(dv.members(crew).size() == 4 and dv.centre(crew).distance_to(there) < 60.0, "%d came ashore" % dv.members(crew).size())
+	ok(dry < 30, "the ships keep to the water: %d ticks over land" % dry)
 	wipe()
 	dv.clear()
 
