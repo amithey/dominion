@@ -502,6 +502,7 @@ func _build_bar(hud: Node) -> void:
 	_bar.offset_right = -12
 	_bar.offset_top = -UI.FOOT
 	_bar.offset_bottom = -246
+	_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN   # taller letters push it up, never over the lenses below
 	_bar.add_theme_stylebox_override("panel", UI.plate(UI.PANEL_TOP, UI.PANEL_LOW, UI.TRIM, 2.0))
 	hud.add_child(_bar)
 	var row := HBoxContainer.new()
