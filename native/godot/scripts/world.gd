@@ -81,6 +81,7 @@ var trails: Node
 var photo: CanvasLayer
 var weather: Node3D
 var climate := Vector3(.35,.86,.32)
+var relief_height := 20.0   # metres from the sea to the highest ground
 var terrain_field := PackedColorArray()
 var heights := PackedFloat32Array()
 var grid_size := 0
@@ -763,6 +764,11 @@ func build_terrain() -> void:
 	var landscape := preload("res://scripts/landscape.gd")
 	climate = landscape.climate(match_config.get("map","island"))
 	terrain_field = landscape.field(self)
+	var highest := float(map.seaLevel)
+	for h in heights:
+		highest = maxf(highest,h)
+	relief_height = maxf(highest-float(map.seaLevel),12.0)
+	RenderingServer.global_shader_parameter_set("relief",Vector4(float(map.seaLevel),relief_height,climate.y,climate.x))
 	var n := grid_size
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()

@@ -49,6 +49,10 @@ func run() -> void:
 		if building.key=="farm" and building.owner==0:
 			views["harvest"] = [building.root.position,31,.74,.3]
 			break
+	for i in w.lake_mask.size():
+		if w.lake_mask[i]==1:
+			views["lake"] = [Vector3(w.grid_origin.x+i%w.grid_size*w.grid_step+12.0,0,w.grid_origin.y+floori(float(i)/w.grid_size)*w.grid_step+12.0),62,.62,.9]
+			break
 	views["storm"] = views.town
 	views["night"] = views.town
 	views["mist"] = views.ridge
@@ -71,13 +75,17 @@ func run() -> void:
 			"bend":[Vector3(.45*half_size,0,half_size*(.34+sin(.45*2.6+1.3)*.1)),150,.78,.97]}
 	print("GPU ",RenderingServer.get_video_adapter_name()," quality ",w.quality," map ",map_id)
 	var only := args[2].split(",") if args.size()>2 else PackedStringArray()
-	for key in views:
-		if not only.is_empty() and key not in only:
+	for key in (only if not only.is_empty() else PackedStringArray(views.keys())):
+		if not views.has(key.get_slice("@",0)):
 			continue
-		w.game_time = float({"storm":108,"night":350,"mist":195,"autumn":467,"snow":620,"harvest":267}.get(key,0))
-		RenderingServer.global_shader_parameter_set("leaf_turn",w.climate.y if key=="autumn" else 0.0)
-		RenderingServer.global_shader_parameter_set("winter",w.climate.y if key=="snow" else 0.0)
-		var v: Array = views[key]
+		# "ridge@620" shows the ridge at second 620 of the year.
+		var at: float = float(key.get_slice("@",1)) if "@" in key else float({"storm":108,"night":328,"mist":180,"autumn":467,"snow":620,"harvest":267}.get(key,20))
+		w.game_time = at
+		RenderingServer.global_shader_parameter_set("winter",w.climate.y*preload("res://scripts/ambience.gd").snow_at(at))
+		w.weather.apply(at)
+		if w.ambience != null:
+			w.ambience._update_lighting_and_windows(0.0)
+		var v: Array = views[key.get_slice("@",0)]
 		w.cam_focus = v[0]
 		w.cam_dist = v[1]
 		w.cam_dist_target = v[1]

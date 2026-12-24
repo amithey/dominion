@@ -1,6 +1,11 @@
 extends Node3D
+const Daylight := preload("res://scripts/daylight.gd")
 ## Local visual effects use campaign seconds, independent of the simulation RNG.
+const MOON_ENERGY := 1.05
+const NIGHT_AMBIENT := 1.10     # the night sky is dark: what is left of its light is turned up, so the field stays readable
 var w: Node
+# The OpenGL renderer adds light in sRGB, where the same faint sky comes out much darker.
+var dim_renderer := 3.0 if RenderingServer.get_current_rendering_method()=="gl_compatibility" else 1.0
 var precipitation: MultiMeshInstance3D
 var mat: ShaderMaterial
 var rain: AudioStreamPlayer
@@ -65,7 +70,7 @@ static func sample(t: float, climate: Vector3, seed_value: int) -> Dictionary:
 	var sand := maxf(storm,cold)*dust
 	var breeze := clampf(.12+.14*sin(day*TAU/120.)+.76*maxf(storm,cold),0,1)
 	var fog := maxf(pulse(day,170,233,25),pulse(day,510,572,24))
-	var night := pulse(day,274,405,47)
+	var night := float(Daylight.light(t,climate).night)
 	var wet := maxf(rain,.65*maxf(pulse(front,97,188,39),pulse(front,445,545,37))*(1.0-dust))
 	var growth := pulse(day,18,486,124)
 	var ripe := pulse(day,242,503,80)
@@ -81,6 +86,11 @@ func apply(t: float) -> void:
 	var season: Vector4 = values.season
 	season.z = wet
 	season.w = night
+	var light := Daylight.light(t,w.climate,w.night_enabled)
+	var gold := float(light.gold)
+	var dusk := float(light.dusk)
+	var glow := maxf(gold*.75,dusk)
+	RenderingServer.global_shader_parameter_set("season_look",Daylight.season(t))
 	RenderingServer.global_shader_parameter_set("weather_state",state)
 	RenderingServer.global_shader_parameter_set("growing_season",season)
 	var storm := maxf(state.x,maxf(state.y,state.z))
@@ -88,7 +98,12 @@ func apply(t: float) -> void:
 	var mist := heat*.00034+haze*.00185+state.z*.0032+storm*.00074
 	# (seen from the height of the world view the same air would hide the ground)
 	w.env.fog_density = (.00036+mist*(1.0-.65*smoothstep(120,335,w.cam_dist)))*clampf(pow(520.0/maxf(w.cam_dist,1.0),2.0),.02,1.0)
-	w.env.fog_light_color = Color("b3c7d3").lerp(Color("d7ae7c"),maxf(state.z,heat*.33)).lerp(Color("62749a"),night)
+	w.env.fog_light_color = Color("b3c7d3").lerp(Color("dcc0a4"),gold*.6).lerp(Color("d7ae7c"),maxf(state.z,heat*.33)).lerp(Color("8d7a8c"),dusk*.6).lerp(Color("33415f"),night)
+	# Mist lies in the hollows and over the water before sunrise: it thickens with the depth of the valley, whatever the distance.
+	var vale := Daylight.valley_mist(t,w.climate) if w.weather_enabled and w.night_enabled else 0.0
+	vale *= 1.0-smoothstep(150,360,w.cam_dist)
+	w.env.fog_height = float(w.map.seaLevel)+1.5+w.relief_height*.16
+	w.env.fog_height_density = vale*.30/(1.5+w.relief_height*.16)
 	var flash_time := fposmod(t,34.0)
 	lightning = state.x*smoothstep(.75,.94,state.x)*pulse(flash_time,6.0,6.75,.24)
 	if last_t > t or t-last_t > 3.0 or not w.weather_enabled:
@@ -104,9 +119,21 @@ func apply(t: float) -> void:
 		strike = -100
 	last_t = t
 	var tint := (w.SUN_COLOR as Color).lerp(Color("ffd3a1"),clampf(float(w.ambience.dusk) if w.ambience != null else 0.0,0,1))
-	w.sun.light_color = tint.lerp(Color("c0d3ea"),storm*.62).lerp(Color("b1c6ef"),night)
-	w.sun.light_energy = w.SUN_ENERGY*(1.0-.42*storm)*(1.0-.62*night)+lightning*.52
-	w.env.ambient_light_energy = w.AMBIENT_ENERGY+.08*night+.14*storm
+	if w.night_enabled:
+		tint = (w.SUN_COLOR as Color).lerp(Color("ffc081"),gold).lerp(Color("ff9a62"),dusk*.6)
+	var beam := (1.0-.42*storm)*float(light.power)
+	if light.moon:
+		w.sun.light_color = Color("8fb0f5")
+		w.sun.light_energy = MOON_ENERGY*beam+lightning*.52
+	else:
+		w.sun.light_color = tint.lerp(Color("c0d3ea"),storm*.62)
+		w.sun.light_energy = w.SUN_ENERGY*beam*(1.0-.12*gold)+lightning*.52
+	w.env.adjustment_saturation = lerpf(1.12,.80,night)   # colours sink into the dark
+	w.sun.rotation_degrees = Daylight.rotation(light.from)
+	w.env.ambient_light_energy = w.AMBIENT_ENERGY+.14*storm+1.0*dusk+NIGHT_AMBIENT*night*dim_renderer
+	var zenith: Color = Daylight.DAY_ZENITH.lerp(Daylight.GOLD_ZENITH,gold).lerp(Daylight.DUSK_ZENITH,dusk).lerp(Daylight.NIGHT_ZENITH,night*(1.0-dusk*.5))
+	var horizon: Color = Daylight.DAY_HORIZON.lerp(Daylight.GOLD_HORIZON,gold*.8).lerp(Daylight.DUSK_HORIZON,dusk).lerp(Daylight.NIGHT_HORIZON,night*(1.0-dusk*.5))
+	RenderingServer.global_shader_parameter_set("sky_glow",Color(.37,.55,.70).lerp(Color(.78,.50,.32),gold*.7).lerp(Color(.50,.33,.40),dusk).lerp(Color(.10,.17,.32),night*(1.0-dusk*.5)))
 	w.sea_node.material_override.set_shader_parameter("swell",.32+.11*storm)
 	var tick := floori(t*2)
 	var options := int(w.weather_enabled)+2*int(w.night_enabled)+4*int(w.quality=="low")
@@ -115,13 +142,22 @@ func apply(t: float) -> void:
 		sky_tick = tick
 		if w.quality=="low":
 			var plain: ProceduralSkyMaterial = w.sky_plain.sky_material
-			plain.sky_top_color = Color("2f6fb8").lerp(Color("101932"),night)
-			plain.sky_horizon_color = Color("cfdde8").lerp(Color("475777"),night)
+			plain.sky_top_color = zenith.linear_to_srgb()
+			plain.sky_horizon_color = horizon.linear_to_srgb()
 			plain.ground_horizon_color = plain.sky_horizon_color
 			plain.sky_energy_multiplier = 1.15-.33*storm-.41*night
 			plain.sun_angle_max = 20.*(1.-night)
 		w.cloud_sky_material.set_shader_parameter("cloud_amount",.62+.33*storm)
 		w.cloud_sky_material.set_shader_parameter("darkness",night)
+		w.cloud_sky_material.set_shader_parameter("zenith",zenith)
+		w.cloud_sky_material.set_shader_parameter("horizon",horizon)
+		w.cloud_sky_material.set_shader_parameter("ground",horizon*Color(.78,.75,.70))
+		w.cloud_sky_material.set_shader_parameter("sun_dir",Daylight.direction(light.sun))
+		w.cloud_sky_material.set_shader_parameter("sun_col",w.SUN_COLOR.lerp(Color("ffb167"),gold))
+		w.cloud_sky_material.set_shader_parameter("sun_power",0.0 if light.moon else w.sun.light_energy)
+		w.cloud_sky_material.set_shader_parameter("glow",glow*(1.0-.7*storm))
+		if light.moon:
+			w.cloud_sky_material.set_shader_parameter("moon_dir",Daylight.direction(light.from))
 		w.cloud_sky_material.set_shader_parameter("energy",1.15-.33*storm-.41*night)
 	var close := 1.0-smoothstep(130,290,w.cam_dist)
 	var loud := state.x*(.4+.6*close)

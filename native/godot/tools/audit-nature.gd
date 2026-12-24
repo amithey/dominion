@@ -29,7 +29,7 @@ func run() -> void:
 	w.night_enabled = true
 	wx.apply(108)
 	k.expect(wx.state.x>.8 and wx.rain.playing and wx.precipitation.visible,"rain","storm")
-	wx.apply(350)
+	wx.apply(328)
 	k.expect(wx.night>.9 and not wx.rain.playing,"light","night")
 	wx.apply(620)
 	k.expect(wx.state.y>.9 and wx.precipitation.visible,"winter","snow")
@@ -44,10 +44,10 @@ func run() -> void:
 		k.expect(wx.precipitation.multimesh.visible_instance_count>0,"quality",quality)
 	w.quality = "low"
 	w.apply_quality()
-	wx.apply(350)
+	wx.apply(328)
 	k.expect(w.sky_plain.sky_material.sky_energy_multiplier<.8,"light","low night")
 	w.night_enabled = false
-	wx.apply(350)
+	wx.apply(328)
 	k.expect(wx.night==0 and w.sky_plain.sky_material.sky_energy_multiplier>1.,"light","disable while paused")
 	w.night_enabled = true
 	w.quality = "balanced"

@@ -1029,7 +1029,7 @@ func _set_bus_volume(bus: String, v: float) -> void:
 
 const ENVIRONMENT_OPTIONS := {
 	"weather_enabled":["Weather","Rain, snow, mist, sand and storm sounds."],
-	"night_enabled":["Night lighting","Cool moonlight and lit windows during the night."],
+	"night_enabled":["Night lighting","The sun rises and sets, with moonlight and lit windows at night. Off: steady daylight."],
 	"wildlife_enabled":["Wildlife","Local wildlife and flocks near the camera."]
 }
 
