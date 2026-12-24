@@ -108,6 +108,8 @@ func run() -> void:
 	w.effects.debris.world = w
 	w.battle_scars = preload("res://scripts/battle_scars.gd").new(w)
 	w.add_child(w.battle_scars)
+	if w.battle_scars.get("_material") != null:   # (in a match the crater's soil comes from the terrain)
+		w.battle_scars._material.set_shader_parameter("soil", load("res://assets/art/materials/dirt_dry_albedo.png"))
 	if ResourceLoader.exists("res://scripts/building_wounds.gd"):
 		w.wounds = load("res://scripts/building_wounds.gd").new(w)
 		w.add_child(w.wounds)
