@@ -157,7 +157,7 @@ func update(delta: float) -> void:
 			_rings.erase(r)
 			continue
 		r.node.scale = Vector3(1, 0.4, 1) * lerpf(2.0, 6.5, k)
-		r.node.get_surface_override_material(0).albedo_color.a = 0.9 * (1.0 - k)
+		r.node.material_override.albedo_color.a = 0.9 * (1.0 - k)
 
 # ---------------------------------------------------------------- smoke
 
@@ -384,7 +384,7 @@ func ping(at: Vector3, attack := false) -> void:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_color = Color(0.95, 0.3, 0.22, 0.9) if attack else Color(0.45, 0.95, 0.55, 0.9)
 	mat.no_depth_test = true
-	node.set_surface_override_material(0, mat)
+	node.material_override = mat   # (not a surface's: the rings share a mesh, and the renderer went on asking a freed ring's surface for its own material)
 	node.position = Vector3(at.x, maxf(w.height_at(at.x, at.z), float(w.map.seaLevel)) + 0.3, at.z)
 	node.scale = Vector3(2.0, 0.8, 2.0)
 	add_child(node)

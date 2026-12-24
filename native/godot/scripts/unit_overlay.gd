@@ -67,7 +67,7 @@ func role_markers() -> Array:
 			if u.has("division") and int(u.owner) == 0 and world.hud.zoom_ui.level == 1: continue   # (its division's plate stands for it)
 			var at: Vector3 = u.node.get_global_transform_interpolated().origin + Vector3.UP * 3.5
 			var distance := cam.global_position.distance_to(at)
-			if distance > FAR or (distance < 85.0 and not selected) or cam.is_position_behind(at): continue
+			if distance > FAR or distance < 85.0 or cam.is_position_behind(at): continue
 			var p := cam.unproject_position(at) + Vector2(0, -20)
 			if not get_viewport_rect().has_point(p): continue
 			var role := role_of(u)
