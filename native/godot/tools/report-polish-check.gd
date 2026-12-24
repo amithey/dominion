@@ -164,6 +164,7 @@ func run() -> void:
 		audio._process(3.0 * speed)
 		check(is_equal_approx(audio._battle_mix, 0.5), "Music crossfade uses real time at scale %.2f" % speed)
 	Engine.time_scale = scale
+	audio._war_tension = 0.0; audio._war_target = 0.0; audio.scene_mix.duck = 0.0   # (a war among the rivals, or a voice, turns the theme down too)
 	audio._battle_hold = 0.0; audio._battle_mix = 1.0; audio._process(6.0 * scale)
 	check(is_zero_approx(audio._battle_mix) and audio._music.volume_db > -10.0, "Peaceful theme returns after combat ends")
 	var bus := AudioServer.get_bus_index("Music")

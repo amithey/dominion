@@ -112,6 +112,8 @@ func finish() -> int:
 	if f != null:
 		f.store_string("\n".join(PackedStringArray(rows)) + "\n")
 		f.close()
+	for row in rows:
+		if str(row).begins_with("FAIL"): print("failed: ", str(row).substr(0, 600))   # again at the end: CI shows only the last lines of a log
 	print("AUDIT %s ok=%d warnings=%d failures=%d" % [area, counts.ok, counts.WARN, counts.FAIL])   # (not "fail=": run-tests reads the word FAIL anywhere as a failure)
 	print("AUDIT_%s %s" % [area.to_upper(), "PASS" if counts.FAIL == 0 else "FAIL"])
 	return 0 if counts.FAIL == 0 else 1
