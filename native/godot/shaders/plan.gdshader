@@ -5,7 +5,7 @@ render_mode unshaded, cull_back, depth_draw_never, shadows_disabled, fog_disable
 
 uniform vec4 ink : source_color = vec4(0.45, 0.85, 1.0, 1.0);
 uniform float strength = 1.0;
-instance uniform float cut_y = -10000.0;
+uniform float cut_y = -10000.0;
 
 varying vec3 at;
 

@@ -5,7 +5,7 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_dis
 
 uniform vec4 ink : source_color = vec4(0.45, 0.85, 1.0, 1.0);
 uniform vec4 done_ink : source_color = vec4(0.96, 0.76, 0.30, 1.0);
-instance uniform float progress = 0.0;
+uniform float progress = 0.0;
 
 void fragment() {
 	float edge = smoothstep(0.0, 0.25, UV.y) * smoothstep(1.0, 0.75, UV.y);

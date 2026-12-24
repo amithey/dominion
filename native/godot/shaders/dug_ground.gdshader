@@ -7,7 +7,7 @@ uniform sampler2D dirt_tex : source_color, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform float hex_radius = 12.0;
 global uniform float winter;
-instance uniform float cover = 1.0;
+uniform float cover = 1.0;
 
 varying vec3 at;
 varying vec2 local;

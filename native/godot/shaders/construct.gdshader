@@ -21,8 +21,8 @@ uniform bool late = false;         // the yard's planting, paint and furniture: 
 uniform vec3 glow = vec3(0.0);
 uniform int surface = 0;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
-instance uniform float cut_y = -10000.0;
-instance uniform float finish_y = 10000.0;
+uniform float cut_y = -10000.0;
+uniform float finish_y = 10000.0;
 
 varying vec3 at;
 

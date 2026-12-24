@@ -73,7 +73,7 @@ static func can_turn(w: Node, key: String) -> bool:
 
 ## Called for every new unfinished building (world.register_building).
 func begin(b: Dictionary) -> void:
-	var s := {"b": b, "shown": -1.0, "kit": null, "swapped": [], "late": [], "phase": _rng.randf() * TAU, "run": 0.0}
+	var s := {"b": b, "shown": -1.0, "kit": null, "swapped": [], "mats": {}, "late": [], "phase": _rng.randf() * TAU, "run": 0.0}
 	for mi in _meshes(b.model):
 		_dress(mi, s)
 	sites.append(s)
@@ -92,7 +92,7 @@ func _dress(mi: MeshInstance3D, s: Dictionary) -> void:
 			s.late.append(mi)      # (growing crops: sown when the yard is finished)
 			return
 		s.swapped.append([mi, -1, mi.material_override])
-		mi.material_override = over
+		mi.material_override = _own(s, over)
 		return
 	for i in range(mi.mesh.get_surface_count()):
 		var made: Material = mi.mesh.surface_get_material(i) if mi.has_meta("architecture") else null
@@ -100,7 +100,13 @@ func _dress(mi: MeshInstance3D, s: Dictionary) -> void:
 		if swap == null:
 			continue
 		s.swapped.append([mi, i, mi.get_surface_override_material(i)])
-		mi.set_surface_override_material(i, swap)
+		mi.set_surface_override_material(i, _own(s, swap))
+
+## A site's own copy of a material: its level is set on it (not per mesh: a match has more meshes than the renderer has
+## room for per-instance parameters).
+func _own(s: Dictionary, template: ShaderMaterial) -> ShaderMaterial:
+	if not s.mats.has(template): s.mats[template] = template.duplicate()
+	return s.mats[template]
 
 ## The construction version of a material; what is not structure or a window (`role`) waits for the finished yard.
 func _swap(source: Material, role := "") -> ShaderMaterial:
@@ -209,27 +215,25 @@ func _level(s: Dictionary, p: float) -> void:
 	if p > FINISH.x:
 		finish_line = base + lerpf(shape.peak + 1.0, -1.5, clampf(inverse_lerp(FINISH.x, FINISH.y, p), 0.0, 1.0))
 	s.cut = cut
-	for row in s.swapped:
-		if is_instance_valid(row[0]):
-			row[0].set_instance_shader_parameter("cut_y", cut)
-			row[0].set_instance_shader_parameter("finish_y", finish_line)
+	for m in s.mats.values():
+		m.set_shader_parameter("cut_y", cut)
+		m.set_shader_parameter("finish_y", finish_line)
 	for mi in s.late:
 		if is_instance_valid(mi): mi.visible = p > 0.85
 	var kit = s.kit
 	if kit == null:
 		return
-	for mi in kit.plan:
-		mi.set_instance_shader_parameter("cut_y", maxf(cut, -9000.0))
-	if kit.plot != null: kit.plot.set_instance_shader_parameter("progress", p)
+	kit.ink.set_shader_parameter("cut_y", cut)
+	if kit.plot != null: kit.plot.material_override.set_shader_parameter("progress", p)
 	if kit.dirt != null:
 		kit.dirt.visible = p > 0.0
-		kit.dirt.set_instance_shader_parameter("cover", clampf(p / 0.06, 0.0, 1.0) * (1.0 - smoothstep(0.82, 1.0, p)))
+		kit.dirt.material_override.set_shader_parameter("cover", clampf(p / 0.06, 0.0, 1.0) * (1.0 - smoothstep(0.82, 1.0, p)))
 	if kit.scaffold != null:
 		kit.scaffold.visible = p > SHELL.x
 		# One lift ahead of the walls; struck from the top once the facade under it is done.
 		var top: float = floorf((cut - base) / LIFT + 1.6) * LIFT + 0.6
 		if p > FINISH.x: top = minf(top, finish_line - base + 1.0)
-		kit.scaffold.set_instance_shader_parameter("cut_y", base + top)
+		kit.scaffold.material_override.set_shader_parameter("cut_y", base + top)
 	if kit.crane != null: kit.crane.visible = p > SHELL.x * 0.6 and p < 0.9
 	if kit.yard != null: kit.yard.visible = p > 0.015 and p < 0.94
 	if kit.digger != null: kit.digger.visible = p > 0.0 and p < DIG_END + 0.05
@@ -401,7 +405,7 @@ func _equip(s: Dictionary) -> void:
 	var b: Dictionary = s.b
 	var node := Node3D.new()
 	b.root.add_child(node)
-	var kit := {"node": node, "plan": [], "plot": null, "dirt": null, "scaffold": null, "crane": null, "yard": null, "digger": null, "dust": null, "sparks": null}
+	var kit := {"node": node, "ink": _plan_material.duplicate(), "plan": [], "plot": null, "dirt": null, "scaffold": null, "crane": null, "yard": null, "digger": null, "dust": null, "sparks": null}
 	s.kit = kit
 	var wet: bool = b.def.get("water", false)
 	var shape := _shape(b)
@@ -413,27 +417,27 @@ func _equip(s: Dictionary) -> void:
 			if mi in s.late or (mi.get_aabb().size.y < 0.4 and mi != b.model): continue
 			var copy := MeshInstance3D.new()
 			copy.mesh = mi.mesh
-			copy.material_override = _plan_material
+			copy.material_override = kit.ink
 			copy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			copy.transform = b.model.transform if mi == b.model else b.model.transform * BModels._local_transform(mi, b.model)
 			plan.add_child(copy)
 			kit.plan.append(copy)
 		if not wet:
-			kit.plot = plot_mesh(b.root.position, plot_corners(b.key, b.footprint), _plot_material)
+			kit.plot = plot_mesh(b.root.position, plot_corners(b.key, b.footprint), _plot_material.duplicate())
 			node.add_child(kit.plot)
 	if not wet and not (shape.cells as Dictionary).is_empty():
 		var mesh := scaffold_mesh(shape)
 		if mesh != null:
 			kit.scaffold = MeshInstance3D.new()
 			kit.scaffold.mesh = mesh
-			kit.scaffold.material_override = _pole_material
+			kit.scaffold.material_override = _pole_material.duplicate()
 			kit.scaffold.transform = Transform3D(turned)
 			node.add_child(kit.scaffold)
 	if b.has("pad"):
 		kit.dirt = MeshInstance3D.new()
 		kit.dirt.mesh = b.pad.mesh
 		kit.dirt.position = b.pad.position + Vector3.UP * 0.035
-		kit.dirt.material_override = _dirt_material
+		kit.dirt.material_override = _dirt_material.duplicate()
 		kit.dirt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(kit.dirt)
 	if not wet:
@@ -914,9 +918,9 @@ func _repair_scaffold(b: Dictionary) -> Node3D:
 	var mesh := scaffold_mesh(shape, true) if not b.def.get("water", false) else null
 	if mesh != null:
 		node.mesh = mesh
-		node.material_override = _pole_material
+		node.material_override = _pole_material.duplicate()
 		node.rotation.y = b.model.rotation.y
 	b.root.add_child(node)
 	if mesh != null:
-		node.set_instance_shader_parameter("cut_y", node.global_position.y + float(shape.top) + 3.0)
+		node.material_override.set_shader_parameter("cut_y", node.global_position.y + float(shape.top) + 3.0)
 	return node
