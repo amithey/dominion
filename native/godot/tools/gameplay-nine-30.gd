@@ -58,6 +58,8 @@ func run() -> void:
 	if w.menu.get("_root") == null: w.menu.setup(w)
 	seed(20260929)
 	w.start_match("normal")
+	w.towns.asleep = true   # (towns that change hands, letters from town halls and prepared attacks: theatre-check)
+	w.politics.enabled = false
 	w.menu._root.hide()
 	for i in range(10): await physics_frame
 	w.set_physics_process(false)

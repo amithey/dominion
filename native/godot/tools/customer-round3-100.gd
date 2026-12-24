@@ -44,6 +44,8 @@ func run() -> void:
 	w.menu.setup(w)
 	old.queue_free()
 	w.start_match("easy")
+	w.towns.asleep = true   # (towns that change hands, letters from town halls and prepared attacks: theatre-check)
+	w.politics.enabled = false
 	w.menu.close()
 	w.saves.autosave_every = 0
 	h = w.hud
