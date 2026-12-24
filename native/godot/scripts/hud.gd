@@ -37,7 +37,7 @@ const RESOURCES := [
 	["uranium", "uranium", "Uranium. From uranium deposits; for the nuclear programme."],
 	["gas", "gas", "Natural gas, for winter heating (9 to 12 minutes of each 12-minute year). With none, homes freeze: unrest, deaths, slow factories."],
 ]
-const GOLD := Color("c1af86")   ## atlas sand accent (headings, labels)
+const GOLD := UI.GOLD
 const RIGHT_W := 392.0
 const MINI := 196.0
 
@@ -79,6 +79,7 @@ var _sel_queue: HFlowContainer
 var _sel_scroll: ScrollContainer
 var _sel_body: MarginContainer
 var _sel_medal: Control
+var _sel_wide: VBoxContainer   # under the picture, the whole width of the card: orders, cargo, queue
 var _sel_compact := false   # several units: a smaller card
 var _sel_stats: HBoxContainer
 var _stat_values := {}    # caption -> [plate, value Label]
@@ -101,8 +102,7 @@ var _log_tabs := {}
 var _fps: Label
 var _help: PanelContainer
 var _screen_buttons := {}
-var _command_row: HBoxContainer
-var _commands_compact := false
+var _command_row: VBoxContainer   # the rail of screens down the left edge
 var _cheats_button: Button = null   # the testing tools (cheats.gd)
 var _waiting := {}        # portrait key -> [TextureRect]
 var _windows: Node
@@ -181,6 +181,7 @@ func _icon(name: String, px := 22) -> TextureRect:
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.modulate = UI.RESOURCE_TINT.get(name, UI.CREAM)
 	return t
 
 func _text(text: String, size := 15, colour := UI.TEXT, header := false) -> Label:
@@ -190,6 +191,7 @@ func _text(text: String, size := 15, colour := UI.TEXT, header := false) -> Labe
 	l.add_theme_color_override("font_color", colour)
 	if header:
 		l.theme_type_variation = "HeaderLabel"
+		l.uppercase = true
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
@@ -229,19 +231,25 @@ func _divider(height := 24) -> Control:
 	holder.add_child(line)
 	return holder
 
+## A figure in the condensed face of the headings.
+func _figure(text: String, size := 16, colour := UI.CREAM) -> Label:
+	var l := _text(text, size, colour)
+	l.add_theme_font_override("font", UI.serif(600))
+	return l
+
 func _build_top_bar() -> void:
 	var bar := PanelContainer.new()
 	# The yield strip: a lit band closed by a gold rule, as a 4X game wears it.
-	var style := UI.band(5.0, UI.PANEL_TOP, UI.PANEL_LOW, Color(UI.GOLD, 0.65), 1)
-	style.content_margin_left = 14
+	var style := UI.plate(UI.PANEL_TOP, UI.PANEL_LOW, Color(0, 0, 0, 0), 3.0, UI.LIFT, UI.EDGE, 1)
+	style.set_corner_radius_all(0)
+	style.content_margin_left = 13
 	style.content_margin_right = 400 # reserve the speed buttons and the era cartouche
-	style.content_margin_bottom = 7
 	bar.add_theme_stylebox_override("panel", style)
 	bar.anchor_right = 1.0
-	bar.offset_bottom = 48
+	bar.offset_bottom = UI.STRIP
 	add_child(bar)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 3)
+	row.add_theme_constant_override("separation", 7)
 	bar.add_child(row)
 	# The nation at the head of the strip: its leader in its colour; a click opens the Cabinet.
 	row.add_child(_make_leader_face())
@@ -258,9 +266,9 @@ func _build_top_bar() -> void:
 		tinted.modulate = UI.RESOURCE_TINT.get(r[0], Color.WHITE)
 		chip.add_child(tinted)
 		var figures := VBoxContainer.new()
-		figures.add_theme_constant_override("separation", 0)
 		chip.add_child(figures)
-		var value := _text("0", 13, UI.CREAM)
+		var value := _figure("0", 16)
+		figures.add_theme_constant_override("separation", -4)
 		figures.add_child(value)
 		var rate := _text("+0", 11, UI.GOOD)
 		rate.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
@@ -280,7 +288,7 @@ func _build_top_bar() -> void:
 		chip.tooltip_text = extra[2]
 		chip.mouse_filter = Control.MOUSE_FILTER_PASS
 		chip.add_child(_icon(extra[1], 18))
-		var value := _text("", 13, UI.CREAM)
+		var value := _figure("", 16)
 		chip.add_child(value)
 		row.add_child(chip)
 		_extra[extra[0]] = [value, chip]
@@ -295,7 +303,7 @@ func _build_top_bar() -> void:
 	# The era is cut into a small brass cartouche pinned to the right end of the
 	# strip, so a nation with every store full never pushes it off the screen.
 	var cartouche := PanelContainer.new()
-	cartouche.add_theme_stylebox_override("panel", UI.plate(UI.BAND_TOP, UI.BAND_LOW, UI.GOLD, 7.0))
+	cartouche.add_theme_stylebox_override("panel", UI.box(UI.KEY_LOW, UI.EDGE, 1, 2, 6.0))
 	cartouche.tooltip_text = "The era your nation has reached. Press Y for the research tree."
 	_era = _text("", 15, UI.BRIGHT, true)
 	_era.add_theme_font_size_override("font_size", 15)
@@ -310,82 +318,73 @@ func _build_top_bar() -> void:
 	add_child(right_end)
 	right_end.add_child(_speed_controls())
 	right_end.add_child(cartouche)
-	# A shared command dock under the resource strip; the open screen stays lit.
+	# The rail: every screen of this level down the left edge, one silhouette and one word each; the open screen stays lit.
 	var rack := PanelContainer.new()
-	rack.add_theme_stylebox_override("panel", UI.plate(UI.PANEL_TOP, UI.PANEL_LOW, Color(UI.TRIM, 0.6), 5.0, UI.LIFT, Color.TRANSPARENT, 0, 5))
-	rack.offset_left = 12
-	rack.offset_top = 54
-	rack.anchor_right = 1.0
-	rack.offset_right = -12
+	rack.name = "Rail"
+	var ground := UI.plate(UI.PANEL_TOP, UI.PANEL_LOW, Color(0, 0, 0, 0), 2.0)
+	ground.set_corner_radius_all(0)
+	ground.border_width_right = 1
+	ground.border_color = UI.EDGE
+	rack.add_theme_stylebox_override("panel", ground)
+	rack.anchor_bottom = 1.0
+	rack.offset_top = UI.STRIP
+	rack.offset_right = UI.RAIL
 	add_child(rack)
-	var screens := HBoxContainer.new()
-	_command_row = screens
-	screens.add_theme_constant_override("separation", 3)
-	rack.add_child(screens)
-	row = screens
-	for b in [["cabinet", "Cabinet (Tab): the whole state at a glance", func(): toggle_cabinet()], ["research", "Research (Y)", func(): toggle_research()], ["diplomacy", "Diplomacy (G)", func(): toggle_diplomacy()],
-			["market", "World market (M)", func(): toggle_panel("market")], ["intel", "Intelligence (I)", func(): toggle_panel("intel")], ["defence", "Defence (K): generals, veterans and the nuclear alert", func(): toggle_panel("defence")], ["un", "United Nations (U): the Security Council and the General Assembly", func(): toggle_panel("un")],
-			["land", "Territory (T)", func(): toggle_panel("territory")], ["log", "Situation report (L): what is happening to you, grouped, and every message of the match", func(): toggle_log()], ["menu", "Menu (Esc)", func(): world.menu.open_pause() if world.menu and world.menu._root != null else null]]:
-		var button := Button.new()
-		button.icon = UI.icon("sovereign" if b[0] == "cabinet" else b[0])
-		button.expand_icon = true
-		button.custom_minimum_size = Vector2({"diplomacy": 118, "territory": 112, "research": 110}.get(b[0], 104), 48)
-		button.text = {"cabinet":"Cabinet", "research":"Research", "diplomacy":"Diplomacy", "market":"Market", "intel":"Intel", "defence":"Defence", "un":"UN", "land":"Territory", "log":"Log", "menu":"Menu"}[b[0]]
-		button.add_theme_font_size_override("font_size", 14)
-		button.add_theme_constant_override("icon_max_width", 22)
+	_command_row = VBoxContainer.new()
+	_command_row.add_theme_constant_override("separation", 0)
+	rack.add_child(_command_row)
+	var build_button := UI.tile(Button.new(), "build", "Build", "B")
+	build_button.name = "BuildDock"
+	build_button.tooltip_text = "Build list (B): houses, farms, mines, factories and more"
+	build_button.toggle_mode = true
+	build_button.pressed.connect(func(): toggle_build())
+	UI.ministry_button(build_button, "build")
+	_command_row.add_child(build_button)
+	for b in [["cabinet", "Cabinet", "", "Cabinet (Tab): the whole state at a glance", func(): toggle_cabinet()],
+			["research", "Research", "Y", "Research (Y)", func(): toggle_research()],
+			["diplomacy", "Diplomacy", "G", "Diplomacy (G)", func(): toggle_diplomacy()],
+			["market", "Market", "M", "World market (M)", func(): toggle_panel("market")],
+			["intel", "Intel", "I", "Intelligence (I)", func(): toggle_panel("intel")],
+			["defence", "Defence", "K", "Defence (K): generals, veterans and the nuclear alert", func(): toggle_panel("defence")],
+			["un", "UN", "U", "United Nations (U): the Security Council and the General Assembly", func(): toggle_panel("un")],
+			["land", "Territory", "T", "Territory (T)", func(): toggle_panel("territory")],
+			["log", "Log", "L", "Situation report (L): what is happening to you, grouped, and every message of the match", func(): toggle_log()],
+			["menu", "Menu", "", "Menu (Esc)", func(): world.menu.open_pause() if world.menu and world.menu._root != null else null]]:
+		if b[0] == "log":
+			var spring := Control.new()
+			spring.name = "Spring"
+			spring.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			spring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_command_row.add_child(spring)
+			# Testing tools (cheats.gd): shown only when switched on in Settings, Game.
+			_cheats_button = UI.tile(Button.new(), "cheats", "Cheats")
+			_cheats_button.name = "CheatsDock"
+			_cheats_button.tooltip_text = "Testing tools: every era, money and stores, finish construction, lift the fog, peace"
+			_cheats_button.pressed.connect(func(): if world.menu != null: world.menu.open_cheats())
+			UI.ministry_button(_cheats_button, "menu")
+			_command_row.add_child(_cheats_button)   # (not a screen: kept apart from _screen_buttons)
+		var button := UI.tile(Button.new(), b[0], b[1], b[2])
 		button.toggle_mode = not b[0] in ["menu", "log"]
-		UI.ministry_button(button, b[0])   # each screen in its ministry's colour
+		UI.ministry_button(button, b[0])
 		_screen_buttons[b[0]] = button
 		if b[0] == "log": _log_button = button
-		button.tooltip_text = b[1]
-		button.focus_mode = Control.FOCUS_NONE
-		button.pressed.connect(b[2])
-		row.add_child(button)
-	# Build sits with the other screens (it used to float alone at the far right).
-	var build_button := Button.new()
-	build_button.name = "BuildDock"
-	build_button.text = "Build"
-	build_button.icon = UI.icon("build")
-	build_button.expand_icon = true
-	build_button.custom_minimum_size = Vector2(104, 48)
-	build_button.add_theme_font_size_override("font_size", 14)
-	build_button.add_theme_constant_override("icon_max_width", 22)
-	build_button.tooltip_text = "Build list (B): houses, farms, mines, factories and more"
-	build_button.focus_mode = Control.FOCUS_NONE
-	build_button.pressed.connect(func(): toggle_build())
-	row.add_child(build_button)
-	row.move_child(build_button, 0)
-	# Testing tools (cheats.gd): shown only when switched on in Settings, Game.
-	var cheats := Button.new()
-	cheats.name = "CheatsDock"
-	cheats.text = "Cheats"
-	cheats.icon = UI.icon("research")
-	cheats.expand_icon = true
-	cheats.custom_minimum_size = Vector2(96, 48)
-	cheats.add_theme_font_size_override("font_size", 14)
-	cheats.add_theme_constant_override("icon_max_width", 22)
-	cheats.tooltip_text = "Testing tools: every era, money and stores, finish construction, lift the fog, peace"
-	cheats.focus_mode = Control.FOCUS_NONE
-	cheats.pressed.connect(func(): if world.menu != null: world.menu.open_cheats())
-	row.add_child(cheats)
-	_cheats_button = cheats   # (not a ministry screen: kept apart from _screen_buttons)
-	for command in screens.get_children():
-		command.set_meta("dock_icon", command.icon)
-		command.set_meta("dock_width", command.custom_minimum_size.x)
+		button.tooltip_text = b[3]
+		button.pressed.connect(b[4])
+		_command_row.add_child(button)
 	refresh_cheats()
 	_fit_commands()
 	refresh_speed()
 
-## Keep every named action on screen at normal UI scale on smaller displays.
-## Compact mode removes redundant icons and fixed padding, never the labels.
+## The rail holds every screen of the level on the lowest window: its keys grow and shrink with the height.
 func _fit_commands() -> void:
 	if _command_row == null: return
-	var compact := get_viewport().get_visible_rect().size.x < 1400.0
-	if compact == _commands_compact: return
-	_commands_compact = compact
-	for command in _command_row.get_children():
-		command.icon = null if compact else command.get_meta("dock_icon")
-		command.custom_minimum_size.x = 0.0 if compact else float(command.get_meta("dock_width"))
+	var shown := _command_row.get_children().filter(func(c): return c is Button and c.visible)
+	var tall := floorf(clampf((get_viewport().get_visible_rect().size.y - UI.STRIP - 6.0) / maxf(shown.size(), 1.0), 38.0, 58.0))
+	if shown.is_empty() or is_equal_approx(shown[0].custom_minimum_size.y, tall) and is_equal_approx(shown[-1].custom_minimum_size.y, tall): return
+	for c in _command_row.get_children():
+		if not c is Button: continue
+		c.custom_minimum_size = Vector2(UI.RAIL - 6.0, tall)
+		c.add_theme_constant_override("icon_max_width", 20 if tall < 46.0 else 26)
 
 var _guide: Node
 
@@ -407,7 +406,7 @@ var _paused_banner: PanelContainer
 
 func _speed_controls() -> Control:
 	var box := PanelContainer.new()
-	box.add_theme_stylebox_override("panel", UI.plate(UI.BAND_TOP, UI.BAND_LOW, Color(UI.TRIM, 0.8), 4.0))
+	box.add_theme_stylebox_override("panel", UI.plate(UI.BAND_TOP, UI.BAND_LOW, Color(0, 0, 0, 0), 0.0))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 2)
 	box.add_child(row)
@@ -415,7 +414,8 @@ func _speed_controls() -> Control:
 		var b := Button.new()
 		b.text = entry[1]
 		b.toggle_mode = true
-		b.custom_minimum_size = Vector2(34, 28)
+		b.custom_minimum_size = Vector2(34, 32)
+		b.add_theme_font_override("font", UI.serif(600))
 		b.focus_mode = Control.FOCUS_NONE
 		b.tooltip_text = entry[2]
 		b.add_theme_font_size_override("font_size", 14)
@@ -429,7 +429,7 @@ func _speed_controls() -> Control:
 	_paused_banner.anchor_right = 0.5
 	_paused_banner.offset_left = -150
 	_paused_banner.offset_right = 150
-	_paused_banner.offset_top = 104
+	_paused_banner.offset_top = UI.TOP + 28.0
 	_paused_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var label := _text("PAUSED  ·  Space to resume", 18, UI.CREAM, true)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -491,7 +491,7 @@ func _dress_face() -> void:
 	var colour := Color(str(me.get("color", "#cdb584")))
 	for state in ["normal", "hover", "pressed"]:
 		var s := StyleBoxFlat.new()
-		s.bg_color = Color("0c2023")
+		s.bg_color = UI.INK
 		s.border_color = colour.lightened(0.25 if state != "normal" else 0.0)
 		s.set_border_width_all(2 if state == "normal" else 3)
 		s.set_corner_radius_all(20)
@@ -506,8 +506,8 @@ func _build_production() -> void:
 	_prod.anchor_bottom = 1.0
 	_prod.offset_left = -RIGHT_W - 12
 	_prod.offset_right = -12
-	_prod.offset_top = 108
-	_prod.offset_bottom = -MINI - 58
+	_prod.offset_top = UI.TOP
+	_prod.offset_bottom = -UI.FOOT - 10.0
 	# The panel itself carries no padding: the title band runs edge to edge.
 	_prod.add_theme_stylebox_override("panel", UI.plate(Color(UI.PANEL_TOP, 0.97), Color(UI.PANEL_LOW, 0.97), UI.TRIM, 0.0, UI.LIFT, Color(0, 0, 0, 0), 0, 8))
 	add_child(_prod)
@@ -521,7 +521,7 @@ func _build_production() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	head_band.add_child(head)
-	_prod_title = _text(UI.caps("Build"), 18, UI.ministry("build").lightened(0.5), true)
+	_prod_title = _text(UI.caps("Build"), 18, UI.BRIGHT, true)
 	_prod_title.add_theme_font_size_override("font_size", 18)
 	_prod_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_prod_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -665,13 +665,14 @@ func _bar(key: String, title: String, desc: String, cost: Dictionary, seconds: f
 	b.set_meta("cost", cost)
 	b.set_meta("locked", locked != "")
 	b.pressed.connect(action)
+	# Picture, name and price at a glance; the points and the whole description wait under the pointer.
 	var text := VBoxContainer.new()
 	text.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	text.offset_left = 10
-	text.offset_right = -10
-	text.offset_top = 9
-	text.offset_bottom = -9
-	text.add_theme_constant_override("separation", 6)
+	text.offset_left = 8
+	text.offset_right = -8
+	text.offset_top = 8
+	text.offset_bottom = -8
+	text.add_theme_constant_override("separation", 4)
 	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(text)
 	var head := HBoxContainer.new()
@@ -679,43 +680,36 @@ func _bar(key: String, title: String, desc: String, cost: Dictionary, seconds: f
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text.add_child(head)
 	var pic := TextureRect.new()
-	pic.custom_minimum_size = Vector2(54, 40)
+	pic.custom_minimum_size = Vector2(70, 50)
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_set_portrait(pic, key)
 	var stage := PanelContainer.new()
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stage.add_theme_stylebox_override("panel", UI.box(Color("0e272b"), Color("3d686f"), 1, 6, 4.0))
+	stage.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	stage.add_theme_stylebox_override("panel", UI.box(UI.INK, UI.EDGE, 1, 2, 2.0))
 	stage.add_child(pic)
 	head.add_child(stage)
-	var name := _text(title, 18, UI.CREAM, true)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override("separation", 1)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(words)
+	var name := _figure(title, 18, UI.BRIGHT)
 	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(name)
-	# Units and buildings: a role line and two or three points (brief.gd); the full description is on hover.
-	# Missile specifications remain as they are.
+	words.add_child(name)
+	# Units and buildings: their role in a line (brief.gd). Missile specifications remain whole.
 	var Brief := preload("res://scripts/brief.gd")
 	var short := {}
 	if world.unit_defs.has(key) and desc == str(world.unit_defs[key].get("desc", "")):
 		short = Brief.unit(world, key)
+		b.tooltip_text = "%s\n%s" % ["\n".join(PackedStringArray(short.points.map(func(p): return "•  " + str(p)))), b.tooltip_text]
 	elif not key.begins_with("missile:") and desc.length() > 100:
 		short = Brief.shorten(desc)
-	if short.is_empty():
-		var line := _text(desc, 16, UI.TEXT)
-		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		line.max_lines_visible = -1
-		text.add_child(line)
-	else:
-		var role := _text(str(short.role), 16, UI.TEXT)
-		role.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		text.add_child(role)
-		for p in short.points:
-			var point := _text("•  " + str(p), 14, UI.CREAM)
-			point.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			text.add_child(point)
-		if str(short.get("tag", "")) != "":
-			text.add_child(_text(str(short.tag), 12, UI.MUTED))
+	var line := _text(desc if short.is_empty() else str(short.role), 14, UI.MUTED)
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	(text if key.begins_with("missile:") else words).add_child(line)
 	if not cost.is_empty():
 		var prices := _cost_row(cost)
 		prices.name = "ProductionCost"
@@ -724,7 +718,7 @@ func _bar(key: String, title: String, desc: String, cost: Dictionary, seconds: f
 	if verb == "":
 		verb = "Produce weapon" if key.begins_with("missile:") else ("Train unit" if world.unit_defs.has(key) else "Place building")
 		if seconds <= 0.0: verb = title
-	var instruction := _text("%s%s" % [verb, "  ·  %d sec" % int(seconds) if seconds > 0.0 else ""], 14, UI.GOLD)
+	var instruction := _figure("%s%s" % [verb, "  ·  %d sec" % int(seconds) if seconds > 0.0 else ""], 14, UI.MUTED)
 	instruction.name = "ActionLabel"
 	instruction.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.add_child(instruction)
@@ -733,7 +727,7 @@ func _bar(key: String, title: String, desc: String, cost: Dictionary, seconds: f
 		reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		text.add_child(reason)
 	text.minimum_size_changed.connect(func(): b.custom_minimum_size.y = text.get_combined_minimum_size().y + 18)
-	b.custom_minimum_size.y = 160
+	b.custom_minimum_size.y = 110
 	_list.add_child(b)
 
 func _set_portrait(pic: TextureRect, key: String) -> void:
@@ -780,14 +774,16 @@ func _build_selection() -> void:
 	for side in ["left", "right", "top", "bottom"]:
 		body.add_theme_constant_override("margin_" + side, 10)
 	_sel_scroll.add_child(body)
+	_sel_wide = VBoxContainer.new()
+	_sel_wide.add_theme_constant_override("separation", 8)
+	body.add_child(_sel_wide)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
-	body.add_child(row)
-	# The portrait sits in a round medallion ringed in bronze and gold, on a
-	# disc of its owner's colour.
+	_sel_wide.add_child(row)
+	# The picture stands on its owner's colour.
 	_sel_medal = Control.new()
 	_sel_medal.set_script(preload("res://scripts/medallion.gd"))
-	_sel_medal.custom_minimum_size = Vector2(150, 150)
+	_sel_medal.custom_minimum_size = Vector2(96, 96)
 	_sel_medal.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_sel_pic = TextureRect.new()
 	_sel_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -833,14 +829,14 @@ func _build_selection() -> void:
 	for caption in ["ATTACK", "ACCURACY", "RANGE", "SPEED", "HEALTH"]:
 		var plate := PanelContainer.new()
 		plate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		plate.add_theme_stylebox_override("panel", UI.plate(UI.KEY_TOP, UI.KEY_LOW, Color(UI.TRIM, 0.8), 4.0))
+		plate.add_theme_stylebox_override("panel", UI.box(UI.INK, Color(0, 0, 0, 0), 0, 2, 4.0))
 		var stack := VBoxContainer.new()
 		stack.add_theme_constant_override("separation", -2)
 		plate.add_child(stack)
 		var cap := _text(caption, 12, UI.MUTED)
 		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		stack.add_child(cap)
-		var value := _text("", 16, UI.CREAM, true)
+		var value := _figure("", 17)
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		stack.add_child(value)
 		_sel_stats.add_child(plate)
@@ -848,10 +844,10 @@ func _build_selection() -> void:
 	var commands := HFlowContainer.new()
 	commands.add_theme_constant_override("h_separation", 4)
 	commands.add_theme_constant_override("v_separation", 4)
-	col.add_child(commands)
+	_sel_wide.add_child(commands)
 	for action in ["Attack-move","Bombard","Smoke","Fall back","Repair","Dig Trench","Field Dugout","Hedgehog","AT Ditch","Lay Mines","Defence Line","Exit Trench","Buy land","Demolish"]:
-		var button := Button.new()
-		button.text = action
+		var icon_of: Dictionary = {"Attack-move": "attack", "Bombard": "bombard", "Smoke": "smoke", "Fall back": "fallback", "Repair": "repair", "Dig Trench": "trench", "Field Dugout": "dugout", "Hedgehog": "hedgehog", "AT Ditch": "ditch", "Lay Mines": "mines", "Defence Line": "line", "Exit Trench": "shelter", "Buy land": "buyland", "Demolish": "demolish"}
+		var button := UI.tile(Button.new(), icon_of[action], action, {"Smoke": "V", "Fall back": "X"}.get(action, ""), Vector2(74, 54), 23)
 		button.toggle_mode = action in ["Attack-move", "Bombard", "Lay Mines", "Defence Line"]
 		button.tooltip_text = {
 			"Attack-move":"Move to a destination and engage suitable targets along the way. Ctrl + right click.",
@@ -870,8 +866,6 @@ func _build_selection() -> void:
 			"Demolish":"Take this building down: half of its cost comes back (85% while it is still a building site). Click twice to confirm. Not for the capital or a town."
 		}[action]
 		_commands[action] = button
-		button.add_theme_font_size_override("font_size",12)
-		button.custom_minimum_size = Vector2(0,30)
 		button.pressed.connect(func():
 			if action=="Buy land":
 				if _selected != null:
@@ -947,19 +941,19 @@ func _build_selection() -> void:
 	_launch_row = HFlowContainer.new()
 	_launch_row.add_theme_constant_override("separation", 4)
 	_launch_row.visible = false
-	col.add_child(_launch_row)
+	_sel_wide.add_child(_launch_row)
 	_cargo_row = VBoxContainer.new()
 	_cargo_row.add_theme_constant_override("separation", 4)
 	_cargo_row.visible = false
-	col.add_child(_cargo_row)
+	_sel_wide.add_child(_cargo_row)
 	_garrison_row = VBoxContainer.new()
 	_garrison_row.add_theme_constant_override("separation", 4)
 	_garrison_row.visible = false
-	col.add_child(_garrison_row)
+	_sel_wide.add_child(_garrison_row)
 	_wing_row = VBoxContainer.new()
 	_wing_row.add_theme_constant_override("separation", 4)
 	_wing_row.visible = false
-	col.add_child(_wing_row)
+	_sel_wide.add_child(_wing_row)
 	var health := Control.new()
 	health.set_script(preload("res://scripts/health_overlay.gd"))
 	world.health_overlay = health  # the feature probe can hide it
@@ -969,23 +963,22 @@ func _build_selection() -> void:
 	move_child(health,0)
 	_sel_info = _text("", 13, UI.TEXT)
 	_sel_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_sel_info.custom_minimum_size = Vector2(280, 0)
-	_sel_info.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_sel_info.custom_minimum_size = Vector2(200, 0)
 	col.add_child(_sel_info)
 	_city_tiles = GridContainer.new()
 	_city_tiles.columns = 3
 	_city_tiles.add_theme_constant_override("h_separation", 6)
 	_city_tiles.add_theme_constant_override("v_separation", 6)
 	_city_tiles.visible = false
-	col.add_child(_city_tiles)
+	_sel_wide.add_child(_city_tiles)
 	_sel_queue = HFlowContainer.new()
 	_sel_queue.add_theme_constant_override("h_separation", 4)
 	_sel_queue.add_theme_constant_override("v_separation", 4)
-	col.add_child(_sel_queue)
+	_sel_wide.add_child(_sel_queue)
 	_roster_scroll = ScrollContainer.new()
 	_roster_scroll.custom_minimum_size.y = 76
 	_roster_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	col.add_child(_roster_scroll)
+	_sel_wide.add_child(_roster_scroll)
 	_unit_roster = HBoxContainer.new()
 	_unit_roster.add_theme_constant_override("separation", 5)
 	_roster_scroll.add_child(_unit_roster)
@@ -1035,16 +1028,12 @@ func _build_minimap() -> void:
 	_idle_button.anchor_right = 1.0
 	_idle_button.anchor_top = 1.0
 	_idle_button.anchor_bottom = 1.0
-	# Beside the minimap's foot: clear of the production list above it.
-	_idle_button.offset_left = -MINI - 24 - 196
-	_idle_button.offset_right = -MINI - 24 - 10
-	_idle_button.offset_top = -50
-	_idle_button.offset_bottom = -14
-	_idle_button.icon = UI.icon("build")
-	_idle_button.expand_icon = true
-	_idle_button.add_theme_constant_override("icon_max_width", 18)
-	_idle_button.add_theme_font_size_override("font_size", 13)
-	_idle_button.focus_mode = Control.FOCUS_NONE
+	# Beside the head of the map: clear of the bars along the bottom.
+	_idle_button.offset_left = -MINI - 24 - 74
+	_idle_button.offset_right = -MINI - 24 - 6
+	_idle_button.offset_top = -UI.FOOT
+	_idle_button.offset_bottom = -UI.FOOT + 54.0
+	UI.tile(_idle_button, "idle", "", "", Vector2(68, 54))
 	_idle_button.tooltip_text = "Workers with nothing to do: click to select them. Then right-click a site to build."
 	_idle_button.visible = false
 	_idle_button.pressed.connect(select_idle_workers)
@@ -1061,7 +1050,7 @@ func _build_help() -> void:
 	_help.offset_top = -300
 	_help.offset_bottom = 300
 	_help.visible = false
-	_help.add_theme_stylebox_override("panel", UI.plate(Color("1c393b"), Color("0c1f20"), UI.TRIM, 0.0, UI.LIFT, Color(0, 0, 0, 0), 0, 9))
+	_help.add_theme_stylebox_override("panel", UI.plate(Color("282e2d"), Color("161918"), UI.TRIM, 0.0, UI.LIFT, Color(0, 0, 0, 0), 0, 9))
 	add_child(_help)
 	var sheet := VBoxContainer.new()
 	sheet.add_theme_constant_override("separation", 0)
@@ -1227,7 +1216,7 @@ func _process(delta: float) -> void:
 	if _idle_button != null and _refresh + real_delta >= 0.25:
 		var idle := idle_workers().size()
 		_idle_button.visible = idle > 0
-		_idle_button.text = "Idle workers: %d" % idle
+		_idle_button.text = "%d idle" % idle
 	if _side_dirty and side_mode != "" and not holding_click and Time.get_ticks_msec() - _last_side_auto_ms >= 450:
 		_side_dirty = false
 		_last_side_auto_ms = Time.get_ticks_msec()
@@ -1236,6 +1225,7 @@ func _process(delta: float) -> void:
 	if _refresh < 0.25:
 		return
 	_refresh = 0.0
+	_command_row.get_node("BuildDock").set_pressed_no_signal(prod_open and _prod.visible)
 	for screen in _screen_buttons:
 		var active: bool = (_rs != null and _rs.visible) if screen == "research" else ((_cabinet != null and _cabinet.visible) if screen == "cabinet" else side_mode == ("territory" if screen == "land" else screen))
 		_screen_buttons[screen].set_pressed_no_signal(active)
@@ -1256,7 +1246,7 @@ func _process(delta: float) -> void:
 	var feed_top: float = get_viewport().get_visible_rect().size.y - 14.0 - maxf(_notices.size.y, 120.0)
 	# Floating windows can sit on either side. Find a free interval instead of
 	# assuming ministries always stay left and production always stays right.
-	var lanes: Array[Vector2] = [Vector2(16.0, viewport_width - 16.0)]
+	var lanes: Array[Vector2] = [Vector2(UI.LEFT, viewport_width - 16.0)]
 	for panel in _windows.windows.values() + _windows.obstacles:
 		if not is_instance_valid(panel) or not panel.is_visible_in_tree(): continue
 		var rect: Rect2 = panel.get_global_rect().grow(14.0)
@@ -1269,13 +1259,13 @@ func _process(delta: float) -> void:
 				if rect.position.x > lane.x: remaining.append(Vector2(lane.x, rect.position.x))
 				if rect.end.x < lane.y: remaining.append(Vector2(rect.end.x, lane.y))
 		lanes = remaining
-	var best_lane := Vector2(16.0, viewport_width - MINI - 40.0)
+	var best_lane := Vector2(UI.LEFT, viewport_width - MINI - 40.0)
 	var widest := 0.0
 	for lane in lanes:
 		if lane.y - lane.x > widest:
 			widest = lane.y - lane.x
 			best_lane = lane
-	if widest < 160.0: best_lane = Vector2(16.0, viewport_width - MINI - 40.0)
+	if widest < 160.0: best_lane = Vector2(UI.LEFT, viewport_width - MINI - 40.0)
 	var lane_left := best_lane.x
 	var lane_right := best_lane.y
 	var notice_width := minf(560.0, maxf(160.0, lane_right - lane_left))
@@ -1513,10 +1503,6 @@ func _build_row(b: String) -> void:
 	var row_desc := first if first.ends_with(".") else first + "."
 	_bar(b, def.name, row_desc, def.cost, float(def.get("buildTime", 0)), why, func(): world.begin_placement(b))
 	var row: Control = _list.get_child(_list.get_child_count() - 1)
-	row.custom_minimum_size.y = maxf(row.custom_minimum_size.y, 160)
-	var pics := row.find_children("*", "TextureRect", true, false)
-	if not pics.is_empty():
-		pics[0].custom_minimum_size = Vector2(66, 48)  # the building's picture (the others are cost icons)
 	row.tooltip_text = "%s\n%s" % [def.name, desc if why == "" else "%s\n%s" % [why, desc]]
 
 func _action_bars(b: Dictionary) -> void:
@@ -1656,7 +1642,7 @@ func _update_selection() -> void:
 	_commands["Buy land"].visible = hall
 	if hall:
 		var left: int = world.territory.purchases_left(_selected)
-		_commands["Buy land"].text = "Buy land (%d/%d)" % [left, world.territory.PURCHASES]
+		_commands["Buy land"].text = "Buy land %d/%d" % [left, world.territory.PURCHASES]
 		_commands["Buy land"].disabled = left <= 0
 	_commands["Attack-move"].set_pressed_no_signal(world.order_mode=="attack")
 	_commands["Bombard"].set_pressed_no_signal(world.order_mode=="bombard")
@@ -1685,7 +1671,7 @@ func _update_selection() -> void:
 	_commands["Demolish"].text = "Clear Fort" if _selected == null else "Demolish"
 	_sel_stats.visible = false
 	_sel_compact = false
-	_sel_medal.custom_minimum_size = Vector2(150, 150)
+	_sel_medal.custom_minimum_size = Vector2(96, 96)
 	_sel_fuel.visible = false
 	_launch_row.visible = false
 	_cargo_row.visible = false
@@ -1780,7 +1766,7 @@ func _update_selection() -> void:
 		_sel_compact = units.size() > 1 and own_units.any(func(u): return u.dmg > 0)
 		if _sel_compact:
 			_sel_stats.visible = false
-			_sel_medal.custom_minimum_size = Vector2(92, 92)
+			_sel_medal.custom_minimum_size = Vector2(72, 72)
 		var name: String = world.unit_defs.get(main, {}).get("name", main)
 		_sel_title.text = UI.caps(name if units.size() == 1 else "%d units" % units.size())
 		var parts := PackedStringArray()
@@ -1831,7 +1817,7 @@ func _update_selection() -> void:
 			elif world.AirOperations.CAPACITY.has(u.key):
 				_sel_info.text += ("\n" if _sel_info.text != "" else "") + "Ammo %d/%d - %s" % [u.ammo, world.AirOperations.CAPACITY[u.key], state]
 		elif units.any(func(u): return world.can_bombard(u)):
-			_sel_info.text += "\nAlt + right-click: bombard"
+			_sel_info.text += ("" if _sel_info.text == "" else "\n") + "Alt + right-click: bombard"
 		if units.any(func(u): return u.get("repairing", false)):
 			_sel_info.text += "\nRepair ordered"
 		# Why a unit stands idle: no fuel or no ammunition money (war_costs.gd).
@@ -1877,13 +1863,13 @@ func _layout_selection() -> void:
 	if not is_instance_valid(_sel) or not _sel.visible: return
 	var view := get_viewport().get_visible_rect().size
 	var edge: float = _windows.EDGE
-	var width := minf(430.0 if _sel_compact else 540.0, view.x - 2.0 * edge)
+	var width := minf(424.0 if _sel_compact else 500.0, view.x - UI.LEFT - edge)
 	var height_limit := minf(view.y * 0.48, view.y - _windows.TOP - edge)
 	var chrome := _sel.get_combined_minimum_size()
 	var height := minf(height_limit, chrome.y + _sel_body.get_combined_minimum_size().y)
 	_sel.size = Vector2(width, height)
 	if _windows.dragging != _sel and not _windows.positions.has("selection"):
-		_sel.position = Vector2(edge, view.y - _sel.size.y - edge)
+		_sel.position = Vector2(UI.LEFT, view.y - _sel.size.y - edge)
 	_windows.reflow(_sel)
 
 ## A town hall's accounts as tiles, as a 4X city screen shows them: residents
@@ -1915,7 +1901,7 @@ func _city_card(b: Dictionary) -> void:
 		child.queue_free()
 	for t in tiles:
 		var tile := PanelContainer.new()
-		tile.add_theme_stylebox_override("panel", UI.box(Color("12292d"), Color(t[4], 0.45), 1, 5, 6.0))
+		tile.add_theme_stylebox_override("panel", UI.box(Color("1f2322"), Color(t[4], 0.45), 1, 5, 6.0))
 		tile.custom_minimum_size = Vector2(128, 0)
 		tile.tooltip_text = "%s: %s (%s)" % [t[2], t[1], t[3]]
 		var row := HBoxContainer.new()
@@ -2358,9 +2344,9 @@ func _show_stats(values: Dictionary) -> void:
 			_stat_values[caption][1].text = values[caption]
 
 func _medal_owner(owner: int) -> void:
-	var colour := Color("254850")
+	var colour := Color("363e3d")
 	if owner < world.map.nations.size():
-		colour = Color(world.map.nations[owner].color).darkened(0.35).lerp(Color("254850"), 0.35)
+		colour = Color(world.map.nations[owner].color).darkened(0.35).lerp(Color("363e3d"), 0.35)
 	if colour != _sel_medal.tint:
 		_sel_medal.set_tint(colour)
 
@@ -2469,9 +2455,9 @@ var territory_pick := "Click anywhere on the map to see who holds that land."
 
 func _build_diplomacy_panel() -> void:
 	_win = PanelContainer.new()
-	_win.offset_left = 12
-	_win.offset_top = 104
-	_win.offset_right = 580
+	_win.offset_left = UI.LEFT
+	_win.offset_top = UI.TOP
+	_win.offset_right = UI.LEFT + 568
 	_win.visible = false
 	_win.add_theme_stylebox_override("panel", UI.plate(Color(UI.PANEL_TOP, 0.97), Color(UI.PANEL_LOW, 0.97), UI.TRIM, 0.0, UI.LIFT, Color(0, 0, 0, 0), 0, 8))
 	add_child(_win)
@@ -2586,7 +2572,7 @@ func _show_side(mode: String) -> void:
 		brief_style.bg_color = Color(UI.BG.lerp(accent, 0.07), 0.9)
 		brief_style.border_color = Color(accent, 0.45)
 		brief_style.border_width_right = 1
-		brief_style.set_corner_radius_all(6)
+		brief_style.set_corner_radius_all(2)
 		brief_style.set_content_margin_all(10)
 		_win_brief_panel.add_theme_stylebox_override("panel", brief_style)
 	refresh_side()
@@ -2663,8 +2649,8 @@ func _fit_window(keep_scroll: int, revision := -1) -> void:
 		_side_scroll_pending = keep_scroll
 	if revision != _side_revision: return
 	var view := get_viewport().get_visible_rect().size
-	var room := view.y - 104.0 - 250.0
-	var max_scroll_w := minf(540.0, maxf(320.0, view.x - (270.0 if _win_brief_panel.visible else 56.0)))
+	var room := view.y - UI.TOP - 250.0
+	var max_scroll_w := minf(540.0, maxf(320.0, view.x - UI.RAIL - (270.0 if _win_brief_panel.visible else 56.0)))
 	var content_h := maxf(_side_rows.get_combined_minimum_size().y, 120.0)
 	var target_scroll := _side_scroll_pending if _side_scroll_pending >= 0 else keep_scroll
 	_side_scroll_applying = true
@@ -2673,7 +2659,7 @@ func _fit_window(keep_scroll: int, revision := -1) -> void:
 	_win.size = Vector2.ZERO
 	_win.reset_size()
 	# Never wider than the screen, whatever the contents ask for.
-	var most: float = view.x - 24.0
+	var most: float = view.x - UI.LEFT - 12.0
 	if _win.size.x > most:
 		_win.size.x = most
 	target_scroll = _side_scroll_pending if _side_scroll_pending >= 0 else target_scroll
@@ -2739,7 +2725,7 @@ func _heading(text: String) -> void:
 ## A card: a raised panel, with a stripe down the left in `stripe` if given.
 func _card(stripe := Color(0, 0, 0, 0)) -> VBoxContainer:
 	var card := PanelContainer.new()
-	var style := UI.box(Color("1b3d43"), Color("3d686f"), 1, 6, 10.0, 3)
+	var style := UI.box(Color("2d3433"), Color("4b5755"), 1, 6, 10.0, 3)
 	if stripe.a > 0.0:
 		style.border_color = Color(stripe, 0.95)
 		style.border_width_left = 5
@@ -2895,14 +2881,14 @@ func _show_letter() -> void:
 		return
 	var letter: Array = _letters.pop_front()
 	_letter_box = PanelContainer.new()
-	_letter_box.add_theme_stylebox_override("panel", UI.plate(Color("1f4148"), Color("0c1c1d"), UI.GOLD, 0.0, UI.LIFT, Color(0, 0, 0, 0), 0, 10))
+	_letter_box.add_theme_stylebox_override("panel", UI.plate(Color("313837"), Color("141716"), UI.GOLD, 0.0, UI.LIFT, Color(0, 0, 0, 0), 0, 10))
 	# On the right edge under the Build button, not over the middle of the battlefield.
 	_letter_box.anchor_left = 1.0
 	_letter_box.anchor_right = 1.0
 	_letter_box.anchor_top = 0.0
 	_letter_box.offset_left = -416
 	_letter_box.offset_right = -12
-	_letter_box.offset_top = 112
+	_letter_box.offset_top = UI.TOP
 	add_child(_letter_box)
 	var sheet := VBoxContainer.new()
 	sheet.add_theme_constant_override("separation", 0)
@@ -3029,7 +3015,7 @@ func show_end(title: String, subtitle: String) -> void:
 	box.name = "EndDialog"
 	_end_box = box
 	box.z_index = 101
-	box.add_theme_stylebox_override("panel", UI.plate(Color("1e3d3f"), Color("0c1b1c"), UI.GOLD if title == "VICTORY" else UI.BAD, 26.0, UI.LIFT, Color(0, 0, 0, 0), 0, 10))
+	box.add_theme_stylebox_override("panel", UI.plate(Color("2b3130"), Color("131615"), UI.GOLD if title == "VICTORY" else UI.BAD, 26.0, UI.LIFT, Color(0, 0, 0, 0), 0, 10))
 	box.anchor_left = 0.5
 	box.anchor_right = 0.5
 	box.anchor_top = 0.5
@@ -3042,7 +3028,7 @@ func show_end(title: String, subtitle: String) -> void:
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	column.add_theme_constant_override("separation", 12)
 	box.add_child(column)
-	var big := _text(title, 56, Color("f1e3b4") if title == "VICTORY" else UI.BAD, true)
+	var big := _text(title, 56, UI.BRIGHT if title == "VICTORY" else UI.BAD, true)
 	big.add_theme_font_size_override("font_size", 56)
 	big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(big)
@@ -3119,7 +3105,7 @@ func notice(text: String, at := Vector3.INF) -> void:
 	style.bg_color = Color(UI.INK, 0.94)
 	style.border_color = Color(UI.GOLD, 0.9)
 	style.border_width_left = 3
-	style.set_corner_radius_all(4)
+	style.set_corner_radius_all(2)
 	style.shadow_size = 4
 	style.shadow_color = Color(0, 0, 0, 0.3)
 	style.content_margin_left = 10
@@ -3248,8 +3234,8 @@ func _build_research() -> void:
 	_rs = _box(Vector2.ZERO)
 	_rs.anchor_right = 1.0
 	_rs.anchor_bottom = 1.0
-	_rs.offset_left = 16
-	_rs.offset_right = -16
+	_rs.offset_left = UI.LEFT
+	_rs.offset_right = -12
 	_rs.offset_top = 56
 	_rs.offset_bottom = -16
 	# Opaque: a screen of its own, not an overlay on the battle.
@@ -3302,7 +3288,7 @@ func _build_research() -> void:
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(split)
 	var tree_frame := PanelContainer.new()
-	tree_frame.add_theme_stylebox_override("panel", UI.box(Color("0d1f21"), Color("294a4f"), 1, 4, 4.0))
+	tree_frame.add_theme_stylebox_override("panel", UI.box(Color("161a19"), Color("363e3c"), 1, 4, 4.0))
 	tree_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	split.add_child(tree_frame)
 	_tree_scroll = ScrollContainer.new()
@@ -3371,7 +3357,7 @@ func _rs_stat(value: String, label: String, colour: Color) -> Label:
 ## A rounded panel for the side column.
 func _rs_card(parent: Control, stripe := Color(0, 0, 0, 0)) -> VBoxContainer:
 	var card := PanelContainer.new()
-	var style := UI.box(Color("183439"), Color("335c64"), 1, 3, 10.0)
+	var style := UI.box(Color("272c2b"), Color("444e4c"), 1, 3, 10.0)
 	if stripe.a > 0.0:
 		style.border_color = stripe
 		style.border_width_left = 4
@@ -3433,8 +3419,8 @@ func _research_eras() -> void:
 		var past: bool = e < r.era
 		var now: bool = e == r.era
 		var chip := PanelContainer.new()
-		var fill := Color("173a2c") if past else (Color("15494d") if now else Color("12262a"))
-		var edge := Color("5fd39a") if past else (UI.ministry("research") if now else Color("29575e"))
+		var fill := Color("173a2c") if past else (Color("343c3b") if now else Color("1d2120"))
+		var edge := Color("5fd39a") if past else (UI.ministry("research") if now else Color("404948"))
 		chip.add_theme_stylebox_override("panel", UI.box(fill, edge, 2 if now else 1, 3, 6.0))
 		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var l := _text(("✓ " if past else "") + str(r.eras[e].name), 13, UI.BRIGHT if now else (Color("b9d8b5") if past else UI.MUTED), now)
@@ -3457,7 +3443,7 @@ func _research_eras() -> void:
 		var pct: bool = q[0] == "Share of the land"
 		var met: bool = q[1] >= q[2]
 		var chip := PanelContainer.new()
-		chip.add_theme_stylebox_override("panel", UI.box(Color("12292d"), Color("8fd18a") if met else Color("335c64"), 1, 3, 5.0))
+		chip.add_theme_stylebox_override("panel", UI.box(Color("1f2322"), Color("8fd18a") if met else Color("444e4c"), 1, 3, 5.0))
 		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var col := VBoxContainer.new()
 		col.add_theme_constant_override("separation", 2)
@@ -3539,7 +3525,7 @@ func _research_detail() -> void:
 		var current: bool = s == stage and stage < 3
 		var now: bool = current and r.active_item() == key
 		var sc := PanelContainer.new()
-		sc.add_theme_stylebox_override("panel", UI.box(Color("173a2c") if done else (Color("15494d") if now else Color("12292d")), Color("5fd39a") if done else (UI.ministry("research") if now else Color("29575e")), 1, 5, 7.0))
+		sc.add_theme_stylebox_override("panel", UI.box(Color("173a2c") if done else (Color("343c3b") if now else Color("1f2322")), Color("5fd39a") if done else (UI.ministry("research") if now else Color("404948")), 1, 5, 7.0))
 		card.add_child(sc)
 		var col := VBoxContainer.new()
 		col.add_theme_constant_override("separation", 3)
@@ -3612,7 +3598,7 @@ func _research_tracks() -> void:
 		var why: String = r.track_blocker(key)
 		var queued: bool = ("track:" + key) in r.queue
 		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", UI.box(Color("183439"), Color(UI.GOLD, 0.8) if queued else Color("335c64"), 1, 3, 8.0))
+		card.add_theme_stylebox_override("panel", UI.box(Color("272c2b"), Color(UI.GOLD, 0.8) if queued else Color("444e4c"), 1, 3, 8.0))
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.tooltip_text = t.desc
 		_rs_tracks.add_child(card)
@@ -3655,9 +3641,9 @@ func toggle_log() -> void:
 		_log_box.anchor_left = 0.0
 		_log_box.anchor_top = 0.0
 		_log_box.anchor_bottom = 1.0
-		_log_box.offset_left = 12
-		_log_box.offset_top = 112
-		_log_box.offset_right = 572
+		_log_box.offset_left = UI.LEFT
+		_log_box.offset_top = UI.TOP
+		_log_box.offset_right = UI.LEFT + 560
 		_log_box.offset_bottom = -250
 		add_child(_log_box)
 		var column := VBoxContainer.new()

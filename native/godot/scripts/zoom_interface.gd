@@ -44,6 +44,7 @@ func begin() -> void:
 	for p in panels(): hud.move_child(p, hud._sel.get_index())   # beneath the unit card and every window
 	_political_figures()
 	level = level_at(0)
+	UI.set_level(level)
 	_apply()
 	_sync()
 
@@ -55,15 +56,15 @@ func made() -> bool:
 
 func _political_figures() -> void:
 	var row: Node = hud._chips.money[2].get_parent()
-	for f in [["capital", "sovereign", "Political capital: laws, appointments, favours. It grows with approval."], ["influence", "diplomacy", "Influence abroad: crises, guarantees, sanctions. Allies, embassies and aid bring it."],
-			["credibility", "un", "Credibility: how far your word is believed. Kept promises raise it, empty threats spend it."], ["approval", "citizens", "Approval at home, every bloc by its weight."], ["election", "log", "Time to the next election."]]:
+	for f in [["capital", "capital", "Political capital: laws, appointments, favours. It grows with approval."], ["influence", "influence", "Influence abroad: crises, guarantees, sanctions. Allies, embassies and aid bring it."],
+			["credibility", "credibility", "Credibility: how far your word is believed. Kept promises raise it, empty threats spend it."], ["approval", "approval", "Approval at home, every bloc by its weight."], ["election", "election", "Time to the next election."]]:
 		var chip := HBoxContainer.new()
 		chip.add_child(hud._divider())
 		chip.add_theme_constant_override("separation", 3)
 		chip.tooltip_text = f[2]
 		chip.mouse_filter = Control.MOUSE_FILTER_PASS
 		chip.add_child(hud._icon(f[1], 18))
-		var value: Label = hud._text("", 13, UI.CREAM)
+		var value: Label = hud._figure("", 16)
 		chip.add_child(value)
 		chip.visible = false
 		row.add_child(chip)
@@ -88,6 +89,7 @@ func _process(delta: float) -> void:
 	var to := level_at(level)
 	if to != level:
 		level = to
+		UI.set_level(level)
 		_fade = 0.0
 		theatre.aim = ""
 		if str(world.order_mode).begins_with("drill:"): world.order_mode = ""
@@ -113,8 +115,7 @@ func _apply() -> void:
 	for k in hud._extra:
 		if k != "missiles": hud._extra[k][1].visible = k in EXTRAS[level]
 	for k in hud._screen_buttons: hud._screen_buttons[k].visible = k in SCREENS[level] or hud._screen_buttons[k].button_pressed or (k == "un" and hud._un_sessions != null and not hud._un_sessions.pending.is_empty())
-	var build: Node = hud._command_row.get_node_or_null("BuildDock")
-	if build != null: build.visible = level < 2 or hud._prod.visible
+	hud._command_row.get_node("BuildDock").visible = level < 2 or hud._prod.visible
 	for k in _figures: _figures[k][1].visible = level == 2 and world.politics.enabled
 	if world.politics.enabled and world.politics.regime(0) == "autocracy": _figures.election[1].visible = false
 	hud._minimap.close = level == 0
@@ -128,9 +129,9 @@ func _sync() -> void:
 	_apply()
 	var view: Vector2 = hud.get_viewport().get_visible_rect().size
 	var free: bool = not covered()
-	var top := 120.0
+	var top: float = UI.TOP
 	var low: float = view.y - 12.0
-	if hud._sel.visible and hud._sel.position.x < 300.0: low = hud._sel.position.y - 8.0
+	if hud._sel.visible and hud._sel.position.x < 340.0: low = hud._sel.position.y - 8.0
 	var room: bool = low - top > 110.0
 	theatre.follow_selection()
 	var men: Array = battle.chosen()
@@ -155,7 +156,7 @@ func _sync() -> void:
 	if level == 1 and free:
 		# Left of the training list of a town of yours, where the screen is wide enough for both.
 		var edge: float = hud._prod.get_global_rect().position.x if hud._prod.visible else view.x
-		if edge > 1000.0: place = theatre.sync_place(134.0, view.y - 262.0, edge)
+		if edge > 1000.0: place = theatre.sync_place(UI.TOP, view.y - UI.FOOT - 10.0, edge)
 	_show(theatre.place, place)
 	if state.desk.visible: state.sync_desk(top, low)
 	if state.matters.visible:
@@ -180,41 +181,35 @@ func _show(panel: Control, on: bool) -> void:
 func _foot(bar: Control, least: float, most: float) -> void:
 	var view: Vector2 = hud.get_viewport().get_visible_rect().size
 	var right: float = view.x - hud.MINI - 36.0
-	var left := 12.0
+	var left: float = UI.LEFT
 	var bottom: float = view.y - 12.0
-	if hud._sel.visible and hud._sel.position.y + hud._sel.size.y > view.y - 120.0: left = hud._sel.position.x + hud._sel.size.x + 10.0
+	if hud._sel.visible and hud._sel.position.y + hud._sel.size.y > view.y - 120.0: left = hud._sel.position.x + hud._sel.size.x + 6.0
 	if right - left < minf(least, 430.0):
-		left = 12.0
+		left = UI.LEFT
 		bottom = hud._sel.position.y - 8.0
 	var width := clampf(right - left, minf(least, right - left), most)
 	bar.custom_minimum_size.x = width
 	bar.reset_size()
 	bar.size.x = width
-	bar.position = Vector2(clampf(view.x * 0.5 - bar.size.x * 0.5, left, maxf(left, right - bar.size.x)), bottom - bar.size.y)
+	# Beside the unit card they are one console; alone it stands in the middle.
+	bar.position = Vector2(left if left > UI.LEFT else clampf(view.x * 0.5 - bar.size.x * 0.5, left, maxf(left, right - bar.size.x)), bottom - bar.size.y)
 
 ## The feed of notices stands on the bar, when there is one.
 func _notices() -> void:
 	var lift := 14.0
 	for bar in [battle.bar, theatre.table, state.matters]:
 		if bar.visible: lift = maxf(lift, hud.get_viewport().get_visible_rect().size.y - bar.position.y + 8.0)
-	# The idle workers' button steps up beside the level buttons when a bar stands in its place.
-	var up: bool = lift > 14.0
 	if level == 2: hud._idle_button.visible = false
-	hud._idle_button.offset_left = -640.0 if up else -hud.MINI - 220.0
-	hud._idle_button.offset_right = -452.0 if up else -hud.MINI - 34.0
-	hud._idle_button.offset_top = -254.0 if up else -50.0
-	hud._idle_button.offset_bottom = -222.0 if up else -14.0
 	hud._notices.offset_bottom = -lift
 	hud._notices.offset_top = -lift
 
 func _figure_values() -> void:
 	var s: Dictionary = world.politics.state[0]
-	for k in _figures: _figures[k][1].get_child(1).visible = hud.get_viewport().get_visible_rect().size.x >= 1500.0   # (the icon goes first)
-	_figures.capital[0].text = "Capital %d" % roundi(s.capital)
-	_figures.influence[0].text = "Influence %d" % roundi(world.standoffs.influence[0])
-	_figures.credibility[0].text = "Word %d" % roundi(world.standoffs.credibility_of(0))
-	_figures.approval[0].text = "Approval %d%%" % roundi(world.politics.approval(0))
-	_figures.election[0].text = "Vote " + state.clock(float(s.next_vote) - world.game_time)
+	_figures.capital[0].text = "%d" % roundi(s.capital)
+	_figures.influence[0].text = "%d" % roundi(world.standoffs.influence[0])
+	_figures.credibility[0].text = "%d" % roundi(world.standoffs.credibility_of(0))
+	_figures.approval[0].text = "%d%%" % roundi(world.politics.approval(0))
+	_figures.election[0].text = state.clock(float(s.next_vote) - world.game_time)
 
 ## How far the dock of notices must keep from the right edge.
 func right_edge() -> float:
@@ -249,7 +244,7 @@ func _flash() -> void:
 	for i in range(3):
 		var b: Button = world.world_view._buttons[i]
 		var call: bool = i != level and not asks[i].is_empty()
-		b.modulate = Color(1, 1, 1).lerp(Color(1.7, 1.15, 0.7), 0.5 + 0.5 * sin(_clock * 5.0)) if call else Color.WHITE
+		b.modulate = Color(1, 1, 1).lerp(Color(1.9, 1.2, 0.6), 0.5 + 0.5 * sin(_clock * 5.0)) if call else Color.WHITE
 
 ## A level button: to that level, and to whatever waits there.
 func jump(to: int) -> void:

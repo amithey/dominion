@@ -1,8 +1,8 @@
-# DOMINION engraved icons
+# DOMINION icons
 
-Original vector artwork created for this project. No emoji fonts or external image assets.
-Jade/ivory/brass outlines share a 64-unit grid. Materials also have distinct silhouettes:
-coins, wheat, faceted ore, oil drop, chip and uranium crystal.
+One set of flat white silhouettes, coloured by the interface (`UI.icon`, tints in `ui_theme.gd`).
 
-`UI.icon` prefers these SVGs and falls back to the existing PNG for other names.
-Keep labels/tooltips with icons: colour alone never conveys a resource or action.
+They come from https://game-icons.net, by Lorc, Delapouite and the other contributors named there, under the Creative Commons
+Attribution 3.0 licence (https://creativecommons.org/licenses/by/3.0/). Changed only in colour and size. `hedgehog.svg` was drawn for this game.
+
+Keep a word or a tooltip with every icon: neither the shape nor its colour carries a meaning alone.

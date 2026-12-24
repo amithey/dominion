@@ -27,7 +27,7 @@ func button(n: Node, label: String) -> Button:
 func fits(b: Button) -> bool:
 	var font: Font = b.get_theme_font("font")
 	var need := font.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x
-	return need + (26.0 if b.icon != null else 0.0) + 12.0 <= b.size.x + 2.0
+	return need + (26.0 if b.icon != null and b.vertical_icon_alignment != VERTICAL_ALIGNMENT_TOP else 0.0) + (4.0 if b.vertical_icon_alignment == VERTICAL_ALIGNMENT_TOP else 12.0) <= b.size.x + 2.0
 
 func run() -> void:
 	set_meta("match_config", {"map": "island", "players": 4, "nation": 0, "opening": "light"})

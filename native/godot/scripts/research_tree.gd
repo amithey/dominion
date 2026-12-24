@@ -7,6 +7,7 @@ extends Control
 
 signal picked(key: String)
 
+const UI := preload("res://scripts/ui_theme.gd")
 var COL_W := 196.0          # fit the viewport, with scrolling below readable widths
 var CARD_W := 176.0
 const CARD_H := 68.0
@@ -31,7 +32,7 @@ func card_surface(fill: Color, border: Color, emphasized: bool) -> StyleBoxFlat:
 		surface.bg_color = fill
 		surface.border_color = border
 		surface.set_border_width_all(2 if emphasized else 1)
-		surface.set_corner_radius_all(6)
+		surface.set_corner_radius_all(2)
 		surface.shadow_color = Color(0, 0, 0, 0.28)
 		surface.shadow_size = 3
 		surface.shadow_offset = Vector2(0, 2)
@@ -125,7 +126,7 @@ func _draw() -> void:
 		draw_rect(Rect2(x + 2, 0, COL_W - 4, size.y), Color(1, 1, 1, 0.05 if current else (0.02 if e < research.era else 0.0)))
 		var title: String = research.eras[e].name
 		draw_string(font, Vector2(x + 6, 20), title, HORIZONTAL_ALIGNMENT_LEFT, COL_W - 10, 14,
-			Color("f1e3b4") if current else (Color("9fb3a2") if e < research.era else Color("6d7a80")))
+			UI.BRIGHT if current else (Color("9fb3a2") if e < research.era else Color("6d7a80")))
 	# Branch labels and row separators.
 	for branch in research.BRANCHES:
 		var y: float = _row_top[branch]
@@ -156,16 +157,16 @@ func _draw() -> void:
 		var active: bool = active_key == key
 		var queued: bool = key in research.queue
 		var why: String = research.blocker(key)
-		var fill := Color("25454b")
+		var fill := Color("333b39")
 		if stage >= 3:
 			fill = Color("27553a")
 		elif active or stage > 0:
 			fill = Color("5f4a1c")
 		elif why == "" or why.contains(" needs a "):
-			fill = Color("23464c")
+			fill = Color("343b3a")
 		else:
-			fill = Color("142a2e")
-		var border := Color("f2dfa9") if key == selected else (Color("7fb7e8") if queued else Color("496e74"))
+			fill = Color("1f2423")
+		var border := Color("f2dfa9") if key == selected else (Color("7fb7e8") if queued else Color("4f5a59"))
 		draw_style_box(card_surface(fill, border, key == selected or queued), r)
 		# A hairline of light along the top edge, as on every plate.
 		draw_line(r.position + Vector2(1, 1), Vector2(r.end.x - 1, r.position.y + 1), Color(1, 1, 1, 0.10), 1.0)
@@ -192,4 +193,4 @@ func _draw() -> void:
 					draw_rect(Rect2(pip.position, Vector2(pip.size.x * clampf(work / need, 0.0, 1.0), pip.size.y)), Color("e3c15a"))
 		if queued:
 			draw_circle(Vector2(r.end.x - 10, r.position.y + 10), 8.0, Color("7fb7e8"))
-			draw_string(font, Vector2(r.end.x - 18, r.position.y + 14), str(research.queue.find(key) + 1), HORIZONTAL_ALIGNMENT_CENTER, 16, 11, Color("0d1f21"))
+			draw_string(font, Vector2(r.end.x - 18, r.position.y + 14), str(research.queue.find(key) + 1), HORIZONTAL_ALIGNMENT_CENTER, 16, 11, Color("161a19"))

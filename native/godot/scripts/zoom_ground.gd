@@ -236,7 +236,7 @@ func _badge(d: Dictionary, at: Vector3, lit: bool) -> void:
 	var font := UI.font(600)
 	var w := maxf(font.get_string_size(d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 16.0, 90.0)
 	var box := Rect2(s - Vector2(w * 0.5, 40.0), Vector2(w, 32.0))
-	draw_rect(box, Color("1d4a58", 0.94) if lit else Color(UI.PANEL_LOW, 0.92))
+	draw_rect(box, Color("3c4543", 0.94) if lit else Color(UI.PANEL_LOW, 0.92))
 	draw_rect(box, UI.GOLD if lit else UI.TRIM, false, 2.0 if lit else 1.0)
 	draw_string(font, box.position + Vector2(8, 15), d.name, HORIZONTAL_ALIGNMENT_LEFT, w - 12.0, 13, UI.BRIGHT)
 	var strength: float = world.divisions.strength(d)

@@ -7455,7 +7455,7 @@ func make_hud() -> void:
 	add_child(layer)
 	info_layer = layer
 	var panel := PanelContainer.new()
-	panel.position = Vector2(16, 58)  # below the resource strip
+	panel.position = Vector2(76, 58)  # below the resource strip, beside the rail
 	panel.visible = "--debug-hud" in OS.get_cmdline_user_args()  # the player's HUD is hud.gd
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("111f25e6")

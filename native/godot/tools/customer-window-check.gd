@@ -26,7 +26,7 @@ func check_selection_bounds(label: String) -> void:
 	var rect: Rect2 = w.hud._sel.get_global_rect()
 	var view := root.get_visible_rect()
 	check(w.hud._sel.visible and view.encloses(rect) and rect.size.x <= 541 and rect.size.y <= view.size.y * 0.48 + 1, label + " fits its bounded panel")
-	check(absf(rect.position.x - 12) < 1 and absf(view.end.y - rect.end.y - 12) < 1, label + " stays at the lower left")
+	check(absf(rect.position.x - preload("res://scripts/ui_theme.gd").LEFT) < 1 and absf(view.end.y - rect.end.y - 12) < 1, label + " stays at the lower left")
 
 func selection_layout() -> void:
 	var hud = w.hud
@@ -54,7 +54,7 @@ func selection_layout() -> void:
 	soldier.selected = true
 	hud._update_panel()
 	await check_selection_bounds("single soldier")
-	var moved := Vector2(32, 100)
+	var moved := Vector2(110, 100)
 	hud._windows._set_position(hud._sel, moved)
 	hud._windows.positions["selection"] = moved
 	w.select_building(barracks)
@@ -85,7 +85,7 @@ func run() -> void:
 	for viewport in [Vector2i(1280,800),Vector2i(1024,720),Vector2i(1920,1080)]:
 		root.size = viewport; await frames()
 		for command in w.hud._command_row.get_children():
-			if command.visible:
+			if command is Button and command.visible:
 				check(root.get_visible_rect().encloses(command.get_global_rect()), "named navigation action stays on screen: " + command.text)
 		session.refresh()
 		check(session.invitation.visible, "UN invitation visible on map at " + str(viewport))

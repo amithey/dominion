@@ -47,7 +47,7 @@ func setup(w: Node, h: Node) -> void:
 	anchor_right = 0.5
 	offset_left = -165
 	offset_right = 165
-	offset_top = 112
+	offset_top = UI.TOP
 	custom_minimum_size = Vector2(330, 0)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 4)

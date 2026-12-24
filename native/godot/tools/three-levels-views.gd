@@ -42,6 +42,17 @@ func view(at: Vector3, dist: float) -> void:
 	w.cam_dist_target = dist
 	for i in range(4): await process_frame
 
+func menus() -> void:
+	if w.menu._root == null: w.menu.setup(w)
+	w.menu._root.show()
+	w.menu.open_pause()
+	await shot("7-pause")
+	w.menu.open_settings()
+	await shot("7-settings")
+	w.hud.hide()
+	w.menu.open_main()
+	await shot("7-main")
+
 func run() -> void:
 	DirAccess.make_dir_recursive_absolute("res://build")
 	args = OS.get_cmdline_user_args()
@@ -134,4 +145,35 @@ func run() -> void:
 		w.standoffs.influence[0] = 60.0
 		w.standoffs.demand(1, ["reparations"])
 		await shot("3-world-crisis")
+	if args.size() > 2 and args[2] in ["screens", "menus", "all"]:
+		w.standoffs.crisis = {}
+		await view(w.start, 90.0)
+		if args[2] == "menus":
+			await menus()
+			quit(0)
+			return
+		w.economy.grant_test_resources()
+		w.hud.set_production_open(true)
+		await shot("4-build")
+		w.hud.set_production_open(false)
+		for b in w.buildings:
+			if b.owner == 0 and b.key == "barracks" and b.built:
+				w.select_building(b)
+				break
+		await shot("4-train")
+		w.select_building(null)
+		for mode in ["diplomacy", "market", "intel", "defence", "un", "territory"]:
+			w.hud.toggle_panel(mode, true)
+			await shot("5-" + mode)
+			w.hud._show_side("")
+		w.hud.toggle_cabinet()
+		await shot("6-cabinet")
+		w.hud.toggle_cabinet()
+		w.hud.toggle_research()
+		await shot("6-research")
+		w.hud.toggle_research()
+		w.hud.toggle_log()
+		await shot("6-log")
+		w.hud.toggle_log()
+		await menus()
 	quit(0)

@@ -4,12 +4,12 @@ extends PanelContainer
 
 const UI := preload("res://scripts/ui_theme.gd")
 const GAP := 12.0
-const TOP := 120.0
 
 var world: Node
 var hud: Node
 var width := 300.0
 var right := false          # stands on the right edge
+var tier := 0               # the zoom level it belongs to, for the colour of its captions
 var rows: VBoxContainer
 var said := ""              # the last answer to a button, shown at the foot
 var _scroll: ScrollContainer
@@ -29,8 +29,9 @@ func setup(hud_node: Node, title: String, ministry := "diplomacy") -> void:
 	var head := PanelContainer.new()
 	head.add_theme_stylebox_override("panel", UI.ministry_band(ministry))
 	column.add_child(head)
-	_title = label(head, UI.caps(title), 16, UI.BRIGHT)
+	_title = label(head, title, 18, UI.BRIGHT)
 	_title.add_theme_font_override("font", UI.serif())
+	_title.uppercase = true
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -44,7 +45,7 @@ func setup(hud_node: Node, title: String, ministry := "diplomacy") -> void:
 	pad.add_child(rows)
 
 func title(text: String) -> void:
-	_title.text = UI.caps(text)
+	_title.text = text
 
 ## True when the rows must be written again. Never under a held mouse button: the button would lose its click.
 func stale(signature) -> bool:
@@ -63,7 +64,7 @@ func fit(top: float, bottom: float) -> void:
 	_scroll.custom_minimum_size.y = clampf(rows.get_combined_minimum_size().y + 16.0, 40.0, maxf(60.0, bottom - top - 44.0))
 	reset_size()
 	size.x = width
-	position = Vector2(view.x - width - GAP if right else GAP, top)
+	position = Vector2(view.x - width - GAP if right else UI.LEFT, top)
 
 # ---------------------------------------------------------------- the pieces
 
@@ -80,7 +81,24 @@ func label(parent: Node, text: String, px := 13, colour := UI.TEXT, wrap := fals
 	return l
 
 func caption(text: String) -> void:
-	label(rows, UI.caps(text), 12, UI.GOLD)
+	var l := label(rows, text, 14, UI.ACCENTS[tier])
+	l.add_theme_font_override("font", UI.serif())
+	l.uppercase = true
+
+## A row of tabs, a silhouette and a word each: [[icon, word, chosen, what a click does], ...]
+func tabs(parent: Node, list: Array) -> void:
+	var h := line(parent, 3)
+	for t in list:
+		var b := UI.tile(Button.new(), t[0], t[1], "", Vector2(56, 50), 22)
+		b.toggle_mode = true
+		b.button_pressed = t[2]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var action: Callable = t[3]
+		b.pressed.connect(func():
+			action.call()
+			_signature = ""
+			if hud.zoom_ui != null: hud.zoom_ui.soon())
+		h.add_child(b)
 
 func line(parent: Node, gap := 5) -> HBoxContainer:
 	var h := HBoxContainer.new()
@@ -140,12 +158,18 @@ func button(parent: Node, text: String, action: Callable, tip := "", reason := "
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size = Vector2(0, 26)
+	b.custom_minimum_size = Vector2(0, 28)
 	b.clip_text = true
-	b.add_theme_font_size_override("font_size", 12)
-	b.add_theme_color_override("font_color", colour)
-	for state in ["normal", "hover", "pressed"]:
-		b.add_theme_stylebox_override(state, UI.box(Color("285d63") if lit else (Color("1d4a58") if state == "hover" else Color("12292c")), Color("f0d690") if lit else Color("3c5e63"), 1, 3, 3.0))
+	b.add_theme_font_override("font", UI.serif())
+	b.add_theme_font_size_override("font_size", 14)
+	b.add_theme_color_override("font_color", UI.BRIGHT if lit else colour)
+	if lit:
+		var on := UI.lit("border", 1.0, 2, 4.0, UI.KEY_TOP)
+		on.border_width_left = 4
+		b.add_theme_stylebox_override("normal", on)
+	else:
+		b.add_theme_stylebox_override("normal", UI.box(UI.KEY_LOW, UI.EDGE, 1, 2, 4.0))
+	b.add_theme_stylebox_override("disabled", UI.box(UI.BG, Color(UI.EDGE, 0.5), 1, 2, 4.0))
 	b.disabled = reason != ""
 	b.tooltip_text = tip if reason == "" else ("%s\n%s" % [tip, reason] if tip != "" else reason)
 	b.pressed.connect(func():
@@ -159,4 +183,4 @@ func button(parent: Node, text: String, action: Callable, tip := "", reason := "
 	return b
 
 func foot() -> void:
-	if said != "": label(rows, said, 12, Color("f0d690"), true)
+	if said != "": label(rows, said, 12, UI.GOLD, true)

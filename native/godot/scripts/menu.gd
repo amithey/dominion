@@ -75,9 +75,9 @@ func setup(world_node: Node) -> void:
 	# Preserve contrast for every submenu without flattening the artwork.
 
 	var fade := Gradient.new()
-	fade.set_color(0, Color(0.023, 0.057, 0.065, 0.94))
-	fade.add_point(0.62, Color(0.023, 0.057, 0.065, 0.60))
-	fade.set_color(fade.get_point_count() - 1, Color(0.035, 0.075, 0.080, 0.0))
+	fade.set_color(0, Color(0.035, 0.040, 0.041, 0.95))
+	fade.add_point(0.62, Color(0.035, 0.040, 0.041, 0.60))
+	fade.set_color(fade.get_point_count() - 1, Color(0.035, 0.040, 0.041, 0.0))
 	var tex := GradientTexture2D.new()
 	tex.gradient = fade
 	tex.width = 256
@@ -94,7 +94,7 @@ func setup(world_node: Node) -> void:
 	# Pause menu: the whole game dims behind a card.
 	_dim = ColorRect.new()
 	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_dim.color = Color(0.023, 0.048, 0.050, 0.62)
+	_dim.color = Color(0.035, 0.040, 0.041, 0.66)
 	_root.add_child(_dim)
 	_brand = VBoxContainer.new()
 	_brand.offset_left = 64
@@ -105,7 +105,7 @@ func setup(world_node: Node) -> void:
 	crest.add_theme_constant_override("separation", 18)
 	_brand.add_child(crest)
 	var emblem := TextureRect.new()
-	emblem.texture = UI.icon("territory")
+	emblem.texture = UI.icon("world")
 	emblem.modulate = UI.GOLD
 	emblem.custom_minimum_size = Vector2(70, 70)
 	emblem.visible = emblem.texture != null   # no empty gap before the title when the emblem is missing
@@ -116,7 +116,7 @@ func setup(world_node: Node) -> void:
 	_title.text = "DOMINION"
 	_title.theme_type_variation = "HeaderLabel"
 	_title.add_theme_font_size_override("font_size", 66)
-	_title.add_theme_color_override("font_color", Color("f1e3b4"))
+	_title.add_theme_color_override("font_color", UI.BRIGHT)
 	_title.add_theme_constant_override("outline_size", 2)
 	crest.add_child(_title)
 	_subtitle = Label.new()
@@ -229,6 +229,7 @@ func _layout(paused: bool) -> void:
 # ---------------------------------------------------------------- screens
 
 func open_main() -> void:
+	UI.set_level(2)
 	in_match = false
 	_show(true)
 	_layout(false)
@@ -246,8 +247,8 @@ func open_main() -> void:
 		last = ("%s  ·  %s" % [summary, slots[0].date]) if summary != "" else ("Resume \"%s\", saved %s." % [newest.capitalize(), slots[0].date])
 	var continue_button := _entry("Continue", last, "land", func(): load_game(newest))
 	continue_button.disabled = newest == ""
-	_entry("Load Game", ("%d saved campaign%s." % [slots.size(), "" if slots.size() == 1 else "s"]) if not slots.is_empty() else "Nothing saved yet: F5 saves during a match.", "research", open_load)
-	_entry("Settings", "Graphics, full screen, sound and scrolling.", "menu", open_settings)
+	_entry("Load Game", ("%d saved campaign%s." % [slots.size(), "" if slots.size() == 1 else "s"]) if not slots.is_empty() else "Nothing saved yet: F5 saves during a match.", "log", open_load)
+	_entry("Settings", "Graphics, full screen, sound and scrolling.", "cheats", open_settings)
 	_entry("Quit", "Leave for the desktop.", "quit", func(): world.get_tree().quit())
 	_show_dispatch()
 
@@ -869,7 +870,7 @@ func open_about() -> void:
 	report.custom_minimum_size = Vector2(240, 46)
 	_description("Writes a report (version, machine, match, last messages), copies it and opens the log folder.")
 	_section("Credits")
-	_description("Godot Engine (MIT). Art: Kenney, Quaternius, ambientCG, Poly Haven (public domain). Fonts: Cinzel, Fira Sans (SIL OFL). The rest is made for DOMINION. See THIRD-PARTY-NOTICES.txt.")
+	_description("Godot Engine (MIT). Art: Kenney, Quaternius, ambientCG, Poly Haven (public domain). Icons: game-icons.net by Lorc, Delapouite and others (CC BY 3.0). Fonts: Barlow Condensed, Fira Sans (SIL OFL). The rest is made for DOMINION. See THIRD-PARTY-NOTICES.txt.")
 	var foot := HBoxContainer.new()
 	_footer.show()
 	_footer.add_child(foot)
@@ -934,7 +935,7 @@ func open_settings() -> void:
 ## A setting as a card: its name and what it does on the left, the control on the right.
 func _setting(title: String, detail: String, control: Control) -> void:
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UI.box(UI.BG, Color("355257"), 1, 3, 14.0))
+	card.add_theme_stylebox_override("panel", UI.box(UI.BG, Color("3b4442"), 1, 3, 14.0))
 	_panel.add_child(card)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
@@ -1125,7 +1126,7 @@ func _settings_controls() -> void:
 		d.add_theme_color_override("font_color", UI.CREAM)
 		keys.add_child(d)
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UI.box(UI.BG, Color("355257"), 1, 3, 14.0))
+	card.add_theme_stylebox_override("panel", UI.box(UI.BG, Color("3b4442"), 1, 3, 14.0))
 	var col := VBoxContainer.new()
 	card.add_child(col)
 	var t := Label.new()
@@ -1361,16 +1362,22 @@ func _fit_card() -> void:
 func _heading(text: String) -> void:
 	_band.visible = text != ""
 	if text != "":
-		_band_title.text = UI.caps(text)
+		_band_title.text = text
+		_band_title.uppercase = true
 
 func _accent(_width: int) -> Array:
-	# Quiet navigation rests on the scenery; its underline becomes a jade
-	# ribbon under pointer or keyboard focus.
-	var normal := UI.plate(Color(0.041, 0.091, 0.100, 0.80), Color(0.029, 0.063, 0.070, 0.72), Color.TRANSPARENT, 14.0, Color.TRANSPARENT, Color(UI.TRIM, 0.45), 1)
-	var hover := UI.plate(Color("2e4e4f"), Color("142d2e"), UI.GOLD, 14.0)
+	var normal := UI.plate(Color(UI.PANEL_TOP, 0.86), Color(UI.PANEL_LOW, 0.80), UI.TRIM, 14.0)
+	var hover := UI.lit("border", 1.0, 2, 14.0, UI.KEY_TOP)
+	hover.border_width_left = 4
 	return [normal, hover]
 
-# A quiet serif menu entry; the primary action wears the sovereign seal.
+# The one to press first: edged in the level's colour.
+func _primary() -> StyleBoxFlat:
+	var s := UI.lit("border", 1.0, 2, 14.0, UI.KEY_TOP)
+	s.border_width_left = 6
+	return s
+
+# A menu entry in the heading face.
 func _button(text: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = "  " + text
@@ -1386,7 +1393,7 @@ func _button(text: String, action: Callable) -> Button:
 	b.add_theme_color_override("font_pressed_color", UI.BRIGHT)
 	b.add_theme_stylebox_override("focus", UI.box(Color.TRANSPARENT, UI.BRIGHT, 1, 8, 0.0))
 	if text in ["New Game", "Begin campaign", "Resume"]:
-		b.add_theme_stylebox_override("normal", UI.plate(Color("3d6469"), Color("244044"), UI.GOLD, 14.0))
+		b.add_theme_stylebox_override("normal", _primary())
 		b.icon = UI.icon("sovereign")
 		b.add_theme_constant_override("icon_max_width", 28)
 	b.pressed.connect(action)
@@ -1400,7 +1407,7 @@ func _entry(text: String, detail: String, icon_name: String, action: Callable, p
 	b.focus_mode = Control.FOCUS_ALL
 	b.tooltip_text = detail
 	var styles := _accent(4)
-	b.add_theme_stylebox_override("normal", UI.plate(Color("3d696e"), Color("244044"), UI.GOLD, 14.0, UI.LIFT, Color.TRANSPARENT, 0, 5, UI.GOLD, 4) if primary else styles[0])
+	b.add_theme_stylebox_override("normal", _primary() if primary else styles[0])
 	b.add_theme_stylebox_override("hover", styles[1])
 	b.add_theme_stylebox_override("pressed", styles[1])
 	b.add_theme_stylebox_override("focus", UI.box(Color.TRANSPARENT, UI.BRIGHT, 1, 8, 0.0))
@@ -1428,9 +1435,10 @@ func _entry(text: String, detail: String, icon_name: String, action: Callable, p
 	row.add_child(col)
 	var t := Label.new()
 	t.text = text
+	t.uppercase = true
 	t.add_theme_font_override("font", UI.serif())
 	t.add_theme_font_size_override("font_size", 22)
-	t.add_theme_color_override("font_color", Color("f1e3b4"))
+	t.add_theme_color_override("font_color", UI.BRIGHT)
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(t)
 	var d := Label.new()
@@ -1442,7 +1450,7 @@ func _entry(text: String, detail: String, icon_name: String, action: Callable, p
 	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(d)
 	b.focus_entered.connect(func(): t.add_theme_color_override("font_color", UI.BRIGHT))
-	b.focus_exited.connect(func(): t.add_theme_color_override("font_color", Color("f1e3b4")))
+	b.focus_exited.connect(func(): t.add_theme_color_override("font_color", UI.BRIGHT))
 	_panel.add_child(b)
 	return b
 

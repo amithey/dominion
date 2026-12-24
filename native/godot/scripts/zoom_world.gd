@@ -26,6 +26,7 @@ func _init(hud_node: Node) -> void:
 	desk = Panel_.new()
 	desk.name = "GovernmentDesk"
 	desk.width = 318.0
+	desk.tier = 2
 	desk.setup(hud, "The government", "cabinet")
 	matters = PanelContainer.new()
 	matters.name = "Matters"
@@ -52,8 +53,7 @@ func sync_desk(top: float, bottom: float) -> void:
 	var s: Dictionary = p.state[0]
 	var moods: Array = p.BLOCS.keys().map(func(b): return roundi(float(s.mood[b])))
 	if desk.stale([page, moods, roundi(s.capital), s.laws, s.budget, s.bill, open_role, open_law, s.ministers.keys().map(func(r): return [s.ministers[r].name, int(s.ministers[r].loyalty) / 5]), int(s.plot) / 5, s.rigged, s.delegate, int(float(s.next_vote) - world.game_time) / 10, roundi(p.budget_cost(0) * 10.0)]):
-		var tabs: HBoxContainer = desk.line(desk.rows, 3)
-		for k in PAGES: desk.button(tabs, PAGES[k], func(): page = k, "", "", page == k)
+		desk.tabs(desk.rows, PAGES.keys().map(func(k): return [k, PAGES[k], page == k, func(): page = k]))
 		match page:
 			"power": _power(p, s)
 			"cabinet": _cabinet(p, s)
@@ -174,8 +174,10 @@ func tabs(card: Node, id: int) -> void:
 	if asked_of != id:
 		asked = []
 		asked_of = id
-	var h: HBoxContainer = desk.line(card, 3)
-	for k in DOSSIER: _b(h, DOSSIER[k], func(): file = k, "", "", file == k)
+	desk.tabs(card, DOSSIER.keys().map(func(k): return [{"talk": "talk", "force": "demand", "press": "pressure", "spy": "secrets"}[k], DOSSIER[k], file == k, func():
+		file = k
+		world.world_view._signature = ""
+		world.world_view._tick = 0.0]))
 
 func _b(parent: Node, text: String, action: Callable, tip := "", reason := "", lit := false, colour := UI.TEXT) -> Button:
 	return desk.button(parent, text, func():
@@ -345,6 +347,11 @@ func sync_matters() -> void:
 		c.queue_free()
 	if list.is_empty(): desk.label(_matters_row, "Nothing waits on your desk. Choose a nation for its dossier.", 13, UI.MUTED)
 	for m in list:
-		var b: Button = desk.button(_matters_row, m[0], m[2], m[3], "", false, m[1])
+		var b: Button = desk.button(_matters_row, m[0], m[2], m[3], "", false, UI.BRIGHT)
 		b.clip_text = false
-		b.custom_minimum_size.y = 32
+		b.custom_minimum_size.y = 46
+		b.add_theme_font_size_override("font_size", 15)
+		for state in ["normal", "hover"]:
+			var look: StyleBoxFlat = UI.box(UI.KEY_LOW if state == "normal" else UI.KEY_TOP, m[1], 0, 2, 10.0)
+			look.border_width_left = 4   # red for what will not wait
+			b.add_theme_stylebox_override(state, look)

@@ -75,7 +75,7 @@ func _place() -> void:
 	strip.visible = free >= 56.0
 	if _card != null and free < 56.0:
 		_card.visible = false
-	var top := 134.0
+	var top := UI.TOP
 	column.anchor_left = 0.0
 	column.anchor_right = 0.0
 	column.anchor_top = 0.0
@@ -156,7 +156,9 @@ func _make_chip(e: Dictionary) -> PanelContainer:
 
 func _style(e: Dictionary) -> void:
 	var colour: Color = SEVERITY.get(e.sev, UI.GOLD)
-	var s := UI.box(Color(UI.INK, 0.94), colour, 2, 23, 0.0, 5)
+	var s := UI.box(Color(UI.PANEL_LOW, 0.97), UI.EDGE, 1, 2, 0.0, 4)
+	s.border_width_left = 4
+	s.border_color = colour
 	e.chip.add_theme_stylebox_override("panel", s)
 
 func _badge(e: Dictionary) -> void:
@@ -192,7 +194,8 @@ func _fill_card(e: Dictionary) -> void:
 	var title := Label.new()
 	title.text = TITLES.get(e.cat, "News") + ("   ×%d" % int(e.count) if int(e.count) > 1 else "")
 	title.add_theme_font_override("font", UI.serif(600))
-	title.add_theme_font_size_override("font_size", 15)
+	title.uppercase = true
+	title.add_theme_font_size_override("font_size", 17)
 	title.add_theme_color_override("font_color", UI.GOLD)
 	body.add_child(title)
 	var words := Label.new()

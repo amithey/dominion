@@ -12,7 +12,7 @@ var _elapsed := 0.0
 func setup(w: Node) -> void:
 	world = w
 	name = "ResourceSite"
-	position = Vector2(12, 120)
+	position = Vector2(UI.LEFT, UI.TOP)
 	custom_minimum_size.x = 410
 	z_index = 12
 	add_theme_stylebox_override("panel", UI.plate(UI.PANEL_TOP, UI.PANEL_LOW, UI.GOLD, 14.0, UI.LIFT, Color.TRANSPARENT, 0, 8))

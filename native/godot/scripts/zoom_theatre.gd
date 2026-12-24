@@ -7,6 +7,8 @@ const UI := preload("res://scripts/ui_theme.gd")
 const KEYS := {"attack": KEY_Q, "defend": KEY_E, "line": KEY_R, "encircle": KEY_F, "raid": KEY_C, "reserve": KEY_N, "withdraw": KEY_P}
 const LETTERS := {"attack": "Q", "defend": "E", "line": "R", "encircle": "F", "raid": "C", "reserve": "N", "withdraw": "P"}
 
+const ICONS := {"attack": "advance", "defend": "defend", "line": "line", "encircle": "encircle", "raid": "flank", "reserve": "rest", "withdraw": "retreat"}
+
 var hud: Node
 var world: Node
 var order_of_battle: PanelContainer
@@ -27,10 +29,12 @@ func _init(hud_node: Node) -> void:
 	order_of_battle = Panel_.new()
 	order_of_battle.name = "OrderOfBattle"
 	order_of_battle.width = 292.0
+	order_of_battle.tier = 1
 	order_of_battle.setup(hud, "Order of battle", "defence")
 	place = Panel_.new()
 	place.name = "PlaceCard"
 	place.width = 330.0
+	place.tier = 1
 	place.right = true
 	place.setup(hud, "Town", "diplomacy")
 	_build_table()
@@ -53,15 +57,10 @@ func _build_table() -> void:
 	column.add_child(row)
 	var orders: Dictionary = world.divisions.ORDERS
 	for kind in orders:
-		var b := Button.new()
+		var b := UI.tile(Button.new(), ICONS[kind], orders[kind][0], LETTERS[kind], Vector2(62, 58), 26)
 		b.name = "Order_" + kind
-		b.focus_mode = Control.FOCUS_NONE
 		b.toggle_mode = true
-		b.clip_text = true
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(62, 44)
-		b.add_theme_font_size_override("font_size", 12)
-		b.text = "%s\n%s" % [LETTERS[kind], orders[kind][0]]
 		b.tooltip_text = "%s (%s)" % [orders[kind][1], LETTERS[kind]]
 		b.pressed.connect(func(): press(kind))
 		row.add_child(b)

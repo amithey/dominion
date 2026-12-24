@@ -6,7 +6,7 @@ const Panel_ := preload("res://scripts/zoom_panel.gd")
 const UI := preload("res://scripts/ui_theme.gd")
 const KEYS := {"suppress": KEY_Q, "bound": KEY_E, "flank": KEY_F, "assault": KEY_R, "breach": KEY_C, "fire": KEY_N, "retreat": KEY_P}
 const LETTERS := {"suppress": "Q", "bound": "E", "flank": "F", "assault": "R", "breach": "C", "fire": "N", "retreat": "P"}
-const URGENT := [Color("aebcb6"), Color("f0d690"), Color("f1a35f"), Color("ff6b55")]
+const URGENT := [UI.MUTED, UI.GOLD, Color("f1a35f"), Color("ff6b55")]
 const SHOWN := 14
 
 var hud: Node
@@ -25,7 +25,7 @@ func _init(hud_node: Node) -> void:
 	world = hud.world
 	roster = Panel_.new()
 	roster.name = "BattleRoster"
-	roster.width = 232.0
+	roster.width = 268.0
 	roster.setup(hud, "Squads", "defence")
 	_build_bar()
 
@@ -50,18 +50,13 @@ func _build_bar() -> void:
 	column.add_child(row)
 	var drills: Dictionary = world.drills.DRILLS
 	for kind in drills.keys() + ["fire", "retreat"]:
-		var b := Button.new()
+		var b := UI.tile(Button.new(), kind, drills[kind][0] if drills.has(kind) else ("At will" if kind == "fire" else "Retreat"), LETTERS[kind], Vector2(62, 58), 26)
 		b.name = "Command_" + kind
-		b.focus_mode = Control.FOCUS_NONE
 		b.toggle_mode = drills.has(kind)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(62, 46)
-		b.clip_text = true
-		b.add_theme_font_size_override("font_size", 12)
-		b.text = "%s\n%s" % [LETTERS[kind], drills[kind][0] if drills.has(kind) else ("Fire at will" if kind == "fire" else "Retreat")]
 		b.tooltip_text = ("%s (%s)" % [drills[kind][1], LETTERS[kind]]) if drills.has(kind) else ("Rules of fire: at will, only when shot at, or an ambush at close range with a double first volley (N)" if kind == "fire" \
 			else "Full retreat: run to the nearest town, taking no orders on the way, and heal there for money (P)")
-		if kind == "retreat": b.add_theme_color_override("font_color", UI.BAD)
+		if kind == "retreat": UI.tile_look(b, true)
 		b.pressed.connect(func(): press(kind))
 		row.add_child(b)
 		_buttons[kind] = b
@@ -102,7 +97,8 @@ func sync_bar() -> void:
 		_buttons[kind].disabled = kind in ["assault", "breach"] and not men.any(func(u): return world.drills.foot(u))
 	if men.is_empty(): return
 	var mode := str(men[0].get("fire_mode", "free"))
-	_buttons.fire.text = "N\n%s" % world.drills.FIRE[mode]
+	_buttons.fire.text = world.drills.FIRE[mode]
+	_buttons.fire.icon = UI.icon("ambush" if mode == "ambush" else ("hold" if mode != "free" else "fire"))
 	var armed: String = str(world.order_mode).substr(6) if str(world.order_mode).begins_with("drill:") else ""
 	if armed != "": _hint.text = "%s: click the place. Right click or Esc cancels." % world.drills.DRILLS[armed][0]
 	else:
@@ -149,11 +145,18 @@ static func _place(m: Array, near: Vector3) -> float:
 
 func _row(u: Dictionary, state: Array) -> void:
 	var b: Button = roster.button(roster.rows, "", func(): pick(u), "%s: %s. Click to select, twice to go there." % [world.unit_defs.get(u.key, {}).get("name", u.key), str(state[0]).capitalize()], "", u.selected)
-	b.custom_minimum_size.y = 32
+	b.custom_minimum_size.y = 40
 	var row := HBoxContainer.new()
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(row)
+	var pic := TextureRect.new()
+	pic.custom_minimum_size = Vector2(38, 28)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud._set_portrait(pic, u.key)
+	row.add_child(pic)
 	var left := VBoxContainer.new()
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.add_theme_constant_override("separation", 0)

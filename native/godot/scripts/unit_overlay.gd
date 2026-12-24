@@ -26,7 +26,7 @@ func text_width(font: Font, text: String, size: int) -> float:
 
 func badge_style(selected: bool) -> StyleBoxFlat:
 	if not _badge_styles.has(selected):
-		_badge_styles[selected] = preload("res://scripts/ui_theme.gd").box(Color("183b3f"), Color("f0d690") if selected else Color("597c81"), 1, 4, 0.0, 2)
+		_badge_styles[selected] = preload("res://scripts/ui_theme.gd").box(Color("2b3130"), Color("f0d690") if selected else Color("505c5a"), 1, 4, 0.0, 2)
 	return _badge_styles[selected]
 
 func setup(world_node: Node) -> void:
@@ -156,10 +156,10 @@ func _construction(font: Font) -> void:
 		var width := text_width(font, text, 13) + 16.0
 		var box := Rect2(mark.at - Vector2(width * 0.5, 20), Vector2(width, 24))
 		var accent := Color("e89a78") if mark.status == "NEEDS WORKER" else Color("e8c66a")
-		draw_rect(box.grow(1), Color("0d1d1f"))
-		draw_rect(box, Color("193235"))
+		draw_rect(box.grow(1), Color("151818"))
+		draw_rect(box, Color("242928"))
 		draw_string(font, box.position + Vector2(8, 15), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, accent)
-		draw_rect(Rect2(box.position + Vector2(0, 21), Vector2(width, 3)), Color("374b4e"))
+		draw_rect(Rect2(box.position + Vector2(0, 21), Vector2(width, 3)), Color("353d3c"))
 		draw_rect(Rect2(box.position + Vector2(0, 21), Vector2(width * mark.progress, 3)), accent)
 
 const RING_FROM := 36.0       # a unit whose weapon reaches this far (metres) shows its range when selected
@@ -257,7 +257,7 @@ func _cargo(u: Dictionary, cam: Camera3D, view: Rect2, font: Font) -> void:
 	var width := text_width(font, text, 14) + 14.0 + figures * 9.0 + (4.0 if figures > 0 else 0.0)
 	var box := Rect2(p - Vector2(width * 0.5, 12), Vector2(width, 24))
 	var green := Color("3f9d5a") if not cargo.is_empty() else Color("637a7d")
-	draw_rect(box.grow(1), Color("0d1d1f"))
+	draw_rect(box.grow(1), Color("151818"))
 	draw_rect(box, Color(green, 0.92))
 	var x := box.position.x + 8.0
 	for i in range(figures):
@@ -318,7 +318,7 @@ func _garrisons(cam: Camera3D, view: Rect2, font: Font, grid: Dictionary) -> voi
 				var k: int = (cx + 64) * 4096 + cy + 64
 				if not grid.has(k): grid[k] = []
 				grid[k].append(box)
-		draw_rect(box.grow(1.0), Color("0d1d1f"))
+		draw_rect(box.grow(1.0), Color("151818"))
 		draw_rect(box, Color(0.20, 0.45, 0.34, 0.92))
 		_draw_label(font, text, 11, box.position + Vector2(6.0, 13.0), Color("f5ecd8"))
 

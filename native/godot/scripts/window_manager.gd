@@ -1,8 +1,10 @@
 extends Node
 ## Floating HUD windows keep their content, scroll and selection while dragged.
 ## Input continues outside the header, so releasing over the map never clicks it.
+const UI := preload("res://scripts/ui_theme.gd")
 const EDGE := 12.0
-const TOP := 56.0
+const TOP := UI.TOP
+const LEFT := UI.LEFT                 # the rail of screens stands left of this
 var windows: Dictionary = {}
 var positions: Dictionary = {}
 var obstacles: Array[Control] = []
@@ -79,7 +81,7 @@ func reflow(raw_panel) -> void:
 	var panel: Control = raw_panel
 	if not panel.visible: return
 	var view := get_viewport().get_visible_rect().size
-	var at := Vector2(clampf(panel.position.x, EDGE, maxf(EDGE, view.x - panel.size.x - EDGE)),
+	var at := Vector2(clampf(panel.position.x, LEFT, maxf(LEFT, view.x - panel.size.x - EDGE)),
 		clampf(panel.position.y, TOP, maxf(TOP, view.y - panel.size.y - EDGE)))
 	if not panel.position.is_equal_approx(at): _set_position(panel, at)
 	var id: String = str(panel.get_meta("window_id", ""))
@@ -110,11 +112,11 @@ func place_alert(raw_panel) -> void:
 			candidates.append(Vector2(rect.position.x - panel.size.x, rect.position.y))
 			candidates.append(Vector2(rect.position.x, rect.end.y))
 	for y in range(104, int(view.y), 48):
-		for x in range(12, int(view.x), 64): candidates.append(Vector2(x, y))
+		for x in range(int(LEFT), int(view.x), 64): candidates.append(Vector2(x, y))
 	var best := panel.position
 	var score := INF
 	for candidate in candidates:
-		var at := Vector2(clampf(candidate.x, EDGE, maxf(EDGE, view.x - panel.size.x - EDGE)), clampf(candidate.y, TOP, maxf(TOP, view.y - panel.size.y - EDGE)))
+		var at := Vector2(clampf(candidate.x, LEFT, maxf(LEFT, view.x - panel.size.x - EDGE)), clampf(candidate.y, TOP, maxf(TOP, view.y - panel.size.y - EDGE)))
 		var rect := Rect2(at, panel.size)
 		var overlap := 0.0
 		for block in blockers:
