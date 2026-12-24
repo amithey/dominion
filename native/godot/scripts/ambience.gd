@@ -438,32 +438,35 @@ func _setup_soundscape() -> void:
 	_city_player.bus = "Cities"
 	_city_player.volume_db = -80.0
 	add_child(_city_player)
-	if _city_player.stream != null:
-		_city_player.play()
 
 	_crisis_player = AudioStreamPlayer.new()
 	_crisis_player.stream = _load_amb_stream("res://audio/amb_battle.wav")
 	_crisis_player.bus = bus
 	_crisis_player.volume_db = -80.0
 	add_child(_crisis_player)
-	if _crisis_player.stream != null:
-		_crisis_player.play()
 
 	_strat_player = AudioStreamPlayer.new()
 	_strat_player.stream = _load_amb_stream("res://audio/amb_war_room.wav")
 	_strat_player.bus = bus
 	_strat_player.volume_db = -80.0
 	add_child(_strat_player)
-	if _strat_player.stream != null:
-		_strat_player.play()
 
 	_nature_player = AudioStreamPlayer.new()
 	_nature_player.stream = _load_amb_stream("res://audio/amb_nature.wav")
 	_nature_player.bus = "Environment"
 	_nature_player.volume_db = -80.0
 	add_child(_nature_player)
-	if _nature_player.stream != null:
-		_nature_player.play()
+
+# Release silent loops instead of decoding all four beds at every zoom level.
+func _bed(player: AudioStreamPlayer, weight: float, db: float) -> void:
+	if player.stream == null:
+		return
+	var level := linear_to_db(maxf(0.0001, weight)) + db
+	player.volume_db = maxf(-80.0, level)
+	if player.playing and level < -66.0:
+		player.stop()
+	elif not player.playing and level > -57.0:
+		player.play(fmod(float(w.game_time), player.stream.get_length()))
 
 func _update_soundscape(delta: float) -> void:
 	if w == null or _city_player == null or w.get("cam_dist") == null:
@@ -490,8 +493,10 @@ func _update_soundscape(delta: float) -> void:
 	var war_tension := float(w.audio._war_tension) if w.get("audio") != null else 0.0
 	var city_density := clampf(float(_near_buildings) / 4.0, 0.0, 1.0)
 	var want_city := zoom_close * city_density * (1.0 - clampf(float(_near_fires) * 0.5, 0.0, 0.7))
-	var want_nature := zoom_close * (1.0 - city_density * 0.85) * (1.0 - battle_mix * 0.85) * (1.0 - winter * snow_factor * 0.6)
-	var want_crisis := maxf(zoom_close * clampf(float(_near_fires), 0.0, 1.0), maxf(battle_mix * 0.85, war_tension * 0.25))
+	var nature_site := 0.0 if w.is_water(focus, 0) else 1.0 - dusk * 0.9
+	var want_nature := zoom_close * nature_site * (1.0 - city_density * 0.85) * (1.0 - winter * snow_factor * 0.6)
+	var local_battle: float = w.audio.mix.combat
+	var want_crisis := maxf(zoom_close * clampf(float(_near_fires), 0.0, 1.0), maxf(battle_mix * local_battle, war_tension * zoom_far * 0.25))
 	var want_strat := zoom_far
 
 	_city_mix = move_toward(_city_mix, want_city, delta * 1.2)
@@ -499,8 +504,8 @@ func _update_soundscape(delta: float) -> void:
 	_crisis_mix = move_toward(_crisis_mix, want_crisis, delta * 1.2)
 	_strat_mix = move_toward(_strat_mix, want_strat, delta * 1.2)
 
-	_city_player.volume_db = linear_to_db(maxf(0.0001, _city_mix * db_to_linear(-16.0)))
-	if _nature_player != null:
-		_nature_player.volume_db = linear_to_db(maxf(0.0001, _nature_mix * db_to_linear(-17.0)))
-	_crisis_player.volume_db = linear_to_db(maxf(0.0001, _crisis_mix * db_to_linear(-15.0)))
-	_strat_player.volume_db = linear_to_db(maxf(0.0001, _strat_mix * db_to_linear(-22.0)))
+	var mask = w.audio.mix
+	_bed(_city_player, _city_mix, -16.0 - mask.reduction("Cities"))
+	_bed(_nature_player, _nature_mix, -17.0 - mask.reduction("Wildlife"))
+	_bed(_crisis_player, _crisis_mix, -15.0 - mask.reduction("Battle"))
+	_bed(_strat_player, _strat_mix, -22.0 - mask.reduction("Battle"))
