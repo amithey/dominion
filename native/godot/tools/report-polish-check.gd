@@ -150,7 +150,7 @@ func run() -> void:
 	screen.hide()
 	# Sound responds to nearby combat, fades in real time and respects buses.
 	var audio: Node = w.audio
-	check(audio._battle_music.stream is AudioStreamWAV and is_equal_approx(audio._battle_music.stream.get_length(), 48.0), "Original battle cue is a complete 48-second track")
+	check(audio._battle_music.stream is AudioStreamWAV and audio._battle_music.stream == audio.scene_mix.bank.frontier and is_equal_approx(audio._battle_music.stream.get_length(), 24.0), "The adaptive score's battle cue is a complete 24-second loop")
 	check(audio._battle_music.stream.loop_mode == AudioStreamWAV.LOOP_FORWARD, "Battle music loops rather than stopping after one play")
 	check(audio._music.bus == "Music" and audio._battle_music.bus == "Music" and audio._feedback.bus == "Interface", "Music and diplomacy obey their own settings channels")
 	audio._battle_hold = 0.0; audio._battle_mix = 0.0
@@ -164,6 +164,7 @@ func run() -> void:
 		audio._process(3.0 * speed)
 		check(is_equal_approx(audio._battle_mix, 0.5), "Music crossfade uses real time at scale %.2f" % speed)
 	Engine.time_scale = scale
+	audio._war_tension = 0.0; audio._war_target = 0.0; audio.scene_mix.duck = 0.0   # (a war among the rivals, or a voice, turns the theme down too)
 	audio._battle_hold = 0.0; audio._battle_mix = 1.0; audio._process(6.0 * scale)
 	check(is_zero_approx(audio._battle_mix) and audio._music.volume_db > -10.0, "Peaceful theme returns after combat ends")
 	var bus := AudioServer.get_bus_index("Music")

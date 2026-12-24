@@ -6,7 +6,7 @@ DOMINION is a real-time strategy game of nations for Windows: cities, supply, re
 It is built with Godot 4.7 in `native/godot`. Steam is the intended distribution target; this repository does not claim a
 published Steam release.
 
-**Current version: 1.0.10 ALPHA.** Playable start to finish, but little tested: expect rough edges.
+**Current version: 1.1.0 ALPHA.** Playable start to finish, but little tested: expect rough edges.
 
 ## Play
 
@@ -20,24 +20,24 @@ victory or defeat. If something goes wrong, use **Report a problem** (About, Esc
 
 From a source checkout on Windows, double-click `Start-Game.bat`, or run `dist/DOMINION.exe` after a release build.
 
-## What is new in 1.0.10 ALPHA
+## What is new in 1.1.0 ALPHA
 
-- **Stability & save/load safety:** fixed freed-node crashes when saving or stepping carrier/airbase flight logic after
-  a parent carrier or base is destroyed; fixed save-restore `game_time` ordering and full naval-navigation / cache reset
-  on `clear_match()`.
-- **Gameplay, AI & missile fixes:** anti-radiation missiles now lock only onto hostile emitters (never neutral/allied
-  SAMs), detect `shortRangeSAM`/`counterBatteryRadar`/`ewVehicle`, and silence surviving emitters for 30 s; rival AI
-  respects Era 1–5 research/programme gates instead of unlocking future units at Regional tech, while fielding its full
-  combat roster.
-- **Visual-dynamics & physics fidelity:** bound and synced `Turret_LOD1` and `Radar_LOD1` across all 803 unit models so
-  turrets and radars articulate smoothly at default RTS camera zoom; fixed `orca` XLUUV submergence and removed surface
-  foam wakes on submarines; restored authored gun rest pitch, aircraft land crash `Wreck` swaps and sea sinking, carrier
-  return roll leveling, rotorcraft/tracked audio mapping, and `game_time`-locked soft-pause determinism.
-- **Blender 5.2 3D assets (45 models):** repaired 20 drone/UAV `.glb` models (removed corrupt orphan GLTF nodes and
-  oversized hubs swallowing small propellers) and added 25 new `.glb` models covering `supplyTruck` (10 national trucks),
-  `raider` (B-21), `sixthGen` (6 fighters), `wingman` (4 CCAs), `orca` (2 XLUUVs), and `railgunShip` (2 warships).
-- **Performance & cleanup:** pooled selection rings, cached shadow meshes, repaired LOD0 distance culling, cached
-  operating-cost lookups, skipped dead `.glb` material overrides, and cleaned up unreachable code across 8 scripts.
+- **From one soldier to the whole world:** the mouse wheel (or `Z`) runs without a break from a single battle to a
+  political world map, with army counters that take orders, nation plates, and a World Affairs panel for talks, treaties
+  and war. New map: The Old World, 2,400 m with 13 starts from London to Tokyo.
+- **Buildings break where they are hit:** holes, cracks, falling pieces, smoke and fire at the place of impact, collapse
+  into rubble, and repairs that close the holes. New explosions, craters and debris.
+- **Construction sites:** plans, excavation, scaffolding and a crane; turn a building while placing it, drag defence
+  lines, and send workers to repair together.
+- **Smarter soldiers and more command:** cover, pinning, rescue of the wounded and surrender; unit groups, routes, smoke,
+  falling back, armour facing and broken tracks.
+- **Supply lorries** to escort and ambush in wartime, and two new match types: **Defence** and **Front line**.
+- **A new look:** camouflage, wear and mud on vehicles, rebuilt soldiers, lasting tracks, real tree crowns, tall-grass
+  fields, whole snow and warmer light.
+- **Living Earth and sound:** climate-aware land, changing weather, wildlife, photo mode, an adaptive score, and nearby
+  sounds given priority.
+- **Fixes:** workers no longer stick beside parked vehicles, wheels no longer sink into the ground, howitzers and rocket
+  launchers fire from the turret, and rival aircraft without a base run out of fuel.
 
 Earlier versions are described in [native/README.md](native/README.md) and on the
 [releases page](https://github.com/amithey/dominion/releases).
@@ -54,7 +54,8 @@ and implementation details.
   headless Godot on six parallel Windows machines for every push to `main` and every pull request.
 - Release build: `native/build-windows.ps1` builds the committed source and the installer; `native/verify-release.ps1`
   checks the result. Each release bumps the version in `native/godot/project.godot`, `native/godot/export_presets.cfg`
-  and `native/godot/tools/alpha-check.gd`.
+  and `native/godot/tools/alpha-check.gd`, and adds `native/release-notes/<version>.md`. The **Release build** workflow
+  ([release.yml](.github/workflows/release.yml), run by hand) does the same on GitHub and leaves a draft pre-release.
 - Latest audit: [FIXES-AUDIT-2026-11-18.md](native/FIXES-AUDIT-2026-11-18.md) (earlier: [customer review round 5](native/CUSTOMER-REVIEW-ROUND-5-2026-10-30.md),
   [1.0 alpha report](native/ALPHA-1.0-REPORT.md)).
 

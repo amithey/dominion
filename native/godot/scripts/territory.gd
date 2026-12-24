@@ -602,6 +602,17 @@ func tick() -> void:
 		draw_fill()  # borders are always on the map; the fill shows in the territory view
 	changed.emit()
 
+## The world view (world_view.gd) washes the land in its owners' colours too, whatever window is open.
+var world_view := false
+func set_world_view(on: bool) -> void:
+	if on == world_view:
+		return
+	world_view = on
+	for node in [world.terrain_node, world.sea_node]:
+		var mat: ShaderMaterial = node.material_override as ShaderMaterial if node != null else null
+		if mat != null:
+			mat.set_shader_parameter("show_territory", show_borders or world_view)
+
 func set_visible_borders(on: bool) -> void:
 	show_borders = on
 	draw_fill()
@@ -643,7 +654,7 @@ func draw_fill() -> void:
 		mat.set_shader_parameter("territory_tex", tex)
 		mat.set_shader_parameter("hex_radius", hex)
 		mat.set_shader_parameter("hex_grid", Vector4(c0, r0, cols, rows))
-		mat.set_shader_parameter("show_territory", show_borders)
+		mat.set_shader_parameter("show_territory", show_borders or world_view)
 		mat.set_shader_parameter("show_borders", true)
 	var sea := float(world.map.seaLevel)
 	for label in _labels:
@@ -662,6 +673,7 @@ func draw_fill() -> void:
 		label.no_depth_test = true
 		label.modulate = Color(world.map.nations[o].color).lightened(0.35)
 		label.outline_size = 12
+		label.layers = 1 << 19   # (the world view writes the names itself)
 		label.outline_modulate = Color(0.05, 0.08, 0.1, 0.85)
 		label.position = at
 		label.visible = show_borders

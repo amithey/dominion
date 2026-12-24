@@ -113,9 +113,10 @@ func capture() -> Dictionary:
 			continue
 		building_ids[b.node] = buildings.size()
 		buildings.append({
-			"key": b.key, "owner": b.owner, "pos": _v(b.root.position), "built": b.built,
+			"key": b.key, "owner": b.owner, "pos": _v(b.root.position), "built": b.built, "turn": int(b.get("turn", 0)),
 			"local_improvement": b.get("local_improvement", ""),
 			"rally_point": _v(b.rally_point) if b.has("rally_point") else null,
+			"wounds": world.wounds.state(b) if world.wounds != null else [], "wound_deficit": float(b.get("wound_deficit", 0.0)),
 			"progress": b.progress, "hp": b.hp, "queue": b.queue, "queue_prog": b.queue_prog,
 			"queue_costs": b.get("queue_costs", []).duplicate(true),
 			"disabled_until": b.get("disabled_until", 0.0), "intercept_ready": b.get("intercept_ready", 0.0), "aa_reload": b.get("aa_reload", 0.0),
@@ -125,11 +126,11 @@ func capture() -> Dictionary:
 		})
 	var unit_ids := {}
 	for u in world.units:
-		if not u.dead:
+		if not u.dead and not u.has("convoy"):   # (supply lorries: convoys.gd saves its own)
 			unit_ids[u.node] = unit_ids.size()
 	var units := []
 	for u in world.units:
-		if u.dead:
+		if u.dead or u.has("convoy"):
 			continue
 		var orders := {}
 		if u.get("forced", false) and u.get("enemy") != null and not u.enemy.dead:
@@ -139,6 +140,8 @@ func capture() -> Dictionary:
 				orders.enemy_unit = unit_ids[u.enemy.node]
 		if u.get("build_site") != null and not u.build_site.dead:
 			orders.site = building_ids.get(u.build_site.node, -1)
+		if u.get("repair_site") != null and not u.repair_site.dead:
+			orders.mending = building_ids.get(u.repair_site.node, -1)
 		for job in u.get("build_queue", []):
 			if not job.dead and building_ids.has(job.node):
 				orders.get_or_add("jobs", []).append(building_ids[job.node])
@@ -181,7 +184,8 @@ func capture() -> Dictionary:
 			"ground_attack": _v(u.ground_attack) if u.has("ground_attack") else null,
 			"repairing":u.get("repairing",false), "last_hit":u.get("last_hit",-100.0),
 			"disabled_until": u.get("disabled_until", 0.0), "intercept_ready": u.get("intercept_ready", 0.0),
-			"xp": u.get("xp", 0.0),
+			"xp": u.get("xp", 0.0), "group": u.get("group", 0), "track_left": u.get("track_left", 0.0), "wave": u.get("wave", 0),
+			"legs": u.get("legs", []).map(func(l): return {"at": _v(l.at), "attack": l.attack}),
 			"cargo": u.get("cargo", []).duplicate(true),   # troops aboard a helicopter (airlift.gd)
 			"wing": _wing_of(u),   # an aircraft carrier's air wing (war_tools.gd)
 			"carrier_at": _v(u.carrier.node.position) if u.get("carrier") != null and not u.carrier.dead and is_instance_valid(u.carrier.get("node")) else null,   # the carrier an aircraft of its wing flies for
@@ -233,6 +237,9 @@ func capture() -> Dictionary:
 		"war_tools": preload("res://scripts/war_tools.gd").capture(world),   # minefields
 		"homefront": world.homefront.capture() if world.get("homefront") != null else {},
 		"fortifications": world.fortifications.export_state() if world.get("fortifications") != null else [],
+		"modes": world.modes.capture() if world.get("modes") != null else {},   # waves, sectors
+		"convoys": world.convoys.capture() if world.get("convoys") != null else {},   # town stores, supply lorries, their guards
+		"soldiers": world.soldiers.capture() if world.get("soldiers") != null else {},   # the wounded, prisoners
 		"power_effects": world.power_effects.duplicate(true),   # sanctions, export controls, a closed strait
 	}
 
@@ -429,7 +436,7 @@ func restore(data: Dictionary) -> void:
 	world.economy.operating_notices.clear()
 	# Buildings, then their districts' streets and the walk grid.
 	for s in data.buildings:
-		var b: Dictionary = world.place_building(s.key, _p(s.pos), int(s.owner), bool(s.built))
+		var b: Dictionary = world.place_building(s.key, _p(s.pos), int(s.owner), bool(s.built), int(s.get("turn", 0)))
 		world.economy.civil.apply_improvement(b, str(s.get("local_improvement", "")))
 		b.hp = float(s.hp)
 		if str(s.get("reconstruction_tag", "")) != "": b.reconstruction_tag = s.reconstruction_tag
@@ -448,8 +455,10 @@ func restore(data: Dictionary) -> void:
 		b.fire = float(s.get("fire", 0.0))
 		b.fire_by = int(s.get("fire_by", -1))
 		if not b.built and b.has("full_scale_y"):
-			b.model.scale.y = b.full_scale_y * lerpf(0.06, 1.0, b.progress)
+			pass  # (construction.gd shows how far it has come)
 		elif b.built:
+			if world.wounds != null and s.get("wounds") is Array:
+				world.wounds.restore(b, s.wounds, float(s.get("wound_deficit", 0.0)))   # its holes, where they were
 			preload("res://scripts/building_fires.gd").restore_building(world, b)
 	# Roads and railways.
 	for e in data.edges:
@@ -480,6 +489,14 @@ func restore(data: Dictionary) -> void:
 		if float(s.get("xp", 0.0)) > 0.0:
 			world.Vet.set_xp(u, float(s.xp))
 		u.cargo = Array(s.get("cargo", [])).duplicate(true)
+		if int(s.get("group", 0)) > 0:
+			u.group = int(s.group)
+		if int(s.get("wave", 0)) > 0:
+			u.wave = int(s.wave)   # an attacker of a defence match (game_modes.gd)
+		if float(s.get("track_left", 0.0)) > 0.0:
+			u.track_left = float(s.track_left)
+		if not (s.get("legs", []) as Array).is_empty():
+			u.legs = (s.legs as Array).map(func(l): return {"at": _p(l.at), "attack": bool(l.attack)})
 		u.repairing = s.get("repairing",false)
 		u.last_hit = float(s.get("last_hit",-100.0))
 		for timer in ["disabled_until", "intercept_ready"]:
@@ -551,6 +568,9 @@ func restore(data: Dictionary) -> void:
 		var site := int(orders.get("site", -1))
 		if site >= 0 and site < world.buildings.size():
 			cu.build_site = world.buildings[site]
+		var mending := int(orders.get("mending", -1))
+		if mending >= 0 and mending < world.buildings.size():
+			cu.repair_site = world.buildings[mending]
 		cu.build_queue = []
 		for job in orders.get("jobs", []):
 			if int(job) >= 0 and int(job) < world.buildings.size():
@@ -641,6 +661,17 @@ func restore(data: Dictionary) -> void:
 		world.fortifications.setup(world)
 	world.fortifications.import_state(data.get("fortifications", []))
 	preload("res://scripts/war_tools.gd").restore(world, data.get("war_tools", {}))
+	if world.get("soldiers") == null:
+		world.soldiers = preload("res://scripts/soldiers.gd").new(world)
+	world.soldiers.restore(data.get("soldiers", {}))
+	if world.get("modes") == null:
+		world.modes = preload("res://scripts/game_modes.gd").new(world)
+	world.modes.restore(data.get("modes", {}))
+	if world.get("convoys") == null:
+		world.convoys = preload("res://scripts/convoys.gd").new(world)
+	world.convoys.restore(data.get("convoys", {}))
+	if world.get("field_command") == null:
+		world.field_command = preload("res://scripts/field_command.gd").new(world)
 	if world.get("homefront") != null:
 		world.homefront.restore(data.get("homefront", {}))
 	if world.get("sitrep") != null and world.sitrep != null:

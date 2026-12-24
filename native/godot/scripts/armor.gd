@@ -70,7 +70,7 @@ func material_for(owner: int) -> ShaderMaterial:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/vehicle.gdshader")
 		m.set_shader_parameter("noise_tex", world.noise_texture)
-		m.set_shader_parameter("paint", world.VEHICLE_PAINT[owner % world.VEHICLE_PAINT.size()])
+		preload("res://scripts/field_finish.gd").dress(m, world, owner)
 		m.set_shader_parameter("team", Color(world.map.nations[owner].color) if owner < world.map.nations.size() else Color.WHITE)
 		m.set_shader_parameter("vertex_tone", true)
 		_materials[owner] = m

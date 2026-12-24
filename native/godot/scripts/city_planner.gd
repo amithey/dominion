@@ -206,7 +206,7 @@ static func order_of(w: Node, owner: int) -> Dictionary:
 	return {"districts": total, "zoned": float(inside) / maxf(total, 1), "off_axis": off_axis / maxf(total, 1), "rows": float(even_rows) / maxf(total, 1)}
 
 ## How compact a nation's towns are (the test and the inspector): the average ring distance of its
-## districts from the nearest town centre, the gaps (free hexes with five or six of its districts around
+## districts from the nearest town centre, the gaps (free plots with five or six of its districts around
 ## them) and the share that are lone arms (touching one district or none, away from a town centre).
 static func compactness(w: Node, owner: int) -> Dictionary:
 	var towns: Array = w.buildings.filter(func(b): return b.owner == owner and not b.dead and b.key in TOWNS)
@@ -232,12 +232,13 @@ static func compactness(w: Node, owner: int) -> Dictionary:
 		var d := 99
 		for c in centres: d = mini(d, ring(hex, c))
 		ring_sum += d
-		if n <= 1: arms += 1
+		if n <= 1 and d > 1: arms += 1   # (the first plots beside a new town centre are its start, not an arm)
 	var holes := 0
 	for hex in free:
 		var around := 0
 		for step in w.logistics.DIRECTIONS:
 			var near = w.district_hex.get(hex + step)
 			if near != null and not near.dead and near.owner == owner: around += 1
-		if around >= 5: holes += 1
+		# (a street or a slope too steep to build on is no gap: nothing could stand there)
+		if around >= 5 and w.site_problem("cottage", w.logistics.hex_center(hex), owner) == "": holes += 1
 	return {"districts": total, "mean_ring": float(ring_sum) / maxf(total, 1), "holes": holes, "arms": float(arms) / maxf(total, 1)}

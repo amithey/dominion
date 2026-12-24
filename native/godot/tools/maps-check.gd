@@ -4,13 +4,13 @@ extends SceneTree
 ## and gold lie near each capital, and warships start at sea. With a window,
 ## saves an overview of each map (build/map-<key>.png).
 var errors: Array[String] = []
-const MAPS := ["small", "bastion_isle", "twin", "archipelago", "continent", "island", "frontier", "highlands", "twin_bays", "inland_sea", "crown", "great_lakes", "pangaea", "grand_basin", "ten_isles", "fractal", "continents_plus", "middle_east", "europe", "east_asia", "strait", "atolls", "steppe", "rivers", "gulf", "red_sea"]
+const MAPS := ["small", "bastion_isle", "twin", "archipelago", "continent", "island", "frontier", "highlands", "twin_bays", "inland_sea", "crown", "great_lakes", "pangaea", "grand_basin", "ten_isles", "fractal", "continents_plus", "middle_east", "europe", "east_asia", "strait", "atolls", "steppe", "rivers", "gulf", "red_sea", "old_world"]
 func _initialize() -> void: call_deferred("run")
 func check(ok: bool, label: String) -> void:
 	print("ok " if ok else "FAIL ", label)
 	if not ok: errors.append(label)
 func run() -> void:
-	for key in MAPS:
+	for key in (MAPS if OS.get_cmdline_user_args().is_empty() else Array(OS.get_cmdline_user_args())):   # (or only the maps named)
 		set_meta("match_config", {"map": key, "players": 4, "nation": 0, "style": "standard"})
 		change_scene_to_file("res://world.tscn")
 		var w: Node = null
@@ -29,7 +29,7 @@ func run() -> void:
 		w.menu._root.hide()
 		for i in range(20):
 			await physics_frame  # the navigation map takes in the towns' closed cells
-		check(int(w.map.mapSize) == ({"small": 440, "bastion_isle": 560, "twin": 720, "archipelago": 800, "continent": 960, "frontier": 1120, "inland_sea": 1280, "crown": 1440, "highlands": 1040, "twin_bays": 1080, "great_lakes": 1520, "pangaea": 1680, "grand_basin": 1640, "ten_isles": 1760, "fractal": 1280, "continents_plus": 1600, "middle_east": 1600, "europe": 1760, "east_asia": 1760, "strait": 1400, "atolls": 1600, "steppe": 1440, "rivers": 1280, "gulf": 1600, "red_sea": 1600}.get(key, 640)), "%s has its size" % key)
+		check(int(w.map.mapSize) == ({"small": 440, "bastion_isle": 560, "twin": 720, "archipelago": 800, "continent": 960, "frontier": 1120, "inland_sea": 1280, "crown": 1440, "highlands": 1040, "twin_bays": 1080, "great_lakes": 1520, "pangaea": 1680, "grand_basin": 1640, "ten_isles": 1760, "fractal": 1280, "continents_plus": 1600, "middle_east": 1600, "europe": 1760, "east_asia": 1760, "strait": 1400, "atolls": 1600, "steppe": 1440, "rivers": 1280, "gulf": 1600, "red_sea": 1600, "old_world": 2400}.get(key, 640)), "%s has its size" % key)
 		var hqs: Array = w.buildings.filter(func(b): return b.key == "hq")
 		check(hqs.size() == 4 and hqs.all(func(b): return w.height_at(b.root.position.x, b.root.position.z) > 1.0), "%s: four capitals on dry land" % key)
 		var mine: Vector3 = hqs.filter(func(b): return b.owner == 0)[0].root.position

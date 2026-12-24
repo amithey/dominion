@@ -65,86 +65,164 @@ def ellipsoid(m, role, c, rx_, ry_, rz_, tint=(1, 1, 1), seg=2):
     bm.free()
 
 
+def smooth(a, b, x):
+    t = min(1.0, max(0.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+def torso_weights(p):
+    """The trunk bends between the hips, the small of the back and the chest."""
+    y = p[1]
+    up = smooth(1.0, 1.12, y)
+    top = smooth(1.24, 1.38, y)
+    return {"hips": 1.0 - up, "spine": up * (1.0 - top), "chest": up * top}
+
+
+def arm_weights(side):
+    def f(p):
+        elbow = smooth(1.225, 1.135, p[1])
+        cap = smooth(1.42, 1.5, p[1]) * 0.45
+        return {"upperarm_" + side: (1.0 - elbow) * (1.0 - cap), "chest": (1.0 - elbow) * cap, "forearm_" + side: elbow}
+    return f
+
+
+def leg_weights(side):
+    def f(p):
+        knee = smooth(0.585, 0.475, p[1])
+        hip = smooth(0.88, 0.99, p[1]) * 0.6
+        return {"thigh_" + side: (1.0 - knee) * (1.0 - hip), "hips": (1.0 - knee) * hip, "shin_" + side: knee}
+    return f
+
+
+HEAD_DROP = -0.038                    # the head sits down into the collar, as under a helmet and body armour
+
+
 def body(m, kind):
+    """A man in field dress: loose cloth lofted over the limbs and skinned smoothly over the joints, armour and pouches strapped on."""
     k = KIND[kind]
     uni = k.get("uniform", "uniform")
     pants = k.get("pants", "pants")
+    vest = k.get("vest", True)
+    soldier = kind != "worker"
+    # The trunk: the smock hangs a little over the belt.
+    m.sleeve(uni, [(0, 0.93, 0, 0.172, 0.122), (0, 0.985, 0, 0.183, 0.132), (0, 1.04, 0, 0.172, 0.122), (0, 1.12, 0, 0.17, 0.117),
+                   (0, 1.21, 0, 0.18, 0.12), (0, 1.3, 0, 0.193, 0.125), (0, 1.385, 0, 0.2, 0.126), (0, 1.45, -0.004, 0.196, 0.118),
+                   (0, 1.5, -0.008, 0.158, 0.1), (0, 1.545, -0.008, 0.1, 0.082), (0, 1.58, -0.002, 0.078, 0.076)],
+             torso_weights, 18, 0.009, 13.0, power=2.35)
+    m.sleeve(pants, [(0, 0.85, 0, 0.12, 0.095), (0, 0.9, 0, 0.17, 0.118), (0, 0.97, 0, 0.17, 0.118)], lambda p: {"hips": 1.0}, 16, 0.004)
     m.bone = "hips"
-    m.hull(pants, [(-0.165, 0.9, -0.105), (0.165, 0.9, -0.105), (-0.165, 0.9, 0.105), (0.165, 0.9, 0.105),
-                   (-0.17, 1.08, -0.11), (0.17, 1.08, -0.11), (-0.17, 1.08, 0.11), (0.17, 1.08, 0.11)])
-    m.box("gear", (-0.18, 1.0, -0.12), (0.18, 1.06, 0.12), bevel=0.012, seg=1)                          # the belt
-    m.box("metal", (-0.025, 1.005, 0.118), (0.025, 1.055, 0.128))                                       # the buckle
-    m.bone = "spine"
-    m.hull(uni, [(-0.165, 1.05, -0.105), (0.165, 1.05, -0.105), (-0.165, 1.05, 0.105), (0.165, 1.05, 0.105),
-                 (-0.185, 1.33, -0.115), (0.185, 1.33, -0.115), (-0.185, 1.33, 0.115), (0.185, 1.33, 0.115)])
+    m.sleeve("gear", [(0, 1.0, 0, 0.184, 0.134), (0, 1.045, 0, 0.18, 0.13)], lambda p: {"hips": 1.0}, 18, power=2.35)    # the belt
+    m.box("metal", (-0.022, 1.004, 0.13), (0.022, 1.042, 0.139), bevel=0.004, seg=1)
+    if soldier:
+        for sx, z in ((-0.15, 0.085), (0.15, 0.085), (0.175, -0.05), (-0.09, -0.13), (0.06, -0.13)):
+            m.box("gear", (sx - 0.042, 0.915, z - 0.035), (sx + 0.042, 1.025, z + 0.035), bevel=0.014, seg=1, tint=(0.86, 0.86, 0.86))   # belt pouches
+        m.box("dark", (-0.215, 0.87, -0.03), (-0.17, 1.02, 0.05), bevel=0.01, seg=1)                     # the holster
     m.bone = "chest"
-    m.hull(uni, [(-0.185, 1.3, -0.115), (0.185, 1.3, -0.115), (-0.185, 1.3, 0.115), (0.185, 1.3, 0.115),
-                 (-0.225, 1.5, -0.12), (0.225, 1.5, -0.12), (-0.225, 1.5, 0.12), (0.225, 1.5, 0.12),
-                 (-0.15, 1.555, -0.09), (0.15, 1.555, -0.09), (-0.15, 1.555, 0.1), (0.15, 1.555, 0.1)])
-    if k.get("vest", True):
-        m.hull(k.get("vest_role", "gear"), [(-0.2, 1.31, 0.1), (0.2, 1.31, 0.1), (-0.2, 1.31, 0.165), (0.2, 1.31, 0.165),
-                                            (-0.23, 1.5, 0.11), (0.23, 1.5, 0.11), (-0.22, 1.5, 0.165), (0.22, 1.5, 0.165)])   # plate carrier
-        for sx in (-0.12, 0.0, 0.12):
-            m.box("gear", (sx - 0.045, 1.33, 0.16), (sx + 0.045, 1.45, 0.205), bevel=0.012, seg=1, tint=(0.8, 0.8, 0.8))   # magazine pouches
-        m.hull("gear", [(-0.2, 1.31, -0.165), (0.2, 1.31, -0.165), (-0.2, 1.31, -0.1), (0.2, 1.31, -0.1),
-                        (-0.22, 1.5, -0.165), (0.22, 1.5, -0.165), (-0.22, 1.5, -0.1), (0.22, 1.5, -0.1)])                     # back plate
+    if vest:
+        vr = k.get("vest_role", "gear")
+        V = lambda p: {"spine": 1.0 - smooth(1.22, 1.32, p[1]), "chest": smooth(1.22, 1.32, p[1])}
+        m.sleeve(vr, [(0, 1.15, 0.006, 0.197, 0.15), (0, 1.18, 0.006, 0.208, 0.16), (0, 1.32, 0.004, 0.214, 0.163), (0, 1.4, 0.002, 0.19, 0.16),
+                      (0, 1.47, 0.0, 0.142, 0.148), (0, 1.49, 0.0, 0.13, 0.135)], V, 18, 0.003, power=3.2)          # the plate carrier
+        for sx in (-1, 1):
+            m.box(vr, (sx * 0.112 - 0.03, 1.46, -0.125), (sx * 0.112 + 0.03, 1.545, 0.125), bevel=0.02, seg=1)              # shoulder straps
+        for r in range(3):
+            m.box("dark", (-0.15, 1.325 + r * 0.042, 0.158), (0.15, 1.334 + r * 0.042, 0.1685), tint=(2.0, 2.0, 1.7))       # webbing
+        for i, sx in enumerate((-0.105, -0.035, 0.035, 0.105)):
+            h = 0.135 if i % 2 else 0.125
+            m.box("gear", (sx - 0.031, 1.175, 0.15), (sx + 0.031, 1.175 + h, 0.212), bevel=0.012, seg=1, tint=(0.82, 0.82, 0.82))   # magazines
+            m.box("gear", (sx - 0.033, 1.175 + h - 0.035, 0.15), (sx + 0.033, 1.175 + h + 0.008, 0.218), bevel=0.008, seg=1)       # their flaps
+        m.box("gear", (0.06, 1.37, 0.15), (0.145, 1.455, 0.195), bevel=0.012, seg=1, tint=(0.9, 0.9, 0.9))                    # an admin pouch
+        m.box("dark", (-0.15, 1.33, 0.14), (-0.095, 1.46, 0.19), bevel=0.01, seg=1, tint=(1.6, 1.6, 1.5))                      # the radio
+        m.pipe("dark", (-0.135, 1.45, 0.165), (-0.18, 1.72, 0.1), 0.0055, 4)
+        for sx in (-1, 1):
+            m.box("gear", (sx * 0.222 - 0.026, 1.17, -0.07), (sx * 0.222 + 0.026, 1.29, 0.06), bevel=0.014, seg=1, tint=(0.88, 0.88, 0.88))
     if k.get("pack", True):
-        m.box(k.get("pack_role", "gear"), (-0.17, 1.28, -0.35), (0.17, 1.6, -0.16), bevel=0.05, seg=2, tint=(0.9, 0.9, 0.9))
-        m.box("gear", (-0.14, 1.52, -0.37), (0.14, 1.63, -0.21), bevel=0.04, seg=2)                      # a rolled mat on top
+        pr = k.get("pack_role", "gear")
+        m.box(pr, (-0.155, 1.16, -0.33), (0.155, 1.54, -0.145), bevel=0.055, seg=2, tint=(0.93, 0.93, 0.93))
+        m.box(pr, (-0.115, 1.19, -0.385), (0.115, 1.37, -0.31), bevel=0.03, seg=2, tint=(0.8, 0.8, 0.8))
+        m.box(pr, (-0.125, 1.47, -0.3), (0.125, 1.565, -0.16), bevel=0.035, seg=2)
+        for sx in (-0.08, 0.08):
+            m.box("dark", (sx - 0.011, 1.17, -0.392), (sx + 0.011, 1.55, -0.15), bevel=0.004, seg=1, tint=(1.8, 1.8, 1.6))
+        m.pipe(pr, (-0.17, 1.135, -0.24), (0.17, 1.135, -0.24), 0.052, 10, tint=(0.75, 0.75, 0.75))        # a rolled mat below
     m.bone = "neck"
-    m.cyl("skin", (0, 1.52, 0), 0.05, 0.14, 10, r2=0.044, tint=SKIN)
-    m.box(uni, (-0.07, 1.5, -0.06), (0.07, 1.56, 0.07), bevel=0.02, seg=1)                               # the collar
+    m.cyl("skin", (0, 1.52, 0), 0.055, 0.12, 12, r2=0.05, tint=SKIN)
+    if soldier:
+        m.sleeve("gear", [(0, 1.535, 0.004, 0.098, 0.1), (0, 1.565, 0.01, 0.103, 0.105), (0, 1.6, 0.008, 0.088, 0.09), (0, 1.62, 0.006, 0.07, 0.074)],
+                 lambda p: {"neck": 0.5, "chest": 0.5}, 14, 0.014, 22.0, tint=(1.0, 0.98, 0.9))                              # the scarf
+    else:
+        m.sleeve(uni, [(0, 1.53, 0, 0.088, 0.085), (0, 1.6, 0, 0.072, 0.072)], lambda p: {"neck": 0.4, "chest": 0.6}, 14, 0.003)
     m.bone = "head"
-    ellipsoid(m, "skin", (0, 1.745, 0.0), 0.083, 0.11, 0.095, SKIN)                                      # the skull
-    ellipsoid(m, "skin", (0, 1.69, 0.03), 0.07, 0.06, 0.07, SKIN)                                        # the jaw and chin
-    ellipsoid(m, "hair", (0, 1.775, -0.015), 0.087, 0.09, 0.09, tint=(1, 1, 1))                           # hair, under whatever the head wears
-    ellipsoid(m, "skin", (-0.085, 1.735, 0.0), 0.018, 0.034, 0.022, SKIN, 1)                              # ears
-    ellipsoid(m, "skin", (0.085, 1.735, 0.0), 0.018, 0.034, 0.022, SKIN, 1)
-    m.hull("skin", [(-0.011, 1.735, 0.09), (0.011, 1.735, 0.09), (-0.016, 1.7, 0.09), (0.016, 1.7, 0.09), (0.0, 1.705, 0.122)], tint=(1.0, 0.9, 0.85))   # the nose
-    for sx in (-1, 1):
-        m.box("paint", (sx * 0.04 - 0.017, 1.737, 0.088), (sx * 0.04 + 0.017, 1.755, 0.097))             # the whites of the eyes
-        m.box("dark", (sx * 0.04 - 0.007, 1.739, 0.094), (sx * 0.04 + 0.007, 1.753, 0.1))                # the pupils
-        m.box("hair", (sx * 0.04 - 0.024, 1.763, 0.088), (sx * 0.04 + 0.024, 1.772, 0.1), tint=(1, 1, 1)) # the brows
-    m.box("skin", (-0.024, 1.68, 0.1), (0.024, 1.69, 0.106), tint=(0.62, 0.34, 0.32))                    # the mouth
+    with m.frame((0, HEAD_DROP, 0)):
+        ellipsoid(m, "skin", (0, 1.752, -0.004), 0.079, 0.104, 0.098, SKIN)                                  # the skull
+        ellipsoid(m, "skin", (0, 1.695, 0.028), 0.062, 0.062, 0.067, SKIN)                                   # the jaw and chin
+        ellipsoid(m, "hair", (0, 1.778, -0.018), 0.083, 0.086, 0.094)
+        for sx in (-1, 1):
+            ellipsoid(m, "skin", (sx * 0.08, 1.737, -0.006), 0.014, 0.03, 0.02, SKIN, 1)                     # ears
+            ellipsoid(m, "skin", (sx * 0.033, 1.752, 0.077), 0.019, 0.012, 0.013, (0.5, 0.45, 0.42), 1)      # the eyes, in the shade of the brow
+        m.hull("skin", [(-0.009, 1.75, 0.088), (0.009, 1.75, 0.088), (-0.015, 1.713, 0.086), (0.015, 1.713, 0.086), (0.0, 1.717, 0.112)], tint=(1.0, 0.92, 0.88))
+        ellipsoid(m, "skin", (0, 1.69, 0.09), 0.022, 0.005, 0.006, (0.62, 0.42, 0.4), 1)                     # the mouth
+        if soldier and kind not in ("commando", "fpv"):
+            ellipsoid(m, "hair", (0, 1.682, 0.034), 0.063, 0.052, 0.063, (1.6, 1.4, 1.2))                    # a few days' beard
+            ellipsoid(m, "dark", (0, 1.754, 0.028), 0.079, 0.02, 0.072, (1.4, 1.3, 1.1), 2)                  # ballistic glasses
     for side, sx in (("R", -1), ("L", 1)):
-        m.bone = "upperarm_" + side
-        ellipsoid(m, uni, (sx * 0.215, 1.46, 0), 0.075, 0.07, 0.07)                                      # the shoulder
-        limb(m, uni, (sx * 0.215, 1.455, 0), (sx * 0.235, 1.18, 0), 0.056, 0.044)
-        m.box("banner", (sx * 0.27 - 0.012, 1.34, -0.045), (sx * 0.27 + 0.012, 1.44, 0.045))              # the nation's patch on the sleeve
+        A = arm_weights(side)
+        m.sleeve(uni, [(sx * 0.165, 1.52, 0, 0.03, 0.045), (sx * 0.198, 1.503, 0, 0.056, 0.066), (sx * 0.214, 1.46, 0, 0.066, 0.072),
+                       (sx * 0.22, 1.4, 0, 0.063, 0.068), (sx * 0.225, 1.32, 0, 0.058, 0.063), (sx * 0.229, 1.24, 0, 0.054, 0.058),
+                       (sx * 0.231, 1.18, -0.002, 0.052, 0.055), (sx * 0.232, 1.12, 0, 0.053, 0.055), (sx * 0.232, 1.04, 0, 0.047, 0.049),
+                       (sx * 0.232, 0.97, 0, 0.041, 0.043), (sx * 0.232, 0.935, 0, 0.044, 0.045)], A, 12, 0.012, 21.0)
+        m.sleeve("banner", [(sx * 0.2235, 1.3, 0, 0.066, 0.0715), (sx * 0.222, 1.335, 0, 0.0695, 0.075), (sx * 0.22, 1.37, 0, 0.067, 0.0725)], A, 14)   # the recognition band
         m.bone = "forearm_" + side
-        sphere(m, uni, (sx * 0.235, 1.18, 0), 0.046)
-        limb(m, uni, (sx * 0.235, 1.18, 0), (sx * 0.235, 0.93, 0), 0.045, 0.034)
+        if soldier:
+            m.box("gear", (sx * 0.232 - 0.045, 1.14, -0.072), (sx * 0.232 + 0.045, 1.225, -0.025), bevel=0.018, seg=1)   # elbow pad
         m.bone = "hand_" + side
         gl = k.get("glove", "glove")
-        m.box(gl, (sx * 0.235 - 0.035, 0.87, -0.03), (sx * 0.235 + 0.035, 0.94, 0.035), bevel=0.012, seg=1)   # the palm
-        m.box(gl, (sx * 0.235 - 0.034, 0.8, -0.028), (sx * 0.235 + 0.03, 0.87, 0.05), bevel=0.01, seg=1)       # the fingers, curled forward
-        m.box(gl, (sx * 0.235 - sx * 0.035 - 0.012, 0.85, 0.0), (sx * 0.235 - sx * 0.035 + 0.012, 0.9, 0.05), bevel=0.006, seg=1)   # the thumb
+        m.box(gl, (sx * 0.232 - 0.03, 0.865, -0.034), (sx * 0.232 + 0.03, 0.945, 0.036), bevel=0.016, seg=2)            # the palm
+        m.box(gl, (sx * 0.232 - 0.03, 0.8, -0.026), (sx * 0.232 + 0.026, 0.872, 0.05), bevel=0.014, seg=1)               # the fingers, curled
+        m.box(gl, (sx * 0.232 - sx * 0.035 - 0.012, 0.85, 0.0), (sx * 0.232 - sx * 0.035 + 0.012, 0.9, 0.05), bevel=0.006, seg=1)
+        L = leg_weights(side)
+        m.sleeve(pants, [(sx * 0.085, 0.985, 0, 0.082, 0.1), (sx * 0.093, 0.92, -0.004, 0.096, 0.112), (sx * 0.098, 0.84, -0.002, 0.096, 0.106),
+                         (sx * 0.1, 0.74, 0, 0.09, 0.096), (sx * 0.1, 0.64, 0, 0.08, 0.086), (sx * 0.1, 0.56, 0.003, 0.073, 0.079),
+                         (sx * 0.1, 0.5, 0.002, 0.071, 0.077), (sx * 0.1, 0.42, -0.008, 0.074, 0.081), (sx * 0.1, 0.33, -0.008, 0.07, 0.077),
+                         (sx * 0.1, 0.25, -0.004, 0.068, 0.073), (sx * 0.1, 0.205, 0, 0.066, 0.07), (sx * 0.1, 0.18, 0, 0.052, 0.056)],
+                 L, 14, 0.014, 17.0)
         m.bone = "thigh_" + side
-        ellipsoid(m, pants, (sx * 0.1, 0.95, 0), 0.085, 0.075, 0.085)
-        limb(m, pants, (sx * 0.1, 0.95, 0), (sx * 0.1, 0.53, 0), 0.08, 0.056)
-        if side == "R":
-            m.box("gear", (sx * 0.1 - 0.075, 0.66, 0.0), (sx * 0.1 + 0.075, 0.82, 0.08), bevel=0.02, seg=1, tint=(0.9, 0.9, 0.9))   # a leg pouch
+        m.box(pants, (sx * 0.185 - 0.02, 0.66, -0.05), (sx * 0.185 + 0.012, 0.8, 0.06), bevel=0.014, seg=1, tint=(0.92, 0.92, 0.92))   # the cargo pocket
         m.bone = "shin_" + side
-        sphere(m, pants, (sx * 0.1, 0.53, 0), 0.06)
-        limb(m, pants, (sx * 0.1, 0.53, 0), (sx * 0.1, 0.1, 0), 0.058, 0.044)
-        ellipsoid(m, pants, (sx * 0.1, 0.4, -0.03), 0.052, 0.09, 0.05)                                   # the calf
-        m.box("gear", (sx * 0.1 - 0.06, 0.5, -0.06), (sx * 0.1 + 0.06, 0.6, 0.07), bevel=0.02, seg=1)    # knee pad
+        if soldier:
+            m.box("gear", (sx * 0.1 - 0.056, 0.45, 0.035), (sx * 0.1 + 0.056, 0.585, 0.098), bevel=0.026, seg=2)          # knee pad
+        m.sleeve("boot", [(sx * 0.1, 0.24, -0.002, 0.052, 0.057), (sx * 0.1, 0.15, -0.004, 0.05, 0.056), (sx * 0.1, 0.09, 0.0, 0.05, 0.062)],
+                 lambda p, side=side: {"shin_" + side: smooth(0.07, 0.14, p[1]), "foot_" + side: 1.0 - smooth(0.07, 0.14, p[1])}, 12)
         m.bone = "foot_" + side
-        m.hull("boot", [(sx * 0.1 - 0.045, 0.0, -0.06), (sx * 0.1 + 0.045, 0.0, -0.06), (sx * 0.1 - 0.05, 0.0, 0.2), (sx * 0.1 + 0.05, 0.0, 0.2),
-                        (sx * 0.1 - 0.045, 0.13, -0.06), (sx * 0.1 + 0.045, 0.13, -0.06), (sx * 0.1 - 0.042, 0.08, 0.14), (sx * 0.1 + 0.042, 0.08, 0.14)])
-        m.box("dark", (sx * 0.1 - 0.052, 0.0, -0.065), (sx * 0.1 + 0.052, 0.028, 0.205))                 # the sole
+        x = sx * 0.1
+        m.hull("boot", [(x - 0.036, 0.02, -0.075), (x + 0.036, 0.02, -0.075), (x - 0.05, 0.02, 0.1), (x + 0.05, 0.02, 0.1), (x - 0.034, 0.02, 0.19), (x + 0.034, 0.02, 0.19),
+                        (x - 0.042, 0.12, -0.062), (x + 0.042, 0.12, -0.062), (x - 0.045, 0.115, 0.05), (x + 0.045, 0.115, 0.05), (x - 0.036, 0.065, 0.165), (x + 0.036, 0.065, 0.165)])
+        m.hull("dark", [(x - 0.04, 0.0, -0.08), (x + 0.04, 0.0, -0.08), (x - 0.054, 0.0, 0.1), (x + 0.054, 0.0, 0.1), (x - 0.036, 0.0, 0.198), (x + 0.036, 0.0, 0.198),
+                        (x - 0.04, 0.026, -0.08), (x + 0.04, 0.026, -0.08), (x - 0.054, 0.026, 0.1), (x + 0.054, 0.026, 0.1), (x - 0.036, 0.026, 0.198), (x + 0.036, 0.026, 0.198)])
 
 
-def helmet(m, role="uniform", cover=False):
+def helmet(m, role="uniform", band=True):
+    """A modern high-cut helmet in its cloth cover, with ear defenders, rails, a night-vision mount and the nation's band."""
     m.bone = "head"
-    ellipsoid(m, role, (0, 1.79, -0.005), 0.108, 0.085, 0.12, tint=(1, 1, 1))
-    m.cyl(role, (0, 1.75, -0.005), 0.115, 0.032, 14, r2=0.112)
-    m.box("gear", (-0.03, 1.845, 0.09), (0.03, 1.87, 0.125), bevel=0.006, seg=1)                          # night-vision mount
+    H = lambda p: {"head": 1.0}
+    m.sleeve(role, [(0, 1.752, -0.02, 0.112, 0.127), (0, 1.775, -0.012, 0.116, 0.135), (0, 1.81, -0.008, 0.113, 0.132), (0, 1.845, -0.006, 0.098, 0.115),
+                    (0, 1.872, -0.006, 0.07, 0.083), (0, 1.886, -0.006, 0.032, 0.04)], H, 18, 0.0025, 26.0)
+    m.box(role, (-0.07, 1.768, 0.095), (0.07, 1.79, 0.134), bevel=0.01, seg=1)                             # the brow
+    if band:
+        m.sleeve("banner", [(0, 1.786, -0.01, 0.1185, 0.137), (0, 1.808, -0.008, 0.1165, 0.1355)], H, 18, caps=(False, False))
+    m.box("dark", (-0.02, 1.815, 0.105), (0.02, 1.85, 0.137), bevel=0.006, seg=1, tint=(1.6, 1.6, 1.5))
+    m.box("dark", (-0.045, 1.79, -0.158), (0.045, 1.83, -0.125), bevel=0.01, seg=1, tint=(1.6, 1.6, 1.5))  # the counterweight
     for sx in (-1, 1):
-        m.pipe("gear", (sx * 0.1, 1.76, 0.03), (sx * 0.04, 1.66, 0.075), 0.006, 4)                      # chin strap
+        ellipsoid(m, "gear", (sx * 0.094, 1.735, -0.004), 0.026, 0.04, 0.036, (0.7, 0.7, 0.7))             # ear defenders
+        m.box("dark", (sx * 0.117 - 0.006, 1.775, -0.06), (sx * 0.117 + 0.006, 1.79, 0.05), tint=(1.6, 1.6, 1.5))
+        m.pipe("gear", (sx * 0.095, 1.76, 0.03), (sx * 0.03, 1.665, 0.078), 0.006, 4)                      # chin strap
 
 
 def headgear(m, kind):
+    with m.frame((0, HEAD_DROP, 0)):
+        _headgear(m, kind)
+
+
+def _headgear(m, kind):
     k = KIND[kind]
     h = k.get("head", "helmet")
     m.bone = "head"
@@ -165,39 +243,52 @@ def headgear(m, kind):
         ellipsoid(m, "dark", (0, 1.77, 0.0), 0.09, 0.1, 0.098)
         ellipsoid(m, "dark", (0, 1.69, 0.03), 0.075, 0.063, 0.08)                                        # the lower face covered
         m.box("glass", (-0.065, 1.738, 0.092), (0.065, 1.768, 0.112), bevel=0.006, seg=1, tint=(0.5, 1.2, 0.6))   # night-vision goggles
-        helmet(m, "dark")
+        helmet(m, "dark", True)
     elif h == "cap":
         ellipsoid(m, "uniform", (0, 1.8, -0.005), 0.095, 0.065, 0.11)
         m.box("uniform", (-0.08, 1.77, 0.08), (0.08, 1.785, 0.19), bevel=0.008, seg=1)
     elif h == "medic":
         helmet(m)
-        m.box("paint", (-0.05, 1.8, 0.118), (0.05, 1.86, 0.13))
-        m.box("red", (-0.012, 1.805, 0.13), (0.012, 1.855, 0.135))
-        m.box("red", (-0.04, 1.822, 0.13), (0.04, 1.838, 0.135))
+        for sx in (-1, 1):                                                                              # a red cross on each side
+            m.box("paint", (sx * 0.106 - 0.006, 1.812, -0.03), (sx * 0.106 + 0.006, 1.856, 0.014), bevel=0.003, seg=1)
+            m.box("red", (sx * 0.11 - 0.006, 1.816, -0.012), (sx * 0.11 + 0.006, 1.852, -0.004))
+            m.box("red", (sx * 0.11 - 0.006, 1.83, -0.026), (sx * 0.11 + 0.006, 1.838, 0.01))
     elif h == "goggles":
         helmet(m)
         m.box("glass", (-0.068, 1.738, 0.092), (0.068, 1.768, 0.112), bevel=0.006, seg=1, tint=(0.6, 0.9, 1.4))
 
 
 def rifle(m, kind="rifle"):
-    """The weapon bone's geometry, built round W (the stock at the shoulder, the muzzle at +z)."""
+    """The weapon bone's geometry, built round W (the stock at the shoulder, the muzzle at +z): a modern carbine, a suppressed
+    submachine gun or a long precision rifle."""
     m.bone = "weapon"
     x, y, z = W
-    L = {"rifle": 0.95, "smg": 0.62, "sniper": 1.22}[kind]
-    m.box("metal", (x - 0.025, y - 0.05, z + 0.02), (x + 0.025, y + 0.035, z + 0.38), bevel=0.008, seg=1)           # receiver
-    m.box("wood" if kind != "smg" else "gear", (x - 0.03, y - 0.075, z + 0.38), (x + 0.03, y + 0.015, z + 0.62), bevel=0.01, seg=1)   # handguard
-    m.pipe("metal", (x, y - 0.01, z + 0.5), (x, y - 0.01, z + L), 0.014, 6)
-    m.box("wood" if kind != "smg" else "gear", (x - 0.025, y - 0.08, z - 0.28), (x + 0.025, y + 0.03, z + 0.03), bevel=0.012, seg=1)   # stock
-    m.box("gear", (x - 0.022, y - 0.19, z + 0.14), (x + 0.022, y - 0.045, z + 0.23), bevel=0.01, seg=1)             # magazine
-    m.box("gear", (x - 0.02, y - 0.12, z + 0.05), (x + 0.02, y - 0.05, z + 0.09))                                    # grip
-    m.box("metal", (x - 0.012, y + 0.035, z + 0.12), (x + 0.012, y + 0.07, z + 0.15))                                # rear sight
+    L = {"rifle": 0.86, "smg": 0.6, "sniper": 1.18}[kind]
+    grey = (2.2, 2.2, 2.1)
+    fore = {"rifle": 0.62, "smg": 0.46, "sniper": 0.66}[kind]
+    m.box("dark", (x - 0.02, y - 0.045, z + 0.03), (x + 0.02, y + 0.03, z + 0.3), bevel=0.007, seg=1, tint=grey)                    # receiver
+    m.box("dark", (x - 0.024, y - 0.036, z + 0.3), (x + 0.024, y + 0.026, z + fore), bevel=0.008, seg=1, tint=(1.7, 1.7, 1.6))       # handguard
+    m.box("metal", (x - 0.01, y + 0.03, z + 0.04), (x + 0.01, y + 0.04, z + fore), tint=(0.6, 0.6, 0.6))                             # the top rail
+    m.pipe("metal", (x, y - 0.004, z + fore), (x, y - 0.004, z + L), 0.0115, 6, tint=(0.6, 0.6, 0.6))
+    m.pipe("metal", (x, y - 0.004, z + L - 0.06), (x, y - 0.004, z + L + 0.01), 0.017, 6, tint=(0.5, 0.5, 0.5))                       # muzzle brake
+    m.pipe("dark", (x, y, z - 0.12), (x, y, z + 0.04), 0.017, 6, tint=grey)                                                             # buffer tube
+    m.hull("dark", [(x - 0.02, y + 0.025, z - 0.24), (x + 0.02, y + 0.025, z - 0.24), (x - 0.02, y - 0.1, z - 0.24), (x + 0.02, y - 0.1, z - 0.24),
+                    (x - 0.02, y + 0.022, z - 0.06), (x + 0.02, y + 0.022, z - 0.06), (x - 0.02, y - 0.025, z - 0.06), (x + 0.02, y - 0.025, z - 0.06)], tint=grey)   # stock
+    m.hull("dark", [(x - 0.013, y - 0.04, z + 0.15), (x + 0.013, y - 0.04, z + 0.15), (x - 0.013, y - 0.04, z + 0.215), (x + 0.013, y - 0.04, z + 0.215),
+                    (x - 0.013, y - 0.205, z + 0.195), (x + 0.013, y - 0.205, z + 0.195), (x - 0.013, y - 0.19, z + 0.255), (x + 0.013, y - 0.19, z + 0.255)], tint=(1.5, 1.5, 1.4))   # magazine
+    m.hull("dark", [(x - 0.014, y - 0.04, z + 0.055), (x + 0.014, y - 0.04, z + 0.055), (x - 0.014, y - 0.04, z + 0.1), (x + 0.014, y - 0.04, z + 0.1),
+                    (x - 0.014, y - 0.13, z + 0.03), (x + 0.014, y - 0.13, z + 0.03), (x - 0.014, y - 0.13, z + 0.07), (x + 0.014, y - 0.13, z + 0.07)], tint=grey)   # grip
     if kind == "sniper":
-        m.pipe("metal", (x, y + 0.075, z + 0.1), (x, y + 0.075, z + 0.42), 0.026, 8)
-        m.pipe("glass", (x, y + 0.075, z + 0.42), (x, y + 0.075, z + 0.43), 0.03, 8)
-        m.pipe("metal", (x - 0.04, y - 0.06, z + 0.6), (x - 0.06, y - 0.2, z + 0.64), 0.008, 4)         # a bipod folded
-        m.pipe("metal", (x + 0.04, y - 0.06, z + 0.6), (x + 0.06, y - 0.2, z + 0.64), 0.008, 4)
+        m.pipe("metal", (x, y + 0.08, z + 0.08), (x, y + 0.08, z + 0.4), 0.024, 10, tint=(0.55, 0.55, 0.55))
+        m.pipe("glass", (x, y + 0.08, z + 0.4), (x, y + 0.08, z + 0.41), 0.028, 10)
+        for sx in (-1, 1):
+            m.pipe("metal", (x + sx * 0.02, y - 0.03, z + 0.62), (x + sx * 0.05, y - 0.2, z + 0.7), 0.008, 4)                            # the bipod
+    else:
+        m.box("dark", (x - 0.02, y + 0.04, z + 0.12), (x + 0.02, y + 0.095, z + 0.21), bevel=0.01, seg=1, tint=(1.5, 1.5, 1.5))         # the sight
+        m.box("glass", (x - 0.014, y + 0.052, z + 0.208), (x + 0.014, y + 0.088, z + 0.213))
+        m.box("dark", (x - 0.012, y - 0.1, z + fore - 0.17), (x + 0.012, y - 0.03, z + fore - 0.135), bevel=0.006, seg=1, tint=grey)      # foregrip
     if kind == "smg":
-        m.pipe("metal", (x, y - 0.01, z + L), (x, y - 0.01, z + L + 0.12), 0.022, 6)                    # a suppressor
+        m.pipe("dark", (x, y - 0.004, z + L - 0.06), (x, y - 0.004, z + L + 0.13), 0.021, 10, tint=grey)                                  # the suppressor
 
 
 def team_weapon(m, kind):
@@ -355,7 +446,16 @@ def legs(D, phase, amp=38.0, knee=48.0, walk=True):
         flex = 10.0 + knee * max(0.0, c) ** 1.4
         D["thigh_" + side] = rx(-theta)
         D["shin_" + side] = rx(-theta + flex)
-        D["foot_" + side] = rx(0.25 * (-theta + flex) - 6.0 * c * 0)
+        D["foot_" + side] = rx(max(-14.0, min(55.0, 0.75 * (-theta + flex) - 6.0)))
+    return D
+
+
+def stance(D, l_thigh, l_shin, r_thigh, r_shin, spread=5.0):
+    """Standing with the left foot ahead: the thigh swings forward by its angle, the shin back by its own; the soles stay flat."""
+    D["thigh_L"] = rz(-spread) @ rx(-l_thigh)
+    D["thigh_R"] = rz(spread) @ rx(-r_thigh)
+    D["shin_L"] = rz(-spread * 0.6) @ rx(l_shin)
+    D["shin_R"] = rz(spread * 0.6) @ rx(r_shin)
     return D
 
 
@@ -397,10 +497,8 @@ def clip_idle(rig, kind, frames=48):
     for f in range(frames + 1):
         t = f / frames * math.tau
         D = {"hips": rx(0.4 * math.sin(t)), "spine": rx(0.6 * math.sin(t)), "chest": rx(0.8 * math.sin(t)), "head": rx(-0.6 * math.sin(t))}
-        D["thigh_L"] = D["thigh_R"] = Quaternion()
-        D["thigh_L"] = rz(-3.0)
-        D["thigh_R"] = rz(3.0)
-        off = (0, 0.004 * math.sin(t), 0)
+        stance(D, 20.0, 4.0, -4.0, 22.0)                       # weight on both feet, one ahead of the other
+        off = (0, -0.03 + 0.004 * math.sin(t), 0)
         if w in LOW_PITCH or w == "scout":
             pitch = LOW_PITCH.get(w, -70.0) + 0.8 * math.sin(t)
             if w == "scout":
@@ -422,7 +520,9 @@ def clip_run(rig, kind, frames=24):
     w = KIND[kind]["weapon"]
     for f in range(frames + 1):
         phase = f / frames * math.tau
-        D = {"hips": rx(8.0 + 1.5 * math.cos(2 * phase)), "spine": rx(3.0), "chest": rx(2.0 * math.sin(phase)), "head": rx(-6.0)}
+        twist = ry(7.0 * math.sin(phase))
+        D = {"hips": rx(9.0 + 1.5 * math.cos(2 * phase)) @ ry(-6.0 * math.sin(phase)), "spine": rx(13.0), "chest": twist @ rx(17.0 + 1.5 * math.cos(2 * phase)),
+             "neck": rx(8.0), "head": rx(1.0)}
         legs(D, phase)
         off = (0, -0.02 - 0.045 * abs(math.sin(phase)) * 1.0 + 0.0, 0.0)
         off = (0.012 * math.sin(phase), -0.01 - 0.05 * (1 - abs(math.cos(phase))) * 0.0 + 0.04 * math.cos(2 * phase), 0.0)
@@ -446,12 +546,10 @@ def clip_shoot(rig, kind, frames=12):
     w = KIND[kind]["weapon"]
     for f in range(frames + 1):
         kick = max(0.0, 1.0 - f / 4.0) if f < 5 else 0.0
-        D = {"hips": rx(2.0), "spine": rx(1.0 - 1.5 * kick), "chest": rx(1.0 - 2.0 * kick), "head": rx(-1.0)}
-        D["thigh_L"] = rz(-4.0) * rx(-4.0)
-        D["thigh_R"] = rz(4.0) * rx(8.0)
-        D["shin_L"] = rx(-2.0)
-        D["shin_R"] = rx(14.0)
-        off = (0, 0.0, -0.012 * kick)
+        D = {"hips": rx(5.0), "spine": rx(10.0 - 1.5 * kick), "chest": rx(13.0 - 2.5 * kick), "neck": rx(9.0), "head": rx(5.0) @ rz(-7.0)}
+        stance(D, 38.0, 1.0, 6.0, 38.0)                        # a fighting crouch: knees bent, leaning into the weapon
+        D["foot_R"] = rx(14.0)
+        off = (0, -0.09, -0.012 * kick)
         if w in LOW_PITCH:
             pitch = AIM_PITCH.get(w, 0.0) - (2.5 * kick if w in ("rifle", "smg", "sniper", "mg") else (6.0 * kick if w == "mortar" else 0.0))
             hold_pose(rig, kind, D, off, pitch, (0, 0.0, -0.03 * kick))
@@ -491,8 +589,8 @@ def clip_death(rig, kind, frames=36):
         fall = -88.0 * e                                # every bone's global tilt: the whole body goes over backwards
         D = {"hips": rx(fall), "spine": rx(fall - 3.0 * e), "chest": rx(fall - 6.0 * e), "head": rx(fall - 16.0 * e)}
         off = (0, -0.72 * e, -0.05 * e)
-        D["thigh_L"] = rx(fall) * rz(-6.0 * e)
-        D["thigh_R"] = rx(fall + 6.0 * e) * rz(8.0 * e)
+        D["thigh_L"] = rx(fall) @ rz(-6.0 * e)
+        D["thigh_R"] = rx(fall + 6.0 * e) @ rz(8.0 * e)
         D["shin_L"] = rx(fall + 10.0 * e)
         D["shin_R"] = rx(fall + 24.0 * e)
         D["foot_L"] = rx(fall + 20.0 * e)

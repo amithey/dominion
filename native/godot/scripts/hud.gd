@@ -123,6 +123,10 @@ func setup(world_node: Node, economy_node: Node) -> void:
 	world.map_lenses = preload("res://scripts/map_lenses.gd").new()
 	add_child(world.map_lenses)
 	world.map_lenses.setup(world, self)
+	world.world_view = preload("res://scripts/world_view.gd").new()
+	add_child(world.world_view)
+	world.world_view.setup(world, self)
+	move_child(world.world_view, 0)   # names and counters lie on the map, under every panel
 	_build_top_bar()
 	_build_production()
 	_build_selection()
@@ -840,14 +844,16 @@ func _build_selection() -> void:
 	commands.add_theme_constant_override("h_separation", 4)
 	commands.add_theme_constant_override("v_separation", 4)
 	col.add_child(commands)
-	for action in ["Attack-move","Bombard","Repair","Dig Trench","Field Dugout","Hedgehog","AT Ditch","Lay Mines","Defence Line","Exit Trench","Buy land","Demolish"]:
+	for action in ["Attack-move","Bombard","Smoke","Fall back","Repair","Dig Trench","Field Dugout","Hedgehog","AT Ditch","Lay Mines","Defence Line","Exit Trench","Buy land","Demolish"]:
 		var button := Button.new()
 		button.text = action
 		button.toggle_mode = action in ["Attack-move", "Bombard", "Lay Mines", "Defence Line"]
 		button.tooltip_text = {
 			"Attack-move":"Move to a destination and engage suitable targets along the way. Ctrl + right click.",
 			"Bombard":"Fire at a ground position or infrastructure. Alt + right click. Requires a suitable weapon.",
-			"Repair":"Repair damaged vehicles or completed buildings for $0.25 per HP. Pauses in combat.",
+			"Smoke":"Armoured vehicles fire a smoke screen toward the enemy: aimed fire cannot find what is behind it. Reloads in 45 seconds. V.",
+			"Fall back":"Withdraw toward the nearest town in two halves: one moves while the other fires. Armour covers it with smoke. X.",
+			"Repair":"Repair damaged vehicles or completed buildings for $0.25 per HP. Pauses in combat. Workers right-clicked onto a damaged building mend it faster.",
 			"Dig Trench":"Order selected infantry to dig a fighting trench ($20 each). Infantry can enter for heavy cover.",
 			"Field Dugout":"Order selected infantry to build a forward bunker ($45 each). Holds up to 4 infantry.",
 			"Hedgehog":"Place steel anti-tank hedgehogs ($15 each). Blocks hostile tanks and vehicles; engineers must breach them.",
@@ -865,6 +871,10 @@ func _build_selection() -> void:
 			if action=="Buy land":
 				if _selected != null:
 					world.begin_land_purchase(_selected)
+			elif action=="Smoke":
+				world.field_command.smoke(_selected_units())
+			elif action=="Fall back":
+				world.field_command.fall_back(_selected_units())
 			elif action=="Repair":
 				world.Repairs.request(world,[_selected] if _selected!=null else _selected_units())
 			elif action in ["Dig Trench", "Field Dugout", "Hedgehog", "AT Ditch"]:
@@ -894,7 +904,7 @@ func _build_selection() -> void:
 				var next_kind: String = cycle[(cycle.find(cur) + 1) % cycle.size()] if cur in cycle else "hedgehog"
 				world.order_mode = "line:" + next_kind
 				world.def_line_start = null
-				notice("Defence Line (%s): click start point, then end point. Click button again to switch type." % labels[next_kind])
+				notice("Defence Line (%s): click start point, then end point, or drag from one to the other. Click button again to switch type." % labels[next_kind])
 			elif action=="Demolish":
 				if _selected != null:
 					var now: float = Time.get_ticks_msec() / 1000.0
@@ -1074,10 +1084,12 @@ func _build_help() -> void:
 	scroll.add_child(col)
 	for line in [["Move the camera", "W A S D or arrows, the screen edge, or Shift + middle mouse drag"],
 			["Turn / tilt / zoom", "Hold the middle mouse button and drag to turn and tilt  ·  mouse wheel zooms toward the cursor"],
+			["The whole world", "Keep rolling the wheel down (or press Z): armies become counters you can select and order, and nations can be clicked to talk, trade, ally or go to war. Roll up over a place, or double click it, to dive back to the battle."],
 			["Select", "Click or drag a box  ·  Shift + click adds or removes  ·  double click: all of that kind on screen"],
 			["Unit badges", "Far away: W worker · INF infantry · ARM armour · ART artillery · AA air defence · AIR aircraft · SEA ship. × = how many. Gold frame: selected."],
 			["Cabinet", "Tab: the whole state at a glance, every ministry in its colour"],
-			["Orders", "Right click: move or attack  ·  Ctrl + right click: attack-move"],
+			["Orders", "Right click: move or attack  ·  Ctrl + right click: attack-move  ·  Shift + right click: add a leg to the route  ·  H stop  ·  V smoke  ·  X fall back"],
+			["Groups", "Ctrl + 1 to 9: make a group of the selected units  ·  1 to 9: select it, twice to look at it"],
 			["Bombard", "Alt + right click: fire at ground or infrastructure (armed vehicles)"],
 			["Aircraft", "Limited salvos; empty aircraft return to a supplied airfield / helipad to rearm"],
 			["Build", "B opens the list  ·  pick a building, then a green hex (Shift keeps placing)  ·  workers: right-click a site to build, Shift queues"],
@@ -1613,6 +1625,9 @@ func _update_selection() -> void:
 	var assets: Array = [_selected] if _selected!=null else own_units
 	_commands["Attack-move"].disabled = own_units.is_empty() or not own_units.any(func(u):return u.dmg>0)
 	_commands["Bombard"].disabled = not own_units.any(func(u):return world.can_bombard(u))
+	var fc = world.get("field_command")
+	_commands["Smoke"].disabled = fc == null or not own_units.any(func(u): return fc.can_smoke(u))
+	_commands["Fall back"].disabled = fc == null or not own_units.any(func(u): return u.dmg > 0 and not u.get("fly", false) and not u.get("naval", false))
 	_commands["Repair"].disabled = not assets.any(func(e):return e.owner==0 and not e.dead and e.hp<e.max_hp and (e.get("is_building",false) and e.get("built",false) or e.get("vehicle",false)))
 	var can_dig: bool = _selected == null and own_units.any(func(u): return not u.vehicle and not u.get("fly", false) and not u.get("naval", false) and u.key != "worker")
 	var can_obstacle: bool = _selected == null and own_units.any(func(u): return not u.get("fly", false) and not u.get("naval", false) and (not u.vehicle or u.key in ["worker", "mineLayer"]))
@@ -1647,6 +1662,8 @@ func _update_selection() -> void:
 	# used to offer Attack-move and Bombard, greyed out but there.
 	_commands["Attack-move"].visible = _commands["Attack-move"].visible and not _commands["Attack-move"].disabled
 	_commands["Bombard"].visible = _commands["Bombard"].visible and not _commands["Bombard"].disabled
+	for extra in ["Smoke", "Fall back"]:
+		_commands[extra].visible = _commands[extra].visible and not _commands[extra].disabled
 	_commands["Repair"].visible = _commands["Repair"].visible and not _commands["Repair"].disabled
 	_commands["Dig Trench"].visible = _commands["Dig Trench"].visible and not _commands["Dig Trench"].disabled
 	_commands["Field Dugout"].visible = _commands["Field Dugout"].visible and not _commands["Field Dugout"].disabled
@@ -1681,7 +1698,7 @@ func _update_selection() -> void:
 		_show_pic(b.key)
 		_medal_owner(b.owner)
 		_sel_title.text = UI.caps(b.def.name)
-		_sel_sub.text = "Under construction" if not b.built else String(b.def.get("cat", "")).capitalize()
+		_sel_sub.text = "Under construction · " + world.Construction.stage_name(float(b.progress)) if not b.built else String(b.def.get("cat", "")).capitalize()
 		if b.built and world.territory.RINGS_MAX.has(b.key):
 			_sel_sub.text = {"hq": "Capital", "cityCenter": "City", "villageCenter": "Village"}[b.key]
 		_sel_hp.visible = true
@@ -1697,7 +1714,10 @@ func _update_selection() -> void:
 		else:
 			lines.append("Health %d/%d. %s" % [int(b.hp), int(b.max_hp), b.def.desc])
 			if not b.get("supplied", true):
-				lines.append("OUT OF SUPPLY: production stopped. Link this town to the capital by road or rail.")
+				if preload("res://scripts/convoys.gd").fed(world.logistics.settlement_of(b)):
+					lines.append("OUT OF SUPPLY: production stopped. Link this town to the capital by road or rail.")
+				else:
+					lines.append("OUT OF SUPPLY: production stopped. The lorries do not get through: clear the road and guard them.")
 			elif b.get("rail_supplied", false):
 				lines.append("Rail supplied: +25% production.")
 			if world.disabled(b):
@@ -1869,7 +1889,7 @@ func _city_card(b: Dictionary) -> void:
 		["food", "%+.1f" % food, "Food / s", "grows %.1f, eats %.1f" % [c.food_in, c.food_out], Color("8fd18a") if food >= 0.0 else Color("e8836f"), -1.0],
 		["money", "+%.2f" % c.tax, "Taxes / s", "cut off: none" if not c.supplied else "from %d people" % int(c.residents), UI.GOLD if c.supplied else Color("e8836f"), -1.0],
 		["land", "%d / %d" % [rings, ring_max], "Land rings", ("full" if rings >= ring_max else "%d more people" % maxi(need, 0)), UI.CREAM, float(rings) / ring_max],
-		["supply", "Linked" if c.supplied else "Cut off", "Supply", "rail +25%" if b.get("rail_supplied", false) else ("road" if c.supplied else "build a road"), Color("8fd18a") if c.supplied else Color("e8836f"), -1.0],
+		["supply", "Linked" if c.supplied else "Cut off", "Supply", ("%d of 3 loads" % preload("res://scripts/convoys.gd").store(b)) if world.get("convoys") != null and b.key != "hq" and world.convoys.at_war(0) else "rail +25%" if b.get("rail_supplied", false) else ("road" if c.supplied else "build a road"), Color("8fd18a") if c.supplied else Color("e8836f"), -1.0],
 	]
 	var sig := str(tiles)
 	_city_tiles.visible = true

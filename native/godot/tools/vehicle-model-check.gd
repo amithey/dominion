@@ -67,7 +67,10 @@ func run() -> void:
 	var far: Dictionary = w.spawn_unit("soldier", u.node.position + Vector3(0, 0, 55), 1)
 	u.enemy = far
 	for i in range(90): await physics_frame
-	check(u.gun.rotation.x < -0.01, "the gun lifts to a target 55 m away (%.3f rad)" % -u.gun.rotation.x)
+	# (against the straight line to it: how high the ground there lies, and the hull on its tracks, is a matter of centimetres)
+	var gap: Vector3 = far.node.position - u.node.position
+	var line := atan2(gap.y - 1.6, Vector2(gap.x, gap.z).length())
+	check(-u.gun.rotation.x > line + 0.04, "the gun lifts to a target 55 m away (%.3f rad, the straight line is %.3f)" % [-u.gun.rotation.x, line])
 	u.gun_kick = 1.0
 	w.cam_focus = u.node.position; w.update_camera(1.0)
 	await physics_frame

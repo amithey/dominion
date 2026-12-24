@@ -169,7 +169,7 @@ func recalculate() -> void:
 	_command_health = minf(provided("hpPct"), 0.10)
 	pop_used = 0
 	for u in world.units:
-		if u.owner == 0 and not u.dead:
+		if u.owner == 0 and not u.dead and not u.has("convoy"):
 			pop_used += int(world.unit_defs.get(u.key, {}).get("pop", 1))
 			for c in u.get("cargo", []):
 				pop_used += int(world.unit_defs.get(str(c.get("key", "")), {}).get("pop", 1))

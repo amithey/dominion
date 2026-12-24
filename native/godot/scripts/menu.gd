@@ -10,6 +10,11 @@ extends CanvasLayer
 
 const SETTINGS := "user://settings.cfg"
 const GOLD := Color("c1af86")   ## atlas sand accent
+const STYLE_NOTES := {
+	"sandbox": "Sandbox: rivals develop their nations without sending attack waves.",
+	"defence": "Defence: a few minutes to dig in, then ten growing waves march on your capital. Hold it to win.",
+	"frontline": "Front line: seven sectors lie between you and your nearest rival. Take them one after another; whoever holds them all wins.",
+}
 const DIFFICULTIES := [
 	["easy", "Easy", "Rivals grow slowly and rarely attack. The first wave comes after about 13 minutes."],
 	["normal", "Normal", "A fair fight: stronger economies, earlier and larger attacks."],
@@ -336,8 +341,9 @@ func _confirmed(b: Button, label: String) -> bool:
 		return true
 	b.set_meta("armed", Time.get_ticks_msec())
 	b.text = "  Click again: unsaved progress is lost"
+	var id := b.get_instance_id()   # not the button itself: a menu closed in the meantime frees it, and the engine reports that as an error
 	get_tree().create_timer(4.0, true).timeout.connect(func():
-		if is_instance_valid(b): b.text = "  " + label)
+		if is_instance_id_valid(id): instance_from_id(id).text = "  " + label)
 	return false
 
 func save_campaign() -> void:
@@ -411,7 +417,7 @@ func open_new_game() -> void:
 	for players in range(2, world.MatchSetup.capacity(str(setup_options.map)) + 1):
 		counts.append(["One rival" if players == 2 else "%d rivals" % (players - 1), players])
 	_setup_select("Rivals", counts, "players", options)
-	_setup_select("Rules", [["Standard", "standard"], ["Sandbox", "sandbox"]], "style", options)
+	_setup_select("Rules", [["Standard", "standard"], ["Sandbox", "sandbox"], ["Defence", "defence"], ["Front line", "frontline"]], "style", options)
 	_setup_select("Fog of war", [["On", true], ["Off", false]], "fog", options)
 	_setup_select("Difficulty", [["Easy", "easy"], ["Normal", "normal"], ["Hard", "hard"]], "difficulty", options)
 	_setup_select("Pace", [["Slow · 60%", 0.6], ["Relaxed · 75%", 0.75], ["Standard · 100%", 1.0]], "pace", options)
@@ -420,7 +426,7 @@ func open_new_game() -> void:
 	explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	explanation.add_theme_font_size_override("font_size", 13)
 	explanation.add_theme_color_override("font_color", UI.MUTED)
-	explanation.text = ("Sandbox: rivals develop their nations without sending attack waves." if setup_options.style == "sandbox" else DIFFICULTIES[["easy", "normal", "hard"].find(setup_difficulty)][2])
+	explanation.text = STYLE_NOTES.get(setup_options.style, DIFFICULTIES[["easy", "normal", "hard"].find(setup_difficulty)][2])
 	campaign.add_child(explanation)
 	# Always visible, independently of the campaign sheet's scrolling body.
 	_footer.show()
@@ -782,7 +788,7 @@ func _update_briefing() -> void:
 	var hardness: String = difficulty[1]
 	if mix.size() > 1:
 		hardness = "  ".join(["easy", "normal", "hard"].filter(func(l): return mix.has(l)).map(func(l): return "%d %s" % [mix[l], l]))
-	_briefing.text = "%s\n%d rival%s  ·  %s  ·  %s  ·  %s" % [world.MatchSetup.NATIONS[int(setup_options.nation)], rivals, "" if rivals == 1 else "s", _map_name(str(setup_options.map)), "sandbox" if setup_options.style=="sandbox" else "standard rules", "%s · %d%% pace" % [hardness, roundi(float(setup_options.get("pace", 0.75)) * 100.0)]]
+	_briefing.text = "%s\n%d rival%s  ·  %s  ·  %s  ·  %s" % [world.MatchSetup.NATIONS[int(setup_options.nation)], rivals, "" if rivals == 1 else "s", _map_name(str(setup_options.map)), {"sandbox": "sandbox", "defence": "defence against waves", "frontline": "front line"}.get(setup_options.style, "standard rules"), "%s · %d%% pace" % [hardness, roundi(float(setup_options.get("pace", 0.75)) * 100.0)]]
 
 func open_load() -> void:
 	_clear()
@@ -1102,8 +1108,8 @@ func _settings_controls() -> void:
 	keys.columns = 2
 	keys.add_theme_constant_override("h_separation", 24)
 	keys.add_theme_constant_override("v_separation", 3)
-	for pair in [["Left click / drag", "Select one unit / select a group"], ["Shift + left click", "Add or remove a unit from the selection"], ["W A S D / arrows", "Move the camera (Shift: faster)"], ["Wheel", "Zoom"], ["Middle button + drag", "Turn and tilt the view"], ["Shift + middle drag", "Drag the map"],
-			["Right click", "Move, attack; on a site with workers: build"], ["Shift + right click", "Add a site to the workers' list"], ["Ctrl + right click", "Attack-move"], ["Alt + right click", "Bombard an area"],
+	for pair in [["Left click / drag", "Select one unit / select a group"], ["Shift + left click", "Add or remove a unit from the selection"], ["W A S D / arrows", "Move the camera (Shift: faster)"], ["Wheel", "Zoom, from one soldier to the whole world"], ["Z", "Battlefield / world map"], ["Middle button + drag", "Turn and tilt the view"], ["Shift + middle drag", "Drag the map"],
+			["Right click", "Move, attack; on a site with workers: build"], ["Shift + right click", "Add a leg to the route, or a site to the workers' list"], ["Ctrl + 1 to 9 / 1 to 9", "Make a group / select it (twice: look at it)"], ["H / V / X", "Stop / smoke screen / fall back"], ["Ctrl + right click", "Attack-move"], ["Alt + right click", "Bombard an area"],
 			["B", "Build list"], ["G  M  I  T  Y", "Diplomacy, market, intelligence, territory, research"], ["Tab / K / U / L", "Cabinet / defence / United Nations / message log"], ["Space / + / -", "Pause or resume / faster / slower"], ["Home", "Return to your capital"], ["O", "Mark an operational zone"], ["F5 / F9", "Quick save / load"], ["F6 / F7", "Photo mode / capture photo"], ["F11", "Full screen / window"], ["Esc", "Cancel, close a window, then pause"]]:
 		var k := Label.new()
 		k.text = pair[0]

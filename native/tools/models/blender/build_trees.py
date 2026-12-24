@@ -1,258 +1,376 @@
-"""The trees, modelled in Blender.   blender -b -P build_trees.py -- <out_dir>
+"""The trees and shrubs: trunks and limbs grown in code, crowns hung with the leaf clusters rendered in Blender.
 
-Seven species, two to three variants each, every one in a near and a far (..._far) version: birch, oak, Scots pine, spruce, poplar,
-willow and a dead tree. Each is grown, not stacked: a tapering trunk with a flared root, limbs that fork off it and curve outward,
-twigs, and the leaves as many small clumps hung on the ends of the twigs, so a crown has gaps, a ragged edge and light coming
-through it. Metres, standing on the origin; roles are `wood` (bark) and `leaf` (every crown, tinted by vertex colour). The game
-dresses them with shaders/tree_blender.gdshader and picks the species by height (scripts/env_trees.gd).
+    python build_trees.py <out_dir>          (needs only numpy)
+
+Seven species, two or three variants each, in a near, a middle (_mid) and a far (_far) version, and the shrubs (ground_shrub_*).
+A crown is a handful of billows round the ends of the limbs; each billow is covered with crossed cards of one leaf cluster
+(assets/art/foliage/leaf_clusters.png, build_foliage_textures.py), so the edge is ragged, the sky shows through and the branches
+stand bare in winter. The normals point out of the crown, not out of the cards, so it is lit as one round body. Metres, y up,
+standing on the origin. Two materials: `wood` (vertex colour) and `leafcard` (the atlas times the vertex
+colour); shaders/tree_blender.gdshader and shaders/tree_cards.gdshader dress them, scripts/env_trees.gd plants them.
 """
+import json
 import math
 import os
-import sys
 import random
+import struct
+import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bl_kit import Model, P, hexc
+import numpy as np
 
-out_dir = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "."
-os.makedirs(out_dir, exist_ok=True)
-
-GREENS = {"oak": ("2a4f20", "4a7430"), "birch": ("446f2a", "74a03e"), "pine": ("2a4636", "3f6040"), "spruce": ("1b3d2c", "2e5838"),
-          "poplar": ("3a6428", "64903a"), "willow": ("587a3a", "86a64c")}
-
-
-def mix(a, b, t):
-    return tuple(x + (y - x) * t for x, y in zip(hexc(a), hexc(b)))
+OAK, BIRCH, PINE, SPRUCE = range(4)   # columns of the atlas
+GREENS = {"oak": ("4a5e28", "73853a"), "birch": ("6d7f36", "a0a64a"), "pine": ("3d5338", "5f7549"), "spruce": ("2c4431", "46603f"),
+          "poplar": ("5a7133", "879644"), "willow": ("76853f", "a5aa5c"), "shrub": ("56692f", "84893f"), "blossom": ("b9a77a", "e0d3b4")}
+LODS = ("", "_mid", "_far")
 
 
-def vadd(a, b):
-    return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
+def linear(h):
+    c = np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)])
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
-def vlerp(a, b, t):
-    return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)
+def unit(v):
+    v = np.asarray(v, float)
+    return v / max(np.linalg.norm(v), 1e-9)
 
 
-def unit(d):
-    ln = math.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2) or 1.0
-    return (d[0] / ln, d[1] / ln, d[2] / ln)
+class Part:
+    def __init__(self):
+        self.p, self.n, self.uv, self.c, self.i = [], [], [], [], []
+
+    def add(self, p, n, uv, c, tris):
+        base = len(self.p)
+        self.p += [tuple(x) for x in p]
+        self.n += [tuple(x) for x in n]
+        self.uv += uv
+        self.c += c
+        self.i += [base + k for t in tris for k in t]
 
 
 class Tree:
-    def __init__(self, m, rng, species, lod, bark):
-        # lod 0 near, 1 mid (the same trees with cheaper primitives: a third of the triangles), 2 far (fewer limbs and clumps)
-        self.m, self.rng, self.sp, self.far, self.bark = m, rng, species, lod == 2, bark
-        self.low = lod >= 1
+    def __init__(self, seed, lod):
+        self.shape = random.Random(seed)        # the silhouette: the same at every distance
+        self.rng = random.Random(seed * 7 + lod)   # the detail
+        self.lod = lod
+        self.wood, self.leaf = Part(), Part()
 
-    def stem(self, pts, radii, bark=None):
-        """A limb through the points, thickness tapering from radii[0] to radii[-1]."""
-        n = len(pts) - 1
-        for i in range(n):
-            r0 = radii[0] + (radii[-1] - radii[0]) * i / n
-            r1 = radii[0] + (radii[-1] - radii[0]) * (i + 1) / n
-            self.m.pipe("wood", pts[i], pts[i + 1], r0, 5 if self.low else 8, tint=bark or self.bark, r2=r1)
+    # ------------------------------------------------------------ wood
+    def limb(self, pts, r0, r1, colour, sides=None):
+        sides = sides or (7, 5, 3)[self.lod]
+        pts = [np.asarray(p, float) for p in pts]
+        ring, n, c = [], [], []
+        for k, p in enumerate(pts):
+            d = unit(pts[min(k + 1, len(pts) - 1)] - pts[max(k - 1, 0)])
+            a = unit(np.cross(d, [0.3, 0.1, 1.0]))
+            b = np.cross(d, a)
+            r = r0 + (r1 - r0) * k / (len(pts) - 1)
+            for s in range(sides):
+                o = a * math.cos(math.tau * s / sides) + b * math.sin(math.tau * s / sides)
+                ring.append(p + o * r)
+                n.append(o)
+                shade = 0.86 + 0.28 * ((s * 7 + k * 3) % 5) / 4
+                c.append((*(colour * shade), 1.0))
+        tris = []
+        for k in range(len(pts) - 1):
+            for s in range(sides):
+                e = (s + 1) % sides
+                a, b, cc, d = k * sides + s, k * sides + e, (k + 1) * sides + s, (k + 1) * sides + e
+                tris += [(a, cc, b), (b, cc, d)]
+        self.wood.add(ring, n, [(0.0, 0.0)] * len(ring), c, tris)
 
-    def curve(self, a, b, bend, steps=3):
-        """Points from a to b bowed sideways by `bend` metres, so a limb is never a straight pole."""
-        side = (self.rng.uniform(-1, 1), 0.0, self.rng.uniform(-1, 1))
-        pts = []
-        for i in range(steps + 1):
-            p = vlerp(a, b, i / steps)
-            k = math.sin(i / steps * math.pi) * bend
-            pts.append((p[0] + side[0] * k, p[1], p[2] + side[2] * k))
-        return pts
+    def bowed(self, a, b, bend, steps):
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        side = np.array([self.rng.uniform(-1, 1), self.rng.uniform(-0.2, 0.6), self.rng.uniform(-1, 1)]) * bend
+        steps = max(1, steps - self.lod)
+        return [a + (b - a) * k / steps + side * math.sin(math.pi * k / steps) for k in range(steps + 1)]
 
-    def clump(self, c, r, t=None, flat=0.7):
-        """A cluster of small leaf lumps round a point: a ragged tuft with the sky showing between."""
-        lo, hi = GREENS[self.sp]
-        n = 2 if self.far else self.rng.randint(3, 5)
-        for k in range(n):
-            a = self.rng.uniform(0, math.tau)
-            d = r * self.rng.uniform(0.0, 0.8)
-            p = (c[0] + math.cos(a) * d, c[1] + self.rng.uniform(-0.3, 0.3) * r, c[2] + math.sin(a) * d)
-            tt = self.rng.random() if t is None else min(1.0, max(0.0, t + self.rng.uniform(-0.25, 0.25)))
-            col = mix(lo, hi, tt)
-            rr = r * self.rng.uniform(0.55, 0.95)
-            self.m.geodome("leaf", p, rr, rr * flat, 1 if self.low else 2, tint=col, jitter=0.1)
-            self.m.cyl("leaf", (p[0], p[1] - rr * 0.2, p[2]), rr * 0.9, rr * 0.25, 6 if self.low else 8, r2=rr * 0.4, tint=tuple(x * 0.5 for x in col))
+    # ------------------------------------------------------------ leaves
+    def card(self, at, grow, across, size, cell, colour, centre, fold=0.0, width=1.0):
+        """One cluster: the branch leaves `at` along `grow`. `fold` drops both edges (a bough)."""
+        grow, across = unit(grow), unit(across)
+        face = np.cross(across, grow)
+        u0, v0 = cell * 0.25, 0.0
+        half = size * 0.5 * width
+        cols = (-1, 0, 1) if fold else (-1, 1)
+        p, n, uv = [], [], []
+        for t in (0.0, 1.0):
+            for x in cols:
+                q = at + grow * size * t + across * half * x + face * (-abs(x) * fold * half)
+                p.append(q)
+                n.append(unit(unit(q - centre) + np.array([0, 0.35, 0])))
+                uv.append((u0 + (x * 0.5 + 0.5) * 0.246 + 0.002, v0 + (1 - t) * 0.498 + 0.001))
+        c = [(*np.clip(colour, 0, 1), 1.0)] * len(p)
+        k = len(cols)
+        tris = []
+        for x in range(k - 1):
+            tris += [(x, x + k, x + 1), (x + 1, x + k, x + k + 1)]
+        self.leaf.add(p, n, uv, c, tris)
 
-    def twig(self, a, direction, length, depth, r0, leaf_r, tfrac):
-        """A branch with `depth` more forks: it curves, may fork again, and ends in a tuft of leaves."""
-        b = vadd(a, (direction[0] * length, direction[1] * length, direction[2] * length))
-        r1 = max(r0 * 0.55, 0.015)
-        self.stem(self.curve(a, b, length * 0.12, 2 if self.far else 3), (r0, r1))
-        if depth > 0:
-            forks = 1 if self.far else self.rng.randint(2, 3)
-            for k in range(forks):
-                at = vlerp(a, b, self.rng.uniform(0.45, 0.95))
-                ang = self.rng.uniform(0, math.tau)
-                spread = self.rng.uniform(0.5, 0.9)
-                d = unit((direction[0] + math.cos(ang) * spread, direction[1] * 0.8 + self.rng.uniform(-0.1, 0.3), direction[2] + math.sin(ang) * spread))
-                self.twig(at, d, length * self.rng.uniform(0.5, 0.75), depth - 1, r1 * 0.9, leaf_r * 0.9, tfrac)
-        self.clump(b, leaf_r, tfrac)
+    def billow(self, centre, radius, count, size, cell, lo, hi, crown, crown_r, squash=0.8, droop=0.0):
+        """Clusters all round a ball of leaves, growing outward."""
+        turn = self.rng.uniform(0, math.tau)
+        for k in range(count):
+            y = 1 - 1.75 * (k + 0.5) / count              # little on the hidden underside
+            r = math.sqrt(max(0.0, 1 - y * y))
+            a = turn + k * 2.39996 + self.rng.uniform(-0.3, 0.3)
+            d = np.array([math.cos(a) * r, y, math.sin(a) * r])
+            at = centre + d * np.array([1, squash, 1]) * radius * self.rng.uniform(0.25, 0.6)
+            grow = unit(d + np.array([self.rng.uniform(-0.35, 0.35), 0.25 - droop, self.rng.uniform(-0.35, 0.35)]))
+            across = unit(np.cross(grow, [self.rng.uniform(-1, 1), self.rng.uniform(-1, 1), self.rng.uniform(-1, 1)]))
+            s = size * self.rng.uniform(0.82, 1.2)
+            depth = np.linalg.norm((at + grow * s * 0.6 - crown) / crown_r)
+            shade = (0.42 + 0.62 * min(1.0, depth)) * (0.80 + 0.24 * (d[1] * 0.5 + 0.5))
+            colour = (lo + (hi - lo) * self.rng.random()) * shade
+            self.card(at, grow, across, s, cell, colour, crown)
+            self.card(at, grow, np.cross(grow, across), s, cell, colour * 0.93, crown)
 
+    def lobes(self, lobes, clusters, size, cell, species, squash=0.8, droop=0.0):
+        lo, hi = (linear(h) for h in GREENS[species])
+        pts = np.array([c for c, _ in lobes])
+        reach = max(r for _, r in lobes)
+        crown = (pts.min(0) + pts.max(0)) / 2
+        crown_r = (pts.max(0) - pts.min(0)) / 2 + reach
+        crown = crown - np.array([0, crown_r[1] * 0.25, 0])
+        share = (1.5, 0.6, 0.24)[self.lod]
+        grow = (0.95, 1.3, 1.9)[self.lod]
+        for c, r in lobes:
+            n = max(3, round(clusters * share * (r / reach) ** 1.5))
+            self.billow(np.asarray(c, float), r, n, size * grow, cell, lo, hi, crown, crown_r, squash, droop)
 
-def birch(m, rng, lod):
-    far = lod == 2
-    t = Tree(m, rng, "birch", lod, hexc("e4dfd2"))
-    h = rng.uniform(8.5, 10.5)
-    lean = (rng.uniform(-0.5, 0.5), rng.uniform(-0.5, 0.5))
-    pts = [(lean[0] * (k / 4) ** 2, h * k / 4, lean[1] * (k / 4) ** 2) for k in range(5)]
-    t.stem(pts, (0.2, 0.05))
-    m.cyl("wood", (0, -0.1, 0), 0.3, 0.6, 7, r2=0.2, tint=hexc("4a443c"))                               # the dark rough base
-    if not far:
-        for k in range(9):                                                                          # sparse dark scars, uneven
-            y = rng.uniform(1.0, h * 0.75)
-            f = y / h
-            ang = rng.uniform(0, math.tau)
-            r = 0.2 - 0.15 * f
-            cx, cz = lean[0] * f * f + math.cos(ang) * r, lean[1] * f * f + math.sin(ang) * r
-            m.box("wood", (cx - 0.05, y, cz - 0.05), (cx + 0.05, y + rng.uniform(0.04, 0.09), cz + 0.05), tint=hexc("2a2622"))
-    for k in range(7 if not far else 4):                                                           # slender limbs rising from the upper trunk
-        y = h * rng.uniform(0.42, 0.92)
-        f = y / h
-        at = (lean[0] * f * f, y, lean[1] * f * f)
-        a = rng.uniform(0, math.tau)
-        d = unit((math.cos(a) * 0.8, rng.uniform(0.5, 0.9), math.sin(a) * 0.8))
-        t.twig(at, d, rng.uniform(1.8, 2.8) * (1.15 - 0.4 * f), 1, 0.05, rng.uniform(0.7, 1.0), rng.uniform(0.3, 0.9))
-    top = pts[-1]
-    t.clump((top[0], h + 0.4, top[2]), 1.0, 0.9)
+    # ------------------------------------------------------------ glb
+    def save(self, path):
+        chunks, views, accessors, meshes, nodes, materials = [], [], [], [], [], []
 
+        def accessor(a, kind, comp, target):
+            raw = a.tobytes()
+            raw += b"\0" * (-len(raw) % 4)
+            views.append({"buffer": 0, "byteOffset": sum(map(len, chunks)), "byteLength": len(raw), "target": target})
+            chunks.append(raw)
+            acc = {"bufferView": len(views) - 1, "componentType": comp, "count": len(a), "type": kind}
+            if kind == "VEC3":
+                acc["min"], acc["max"] = a.min(0).tolist(), a.max(0).tolist()
+            accessors.append(acc)
+            return len(accessors) - 1
 
-def oak(m, rng, lod):
-    far = lod == 2
-    t = Tree(m, rng, "oak", lod, hexc("4a3f35"))
-    h = rng.uniform(9.0, 11.0)
-    lean = (rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3))
-    fork = rng.uniform(2.4, 3.2)
-    t.stem([(0, 0, 0), (lean[0] * 0.5, fork * 0.5, lean[1] * 0.5), (lean[0], fork, lean[1])], (0.5, 0.38))
-    m.cyl("wood", (0, -0.15, 0), 0.8, 0.7, 8, r2=0.5, tint=hexc("3e352d"))                              # the flared root
-    if not far:
-        for k in range(4):                                                                          # root buttresses
-            a = math.tau * k / 4 + rng.uniform(-0.3, 0.3)
-            t.stem([(math.cos(a) * 0.9, 0.0, math.sin(a) * 0.9), (math.cos(a) * 0.45, 0.5, math.sin(a) * 0.45)], (0.12, 0.06))
-    top = (lean[0], fork, lean[1])
-    n = 4
-    for k in range(n):                                                                              # the great limbs
-        a = math.tau * k / n + rng.uniform(-0.4, 0.4)
-        d = unit((math.cos(a), rng.uniform(0.55, 0.9), math.sin(a)))
-        t.twig(top, d, rng.uniform(3.2, 4.2), 1, 0.28, rng.uniform(1.3, 1.8), (k + rng.random()) / n)
-    t.clump((top[0], h - 0.8, top[2]), 1.8, 0.85)
-
-
-def pine(m, rng, lod):
-    far = lod == 2
-    t = Tree(m, rng, "pine", lod, hexc("7a4a32"))
-    h = rng.uniform(12.0, 15.0)
-    lean = (rng.uniform(-0.8, 0.8), rng.uniform(-0.8, 0.8))
-    pts = [(lean[0] * (k / 5) ** 2, h * k / 5, lean[1] * (k / 5) ** 2) for k in range(6)]
-    t.stem(pts, (0.32, 0.07))
-    m.cyl("wood", (0, -0.1, 0), 0.42, 0.5, 8, r2=0.3, tint=hexc("4a3a30"))
-    if not far:
-        for k in range(8):                                                                          # dead stubs low on the trunk
-            y = rng.uniform(1.5, h * 0.55)
-            f = y / h
-            a = rng.uniform(0, math.tau)
-            at = (lean[0] * f * f, y, lean[1] * f * f)
-            m.pipe("wood", at, vadd(at, (math.cos(a) * 0.9, 0.25, math.sin(a) * 0.9)), 0.05, 4, tint=hexc("4a3a30"), r2=0.02)
-    for k in range(5 if not far else 3):                                                            # a few big flat-topped boughs near the top
-        y = h * rng.uniform(0.66, 0.95)
-        f = y / h
-        at = (lean[0] * f * f, y, lean[1] * f * f)
-        a = rng.uniform(0, math.tau)
-        d = unit((math.cos(a) * 0.9, rng.uniform(0.1, 0.45), math.sin(a) * 0.9))
-        t.twig(at, d, rng.uniform(2.0, 3.0) * (1.2 - 0.5 * f), 1, 0.09, rng.uniform(1.0, 1.4), rng.uniform(0.0, 1.0))
-    t.clump((pts[-1][0], h + 0.2, pts[-1][2]), 1.3, 0.8, 0.6)
+        for name, part in (("wood", self.wood), ("leafcard", self.leaf)):
+            if not part.p:
+                continue
+            f = lambda x: np.array(x, np.float32)
+            tangent = lambda n: np.array([[*unit(np.cross([0.12, 1.0, 0.07], v)), 1.0] for v in n], np.float32)
+            at = {"POSITION": accessor(f(part.p), "VEC3", 5126, 34962), "NORMAL": accessor(f(part.n), "VEC3", 5126, 34962),
+                  "TANGENT": accessor(tangent(part.n), "VEC4", 5126, 34962),
+                  "TEXCOORD_0": accessor(f(part.uv), "VEC2", 5126, 34962), "COLOR_0": accessor(f(part.c), "VEC4", 5126, 34962)}
+            idx = accessor(np.array(part.i, np.uint32), "SCALAR", 5125, 34963)
+            materials.append({"name": name, "doubleSided": name != "wood"})
+            meshes.append({"name": name, "primitives": [{"attributes": at, "indices": idx, "material": len(materials) - 1}]})
+            nodes.append({"name": name, "mesh": len(meshes) - 1})
+        blob = b"".join(chunks)
+        doc = {"asset": {"version": "2.0", "generator": "build_trees.py"}, "scene": 0, "scenes": [{"nodes": list(range(len(nodes)))}],
+               "nodes": nodes, "meshes": meshes, "materials": materials, "accessors": accessors, "bufferViews": views,
+               "buffers": [{"byteLength": len(blob)}]}
+        head = json.dumps(doc, separators=(",", ":")).encode()
+        head += b" " * (-len(head) % 4)
+        with open(path, "wb") as out:
+            out.write(struct.pack("<4sII", b"glTF", 2, 28 + len(head) + len(blob)))
+            out.write(struct.pack("<II", len(head), 0x4E4F534A) + head + struct.pack("<II", len(blob), 0x004E4942) + blob)
+        return len(self.wood.i) // 3, len(self.leaf.i) // 3
 
 
-def spruce(m, rng, lod):
-    far = lod == 2
-    t = Tree(m, rng, "spruce", lod, hexc("4a3a30"))
-    h = rng.uniform(11.5, 14.5)
-    lean = (rng.uniform(-0.2, 0.2), rng.uniform(-0.2, 0.2))
-    t.stem([(0, 0, 0), (lean[0] * 0.5, h * 0.5, lean[1] * 0.5), (lean[0], h, lean[1])], (0.26, 0.03))
-    tiers = 7 if far else 15
-    lo, hi = GREENS["spruce"]
+def crown_tree(t, height, fork, trunk_r, bark, lobes, bend=0.3):
+    """A trunk with a flared root to the fork, and a limb to every billow."""
+    top = np.array([t.shape.uniform(-0.3, 0.3), fork, t.shape.uniform(-0.3, 0.3)])
+    t.limb([(0, -0.3, 0), (0, 0.25, 0), top * 0.5, top], trunk_r * 1.25, trunk_r * 0.72, bark)
+    if t.lod == 0:
+        for k in range(5):
+            a = math.tau * k / 5 + t.rng.uniform(-0.3, 0.3)
+            d = np.array([math.cos(a), 0, math.sin(a)])
+            t.limb([d * trunk_r * 2.4 - np.array([0, 0.12, 0]), d * trunk_r * 0.7 + np.array([0, 0.75, 0])], trunk_r * 0.25, trunk_r * 0.4, bark, 5)
+    for c, r in lobes[: None if t.lod < 2 else 4]:
+        c = np.asarray(c, float)
+        t.limb(t.bowed(top, c, bend, 4), trunk_r * 0.5, trunk_r * 0.12, bark)
+        if t.lod == 0:
+            for k in range(3):
+                a = t.rng.uniform(0, math.tau)
+                e = c + np.array([math.cos(a), t.rng.uniform(-0.1, 0.8), math.sin(a)]) * r * 0.75
+                t.limb([c + (top - c) * 0.35, e], trunk_r * 0.2, trunk_r * 0.05, bark, 4)
+
+
+def oak(t):
+    r = t.shape
+    h = r.uniform(9.5, 11.0)
+    lobes = []
+    for k in range(6):
+        a = math.tau * k / 6 + r.uniform(-0.35, 0.35)
+        d = r.uniform(2.1, 2.9)
+        lobes.append(((math.cos(a) * d, h * r.uniform(0.46, 0.60), math.sin(a) * d), r.uniform(1.5, 2.0)))
+    for k in range(3):
+        a = math.tau * k / 3 + r.uniform(-0.4, 0.4)
+        lobes.append(((math.cos(a) * 1.2, h * r.uniform(0.72, 0.80), math.sin(a) * 1.2), r.uniform(1.6, 2.0)))
+    crown_tree(t, h, r.uniform(2.3, 3.0), 0.42, linear("5b5044"), lobes, 0.45)
+    t.lobes(lobes, 17, 1.9, OAK, "oak")
+
+
+def birch(t):
+    r = t.shape
+    h = r.uniform(10.0, 11.5)
+    lean = np.array([r.uniform(-0.7, 0.7), 0, r.uniform(-0.7, 0.7)])
+    stem = [lean * (k / 5) ** 2 + np.array([0, h * 0.94 * k / 5 - 0.2, 0]) for k in range(6)]
+    t.limb(stem, 0.19, 0.035, linear("d9d3c4"))
+    t.limb([(0, -0.2, 0), (0, 0.7, 0)], 0.27, 0.185, linear("4a443c"))
+    if t.lod == 0:
+        for k in range(12):
+            f = t.rng.uniform(0.12, 0.7)
+            a = t.rng.uniform(0, math.tau)
+            p = lean * f * f + np.array([math.cos(a), 0, math.sin(a)]) * 0.15 * (1 - f * 0.8) + np.array([0, h * 0.94 * f, 0])
+            t.limb([p, p + np.array([0, t.rng.uniform(0.05, 0.12), 0])], 0.06, 0.05, linear("2b2723"), 4)
+    lobes = []
+    for k in range(9):
+        f = 0.36 + 0.60 * k / 8
+        a = k * 2.4 + r.uniform(-0.4, 0.4)
+        d = 1.35 * math.sin(math.pi * min(1.0, (f - 0.2) * 1.18)) + 0.1
+        c = lean * f * f + np.array([math.cos(a) * d, h * f, math.sin(a) * d])
+        lobes.append((c, r.uniform(1.05, 1.35) * (1.15 - 0.4 * f)))
+        if t.lod < 2:
+            t.limb(t.bowed(lean * (f - 0.08) ** 2 + np.array([0, h * (f - 0.1), 0]), c, 0.15, 3), 0.055, 0.02, linear("8d8578"), 4)
+    t.lobes(lobes, 11, 1.55, BIRCH, "birch", 1.1, 0.35)
+
+
+def poplar(t):
+    r = t.shape
+    h = r.uniform(13.0, 15.0)
+    t.limb([(0, -0.2, 0), (r.uniform(-.1, .1), h * 0.5, 0), (0, h * 0.95, 0)], 0.27, 0.04, linear("7a715f"))
+    lobes = []
+    for k in range(9):
+        f = 0.17 + 0.78 * k / 8
+        a = k * 2.4
+        d = 0.55 * math.sin(math.pi * min(1, f)) + 0.05
+        lobes.append(((math.cos(a) * d, h * f, math.sin(a) * d), 1.12 * math.sin(math.pi * (0.22 + 0.62 * f)) + 0.12))
+    t.lobes(lobes, 10, 1.6, BIRCH, "poplar", 1.4, -0.6)
+
+
+def willow(t):
+    r = t.shape
+    h = r.uniform(8.5, 9.8)
+    lobes = []
+    for k in range(6):
+        a = math.tau * k / 6 + r.uniform(-0.3, 0.3)
+        lobes.append(((math.cos(a) * 2.4, h * r.uniform(0.55, 0.66), math.sin(a) * 2.4), r.uniform(1.5, 1.8)))
+    lobes.append(((0.1, h * 0.76, 0.0), 2.0))
+    crown_tree(t, h, 2.2, 0.44, linear("5a4f3f"), lobes, 0.5)
+    t.lobes(lobes, 15, 1.9, BIRCH, "willow", 0.8, 0.9)
+    lo, hi = (linear(x) for x in GREENS["willow"])
+    for c, rad in lobes[:6]:                                    # the hanging curtains
+        c = np.asarray(c)
+        for k in range((7, 4, 2)[t.lod]):
+            a = r.uniform(0, math.tau)
+            d = np.array([math.cos(a), 0, math.sin(a)])
+            s = r.uniform(2.2, 3.2)
+            t.card(c + d * rad * 0.8, (d[0] * 0.18, -1, d[2] * 0.18), np.cross(d, [0, 1, 0]), s, BIRCH, (lo + (hi - lo) * r.random()) * 0.85,
+                   np.array([0, h * 0.45, 0]), width=0.55)
+
+
+def pine(t):
+    r = t.shape
+    h = r.uniform(13.0, 15.0)
+    lean = np.array([r.uniform(-0.8, 0.8), 0, r.uniform(-0.8, 0.8)])
+    at = lambda f: lean * f * f + np.array([0, h * f, 0])
+    t.limb([at(0) - np.array([0, 0.3, 0]), at(0.02), at(0.25), at(0.5), at(0.75), at(0.95)], 0.33, 0.07, linear("7d5238"))
+    if t.lod == 0:
+        for k in range(9):
+            f = t.rng.uniform(0.22, 0.58)
+            a = t.rng.uniform(0, math.tau)
+            t.limb([at(f), at(f) + np.array([math.cos(a), 0.2, math.sin(a)]) * t.rng.uniform(0.5, 1.1)], 0.045, 0.012, linear("4f4238"), 4)
+    lobes = []
+    for k in range(9):
+        f = 0.56 + 0.40 * k / 8
+        a = k * 2.4 + r.uniform(-0.5, 0.5)
+        d = (1.0 - f) * 4.4 + 0.25
+        c = at(f) + np.array([math.cos(a) * d, r.uniform(0.0, 0.4), math.sin(a) * d])
+        lobes.append((c, r.uniform(1.05, 1.4) * (1.35 - 0.5 * f)))
+        if t.lod < 2:
+            t.limb(t.bowed(at(f - 0.04), c, 0.2, 3), 0.085, 0.03, linear("6b4a35"), 4)
+    t.lobes(lobes, 12, 1.5, PINE, "pine", 0.5)
+
+
+def spruce(t):
+    r = t.shape
+    h = r.uniform(12.5, 14.5)
+    t.limb([(0, -0.3, 0), (0, h * 0.5, 0), (0, h * 0.98, 0)], 0.24, 0.025, linear("54443a"))
+    lo, hi = (linear(x) for x in GREENS["spruce"])
+    tiers, around = ((24, 8), (15, 6), (9, 5))[t.lod]
     for k in range(tiers):
         f = k / (tiers - 1)
-        y = 1.2 + f * (h - 1.9)
-        r = (2.2 - f * 1.9) * rng.uniform(0.85, 1.12)
-        col = mix(lo, hi, min(1.0, max(0.0, 0.1 + 0.7 * f + rng.uniform(-0.12, 0.12))))
-        ox, oz = lean[0] * f + rng.uniform(-0.2, 0.2), lean[1] * f + rng.uniform(-0.2, 0.2)
-        seg = 6 if lod else 9
-        m.cyl("leaf", (ox, y, oz), r, 0.9 + (1 - f) * 0.5, seg, r2=0.05, tint=col)
-        m.cyl("leaf", (ox, y - 0.3, oz), r * 0.98, 0.35, seg, r2=r * 0.6, tint=tuple(x * 0.55 for x in col))
-        if not far:
-            for b in range(5):                                                                      # bough tips hanging past the rim
-                a = rng.uniform(0, math.tau)
-                tip = (ox + math.cos(a) * r * 1.02, y - 0.55, oz + math.sin(a) * r * 1.02)
-                m.pipe("leaf", (ox + math.cos(a) * r * 0.7, y - 0.1, oz + math.sin(a) * r * 0.7), tip, 0.1, 4, tint=col, r2=0.02)
+        y = h * (0.07 + 0.88 * f)
+        reach = (2.75 * (1 - f) ** 0.85 + 0.35) * r.uniform(0.9, 1.1)
+        n = max(4, round(around * (1 - 0.4 * f)))
+        for j in range(n):
+            a = math.tau * (j + (k % 2) * 0.5) / n + r.uniform(-0.2, 0.2)
+            d = np.array([math.cos(a), 0, math.sin(a)])
+            L = reach * r.uniform(0.85, 1.15)
+            grow = unit(d + np.array([0, -0.34 + 0.75 * f * f, 0]))
+            across = np.cross([0, 1, 0], d)
+            colour = (lo + (hi - lo) * min(1, max(0, 0.2 + 0.5 * f + r.uniform(-0.25, 0.25)))) * (0.68 + 0.4 * f)
+            t.card(np.array([0, y + r.uniform(-0.12, 0.12), 0]), grow, across, L, SPRUCE, colour, np.array([0, y - reach * 0.55, 0]), fold=0.42, width=(1.0, 1.25, 1.5)[t.lod])
+    for k in range(2):                                          # the leader
+        t.card(np.array([0, h * 0.9, 0]), (0, 1, 0), (math.cos(k * 1.57), 0, math.sin(k * 1.57)), h * 0.12, SPRUCE, hi, np.array([0, h * 0.85, 0]), width=0.5)
 
 
-def poplar(m, rng, lod):
-    far = lod == 2
-    t = Tree(m, rng, "poplar", lod, hexc("6a6252"))
-    h = rng.uniform(12.0, 15.0)
-    lean = (rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3))
-    t.stem([(0, 0, 0), (lean[0] * 0.5, h * 0.5, lean[1] * 0.5), (lean[0], h, lean[1])], (0.26, 0.04))
-    for k in range(9 if not far else 5):                                                            # short upswept limbs the whole way up
-        y = 2.2 + (h - 3.0) * k / 8
-        f = y / h
-        at = (lean[0] * f, y, lean[1] * f)
-        a = rng.uniform(0, math.tau)
-        d = unit((math.cos(a) * 0.55, 1.0, math.sin(a) * 0.55))
-        t.twig(at, d, rng.uniform(1.0, 1.6) * (1.1 - 0.5 * f), 1, 0.04, rng.uniform(0.7, 1.0), f)
-    t.clump((lean[0], h + 0.2, lean[1]), 0.9, 0.9, 1.4)
+def dead(t):
+    r = t.shape
+    h = r.uniform(6.5, 8.0)
+    lean = np.array([r.uniform(-0.7, 0.7), 0, r.uniform(-0.7, 0.7)])
+    bark = linear("807869")
+    at = lambda f: lean * f * f + np.array([0, h * f, 0])
+    t.limb([at(0) - np.array([0, 0.3, 0]), at(0.03), at(0.35), at(0.7), at(1)], 0.33, 0.03, bark)
+    for k in range((11, 8, 5)[t.lod]):
+        f = 0.3 + 0.62 * k / 10
+        a = k * 2.4 + r.uniform(-0.4, 0.4)
+        L = r.uniform(1.4, 2.6) * (1.25 - f * 0.8)
+        e = at(f) + np.array([math.cos(a), r.uniform(0.3, 0.8), math.sin(a)]) * L
+        t.limb(t.bowed(at(f), e, 0.25, 3), 0.10 * (1.2 - f), 0.02, bark, 4)
+        if t.lod < 2:
+            for j in range(3):
+                b = a + r.uniform(-1, 1)
+                p = at(f) + (e - at(f)) * r.uniform(0.45, 0.95)
+                t.limb([p, p + np.array([math.cos(b), r.uniform(0.2, 1), math.sin(b)]) * L * 0.4], 0.03, 0.008, bark, 3)
 
 
-def willow(m, rng, lod):
-    far = lod == 2
-    t = Tree(m, rng, "willow", lod, hexc("574a3a"))
-    h = rng.uniform(8.0, 9.5)
-    t.stem([(0, 0, 0), (0.1, 1.5, 0.0), (0.2, 2.4, 0.1)], (0.5, 0.36))
-    m.cyl("wood", (0, -0.15, 0), 0.75, 0.6, 8, r2=0.5, tint=hexc("463c30"))
-    top = (0.2, 2.4, 0.1)
-    for k in range(4):
-        a = math.tau * k / 4 + rng.uniform(-0.4, 0.4)
-        d = unit((math.cos(a), rng.uniform(0.5, 0.9), math.sin(a)))
-        L = rng.uniform(3.2, 4.0)
-        a2 = vadd(top, (d[0] * L, d[1] * L, d[2] * L))
-        t.stem(t.curve(top, a2, 0.4), (0.24, 0.1))
-        t.clump(vadd(a2, (0, 0.4, 0)), 1.5, rng.random(), 0.6)
-        for s in range(5 if far else 12):                                                           # long hanging strands
-            ang = rng.uniform(0, math.tau)
-            r = rng.uniform(0.2, 1.3)
-            st = (a2[0] + math.cos(ang) * r, a2[1] - 0.1, a2[2] + math.sin(ang) * r)
-            en = (st[0] + rng.uniform(-0.15, 0.15), max(0.8, st[1] - rng.uniform(2.6, 4.6)), st[2] + rng.uniform(-0.15, 0.15))
-            m.pipe("leaf", st, en, 0.09 if not far else 0.14, 4, tint=mix(*GREENS["willow"], rng.random()), r2=0.025)
-    t.clump((0.2, h - 1.2, 0.1), 2.0, 0.8, 0.6)
-
-
-def dead(m, rng, lod):
-    far = lod == 2
-    t = Tree(m, rng, "oak", lod, hexc("6a645a"))
-    h = rng.uniform(6.0, 8.0)
-    lean = (rng.uniform(-0.6, 0.6), rng.uniform(-0.6, 0.6))
-    t.stem([(0, 0, 0), (lean[0] * 0.4, h * 0.5, lean[1] * 0.4), (lean[0], h, lean[1])], (0.34, 0.04))
-    for k in range(5 if far else 9):
-        y = rng.uniform(h * 0.3, h * 0.92)
-        f = y / h
-        at = (lean[0] * f, y, lean[1] * f)
-        a = rng.uniform(0, math.tau)
-        d = unit((math.cos(a), rng.uniform(0.1, 0.7), math.sin(a)))
-        L = rng.uniform(1.0, 2.0)
-        e = vadd(at, (d[0] * L, d[1] * L, d[2] * L))
-        t.stem(t.curve(at, e, 0.2, 2), (0.1, 0.025))
-        if not far and k % 2 == 0:
-            m.pipe("wood", e, vadd(e, (d[0] * 0.8, 0.5, d[2] * 0.8)), 0.04, 4, tint=hexc("6a645a"), r2=0.012)
+def shrub(t, species="shrub"):
+    r = t.shape
+    lobes = []
+    n = r.randint(3, 5)
+    for k in range(n):
+        a = math.tau * k / n + r.uniform(-0.4, 0.4)
+        d = r.uniform(0.3, 0.65)
+        lobes.append(((math.cos(a) * d, r.uniform(0.35, 0.7), math.sin(a) * d), r.uniform(0.42, 0.6)))
+    for c, _ in lobes:
+        t.limb([(0, -0.1, 0), c], 0.035, 0.012, linear("54483c"), 3)
+    t.lobes(lobes, 6, 0.85, BIRCH if r.random() < 0.5 else OAK, "shrub")
+    if species == "blossom":
+        lo, hi = (linear(x) for x in GREENS["blossom"])
+        mid = np.array([0, 0.3, 0])
+        for c, rad in lobes:
+            t.billow(np.asarray(c, float), rad, 3, 0.5, BIRCH, lo, hi, mid, np.array([1.0, 1.0, 1.0]))
 
 
 MAKERS = {"birch": (birch, 3), "oak": (oak, 3), "pine": (pine, 3), "spruce": (spruce, 3), "poplar": (poplar, 2), "willow": (willow, 2), "dead": (dead, 2)}
-for species, (fn, count) in MAKERS.items():
-    for v in range(1, count + 1):
-        for lod, suffix in ((0, ""), (1, "_mid"), (2, "_far")):
-            name = "tree_%s_%d%s" % (species, v, suffix)
-            m = Model(name)
-            rng = random.Random(sum(map(ord, species)) + v * 31)
-            fn(m, rng, lod)
-            m.finish(os.path.join(out_dir, name + ".glb"))
+
+
+def main(out):
+    os.makedirs(out, exist_ok=True)
+    for species, (make, count) in MAKERS.items():
+        for v in range(1, count + 1):
+            line = []
+            for lod, suffix in enumerate(LODS):
+                t = Tree(sum(map(ord, species)) + v * 31, lod)
+                make(t)
+                line.append("%d+%d" % t.save(os.path.join(out, "tree_%s_%d%s.glb" % (species, v, suffix))))
+            print(species, v, "triangles (wood+leaf)", " ".join(line))
+    for name, kind, seed in (("shrub_1", "shrub", 5), ("shrub_2", "shrub", 6), ("shrub_3", "shrub", 9), ("shrub_flower_1", "blossom", 12)):
+        t = Tree(seed, 0)
+        shrub(t, kind)
+        print(name, "%d+%d" % t.save(os.path.join(out, "ground_%s.glb" % name)))
+
+
+if __name__ == "__main__":
+    main(sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else sys.argv[1])

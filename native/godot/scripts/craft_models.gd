@@ -140,7 +140,8 @@ static func _shader_material(w: Node, owner: int, finish: String, role: String, 
 		var base_paint: Color = FINISH_COLOR.get(finish, FINISH_COLOR.jet)
 		var team: Color = Color(w.map.nations[owner].color) if owner < w.map.nations.size() else Color.WHITE
 		s.set_shader_parameter("dust_color", base_paint * 0.85)
-		s.set_shader_parameter("dust_height", 0.35 if is_ship else 0.0)
+		s.set_shader_parameter("dust_height", 0.35 if is_ship else 0.01)
+		s.set_shader_parameter("field_wear", 0.5 if is_ship else 0.35)
 		match role:
 			"hull_red":
 				s.set_shader_parameter("paint", Color(0.44, 0.13, 0.10))
@@ -171,6 +172,8 @@ static func _shader_material(w: Node, owner: int, finish: String, role: String, 
 				s.set_shader_parameter("shade", 0.88)
 			_:
 				s.set_shader_parameter("paint", base_paint)
+				if finish in ["heli", "gunship"]:
+					preload("res://scripts/field_finish.gd").dress_helicopter(s, w, owner)
 		m = s
 	_materials[id] = m
 	return m

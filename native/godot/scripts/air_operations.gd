@@ -365,8 +365,11 @@ static func update(world: Node, u: Dictionary, delta: float) -> bool:
 		var travel := distance(position, u.get("fuel_position", position))
 		u.fuel_position = position
 		u.sortie_left = maxf(0.0, float(u.sortie_left) - delta * burn - travel * travel_burn(u))
-		var safe_phase: bool = u.air_state in ["landing", "taxi_in", "taxi_out", "takeoff"] or (int(u.owner) > 0 and u.air_state in ["returning", "no base"])
 		if u.sortie_left <= 0.0:
+			# A rival's aircraft heading home is spared a fuel crash, but only while it has a home: one whose
+			# nation has lost every airfield, helipad and capital used to circle forever (off the map, out of reach).
+			var safe_phase: bool = u.air_state in ["landing", "taxi_in", "taxi_out", "takeoff"] or (int(u.owner) > 0 and u.air_state in ["returning", "no base"]
+				and world.buildings.any(func(b): return not b.dead and b.built and int(b.owner) == int(u.owner) and b.key in ["airfield", "helipad", "hq"]))
 			if safe_phase:
 				u.sortie_left = 0.5
 			else:

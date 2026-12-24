@@ -1,0 +1,67 @@
+// The crowns of the trees and the shrubs: crossed cards of one leaf cluster (assets/art/foliage/leaf_clusters.png: oak, birch,
+// pine, spruce; in leaf above, bare and frosted below), built by native/tools/models/blender/build_trees.py. The normals point out
+// of the crown, so it takes the light as one round body and throws ragged, broken shadows. Broadleaves turn in autumn (a few of
+// them stand golden all summer) and drop their leaves in winter; evergreens carry the snow. Same wind as the bark, plus a flutter.
+shader_type spatial;
+render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+
+uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+
+global uniform float leaf_turn;
+global uniform vec4 weather_state;
+#include "res://shaders/fog.gdshaderinc"
+
+varying vec3 tint;
+varying vec2 fog_xz;
+varying float turned;      // 0 green .. 1 autumn
+varying float bare;        // 1 once the leaves have fallen
+varying float russet;
+varying float up;
+
+void vertex() {
+	vec3 origin = MODEL_MATRIX[3].xyz;
+	fog_xz = origin.xz;
+	float phase = origin.x * 0.043 + origin.z * 0.061;
+	float force = 1.0 + weather_state.w * 0.85;
+	float gust = force * (sin(TIME * 0.9 + phase) * 0.6 + sin(TIME * 2.1 + phase * 1.7) * 0.25);
+	float height = max(VERTEX.y, 0.0);
+	vec3 offset = vec3(gust * 0.0045, 0.0, gust * 0.0025) * height * height;
+	float loose = 1.0 - fract(UV.y * 2.0);                       // the outer end of a branch moves most
+	offset += vec3(sin(TIME * 2.7 + VERTEX.x * 2.1 + phase), sin(TIME * 3.3 + VERTEX.z * 1.7), cos(TIME * 2.3 + VERTEX.y * 1.9)) * 0.028 * loose * force;
+	VERTEX += inverse(mat3(MODEL_MATRIX)) * offset;
+	tint = INSTANCE_CUSTOM.rgb;
+	float deciduous = INSTANCE_CUSTOM.a;                          // 0 evergreen, else .45 .. 1
+	float own = fract(deciduous * 37.7);
+	russet = own;
+	turned = deciduous * max(leaf_turn, smoothstep(0.84, 0.87, deciduous) * (0.6 + 0.4 * own));
+	bare = step(0.05, deciduous) * step(0.30 + 0.35 * own, winter);
+	up = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y * 0.5 + 0.5;
+}
+
+void fragment() {
+	vec2 uv = UV + vec2(0.0, 0.5 * bare);
+	vec4 t = texture(atlas, uv);
+	// Far mips average the gaps away or the leaves away; hold the cover steady.
+	vec2 px = uv * vec2(textureSize(atlas, 0));
+	float level = max(0.0, 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))));
+	// A card seen edge-on is a streak, not a branch: let it go.
+	vec3 plane = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	float facing = abs(dot(plane, VIEW));
+	ALPHA = t.a * (1.0 + level * 0.22) * (1.0 - 0.30 * bare) * smoothstep(0.10, 0.48, facing);
+	ALPHA_SCISSOR_THRESHOLD = 0.42;
+	float lum = dot(t.rgb, vec3(0.3, 0.59, 0.11));
+	vec3 leaf = COLOR.rgb;
+	float depth = dot(leaf, vec3(0.3, 0.59, 0.11));
+	vec3 autumn = mix(vec3(2.35, 1.42, 0.17), vec3(2.45, 0.98, 0.13), russet);
+	leaf = mix(leaf, autumn * depth, turned);
+	vec3 c = t.rgb * leaf * 1.75 * mix(vec3(1.0), tint * 2.0, 0.6);
+	vec3 frost = vec3(0.50, 0.51, 0.53) * (0.04 + 0.95 * lum) * (0.22 + 0.72 * up);
+	c = mix(c, frost, bare);
+	float load = winter * (1.0 - bare) * smoothstep(0.40, 0.95, up + (lum - 0.5) * 0.5) * 0.82;
+	c = mix(c, vec3(0.72, 0.75, 0.80) * (0.12 + 1.0 * lum), load);
+	ALBEDO = c * (1.0 - fog_at(fog_xz));
+	if (!FRONT_FACING) { NORMAL = -NORMAL; }                      // both sides of a card belong to the same round crown
+	BACKLIGHT = ALBEDO * 0.45 * (1.0 - bare);
+	ROUGHNESS = 0.82;
+	SPECULAR = 0.18;
+}

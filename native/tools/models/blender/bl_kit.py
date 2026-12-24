@@ -62,7 +62,7 @@ class Model:
     _FIXED_PAD_NAMES = {"airfield", "helipad", "port", "shipyard", "offshore_rig", "leisure_wharf"}
 
     def _is_prop_asset(self):
-        return str(self.name).startswith(("tree", "rock", "ground", "bush", "pine", "oak", "palm"))
+        return str(self.name).startswith(("tree", "rock", "ground", "bush", "pine", "oak", "palm", "site_"))
 
     def add(self, role, src, matrix=None, tint=(1, 1, 1), jitter=0.0):
         """Append a bmesh (in Blender space) to a role, transformed by matrix and tinted."""

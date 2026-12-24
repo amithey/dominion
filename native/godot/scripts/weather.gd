@@ -86,7 +86,8 @@ func apply(t: float) -> void:
 	var storm := maxf(state.x,maxf(state.y,state.z))
 	var heat := float(values.heat) if w.weather_enabled else 0.0
 	var mist := heat*.00034+haze*.00185+state.z*.0032+storm*.00074
-	w.env.fog_density = .00036+mist*(1.0-.65*smoothstep(120,335,w.cam_dist))
+	# (seen from the height of the world view the same air would hide the ground)
+	w.env.fog_density = (.00036+mist*(1.0-.65*smoothstep(120,335,w.cam_dist)))*clampf(pow(520.0/maxf(w.cam_dist,1.0),2.0),.02,1.0)
 	w.env.fog_light_color = Color("b3c7d3").lerp(Color("d7ae7c"),maxf(state.z,heat*.33)).lerp(Color("62749a"),night)
 	var flash_time := fposmod(t,34.0)
 	lightning = state.x*smoothstep(.75,.94,state.x)*pulse(flash_time,6.0,6.75,.24)
@@ -102,10 +103,10 @@ func apply(t: float) -> void:
 			w.audio.mix.thunder_left = 2.3
 		strike = -100
 	last_t = t
-	var tint := Color("fff0d6").lerp(Color("ffd3a1"),clampf(float(w.ambience.dusk) if w.ambience != null else 0.0,0,1))
+	var tint := (w.SUN_COLOR as Color).lerp(Color("ffd3a1"),clampf(float(w.ambience.dusk) if w.ambience != null else 0.0,0,1))
 	w.sun.light_color = tint.lerp(Color("c0d3ea"),storm*.62).lerp(Color("b1c6ef"),night)
-	w.sun.light_energy = 1.85*(1.0-.42*storm)*(1.0-.55*night)+lightning*.52
-	w.env.ambient_light_energy = .9-.18*night-.09*storm
+	w.sun.light_energy = w.SUN_ENERGY*(1.0-.42*storm)*(1.0-.62*night)+lightning*.52
+	w.env.ambient_light_energy = w.AMBIENT_ENERGY+.08*night+.14*storm
 	w.sea_node.material_override.set_shader_parameter("swell",.32+.11*storm)
 	var tick := floori(t*2)
 	var options := int(w.weather_enabled)+2*int(w.night_enabled)+4*int(w.quality=="low")

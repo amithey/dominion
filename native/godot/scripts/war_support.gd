@@ -170,6 +170,12 @@ func lost(unit: Dictionary) -> void:
 	for enemy in w.diplomacy.enemies_of(owner):
 		change(enemy, amount * 0.15)
 
+## A soldier counted lost was brought back alive (soldiers.gd): the grief is lifted.
+func saved(unit: Dictionary) -> void:
+	if unit.key == "worker" or unit.get("foreign_recruit", false):
+		return
+	change(int(unit.owner), 0.25 * sensitivity(int(unit.owner)))
+
 ## A building lost (world.destroy_building): a town or a capital weighs most.
 func building_lost(b: Dictionary) -> void:
 	var owner: int = int(b.owner)

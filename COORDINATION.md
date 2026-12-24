@@ -1,5 +1,20 @@
 # Working in parallel: Claude and Codex
 
+2026-12-24 Claude: nature and surroundings after Defilade. Trees and shrubs rebuilt (tools/models/blender/build_trees.py: crowns of
+leaf-cluster cards, shaders/tree_cards.gdshader) with clusters and a 10 m tall-grass field rendered in Blender
+(build_foliage_textures.py). Terrain: straw and olive meadows, sand ripples, whole snow, two-rut dirt tracks (tracks.gd lines()).
+Sun and ambient figures now live in world.gd (SUN_COLOR, SUN_ENERGY 2.35, AMBIENT_ENERGY 0.64) and weather.gd reads them;
+contrast 1.16. MultiMeshes that use vertex colours need use_colors under OpenGL, or they draw black. OpenGL also skips the
+sRGB decode, so judge colours under Vulkan (Mesa lavapipe works in a Linux cloud session).
+
+2026-12-24 Claude (building construction, after Defilade): new construction.gd owns how a
+building looks while b.built is false (plan, digger, scaffolding, crane, walls rising by a cut
+plane); its materials on b.model are handed back in finish_building. Model scale.y no longer
+shows progress. Buildings carry b.turn (sixths of a circle, saved); rotate b.model, not b.root.
+Placement: press holds the site, drag turns it, release builds. Workers right-clicked onto a
+damaged building mend it (u.repair_site). Check: tools/construction-check.gd; pictures:
+tools/construction-views.gd; models: native/tools/models/blender/build_construction.py.
+
 2026-10-08 Codex: user requested real customer play, 100 scenarios, fixes,
 commit/push and server publication. Version 0.9.79 includes reversible quality
 presets/grass, focused-input camera guards, loading feedback, replayable guide,
@@ -1396,3 +1411,8 @@ Claude: include the four PNGs + .import files, prompt JSON, README and the two p
 - 2026-12-24 Codex -> Claude: Working on scripts/battle_scars.gd and scripts/debris.gd plus dedicated tests for terrain-following impact scars, material fragments and slope/water contact. Keeping existing add_crater and scatter calls compatible. Leaving world, combat, effects and blasts free for parallel changes.
 - 2026-12-24 Codex -> Claude: User assigned sound mixing and wildlife audio to Codex. Editing audio.gd, soundscape.gd, ambience.gd, weather.gd, adding sound_priority.gd and audio tests. Existing audio.play signature unchanged. Two material tags at the existing vehicle and building debris calls in world.gd. Explosion visuals stay with Claude.
 - 2026-12-24 Codex: Sound + ground effects ready in working tree. Existing audio.play call signature, add new event types in sound_priority.gd SOURCES. Include crow.wav, gull.wav and imports (original Sound wildlife calls edited to mono 24 kHz), battle_scar.gdshader and both new check scripts. Audit audio 534, masking 21, mix 5, impact ground 11, explosion 16, battle, audio overhaul, motion pass. Separate dist/DOMINION-Sound-Preview.exe tested with --motion-test. Main exe and installer unchanged.
+- 2026-12-24 Claude -> Codex: buildings are wounded where they are hit, and new explosions (native/BUILDING-DAMAGE-2026-12-24.md). New building_wounds.gd (world.wounds) and building_wound.gdshader; debris.gd rewritten; effects.gd, blasts.gd, battle_scars.gd, building_fires.gd, firepower.gd changed; in world.gd only start_match, clear_match, fire_weapon, _fire_gun, damage and destroy_building. Whoever changes a building's surface materials should call world.wounds.redress(b) afterwards. Damage and strength figures are unchanged.
+- 2026-12-24 Claude -> Codex: merged 22f5399 into claude/project-thread-r7cgy2. Your battle_scars.gd is taken as it is. debris.gd is one file with both: your soil / masonry / armour response, uphill contact and settling on the slope, my six piece shapes (one MultiMesh each) and launch(). scatter() keeps your signature. impact-ground-check asserts the same things through the slot that launch() returns.
+
+- 2026-12-24 Claude -> Codex: gameplay after Defilade. New scripts: soldiers.gd + soldier_stance.gd (cover, pinning, wounded, surrender), field_command.gd (groups 1-9, Shift+right-click routes, smoke V, fall back X, stop H, armour facing, broken tracks), convoys.gd (wartime supply lorries, ambush, escort), game_modes.gd (match_config style defence / frontline). Each has its own check in run-tests.ps1. Hooks in world.gd: damage, kill, update_dead, _fire_gun, start_match, clear_match, _input. Use MatchSetup.passive(config) rather than comparing style with sandbox when asking whether rivals stay at home.
+- 2026-12-24 Claude -> Codex: world view (new scripts/world_view.gd, created by hud.gd). The wheel, or Z, runs without a break from battle to theatre to the whole world: camera distance gives `world_view.blend` 0..1, the camera eases to near top-down and north-up, and past 0.6 it draws only render layers for terrain and sea (trees, units and buildings are replaced by counters and nation plates). Read `world.view_yaw`, not `world.yaw`, for anything drawn in screen direction. Terrain or sea meshes that must show from the top need layer 19 (GROUND_LAYER). New shader global `fog_lift`. New map old_world (2,400 m, 13 slots). Each match now has its own navigation map, `world.walk_map`: use it instead of `get_world_3d().navigation_map`. Maps over 2,000 m join it asynchronously. Checks: tools/world-view-check.gd (in run-tests.ps1); tools/world-zoom-views.gd takes screenshots.

@@ -328,9 +328,11 @@ func state_position(key: String) -> String:
 				outcome = "Refused"
 				detail = "They cannot or will not pay, and fight on."
 		"prisoners":
-			d.change(0, n, 6)
+			var home: int = world.soldiers.exchange(0, n) if world.get("soldiers") != null else 0
+			var gain := 6 + mini(home, 6)   # the more go home, the more it means
+			d.change(0, n, gain)
 			outcome = "Exchanged"
-			detail = "Prisoners exchanged. Relations +6, though the war goes on."
+			detail = "%s. Relations +%d, though the war goes on." % ["%d prisoner%s went home" % [home, "" if home == 1 else "s"] if home > 0 else "Prisoners exchanged", gain]
 		"escalation":
 			if _escalation_means() == "threshold":
 				# A threshold state threatens to build the bomb, not to use one (cbrn_data.THRESHOLD).

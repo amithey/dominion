@@ -652,6 +652,7 @@ func _icon(type: String, height: float) -> Node3D:
 	back.no_depth_test = true
 	back.render_priority = 1
 	back.shaded = false
+	back.layers = 1 << 19   # (world_view.gd HIDE_LAYER: no room for it on the world map)
 	root.add_child(back)
 	var tex: Texture2D = UI.icon(ICON.get(type, "build"))
 	if tex != null:
@@ -663,6 +664,7 @@ func _icon(type: String, height: float) -> Node3D:
 		icon.no_depth_test = true
 		icon.render_priority = 2
 		icon.shaded = false
+		icon.layers = 1 << 19
 		root.add_child(icon)
 	return root
 

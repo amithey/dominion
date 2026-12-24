@@ -49,6 +49,7 @@ func material_for(owner: int, finish: String) -> ShaderMaterial:
 		m.set_shader_parameter("dust_color", PAINTS[finish] * 0.85)  # salt and exhaust grime, not road dust
 		m.set_shader_parameter("team", Color(world.map.nations[owner].color) if owner < world.map.nations.size() else Color.WHITE)
 		m.set_shader_parameter("vertex_tone", true)
+		m.set_shader_parameter("field_wear", 0.35)
 		_materials[key] = m
 	return _materials[key]
 

@@ -21,10 +21,11 @@ static func update(w: Node, delta: float) -> void:
 			e.repairing = false
 			if e.get("is_building", false):
 				preload("res://scripts/building_fires.gd").sync_damage_state(w, e)
+				if w.get("wounds") != null: w.wounds.mended(e)
 			continue
 		if float(e.get("fire", 0.0)) > 0.001 or e.get("moving",false) or e.get("enemy")!=null or w.game_time-e.get("last_hit",-100.0)<6 or not e.get("supplied",true) or w.disabled(e):
 			continue
-		var amount := minf(e.max_hp-e.hp,e.max_hp*0.025*delta*preload("res://scripts/additional_factions.gd").construction_mult(w, int(e.owner)))
+		var amount := minf(e.max_hp-e.hp,e.max_hp*0.025*delta*preload("res://scripts/additional_factions.gd").construction_mult(w, int(e.owner)) * preload("res://scripts/construction.gd").repair_rate(e))
 		var cost := amount * 0.25
 		if e.owner == 0:
 			if not w.economy.pay({"money": cost}): continue
@@ -37,3 +38,4 @@ static func update(w: Node, delta: float) -> void:
 			w.audio.scene_mix.repair_tick(e)
 		if e.get("is_building", false):
 			preload("res://scripts/building_fires.gd").sync_damage_state(w, e)
+			if w.get("wounds") != null: w.wounds.mended(e)

@@ -52,7 +52,8 @@ static func _shader_material(w: Node, owner: int, role: String) -> Material:
 		var s := ShaderMaterial.new()
 		s.shader = load("res://shaders/vehicle.gdshader")
 		s.set_shader_parameter("noise_tex", w.noise_texture)
-		var paint: Color = w.VEHICLE_PAINT[owner % w.VEHICLE_PAINT.size()]
+		const Finish := preload("res://scripts/field_finish.gd")
+		Finish.dress(s, w, owner, not role in ["metal_dark", "metal", "rubber", "canvas", "wood", "dark", "markings"])
 		var team: Color = Color(w.map.nations[owner].color) if owner < w.map.nations.size() else Color.WHITE
 		match role:
 			"metal_dark":
@@ -76,8 +77,8 @@ static func _shader_material(w: Node, owner: int, role: String) -> Material:
 			"markings":
 				s.set_shader_parameter("paint", team)
 				s.set_shader_parameter("shade", 0.85)
-			_:
-				s.set_shader_parameter("paint", paint)
+				s.set_shader_parameter("field_wear", 0.4)
+				s.set_shader_parameter("cloth", true)
 		m = s
 	_materials[id] = m
 	return m
@@ -128,6 +129,7 @@ static func build_file(w: Node, path: String, owner: int) -> Dictionary:
 	var turret: Node3D = base.find_child("Turret", true, false) as Node3D
 	if turret != null:
 		turret.set_meta("axis", Vector3.UP)
+	preload("res://scripts/field_finish.gd").add_panels(path.get_file().get_basename(), base, turret, _shader_material(w, owner, "markings"))
 	var turret_lod1: Node3D = lod1.find_child("Turret_LOD1", true, false) as Node3D if lod1 != null else null
 	if turret_lod1 != null:
 		turret_lod1.set_meta("axis", Vector3.UP)

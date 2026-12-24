@@ -10,7 +10,7 @@ file_logging/max_log_files=5
 [application]
 config/name="DOMINION"
 config/description="A real-time strategy game of nations, cities, supply lines, research and war."
-config/version="1.0.10"
+config/version="1.1.0"
 config/version_label="ALPHA"
 run/main_scene="res://world.tscn"
 config/icon="res://icon.png"
@@ -38,6 +38,7 @@ common/physics_ticks_per_second=30
 common/physics_interpolation=true
 
 [rendering]
+limits/global_shader_variables/buffer_size=262144
 renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="mobile"
 textures/default_filters/use_nearest_mipmap_filter=false
@@ -76,6 +77,10 @@ fog_tex={
 "value": ""
 }
 winter={
+"type": "float",
+"value": 0.0
+}
+fog_lift={
 "type": "float",
 "value": 0.0
 }
