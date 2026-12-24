@@ -6295,7 +6295,7 @@ func kill(unit: Dictionary, expended := false) -> void:
 			unit.player.pause()
 		# Shards of armour fly out; half the time the ammunition cooks off and
 		# throws the turret clear (it flies and tumbles under gravity in update_dead).
-		effects.debris.scatter(at + Vector3.UP * 1.2, 9, 11.0, 0.45, Color(0.11, 0.1, 0.09), 0.55)
+		effects.debris.scatter(at + Vector3.UP * 1.2, 9, 11.0, 0.45, Color(0.11, 0.1, 0.09), 0.55, &"armour")
 		if unit.get("wreck") != null:
 			# A model with its own burnt-out copy (hull scorched, turret blown off beside it) swaps to it.
 			for lod_name in ["LOD0", "LOD1"]:
@@ -6401,7 +6401,7 @@ func destroy_building(b: Dictionary) -> void:
 	if b.model is MeshInstance3D:
 		b.model.material_override = charred
 	# The structure comes apart: masonry and beams are thrown and rain down.
-	effects.debris.scatter(at + Vector3.UP * 3.0, 22, 13.0, 0.9, Color(0.36, 0.33, 0.3), 0.6)
+	effects.debris.scatter(at + Vector3.UP * 3.0, 22, 13.0, 0.9, Color(0.36, 0.33, 0.3), 0.6, &"masonry")
 	b.model.scale.y *= 0.28
 	b.model.rotation.z = randf_range(-0.08, 0.08)
 	if b.has("pad"):

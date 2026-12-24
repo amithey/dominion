@@ -98,6 +98,8 @@ func apply(t: float) -> void:
 	if t-strike > 1.65 and t-strike < 3.0:
 		thunder.volume_db = -15
 		thunder.play()
+		if not AudioServer.is_bus_mute(AudioServer.get_bus_index("Environment")):
+			w.audio.mix.thunder_left = 2.3
 		strike = -100
 	last_t = t
 	var tint := (w.SUN_COLOR as Color).lerp(Color("ffd3a1"),clampf(float(w.ambience.dusk) if w.ambience != null else 0.0,0,1))
@@ -126,8 +128,9 @@ func apply(t: float) -> void:
 		rain.play()
 	elif loud<=.003 and rain.playing:
 		rain.stop()
-	rain.volume_db = linear_to_db(maxf(.0001,loud)) - 14
-	w.audio._wind.volume_db = -24.0+8.0*state.w
+	var mask: float = w.audio.mix.reduction("Weather")
+	rain.volume_db = linear_to_db(maxf(.0001,loud)) - 14 - mask
+	w.audio._wind.volume_db = -24.0 + 8.0 * state.w - mask
 	position_particles()
 
 func position_particles() -> void:
