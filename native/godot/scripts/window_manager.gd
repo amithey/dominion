@@ -74,6 +74,7 @@ func _set_position(panel: Control, at: Vector2) -> void:
 	panel.size = dimensions
 
 func reflow(raw_panel) -> void:
+	if not is_inside_tree(): return   # put off until after the match was left
 	if not is_instance_valid(raw_panel) or not (raw_panel is Control): return
 	var panel: Control = raw_panel
 	if not panel.visible: return
@@ -89,6 +90,7 @@ func _resize() -> void:
 		if is_instance_valid(panel): reflow.call_deferred(panel)
 
 func place_alert(raw_panel) -> void:
+	if not is_inside_tree(): return   # put off until after the match was left
 	if not is_instance_valid(raw_panel) or not (raw_panel is Control): return
 	var panel: Control = raw_panel
 	var id: String = str(panel.get_meta("window_id"))
