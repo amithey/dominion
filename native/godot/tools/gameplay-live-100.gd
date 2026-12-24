@@ -455,6 +455,10 @@ func run() -> void:
 		for k in range(8):
 			var q: Vector3 = p + Vector3(cos(k * TAU / 8.0), 0, sin(k * TAU / 8.0)) * 40.0
 			if w.height_at(q.x, q.z) < 1.5 or w.normal_at(q.x, q.z).y < 0.9: flat = false
+		# The tank below is sent 65 m east, past the bait: that road must be dry too, or its
+		# order is cut short at the shore, it arrives, and an idle tank rightly opens fire.
+		for along in range(30, 70, 5):
+			if w.height_at(p.x + along, p.z + 18.0) < 1.5: flat = false
 		if flat and clear > clear_best:
 			clear_best = clear
 			field = p
