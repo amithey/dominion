@@ -2,7 +2,8 @@
 # same script as a local release (native/build-windows.ps1), and checks the result.
 #   - Run by hand from the Actions page (or "gh workflow run"): the files go to a
 #     DRAFT pre-release named after the version, with the notes in
-#     native/release-notes/<version>.md. Nothing is public until it is published.
+#     native/release-notes/<version>.md. Run again, it renews the same draft. Nothing
+#     is public until it is published, and a published version is never touched.
 #   - On a pull request that touches the build itself: builds and checks only.
 name: Release build
 
@@ -118,5 +119,15 @@ jobs:
           $version = (Select-String -Path native\godot\project.godot -Pattern '^config/version="(.+)"').Matches[0].Groups[1].Value
           $notes = "native\release-notes\$version.md"
           if (-not (Test-Path $notes)) { throw "$notes is missing" }
-          gh release create "v$version-alpha" --draft --prerelease --target $env:GITHUB_SHA --title "DOMINION $version ALPHA" --notes-file $notes dist\DOMINION-Setup.exe dist\DOMINION.exe dist\release-manifest.json
-          if ($LASTEXITCODE -ne 0) { throw 'The draft release was not created.' }
+          $tag = "v$version-alpha"
+          $files = 'dist\DOMINION-Setup.exe', 'dist\DOMINION.exe', 'dist\release-manifest.json'
+          $found = gh release view $tag --json isDraft 2>$null | ConvertFrom-Json
+          if ($found -and -not $found.isDraft) { throw "$tag is already published: raise the version for a new build." }
+          if ($found) {
+            # A draft from an earlier run: the same draft gets this commit, these notes and these files.
+            gh release edit $tag --draft --prerelease --target $env:GITHUB_SHA --notes-file $notes
+            if ($LASTEXITCODE -eq 0) { gh release upload $tag @files --clobber }
+          } else {
+            gh release create $tag --draft --prerelease --target $env:GITHUB_SHA --title "DOMINION $version ALPHA" --notes-file $notes @files
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'The draft release was not made.' }
