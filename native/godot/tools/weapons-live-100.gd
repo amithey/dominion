@@ -86,6 +86,8 @@ func cleanup() -> void:
 		if not u.dead and u.key in ["shahed", "wingman"]: w.kill(u)
 	for b in placed:
 		if not b.dead: w.destroy_building(b)
+	# The fallen of this scenario must not be patched up and join the next one.
+	w.soldiers.clear()
 	made.clear()
 	placed.clear()
 	for m in w.missiles.flying:
@@ -129,6 +131,7 @@ func run() -> void:
 	sea = w.water_near(w.start, 220)
 	for u in w.units:
 		if not u.dead: w.kill(u)   # the starting armies and fleets would join the fights
+	w.soldiers.clear()   # (and their wounded)
 	sim(1.0)
 	print("  field at %s, %d m from the nearest building; sea at %s" % [str(field), int(best), str(sea)])
 	check(best > 45.0, "an open battlefield is found")
