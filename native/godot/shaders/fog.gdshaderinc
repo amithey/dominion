@@ -15,6 +15,24 @@ vec3 snowy(vec3 c, float amount) {
 	return mix(c, vec3(0.86, 0.89, 0.93), clamp(amount, 0.0, 1.0));
 }
 
+// The OpenGL renderer shades in sRGB and never decodes a texture; Vulkan shades in linear light. Meadow tones are worked out in
+// linear light, so a texture is brought there first and the finished colour is taken part of the way back (matched by eye to Vulkan: a full
+// return washes the fields out to near white).
+vec3 tone_in(vec3 c) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	return pow(c, vec3(2.2));
+#else
+	return c;
+#endif
+}
+vec3 tone_out(vec3 c) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	return pow(max(c, vec3(0.0)), vec3(0.74)) * 0.92;
+#else
+	return c;
+#endif
+}
+
 float fog_at(vec2 p) {
 	if (!fog_on) { return 0.0; }
 	vec2 uv = (p - fog_rect.xy) / fog_rect.zw;

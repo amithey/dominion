@@ -35,6 +35,7 @@ void vertex() {
 	vec3 fresh = mix(vec3(.070,.080,.020),vec3(.185,.185,.046),tone);
 	vec3 straw = mix(vec3(.170,.110,.024),vec3(.430,.300,.075),tone);
 	blade = mix(fresh,straw,dry)*mix(.55,1.32,tip)*(.73+.47*UV.x);
+	blade = tone_out(blade);
 	blade = snowy(blade,snow*.86);
 }
 

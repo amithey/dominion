@@ -134,8 +134,8 @@ void fragment() {
 		// shows and the field still looks combed by the wind from high above.
 		vec2 broad_uv = vec2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8) * .017;
 		float own = mix(.45, 1., nd);
-		vec3 blades = texture(grass_albedo, p * .1).rgb;
-		vec3 swathe = texture(grass_albedo, broad_uv, .6).rgb;
+		vec3 blades = tone_in(texture(grass_albedo, p * .1).rgb);
+		vec3 swathe = tone_in(texture(grass_albedo, broad_uv, .6).rgb);
 		blades = mix(vec3(.107, .092, .042), blades, own) * (.40 + .60 * swathe / vec3(.107, .092, .042));
 		vec3 bn = texture(grass_normal, p * .1).xyz * 2. - 1.;
 		vec3 sn = texture(grass_normal, broad_uv, .6).xyz * 2. - 1.;
@@ -174,7 +174,7 @@ void fragment() {
 	vec3 meadow = mix(vec3(.088,.097,.026),vec3(.292,.198,.043),arid);
 	float stalk = pow(clamp(lightness*10.5/max(w.x,.05),0.,2.6),1.35);
 	meadow = mix(meadow*vec3(.74,.92,1.),meadow*vec3(1.12,1.04,.9),smoothstep(.5,1.5,stalk));
-	albedo = mix(albedo,meadow*(.16+.80*stalk),step(.01,w.x)*w.x);
+	albedo = mix(albedo,tone_out(meadow*(.16+.80*stalk)),step(.01,w.x)*w.x);
 	albedo *= mix(vec3(1),vec3(1.42,1.08,.72),w.z);
 	albedo *= mix(.80,1.10,smoothstep(.15,.83,macro*.58+brush*.42));
 	// Wind ripples on dry sand, and long low drifts under them.
