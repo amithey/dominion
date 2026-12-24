@@ -402,6 +402,9 @@ func run() -> void:
 	check(outcomes.money > 0 and outcomes.research > 0 and outcomes.sabotage > 0, "hostile services steal money, research and bomb buildings (%s)" % str(outcomes))
 	var def_off: float = 0.0
 	var def_on: float = 0.0
+	# One agent at home: with all six the defence already sits at its 0.9 cap, and the review has nothing to add.
+	var roster: Array = e.agents
+	e.agents = e.ready_agents().slice(0, 1)
 	for trial in range(2):
 		if trial == 1: e.security_until = e.clock + 999.0
 		var got := 0
@@ -411,6 +414,7 @@ func run() -> void:
 		if trial == 0: def_off = got
 		else: def_on = got
 	e.security_until = 0.0
+	e.agents = roster
 	check(def_on > def_off, "a counter-intelligence review catches more of them (%d against %d of 80)" % [int(def_on), int(def_off)])
 	check(outcomes.caught > 0, "some are caught even without a review (%d of 60)" % outcomes.caught)
 
