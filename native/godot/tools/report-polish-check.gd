@@ -150,7 +150,7 @@ func run() -> void:
 	screen.hide()
 	# Sound responds to nearby combat, fades in real time and respects buses.
 	var audio: Node = w.audio
-	check(audio._battle_music.stream is AudioStreamWAV and is_equal_approx(audio._battle_music.stream.get_length(), 48.0), "Original battle cue is a complete 48-second track")
+	check(audio._battle_music.stream is AudioStreamWAV and audio._battle_music.stream == audio.scene_mix.bank.frontier and is_equal_approx(audio._battle_music.stream.get_length(), 24.0), "The adaptive score's battle cue is a complete 24-second loop")
 	check(audio._battle_music.stream.loop_mode == AudioStreamWAV.LOOP_FORWARD, "Battle music loops rather than stopping after one play")
 	check(audio._music.bus == "Music" and audio._battle_music.bus == "Music" and audio._feedback.bus == "Interface", "Music and diplomacy obey their own settings channels")
 	audio._battle_hold = 0.0; audio._battle_mix = 0.0
