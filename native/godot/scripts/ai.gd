@@ -397,6 +397,13 @@ func deploy(owner: int, key: String) -> bool:
 func weighted_cost(cost: Dictionary) -> float:
 	return float(cost.get("money", 0)) + float(cost.get("iron", 0)) * 2.0 + float(cost.get("oil", 0)) * 3.0 + float(cost.get("silicon", 0)) * 4.0
 
+## The money a nation is putting aside for the building it has chosen and cannot pay for yet (0 when it has none).
+## Its other spending leaves this alone, or the building is never paid for and nothing else is built either.
+func saving_for(n: Dictionary) -> float:
+	var def: Dictionary = world.building_defs.get(str(n.get("planned_building", "")), {})
+	if def.is_empty(): return 0.0
+	return weighted_cost(preload("res://scripts/additional_factions.gd").building_cost(world, n.id, n.planned_building, def.get("base_cost", def.cost)))
+
 # After the opening, a city plan: a nation grows as a state, not only as an
 # army. Economic and civic goals have target counts that rise as the nation
 # grows; military buildings are kept to about a third of everything built
