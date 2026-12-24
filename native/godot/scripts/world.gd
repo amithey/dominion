@@ -160,6 +160,7 @@ var sitrep: RefCounted = null    # sitrep.gd: what happens to you, grouped (aler
 var modes: RefCounted = null   # game_modes.gd: waves against your capital, a moving front line
 var convoys: RefCounted = null   # convoys.gd: supply lorries, ambushes, escorts
 var field_command: RefCounted = null   # field_command.gd: groups, routes, smoke, falling back, tracks
+var drills: RefCounted = null     # combat_drills.gd: squad drills, positions, fire orders, broken parts, retreat
 var soldiers: RefCounted = null   # soldiers.gd: cover, suppression, the wounded, prisoners
 var fortifications: RefCounted = null   # fortifications.gd: infantry-dug trenches & field dugouts
 var tree_nodes: Array[Node3D] = []
@@ -1798,7 +1799,7 @@ func order_attack(selected: Array, enemy: Dictionary) -> void:
 	if enemy.get("dead", false) or not is_instance_valid(enemy.get("node")):
 		return
 	for u in selected:
-		if u.dead or u.owner == enemy.owner or effectiveness(u, enemy) <= 0.01 or u.dmg <= 0:
+		if u.dead or u.owner == enemy.owner or effectiveness(u, enemy) <= 0.01 or u.dmg <= 0 or (drills != null and drills.deaf(u)):
 			continue
 		if not _air_order_allowed(u, enemy.node.position, 8.0, AirOperations.attack_release_range(u)):
 			continue
@@ -1845,7 +1846,7 @@ func _cancel_airlift_order(u: Dictionary) -> void:
 	u.erase("return_base")
 
 func order_move(selected: Array, point: Vector3, attack := false) -> void:
-	selected = selected.filter(func(u): return not u.dead)   # the fallen take no orders
+	selected = selected.filter(func(u): return not u.dead and not (drills != null and not drills._issuing and drills.deaf(u)))   # the fallen take no orders, nor squads in full retreat
 	# Aircraft sent onto one of their nation's air bases land there and stay.
 	var landed := []
 	var base_orders := []
@@ -2178,6 +2179,8 @@ func _physics_process(delta: float) -> void:
 			soldiers.update(delta)   # cover, suppression, the wounded
 			field_command.update(delta)   # smoke, routes, withdrawals, broken tracks
 			convoys.update(delta)   # supply lorries on the roads
+			if drills != null:
+				drills.update(delta)   # squad drills, retreats, abandoned hulls
 		if modes != null:
 			modes.update(delta)   # defence and front line matches
 			tb = lap("  soldiers", tb)
@@ -2824,6 +2827,9 @@ func start_match(difficulty: String) -> void:
 		field_command.clear()
 	field_command = preload("res://scripts/field_command.gd").new(self)
 	convoys = preload("res://scripts/convoys.gd").new(self)
+	if drills != null:
+		drills.clear()
+	drills = preload("res://scripts/combat_drills.gd").new(self)
 	if ambience == null:
 		ambience = preload("res://scripts/ambience.gd").new(self)
 		add_child(ambience)
@@ -2945,6 +2951,8 @@ func clear_match() -> void:
 		field_command.clear()
 	if convoys != null:
 		convoys.clear()
+	if drills != null:
+		drills.clear()
 	if modes != null:
 		modes.clear()
 	if wmd != null:
@@ -6001,6 +6009,8 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 				unit.enemy = Tactics.pick_target(self, unit, maxf(unit.aggro, unit.range) * 1.6, unit.owner)
 			# A unit that keeps finding nothing looks less often (a late army stands idle by the hundred
 			# and every search walks the grid): up to once in 0.9 s, and every search that finds a foe resets it.
+			if drills != null and unit.has("fire_mode"):
+				unit.enemy = drills.vet(unit, unit.enemy)   # return fire only, or an ambush
 			if unit.enemy == null:
 				unit.idle_scans = mini(int(unit.get("idle_scans", 0)) + 1, 4)
 				unit.search = 0.35 + 0.14 * float(unit.idle_scans)
@@ -6029,6 +6039,8 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 		unit.reload = unit.cooldown * (1.0 - AdditionalPowers.bonus(self, unit.owner, "reload") if AdditionalFactions.base(unit.key) in ["artillery", "mlrs", "himars", "towedHowitzer", "wheeledHowitzer", "mortarTeam", "tos1a", "k9", "heavyRocket"] else 1.0) * randf_range(0.85, 1.15) * (1.0 - economy.depot_reload() if unit.owner == 0 and economy != null else 1.0)   # ammo depots
 		if soldiers != null:
 			unit.reload *= soldiers.reload_mult(unit)
+		if drills != null:
+			unit.reload *= drills.reload_mult(unit)
 		unit.last_fire = game_time
 		shots_fired += 1
 	else:
@@ -6334,6 +6346,8 @@ func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 	amount *= TacticsTerrain.damage_mult(self, source, unit)   # firing down from the high ground
 	if soldiers != null:
 		amount *= soldiers.taken_mult(unit, source)   # behind cover, flat on the ground
+		if drills != null:
+			amount *= drills.damage_mult(source) * drills.taken_mult(unit, source)   # an ambush, a road, a speciality
 		amount *= field_command.facing_mult(unit, source)   # a tank's front, flank or rear
 	unit["hit_by"] = str(source.get("munition", ""))
 	unit.hp -= amount
@@ -7084,6 +7098,13 @@ func _unhandled_input(event: InputEvent) -> void:
 					var selected := units.filter(func(u): return u.selected and not u.dead and u.owner==0)
 					if order_mode == "bombard":
 						request_bombard(selected,point)
+					elif order_mode.begins_with("drill:") and drills != null:
+						var drill_kind := order_mode.substr(6)
+						var drill_target = drills.target_at(0, point) if drill_kind == "breach" else null
+						if drill_target == null:
+							var foe = enemy_under(event.position)   # (a drill aimed at a soldier is aimed at his ground)
+							if foe != null and not foe.get("is_building", false): point = foe.node.position
+						drills.order(drill_kind, selected, point)
 					elif order_mode == "patrol":
 						order_patrol(selected, point)
 					elif order_mode == "mine" or order_mode == "apMine":
@@ -7233,7 +7254,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				if point != null:
 					var attack: bool = event.ctrl_pressed or Input.is_physical_key_pressed(KEY_CTRL)
 					# Borders are checked first (passage.gd): foreign land needs leave.
-					passage.check_order(selected, point, func(): order_move(selected, point, attack))
+					var placed: bool = not attack and hud != null and hud.get("zoom_ui") != null and hud.zoom_ui.level == 0 and drills != null
+					passage.check_order(selected, point, func():
+						order_move(selected, point, attack)
+						if placed: drills.take_positions(selected, point))   # (where the marks on the ground showed them)
 	elif event is InputEventMouseMotion and middle_drag and not (event.shift_pressed or Input.is_physical_key_pressed(KEY_SHIFT)):
 		# Middle button held: left and right turn the view round its centre,
 		# up and down tilt it.

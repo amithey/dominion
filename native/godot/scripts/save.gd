@@ -169,7 +169,7 @@ func capture() -> Dictionary:
 		units.append({
 			"orders": orders,
 			"key": u.key, "owner": u.owner, "pos": _v(u.node.position), "heading": u.heading, "hp": u.hp,
-			"equipment": {"max_hp": u.max_hp, "range": float(u.get("pre_garrison_range", u.range)), "speed": u.speed, "cooldown": u.cooldown},
+			"equipment": {"max_hp": u.max_hp, "range": float(u.get("clear_range", u.get("pre_garrison_range", u.range))), "speed": u.speed, "cooldown": u.cooldown},
 			"target": _v(u.target) if u.target != null else null, "attack_move": u.attack_move,
 			"ammo": u.get("ammo", -1), "air_state": u.get("air_state", "ready"),
 			"service_left": u.get("service_left", 0.0),
@@ -184,6 +184,7 @@ func capture() -> Dictionary:
 			"ground_attack": _v(u.ground_attack) if u.has("ground_attack") else null,
 			"repairing":u.get("repairing",false), "last_hit":u.get("last_hit",-100.0),
 			"disabled_until": u.get("disabled_until", 0.0), "intercept_ready": u.get("intercept_ready", 0.0),
+			"drills": preload("res://scripts/combat_drills.gd").keep(u),   # call sign, tally, speciality, broken parts
 			"xp": u.get("xp", 0.0), "group": u.get("group", 0), "track_left": u.get("track_left", 0.0), "wave": u.get("wave", 0),
 			"legs": u.get("legs", []).map(func(l): return {"at": _v(l.at), "attack": l.attack}),
 			"cargo": u.get("cargo", []).duplicate(true),   # troops aboard a helicopter (airlift.gd)
@@ -239,6 +240,7 @@ func capture() -> Dictionary:
 		"fortifications": world.fortifications.export_state() if world.get("fortifications") != null else [],
 		"modes": world.modes.capture() if world.get("modes") != null else {},   # waves, sectors
 		"convoys": world.convoys.capture() if world.get("convoys") != null else {},   # town stores, supply lorries, their guards
+		"drills": world.drills.capture() if world.get("drills") != null else {},   # abandoned hulls
 		"soldiers": world.soldiers.capture() if world.get("soldiers") != null else {},   # the wounded, prisoners
 		"power_effects": world.power_effects.duplicate(true),   # sanctions, export controls, a closed strait
 	}
@@ -493,6 +495,7 @@ func restore(data: Dictionary) -> void:
 			u.group = int(s.group)
 		if int(s.get("wave", 0)) > 0:
 			u.wave = int(s.wave)   # an attacker of a defence match (game_modes.gd)
+		preload("res://scripts/combat_drills.gd").put_back(u, s.get("drills", {}))
 		if float(s.get("track_left", 0.0)) > 0.0:
 			u.track_left = float(s.track_left)
 		if not (s.get("legs", []) as Array).is_empty():
@@ -664,6 +667,9 @@ func restore(data: Dictionary) -> void:
 	if world.get("soldiers") == null:
 		world.soldiers = preload("res://scripts/soldiers.gd").new(world)
 	world.soldiers.restore(data.get("soldiers", {}))
+	if world.get("drills") == null:
+		world.drills = preload("res://scripts/combat_drills.gd").new(world)
+	world.drills.restore(data.get("drills", {}))
 	if world.get("modes") == null:
 		world.modes = preload("res://scripts/game_modes.gd").new(world)
 	world.modes.restore(data.get("modes", {}))
