@@ -491,6 +491,7 @@ func speed_mult(u: Dictionary) -> float:
 
 ## An attack wave of ai.gd as a prepared division. False when it should simply march (too few, or no room on the staff).
 func ai_attack(owner: int, squad: Array, target: Dictionary) -> bool:
+	if not w.towns.enabled(): return false   # (defence and front line matches keep their own pace)
 	for d in of(owner):
 		if not d.plan.is_empty(): return true   # one attack in preparation at a time
 	for u in squad: _loose(u)

@@ -31,6 +31,8 @@ func load_match(cfg: Dictionary, difficulty := "normal") -> void:
 			break
 	if w.menu.get("_root") == null: w.menu.setup(w)
 	w.start_match(difficulty)
+	w.towns.asleep = true   # (town moods, home politics and prepared attacks have their own check: theatre-check)
+	w.politics.enabled = false
 	w.menu._root.hide()
 	for i in range(8): await physics_frame
 	w.set_physics_process(false)

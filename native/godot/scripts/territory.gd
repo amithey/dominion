@@ -250,6 +250,7 @@ func _land_pay(nations: int) -> PackedFloat32Array:
 		var o := owner_of[i]
 		if o <= 0 or o >= nations or terrain[i] == Terrain.WATER:
 			continue
+		if world.get("towns") != null and world.towns.is_cut(o, i): continue   # (as yields() has it)
 		var m: float = STATUS_YIELD[status(i)] * area_scale
 		var v := 0.05 * m
 		match terrain[i]:
