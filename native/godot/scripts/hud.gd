@@ -847,7 +847,7 @@ func _build_selection() -> void:
 		button.tooltip_text = {
 			"Attack-move":"Move to a destination and engage suitable targets along the way. Ctrl + right click.",
 			"Bombard":"Fire at a ground position or infrastructure. Alt + right click. Requires a suitable weapon.",
-			"Repair":"Repair damaged vehicles or completed buildings for $0.25 per HP. Pauses in combat.",
+			"Repair":"Repair damaged vehicles or completed buildings for $0.25 per HP. Pauses in combat. Workers right-clicked onto a damaged building mend it faster.",
 			"Dig Trench":"Order selected infantry to dig a fighting trench ($20 each). Infantry can enter for heavy cover.",
 			"Field Dugout":"Order selected infantry to build a forward bunker ($45 each). Holds up to 4 infantry.",
 			"Hedgehog":"Place steel anti-tank hedgehogs ($15 each). Blocks hostile tanks and vehicles; engineers must breach them.",
@@ -894,7 +894,7 @@ func _build_selection() -> void:
 				var next_kind: String = cycle[(cycle.find(cur) + 1) % cycle.size()] if cur in cycle else "hedgehog"
 				world.order_mode = "line:" + next_kind
 				world.def_line_start = null
-				notice("Defence Line (%s): click start point, then end point. Click button again to switch type." % labels[next_kind])
+				notice("Defence Line (%s): click start point, then end point, or drag from one to the other. Click button again to switch type." % labels[next_kind])
 			elif action=="Demolish":
 				if _selected != null:
 					var now: float = Time.get_ticks_msec() / 1000.0
@@ -1681,7 +1681,7 @@ func _update_selection() -> void:
 		_show_pic(b.key)
 		_medal_owner(b.owner)
 		_sel_title.text = UI.caps(b.def.name)
-		_sel_sub.text = "Under construction" if not b.built else String(b.def.get("cat", "")).capitalize()
+		_sel_sub.text = "Under construction · " + world.Construction.stage_name(float(b.progress)) if not b.built else String(b.def.get("cat", "")).capitalize()
 		if b.built and world.territory.RINGS_MAX.has(b.key):
 			_sel_sub.text = {"hq": "Capital", "cityCenter": "City", "villageCenter": "Village"}[b.key]
 		_sel_hp.visible = true
