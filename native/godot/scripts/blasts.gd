@@ -335,14 +335,19 @@ func play(look: String, at: Vector3, size: float, opts := {}) -> void:
 			ctx.sea = at.y < sea_y + 4.0
 	if ctx.sea and not look in ["torpedo", "pulse", "classic", "nuclear"]:
 		_layer("water", Vector3(at.x, float(fx.world_ref.map.seaLevel), at.z), {"n": 26, "h": 1.0}, ctx)
+	var burning := 0.0
 	for entry in LOOKS[look]:
 		var layer: String = entry[0]
 		var p: Dictionary = entry[1]
+		if layer == "book":
+			burning = float(p.get("life", 1.7)) * 0.4
 		if layer in GROUND and not ctx.ground:
 			continue
 		if warmup and layer in NOT_IN_WARMUP:
 			continue
 		var delay: float = p.get("delay", 0.0)
+		if layer == "smoke" and not ctx.ground and ctx.books:
+			delay = maxf(delay, burning)   # off the ground its smoke starts inside the ball of fire: it waits until that has burnt out
 		if delay > 0.0:
 			_wait.append({"t": delay, "call": _layer.bind(layer, at, p, ctx)})
 		else:
@@ -410,10 +415,12 @@ func _layer(layer: String, at: Vector3, p: Dictionary, ctx: Dictionary) -> void:
 			var life: float = float(p.get("life", 3.0)) * (1.0 + 0.05 * minf(size, 12.0))
 			var aspect: float = p.get("aspect", 1.0)
 			var mat := _smoke_for(str(p.get("pal", "smoke")), float(p.get("rise", 1.0)), float(p.get("density", 1.0)))
-			var count := int(float(p.get("n", 6)) * minf(c, 2.5) * (0.5 if ctx.low else 1.0))
+			var count := int(float(p.get("n", 6)) * minf(c, 2.5) * (0.5 if ctx.low else 1.0) * (1.0 if ctx.ground else 1.5))
 			# Soft smoke that rises and thins (the particles carry the motion); the film gives it its folds.
 			fx._burst(mat, fx._smoke_mesh, at + Vector3.UP * float(p.get("up", 0.5)) * g, count, life, width * 0.22)
 			var film: String = p.get("film", pal[1])
+			if not ctx.ground and film == "smoke":
+				film = ""   # (the column is filmed standing on the ground: over a roof its foot would show)
 			if ctx.books and film != "":
 				var tint: Color = p.get("tint", _film_tint(pal, film))
 				tint.a = float(p.get("density", 1.0)) * tint.a

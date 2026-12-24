@@ -145,6 +145,9 @@ def join():
     edge = np.clip((0.99 - np.maximum(np.abs(x - SIZE / 2 + 0.5), np.abs(y - SIZE / 2 + 0.5)) / (SIZE / 2)) / 0.08, 0, 1)
     for f in range(FRAMES):
         a = np.asarray(Image.open(os.path.join(TMP, "burst_%02d.png" % f)).convert("RGBA")).astype(np.float32)
+        w = np.clip((a[..., 0] - a[..., 2]) / 70.0, 0, 1)      # fire is orange, not cream: the game's tone curve pales it
+        a[..., 1] *= 1 - 0.24 * w
+        a[..., 2] *= 1 - 0.6 * w
         a[..., 3] *= edge * min(1.0, (FRAMES - 1 - f) / 12)
         r, c = divmod(f, 8)
         sheet[r * SIZE:(r + 1) * SIZE, c * SIZE:(c + 1) * SIZE] = a.astype(np.uint8)

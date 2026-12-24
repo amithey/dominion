@@ -24,16 +24,16 @@ uniform float vertex_colour = 0.0;
 uniform vec4 core : source_color = vec4(0.42, 0.39, 0.35, 1.0);   // what the wall is made of under its skin
 
 // xyz: the middle of the wound (mesh space); w: its radius in metres, 0 when unused
-instance uniform vec4 wound_0 = vec4(0.0);
-instance uniform vec4 wound_1 = vec4(0.0);
-instance uniform vec4 wound_2 = vec4(0.0);
-instance uniform vec4 wound_3 = vec4(0.0);
-instance uniform vec4 wound_4 = vec4(0.0);
-instance uniform vec4 wound_5 = vec4(0.0);
-instance uniform vec4 wound_6 = vec4(0.0);
-instance uniform vec4 wound_7 = vec4(0.0);
-instance uniform vec4 hot = vec4(0.0);       // the newest wound's middle, and how much its lip still glows (0..1)
-instance uniform vec4 ruin = vec4(1.0e6, 0.0, 0.0, 0.0);   // the world height it is broken off at, its raggedness in metres, how charred it is (0..1), the floor
+uniform vec4 wound_0 = vec4(0.0);
+uniform vec4 wound_1 = vec4(0.0);
+uniform vec4 wound_2 = vec4(0.0);
+uniform vec4 wound_3 = vec4(0.0);
+uniform vec4 wound_4 = vec4(0.0);
+uniform vec4 wound_5 = vec4(0.0);
+uniform vec4 wound_6 = vec4(0.0);
+uniform vec4 wound_7 = vec4(0.0);
+uniform vec4 hot = vec4(0.0);       // the newest wound's middle, and how much its lip still glows (0..1)
+uniform vec4 ruin = vec4(1.0e6, 0.0, 0.0, 0.0);   // the world height it is broken off at, its raggedness in metres, how charred it is (0..1), the floor
 
 varying vec3 local;
 varying vec3 world;

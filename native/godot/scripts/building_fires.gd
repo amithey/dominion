@@ -207,8 +207,8 @@ static func _ensure_particle_assets() -> void:
 	_flame_proc_mat.angle_max = 180.0
 	var fg := Gradient.new()
 	fg.set_color(0, Color(1.0, 0.92, 0.45, 0.0))
-	fg.add_point(0.18, Color(1.0, 0.72, 0.22, 0.92))
-	fg.add_point(0.58, Color(0.95, 0.28, 0.06, 0.70))
+	fg.add_point(0.18, Color(1.0, 0.50, 0.13, 0.34))
+	fg.add_point(0.58, Color(0.90, 0.20, 0.04, 0.26))
 	fg.set_color(fg.get_point_count() - 1, Color(0.35, 0.06, 0.02, 0.0))
 	var fgt := GradientTexture1D.new()
 	fgt.gradient = fg

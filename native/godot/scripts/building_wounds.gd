@@ -375,7 +375,7 @@ func _heat(b: Dictionary, at: Vector3, heat: float) -> void:
 	for mi: MeshInstance3D in b.get("_wounded", []):
 		if is_instance_valid(mi):
 			var p: Vector3 = mi.global_transform.affine_inverse() * (b.root.global_transform * at)
-			mi.set_instance_shader_parameter("hot", Vector4(p.x, p.y, p.z, heat))
+			_tell(mi, "hot", Vector4(p.x, p.y, p.z, heat))
 
 ## The building is near its end: the corner of the roof line over its worst wound breaks away.
 func shed_corner(b: Dictionary) -> void:
@@ -439,11 +439,11 @@ func refresh(b: Dictionary) -> void:
 		if not mi in before:
 			_dress(b, mi)
 		for i in range(MAX_WOUNDS):
-			mi.set_instance_shader_parameter("wound_%d" % i, mine[i] if i < mine.size() else Vector4.ZERO)
+			_tell(mi, "wound_%d" % i, mine[i] if i < mine.size() else Vector4.ZERO)
 		if coming_down:
-			mi.set_instance_shader_parameter("ruin", b._ruin)
+			_tell(mi, "ruin", b._ruin)
 		else:
-			mi.set_instance_shader_parameter("ruin", Vector4(1.0e6, 0.0, 0.0, b.root.global_position.y))
+			_tell(mi, "ruin", Vector4(1.0e6, 0.0, 0.0, b.root.global_position.y))
 	b._wounded = touched
 	_lips(b, open)
 
@@ -452,16 +452,32 @@ func redress(b: Dictionary) -> void:
 	b._wounded = []
 	refresh(b)
 
-func _dress(_b: Dictionary, mi: MeshInstance3D) -> void:
+func _dress(b: Dictionary, mi: MeshInstance3D) -> void:
 	for s in range(mi.mesh.get_surface_count()):
 		var m: Material = mi.get_surface_override_material(s)
 		var plain: Material = mi.mesh.surface_get_material(s)
-		if plain != null and plain.resource_name in GROUNDS:
+		var grows: bool = plain != null and plain.resource_name in GROUNDS
+		if grows and not b.has("_ruin"):
 			continue
 		if m == null:
 			m = plain
 		if m is BaseMaterial3D:
-			mi.set_surface_override_material(s, skin(m, plain.resource_name if plain != null else ""))
+			# A copy for this wall alone: the engine's per-instance uniforms run out in a big match (4,096 meshes).
+			mi.set_surface_override_material(s, skin(m, plain.resource_name if plain != null else "").duplicate())
+
+## Tells every wounded surface of a wall where its wounds are.
+func _tell(mi: MeshInstance3D, what: String, value: Vector4) -> void:
+	for s in range(mi.mesh.get_surface_count()):
+		var m := mi.get_surface_override_material(s) as ShaderMaterial
+		if m == null or not m.has_meta("over"):
+			continue
+		var plain: Material = mi.mesh.surface_get_material(s)
+		if plain != null and plain.resource_name in GROUNDS:
+			# The trees round it stand; what grew on its roof comes down with it.
+			if what == "ruin":
+				m.set_shader_parameter(what, Vector4(maxf(value.x, value.w + 5.0), value.y, 0.0, value.w))
+		else:
+			m.set_shader_parameter(what, value)
 
 func _undress(_b: Dictionary, mi: MeshInstance3D) -> void:
 	for s in range(mi.mesh.get_surface_count()):
@@ -622,7 +638,7 @@ func _come_down(f: Dictionary, delta: float) -> bool:
 	b._ruin = Vector4(top, b._ruin.y, lerpf(0.25, 0.85, k), b._ruin.w)
 	for mi: MeshInstance3D in b.get("_wounded", []):
 		if is_instance_valid(mi):
-			mi.set_instance_shader_parameter("ruin", b._ruin)
+			_tell(mi, "ruin", b._ruin)
 	if b.has("_heap") and is_instance_valid(b._heap):
 		b._heap.scale.y = lerpf(0.02, f.heap, smoothstep(0.35, 1.0, k))
 	if w.get("effects") == null:
