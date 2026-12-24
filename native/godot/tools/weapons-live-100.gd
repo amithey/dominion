@@ -139,6 +139,10 @@ func run() -> void:
 	var own: Dictionary = mk("apc", tank.node.position + Vector3(0, 0, 6), 0)   # a friendly vehicle beside the target
 	own.dmg = 0.0
 	tank.dmg = 0.0   # the tank holds its fire: only the drones' own blasts could touch the APC
+	# Armour enough to take every drone of the half minute: a plain tank dies after a
+	# few hits, now and then under jamming too, and both rounds then read the same.
+	tank.max_hp = 3000.0
+	tank.hp = 3000.0
 	var shots0: int = w.shots_fired
 	var hp0: float = tank.hp
 	sim(30.0, func(): return tank.dead)
@@ -151,6 +155,8 @@ func run() -> void:
 	fpv = mk("fpvTeam", near(Vector3.ZERO), 0)
 	var ewv: Dictionary = mk("ewVehicle", near(Vector3(34, 0, 6)), 1)
 	tank.dmg = 0.0   # the tank holds its fire, so the team keeps launching
+	tank.max_hp = 3000.0
+	tank.hp = 3000.0
 	var lost0: int = w.jammed_strikes
 	hp0 = tank.hp
 	sim(30.0, func(): return tank.dead)
