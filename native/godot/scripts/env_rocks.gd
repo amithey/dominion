@@ -99,6 +99,7 @@ static func build(w: Node) -> void:
 		var list: Array = cells[key]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true   # (left out, the OpenGL renderer reads the instance colour as black)
 		mm.mesh = part.mesh
 		mm.instance_count = list.size()
 		for i in range(list.size()):
@@ -106,6 +107,7 @@ static func build(w: Node) -> void:
 			var yaw := _hash(s.x, s.z, 7.0) * TAU
 			var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * float(s.scale))
 			mm.set_instance_transform(i, Transform3D(basis, Vector3(s.x, w.height_at(s.x, s.z) + 0.1, s.z)) * part.local)
+			mm.set_instance_color(i, Color.WHITE)
 			var spot := Vector2(s.x, s.z)
 			if not w.tree_parts.has(spot):
 				w.tree_parts[spot] = []

@@ -1,5 +1,5 @@
 // Terrain surface for maps exported from the browser game.
-// Four CC0 ground materials (ambientCG) are blended by height, slope and
+// Ground materials (tall grass rendered in Blender, the rest CC0 photographs from ambientCG) are blended by height, slope and
 // large-scale noise: wet sand at the waterline, grass, patches of worn dirt,
 // and rock on steep ground. Each is sampled at two scales, steep rock is
 // projected from the side (triplanar), and layers with no weight are skipped,
@@ -129,7 +129,20 @@ void fragment() {
 	vec3 wn = vec3(0.0);
 	const vec3 X = vec3(1, 0, 0);
 	const vec3 Z = vec3(0, 0, 1);
-	if (w.x > 0.01) { albedo += two_scale(grass_albedo, p, nd) * w.x; wn += to_world(two_scale_normal(grass_normal, p, nd), n, X, Z) * w.x; }
+	if (w.x > 0.01) {
+		// Waist-high grass lying in swathes: once at its own size (10 m a tile) and once much larger and turned, so that no tile
+		// shows and the field still looks combed by the wind from high above.
+		vec2 broad_uv = vec2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8) * .017;
+		float own = mix(.45, 1., nd);
+		vec3 blades = texture(grass_albedo, p * .1).rgb;
+		vec3 swathe = texture(grass_albedo, broad_uv, .6).rgb;
+		blades = mix(vec3(.107, .092, .042), blades, own) * (.40 + .60 * swathe / vec3(.107, .092, .042));
+		vec3 bn = texture(grass_normal, p * .1).xyz * 2. - 1.;
+		vec3 sn = texture(grass_normal, broad_uv, .6).xyz * 2. - 1.;
+		sn.xy = vec2(sn.x * .8 + sn.y * .6, -sn.x * .6 + sn.y * .8);
+		albedo += blades * w.x;
+		wn += to_world(normalize(vec3(bn.xy * .75 * own + sn.xy * .5, 1.)), n, X, Z) * w.x;
+	}
 	if (w.y > 0.01) { albedo += two_scale(dirt_albedo, p, nd) * w.y; wn += to_world(two_scale_normal(dirt_normal, p, nd), n, X, Z) * w.y; }
 	if (w.z > 0.01) { albedo += two_scale(sand_albedo, p, nd) * w.z; wn += to_world(two_scale_normal(sand_normal, p, nd), n, X, Z) * w.z; }
 	if (w.w > 0.01) {
@@ -156,11 +169,25 @@ void fragment() {
 	albedo = mix(albedo, albedo * vec3(1.5, 1.32, 1.08), w.y * 0.85);
 	// Large fields keep their colour from tactical to strategic distance.
 	float arid = smoothstep(.12,.78,ecology.r+edge*.15+(brush-.5)*.36+leaf_turn*.14);
-	vec3 meadow = mix(vec3(.074,.19,.103),vec3(.37,.294,.105),arid);
 	float lightness = dot(albedo,vec3(.24,.66,.10));
-	albedo = mix(albedo,meadow*(.44+lightness*2.8),w.x*(.59+.30*(1.0-nd)));
-	albedo *= mix(vec3(1),vec3(1.5,1.19,.82),w.z);
-	albedo *= mix(.72,1.13,smoothstep(.15,.83,macro*.58+brush*.42));
+	// Olive in the damp hollows, straw on the open ground, and the tips of the stalks always yellower than their feet.
+	vec3 meadow = mix(vec3(.088,.097,.026),vec3(.292,.198,.043),arid);
+	float stalk = pow(clamp(lightness*10.5/max(w.x,.05),0.,2.6),1.35);
+	meadow = mix(meadow*vec3(.74,.92,1.),meadow*vec3(1.12,1.04,.9),smoothstep(.5,1.5,stalk));
+	albedo = mix(albedo,meadow*(.16+.80*stalk),step(.01,w.x)*w.x);
+	albedo *= mix(vec3(1),vec3(1.42,1.08,.72),w.z);
+	albedo *= mix(.80,1.10,smoothstep(.15,.83,macro*.58+brush*.42));
+	// Wind ripples on dry sand, and long low drifts under them.
+	float dry_sand = w.z*smoothstep(1.1,2.6,world_pos.y-sea_level);
+	if (dry_sand > .02) {
+		float warp = texture(noise_tex,p*.031).r*7.+brush*9.;
+		float near_sand = 1.-smoothstep(40.,130.,length(VERTEX));
+		vec2 wind = vec2(.86,.51);
+		float fine = cos(dot(p,wind)*8.6+warp*2.2);
+		float drift = cos(dot(p,wind.yx*vec2(1.,-1.))*.62+warp*1.3);
+		wn += vec3(wind.x,0.,wind.y)*(fine*.17*near_sand)*dry_sand + vec3(wind.y,0.,-wind.x)*drift*.12*dry_sand;
+		albedo *= 1.+(.05*fine*near_sand+.05*drift)*dry_sand;
+	}
 	float litter = smoothstep(.06,.95,ecology.g+edge*.21)*(1.0-w.z);
 	albedo *= mix(vec3(1),vec3(.59,.52,.42),litter);
 	albedo *= 1.0-.21*smoothstep(.51,.84,ecology.b);
@@ -169,10 +196,17 @@ void fragment() {
 	{
 		vec2 tuv = (p - tracks_rect.xy) / tracks_rect.zw;
 		float tr = (tuv.x >= 0.0 && tuv.y >= 0.0 && tuv.x <= 1.0 && tuv.y <= 1.0) ? texture(tracks_tex, tuv).r : 0.0;
-		float ragged = noise(p * 0.35);
-		tr = smoothstep(0.2 + ragged * 0.16, 0.6, tr) * (1.0 - smoothstep(1.2, 3.5, world_pos.y - sea_level) * 0.0);
-		vec3 earth = mix(vec3(0.23, 0.156, 0.086), vec3(0.41, 0.316, 0.192), noise(p * 0.12));
-		albedo = mix(albedo, earth * (0.8 + 0.3 * macro), tr * 0.78 * step(sea_level + 0.5, world_pos.y));
+		// Two wheel ruts, a grassy crown between them and trodden verges (tracks.gd, lines(): distance from the middle).
+		float ragged = texture(noise_tex, p * 0.21).r - 0.5;
+		float off = (1.0 - tr) * 3.6 + ragged * 0.55;
+		float on = step(0.004, tr) * step(sea_level + 0.5, world_pos.y);
+		float verge = (1.0 - smoothstep(1.5, 2.9, off)) * on;
+		float wheel = (1.0 - smoothstep(0.24, 0.52, abs(off - 0.95))) * on;
+		vec3 earth = mix(vec3(0.215, 0.158, 0.098), vec3(0.36, 0.275, 0.175), noise(p * 0.05)) * (0.72 + 2.2 * texture(dirt_albedo, p * 0.23).g);
+		earth = mix(earth, albedo * 0.8, w.z * 0.6);
+		albedo = mix(albedo, earth, verge * (0.42 + 0.22 * ragged));
+		albedo = mix(albedo, earth * 0.52, wheel * 0.9);
+		wn = mix(wn, n, max(wheel, verge * 0.4) * 0.8);
 	}
 
 	// Shadows of drifting clouds: large soft patches crossing the land slowly.
@@ -192,15 +226,19 @@ void fragment() {
 	// Winter: snow on flat ground above the shore, patchy at first, then whole. It lies under the territory
 	// and building overlays below, so the borders and the verdicts stay readable in snow.
 	if (winter > 0.0) {
-		float flat_ground = smoothstep(0.80, 0.95, normalize(wn).y);
+		float flat_ground = smoothstep(0.80, 0.95, n.y);
 		float patch = texture(noise_tex, p * 0.035).r;
 		// Not a white sheet: frost-bitten ground first (dead grass, cooler and duller), then patches of snow that
 		// keep the ground's own light and shade showing through, so relief, tracks and the territory stay readable.
 		float luma = dot(albedo, vec3(0.3, 0.59, 0.11));
 		albedo = mix(albedo, vec3(luma) * vec3(1.0, 0.98, 0.94) + vec3(0.03, 0.025, 0.02), winter * 0.4);
-		float cover = winter * flat_ground * smoothstep(0.58 - winter * 0.2, 0.78 - winter * 0.14, patch) * step(sea_level + 0.6, world_pos.y);
-		vec3 snow_tone = vec3(0.60, 0.67, 0.76) * (0.75 + 1.1 * luma);
-		albedo = mix(albedo, snow_tone, cover * 0.8);
+		// Deep winter lies white and whole, and only the tips of the grass, the ruts and the steep ground show through it.
+		float depth = winter * 1.5 - 0.62 * (1.0 - smoothstep(0.2, 0.75, patch)) - 1.1 * clamp(luma - 0.12, 0.0, 0.4);
+		float cover = flat_ground * smoothstep(0.02, 0.34, depth) * step(sea_level + 0.6, world_pos.y);
+		vec3 snow_tone = vec3(0.80, 0.84, 0.90) * (0.86 + 0.16 * patch + 0.10 * edge);
+		albedo = mix(albedo, snow_tone, cover * 0.94);
+		vec2 lay = vec2(texture(noise_tex, p * 0.052 + 0.013).r, texture(noise_tex, p * 0.052 + vec2(0.31, 0.7)).r) - 0.5;
+		wn = mix(wn, n + vec3(lay.x, 0.0, lay.y) * 0.34, cover * 0.85);
 	}
 	albedo = mix(albedo,albedo*vec3(.60,.49,.39),rut(p)*.8);
 	if ((show_territory || show_borders) && world_pos.y > sea_level - 0.2) {

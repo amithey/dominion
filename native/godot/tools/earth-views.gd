@@ -70,7 +70,10 @@ func run() -> void:
 		views = {"river":[Vector3(0,0,-.28*half_size),107,.53,1.86],
 			"bend":[Vector3(.45*half_size,0,half_size*(.34+sin(.45*2.6+1.3)*.1)),150,.78,.97]}
 	print("GPU ",RenderingServer.get_video_adapter_name()," quality ",w.quality," map ",map_id)
+	var only := args[2].split(",") if args.size()>2 else PackedStringArray()
 	for key in views:
+		if not only.is_empty() and key not in only:
+			continue
 		w.game_time = float({"storm":108,"night":350,"mist":195,"autumn":467,"snow":620,"harvest":267}.get(key,0))
 		RenderingServer.global_shader_parameter_set("leaf_turn",w.climate.y if key=="autumn" else 0.0)
 		RenderingServer.global_shader_parameter_set("winter",w.climate.y if key=="snow" else 0.0)

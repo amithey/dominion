@@ -1,4 +1,4 @@
-// Sea surface. Requires the Forward+ renderer (screen and depth textures).
+// Sea surface, from the screen and depth textures.
 // - Gerstner swell moves the vertices; fine ripples perturb the normal.
 // - Colour comes from how much water the view ray crosses: the seabed shows
 //   through turquoise shallows and fades into deep blue offshore.
@@ -28,6 +28,15 @@ uniform vec4 lake_rect = vec4(-320.0, -320.0, 640.0, 640.0);   // origin x, z an
 #include "res://shaders/fog.gdshaderinc"
 
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+
+// The depth buffer as clip-space z. OpenGL's runs -1 to 1: read as it is, every sea was "shallow" there and white with foam.
+float screen_depth(float raw) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	return raw * 2.0 - 1.0;
+#else
+	return raw;
+#endif
+}
 
 // Seamless noise texture: hash noise was blocky at sea-scale coordinates.
 float noise(vec2 p) { return texture(noise_tex, p).r; }
@@ -100,7 +109,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 
 	// Vertical water depth below this pixel, from the scene depth buffer.
-	float raw = texture(depth_tex, SCREEN_UV).r;
+	float raw = screen_depth(texture(depth_tex, SCREEN_UV).r);
 	vec4 view = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, raw, 1.0);
 	view.xyz /= view.w;
 	vec3 floor_world = (INV_VIEW_MATRIX * vec4(view.xyz, 1.0)).xyz;
@@ -109,7 +118,7 @@ void fragment() {
 
 	// Refract the seabed, less so in very shallow water.
 	vec2 offset = NORMAL.xy * 0.022 * clamp(depth * 0.5, 0.0, 1.0);
-	float raw_off = texture(depth_tex, SCREEN_UV + offset).r;
+	float raw_off = screen_depth(texture(depth_tex, SCREEN_UV + offset).r);
 	vec4 view_off = INV_PROJECTION_MATRIX * vec4((SCREEN_UV + offset) * 2.0 - 1.0, raw_off, 1.0);
 	if (-view_off.z / view_off.w < -VERTEX.z) offset = vec2(0.0); // don't refract things above water
 	vec3 behind = textureLod(screen_tex, SCREEN_UV + offset, 0.0).rgb;

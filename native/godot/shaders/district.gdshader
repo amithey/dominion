@@ -12,6 +12,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 
 uniform sampler2D paving_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float aridity = 0.0;   // 1 in the desert: thin, sandy lawns
 uniform sampler2D grass_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D dirt_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
@@ -49,7 +50,7 @@ void fragment() {
 	vec2 w = world_pos.xz;
 	float stain = noise(w * 0.05 + seed);
 	float grain = noise(w * 0.8 + seed * 1.7);
-	vec3 meadow = texture(grass_tex, w * 0.16).rgb * vec3(0.80, 0.90, 0.68) * mix(0.90, 1.04, stain);
+	vec3 meadow = mix(vec3(0.115, 0.135, 0.032), vec3(0.250, 0.195, 0.048), stain * 0.6) * mix(vec3(1.0), vec3(1.9, 1.35, 1.6), aridity) * (0.35 + 6.0 * texture(grass_tex, w * 0.13).g);
 	vec3 stone = texture(paving_tex, w * 0.25).rgb;
 	vec3 col;
 	float rough = 0.90;
@@ -171,6 +172,7 @@ void fragment() {
 	col *= 1.-water*.24;
 	rough = mix(rough,.31,water);
 	ALBEDO = col;
+	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	ROUGHNESS = rough;
 	SPECULAR = 0.25;
 }

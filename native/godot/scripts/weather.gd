@@ -100,10 +100,10 @@ func apply(t: float) -> void:
 		thunder.play()
 		strike = -100
 	last_t = t
-	var tint := Color("fff0d6").lerp(Color("ffd3a1"),clampf(float(w.ambience.dusk) if w.ambience != null else 0.0,0,1))
+	var tint := (w.SUN_COLOR as Color).lerp(Color("ffd3a1"),clampf(float(w.ambience.dusk) if w.ambience != null else 0.0,0,1))
 	w.sun.light_color = tint.lerp(Color("c0d3ea"),storm*.62).lerp(Color("b1c6ef"),night)
-	w.sun.light_energy = 1.85*(1.0-.42*storm)*(1.0-.55*night)+lightning*.52
-	w.env.ambient_light_energy = .9-.18*night-.09*storm
+	w.sun.light_energy = w.SUN_ENERGY*(1.0-.42*storm)*(1.0-.62*night)+lightning*.52
+	w.env.ambient_light_energy = w.AMBIENT_ENERGY+.08*night+.14*storm
 	w.sea_node.material_override.set_shader_parameter("swell",.32+.11*storm)
 	var tick := floori(t*2)
 	var options := int(w.weather_enabled)+2*int(w.night_enabled)+4*int(w.quality=="low")

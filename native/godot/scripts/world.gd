@@ -783,12 +783,13 @@ func build_terrain() -> void:
 	var material := ShaderMaterial.new()
 	material.shader = load("res://shaders/terrain.gdshader")
 	for layer in ["grass", "dirt", "rock", "sand"]:
-		material.set_shader_parameter(layer + "_albedo", load("res://assets/terrain/%s_color.jpg" % layer))
-		material.set_shader_parameter(layer + "_normal", load("res://assets/terrain/%s_normal.jpg" % layer))
+		var photo: String = "field" if layer == "grass" else layer   # (tall grass rendered in Blender: build_foliage_textures.py)
+		material.set_shader_parameter(layer + "_albedo", load("res://assets/terrain/%s_color.jpg" % photo))
+		material.set_shader_parameter(layer + "_normal", load("res://assets/terrain/%s_normal.jpg" % photo))
 	material.set_shader_parameter("sea_level", float(map.seaLevel))
 	material.set_shader_parameter("noise_tex", noise_texture)
 	tracks_mask = preload("res://scripts/tracks.gd").build(self)
-	material.set_shader_parameter("tracks_tex", ImageTexture.create_from_image(Image.create_from_data(grid_size, grid_size, false, Image.FORMAT_R8, tracks_mask)))
+	material.set_shader_parameter("tracks_tex", ImageTexture.create_from_image(preload("res://scripts/tracks.gd").lines(self)))
 	material.set_shader_parameter("tracks_rect", Vector4(grid_origin.x, grid_origin.y, grid_size * grid_step, grid_size * grid_step))
 	terrain_node = MeshInstance3D.new()
 	terrain_node.mesh = mesh
@@ -831,6 +832,12 @@ func _lake_bytes() -> PackedByteArray:
 		out[i] = 255 if lake_mask[i] == 1 else 0
 	return out
 
+## Clear, hard daylight: a strong warm sun over weak blue shade, so everything throws a dark, readable shadow. weather.gd works from
+## the same figures.
+const SUN_COLOR := Color("ffe9c4")
+const SUN_ENERGY := 2.35
+const AMBIENT_ENERGY := 0.64
+
 func build_environment() -> void:
 	var sky_material := ProceduralSkyMaterial.new()
 	sky_material.sky_top_color = Color("2f6fb8")
@@ -851,7 +858,7 @@ func build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky_cloud
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.9
+	env.ambient_light_energy = AMBIENT_ENERGY
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	# AgX keeps bright greens and skies from clipping to neon, like a film camera.
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
@@ -866,19 +873,19 @@ func build_environment() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color("b3c7d3")
 	env.fog_density = 0.00036
-	env.fog_aerial_perspective = 0.45  # distant land takes on the sky's blue: depth
+	env.fog_aerial_perspective = 0.2  # distant land takes on the sky's blue: depth
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.12
-	env.adjustment_contrast = 1.08
+	env.adjustment_contrast = 1.16
 	var world := WorldEnvironment.new()
 	world.environment = env
 	add_child(world)
 	sun = DirectionalLight3D.new()
 	# A lower, warmer sun: longer shadows that show the relief and the height of buildings.
 	sun.rotation_degrees = Vector3(-34, -48, 0)
-	sun.light_color = Color("fff0d6")
-	sun.light_energy = 1.85
+	sun.light_color = SUN_COLOR
+	sun.light_energy = SUN_ENERGY
 	sun.light_angular_distance = 0.5
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS

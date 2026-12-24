@@ -18,7 +18,7 @@ float rut(vec2 point) {
 void vertex() {
 	vec3 base = MODEL_MATRIX[3].xyz;
 	site = base.xz;
-	float dry = smoothstep(.15,.9,INSTANCE_CUSTOM.z+.18*leaf_turn);
+	float dry = smoothstep(.05,.74,INSTANCE_CUSTOM.z+.18*leaf_turn);
 	float tone = INSTANCE_CUSTOM.y;
 	float dist = distance(CAMERA_POSITION_WORLD,base);
 	float fade = 1.0-smoothstep(far_fade_start*.53,far_fade_start*.92,dist);
@@ -32,8 +32,8 @@ void vertex() {
 	}
 	VERTEX.y *= (1.-.82*rut(site))*fade*(1.0-.64*snow);
 	VERTEX += inverse(mat3(MODEL_MATRIX))*vec3(.11,.0,.07)*gust*tip*fade;
-	vec3 fresh = mix(vec3(.066,.127,.041),vec3(.27,.40,.10),tone);
-	vec3 straw = mix(vec3(.23,.146,.044),vec3(.51,.38,.135),tone);
+	vec3 fresh = mix(vec3(.070,.080,.020),vec3(.185,.185,.046),tone);
+	vec3 straw = mix(vec3(.170,.110,.024),vec3(.430,.300,.075),tone);
 	blade = mix(fresh,straw,dry)*mix(.55,1.32,tip)*(.73+.47*UV.x);
 	blade = snowy(blade,snow*.86);
 }
