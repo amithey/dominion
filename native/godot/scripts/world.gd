@@ -21,6 +21,7 @@ const SOLDIER_HEIGHT := 2.35       # the browser's readable RTS scale
 const SOLDIER_SPEED := 5.2         # metres per second while running
 const RUN_CLIP_SPEED := 4.6        # speed the run clip was authored for (no foot sliding)
 const People := preload("res://scripts/people.gd")
+const FieldFinish := preload("res://scripts/field_finish.gd")
 const PEOPLE_RUN_CLIP_SPEED := People.RUN_SPEED * (SOLDIER_HEIGHT / 2.03) # and for the Blender-made people (people.gd)
 const Flight := preload("res://scripts/flight.gd")
 const Firepower := preload("res://scripts/firepower.gd")
@@ -1336,7 +1337,7 @@ func spawn_unit(key: String, at: Vector3, owner: int) -> Dictionary:
 	if not vehicle:
 		var colours: Dictionary = UNIFORMS[owner % UNIFORMS.size()]
 		person = People.build(person_key if People.has(person_key) else "soldier", Color(colours.main) * 1.0, Color(colours.pants), Color(map.nations[owner].color) if owner < map.nations.size() else Color.WHITE,
-			People.skin_for(districts.home_style(preload("res://scripts/factions.gd").identity(self, owner)), fposmod(sin(at.x * 12.9898 + at.z * 78.233) * 43758.5453, 1.0) * 2.0 - 1.0))
+			People.skin_for(districts.home_style(preload("res://scripts/factions.gd").identity(self, owner)), fposmod(sin(at.x * 12.9898 + at.z * 78.233) * 43758.5453, 1.0) * 2.0 - 1.0), FieldFinish.soldier_dress(self, owner))
 	var node := Node3D.new()
 	var built: Dictionary = preload("res://scripts/vehicle_models.gd").build(self, key, owner) if vehicle else {}
 	if built.is_empty() and vehicle and armor != null:
@@ -1448,7 +1449,7 @@ func display_model(key: String) -> Node3D:
 			from_file.wreck.free()   # a portrait shows the living vehicle
 		model = from_file.root if not from_file.is_empty() else (armor.build(look, 0).root if armor != null else tank_scene.instantiate())
 	elif look == "worker" or look in INFANTRY:
-		model = People.build(look if People.has(look) else "soldier", Color(UNIFORMS[0].main), Color(UNIFORMS[0].pants), Color(map.nations[0].color))
+		model = People.build(look if People.has(look) else "soldier", Color(UNIFORMS[0].main), Color(UNIFORMS[0].pants), Color(map.nations[0].color), Color(0.85, 0.66, 0.5), FieldFinish.soldier_dress(self, 0))
 		var bounds := model_bounds(model)
 		model.scale = Vector3.ONE * SOLDIER_HEIGHT / maxf(bounds.size.y, 0.01)
 		for player in model.find_children("*", "AnimationPlayer", true, false):
@@ -1514,7 +1515,6 @@ func matte(color: Color, roughness := 0.88, metallic := 0.0) -> StandardMaterial
 # Painted, weathered hull; the turret and gun move onto one pivot at the turret
 # centre so the turret can traverse. Returns that pivot.
 func dress_vehicle(model: Node3D, owner: int) -> Node3D:
-	var paint: Color = VEHICLE_PAINT[owner % VEHICLE_PAINT.size()]
 	var shader: Shader = load("res://shaders/vehicle.gdshader")
 	var shades := {"Main": 1.0, "Main_Light": 1.08, "Main_Dark": 0.78, "Main_Details": 0.5, "Wheels": 0.4}
 	for mesh_instance in model.find_children("*", "MeshInstance3D", true, false):
@@ -1526,7 +1526,7 @@ func dress_vehicle(model: Node3D, owner: int) -> Node3D:
 				var m := ShaderMaterial.new()
 				m.shader = shader
 				m.set_shader_parameter("noise_tex", noise_texture)
-				m.set_shader_parameter("paint", paint)
+				FieldFinish.dress(m, self, owner)
 				m.set_shader_parameter("shade", shades.get(name, 1.0))
 				m.set_shader_parameter("metal", 1.0 if name in ["Main_Details", "Wheels"] else 0.0)
 				return m)
@@ -2150,6 +2150,8 @@ func _physics_process(delta: float) -> void:
 			continue
 		var t_fight := clock()
 		update_combat(unit, delta)
+		if unit.vehicle:
+			FieldFinish.show_wear(unit)
 		spent("  targeting and firing", t_fight)
 		var t_parts := clock()
 		if camera != null:
@@ -6276,6 +6278,7 @@ func kill(unit: Dictionary, expended := false) -> void:
 		var at: Vector3 = unit.node.position
 		effects.explosion(at + Vector3.UP, 3.2, true)
 		effects.burn(at, 24.0)
+		FieldFinish.stop_wear(unit)
 		if unit.get("wreck") == null:
 			if not charred:
 				charred = matte(Color("1b1916"), 1.0)

@@ -59,7 +59,7 @@ float map_height(vec2 p) {
 uniform sampler2D rut_tex : filter_linear, repeat_disable;
 uniform vec2 rut_origin = vec2(100000.);
 float rut(vec2 point) {
-	vec2 uv = (point-rut_origin)/128.;
+	vec2 uv = (point-rut_origin)/160.;
 	if (any(lessThan(uv,vec2(0.))) || any(greaterThan(uv,vec2(1.)))) return 0.;
 	return textureLod(rut_tex,uv,0.).r;
 }
@@ -202,7 +202,18 @@ void fragment() {
 		vec3 snow_tone = vec3(0.60, 0.67, 0.76) * (0.75 + 1.1 * luma);
 		albedo = mix(albedo, snow_tone, cover * 0.8);
 	}
-	albedo = mix(albedo,albedo*vec3(.60,.49,.39),rut(p)*.8);
+	{
+		// Ruts and footprints (trails.gd): bare, pressed earth in a hollow with a crumbled lip; through snow the dark ground shows.
+		float r = rut(p);
+		vec2 lean = vec2(rut(p+vec2(.22,0.))-rut(p-vec2(.22,0.)),rut(p+vec2(0.,.22))-rut(p-vec2(0.,.22)));
+		float crumble = texture(noise_tex,p*.31).r;
+		float bite = smoothstep(.06,.95,r*(.55+.72*crumble));
+		float lightness_here = dot(albedo,vec3(.3,.59,.11));
+		vec3 pressed = mix(albedo*vec3(.72,.60,.48),vec3(.19,.142,.092)*(.6+lightness_here*2.2),.55);
+		albedo = mix(albedo,pressed,bite*.8);
+		albedo *= 1.+.16*smoothstep(.12,.55,length(lean))*(1.-bite);
+		wn += vec3(lean.x,0.,lean.y)*.42*(1.-smoothstep(60.,170.,length(VERTEX)));
+	}
 	if ((show_territory || show_borders) && world_pos.y > sea_level - 0.2) {
 		float near;
 		vec4 own = hex_territory(world_pos.xz, near);

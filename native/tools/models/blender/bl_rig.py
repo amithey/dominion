@@ -10,7 +10,7 @@ solver turns them into the local rotations the armature needs, down the chain, a
 import math
 import bpy
 import bmesh
-from mathutils import Vector, Matrix, Quaternion
+from mathutils import Vector, Matrix, Quaternion, noise
 from bl_kit import Model, P, _uvs, PREVIEW
 
 # name: (parent, head, tail) in game coordinates; the right side is -x
@@ -42,6 +42,7 @@ class Rig(Model):
     def __init__(self, name):
         super().__init__(name)
         self.bone = "hips"
+        self.weigh = None       # a function giving each new vertex its bone weights, or None: all on `bone`
         self.arm_obj = None
         self.rest = {}          # bone -> 3x3 armature-space rest orientation
         self.restpos = {}       # bone -> head position (Blender)
@@ -91,7 +92,44 @@ class Rig(Model):
         acc.verts.ensure_lookup_table()
         gi = ORDER.index(self.bone)
         for v in acc.verts[n0:]:
-            v[dl][gi] = 1.0
+            if self.weigh is not None:                          # cloth over a joint: shared between the bones it covers
+                for name, w in self.weigh((v.co.x, v.co.z, -v.co.y)).items():
+                    if w > 0.001:
+                        v[dl][ORDER.index(name)] = w
+            else:
+                v[dl][gi] = 1.0
+
+    def sleeve(self, role, rings, weigh, seg=14, fold=0.0, scale=17.0, tint=(1, 1, 1), power=2.0, caps=(True, True)):
+        """Cloth (or anything organic) lofted through elliptical rings [(x, y, z, half width, half depth)], bottom to top or top to
+        bottom, skinned smoothly by weigh(game point) -> {bone: weight}. `fold` metres of rumpling; `power` above 2 squares the section."""
+        bm = bmesh.new()
+        rows = []
+        for (cx, cy, cz, rx, rz) in rings:
+            row = []
+            for i in range(seg):
+                a = math.tau * i / seg
+                c, s = math.cos(a), math.sin(a)
+                k = (abs(c) ** power + abs(s) ** power) ** (-1.0 / power)
+                x, z = cx + rx * k * c, cz + rz * k * s
+                if fold:
+                    n = noise.noise(Vector((x * scale, cy * scale * 1.7, z * scale + cx * 40.0)))
+                    x += c * n * fold
+                    z += s * n * fold
+                row.append(bm.verts.new(P(x, cy, z)))
+            rows.append(row)
+        for r in range(len(rows) - 1):
+            for i in range(seg):
+                j = (i + 1) % seg
+                bm.faces.new((rows[r][i], rows[r][j], rows[r + 1][j], rows[r + 1][i]))
+        if caps[0]:
+            bm.faces.new(rows[0])
+        if caps[1]:
+            bm.faces.new(rows[-1])
+        bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+        self.weigh = weigh
+        self.add(role, bm, None, tint)
+        self.weigh = None
+        bm.free()
 
     # ------------------------------------------------------------ export
     def export(self, out_path, actions=True):
@@ -101,7 +139,7 @@ class Rig(Model):
             if not bm.faces:
                 continue
             _uvs(bm)
-            ang = math.radians(35.0)
+            ang = math.radians(42.0)
             for e in bm.edges:
                 e.smooth = True
                 if len(e.link_faces) == 2 and e.calc_face_angle(0.0) > ang:

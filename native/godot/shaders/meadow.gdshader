@@ -11,7 +11,7 @@ global uniform vec4 weather_state;
 uniform sampler2D rut_tex : filter_linear, repeat_disable;
 uniform vec2 rut_origin = vec2(100000.);
 float rut(vec2 point) {
-	vec2 uv = (point-rut_origin)/128.;
+	vec2 uv = (point-rut_origin)/160.;
 	if (any(lessThan(uv,vec2(0.))) || any(greaterThan(uv,vec2(1.)))) return 0.;
 	return textureLod(rut_tex,uv,0.).r;
 }

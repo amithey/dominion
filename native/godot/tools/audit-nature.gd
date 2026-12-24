@@ -82,12 +82,16 @@ func run() -> void:
 		u.node.position.x += 2.
 		w.game_time += .25
 		w.trails._process(.25)
-		tested = not w.trails.stamps.is_empty() and w.trails.mask.get_data().has(255)
+		tested = not w.trails.tiles.is_empty() and w.trails.window.get_data().has(255)
 		u.node.position = p
 		u.moving = false
-		w.game_time += 16.
+		w.game_time += 60.
 		w.trails._process(.25)
-		k.expect(w.trails.stamps.is_empty(),"trails","fade")
+		k.expect(not w.trails.tiles.is_empty(),"trails","last for minutes")
+		for i in 3*w.trails.AGE_LIFE:   # (a drive across a tile's edge marks two)
+			w.game_time += w.trails.AGE_STEP+.1
+			w.trails._process(.25)
+		k.expect(w.trails.tiles.is_empty(),"trails","fade")
 		u.moving = moving
 		w.game_time = old_time
 		break
