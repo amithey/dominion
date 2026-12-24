@@ -137,7 +137,7 @@ static func drive(w: Node, unit: Dictionary, to: Vector3, remaining: float, chas
 		if gear < 0.0:
 			want = wrapf(want + PI, -PI, PI)   # its tail goes first
 			unit.erase("shunt")
-		turn_rate = prof.turn
+		turn_rate = VEHICLE_TURN if unit.has("led") else prof.turn   # led by hand, it answers the driver at once
 	var err := angle_difference(unit.heading, want)
 	var leg := 0.0
 	if wheeled:
@@ -160,8 +160,9 @@ static func drive(w: Node, unit: Dictionary, to: Vector3, remaining: float, chas
 	# instead of swinging past it and back (the old bang-bang weave).
 	var rate := clampf(err * STEER_GAIN, -turn_rate, turn_rate)
 	if vehicle:
-		var ease_out := sqrt(2.0 * TURN_ACCEL * absf(err)) * 0.85   # never faster than it can stop turning on its course
-		rate = move_toward(float(unit.get("yaw_rate", 0.0)), clampf(rate, -ease_out, ease_out), TURN_ACCEL * delta)
+		var gather := TURN_ACCEL * (2.5 if unit.has("led") else 1.0)
+		var ease_out := sqrt(2.0 * gather * absf(err)) * 0.85   # never faster than it can stop turning on its course
+		rate = move_toward(float(unit.get("yaw_rate", 0.0)), clampf(rate, -ease_out, ease_out), gather * delta)
 	var turn := rate * delta
 	if turn * err > 0.0 and absf(turn) > absf(err):
 		turn = err
