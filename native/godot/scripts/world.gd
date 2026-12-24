@@ -2578,6 +2578,12 @@ func walkable(x: float, z: float) -> bool:
 			return false
 	return true
 
+func _exit_tree() -> void:
+	# (the walk map outlives the match: joined on a worker thread it never took in the next match's ground)
+	if is_inside_tree() and NavigationServer3D.map_get_use_async_iterations(get_world_3d().navigation_map):
+		NavigationServer3D.map_set_use_async_iterations(get_world_3d().navigation_map, false)
+		NavigationServer3D.map_force_update(get_world_3d().navigation_map)
+
 const ASYNC_NAV_FROM := 2000.0   # map width, in metres
 var terrain_walkable := PackedByteArray()
 

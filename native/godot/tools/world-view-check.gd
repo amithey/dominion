@@ -162,6 +162,24 @@ func run() -> void:
 		check(mine.any(func(u): return u.get("target") != null), "March on capital sends the free army")
 	else:
 		check(w.hud._letter_box != null, "March on capital asks about the neutral land in between")
+	# Small screens: the panel, the unit card, the switch and the minimap keep clear of each other.
+	for u in mine: u.selected = true
+	for screen in [Vector2i(1280, 720), Vector2i(1600, 900)]:
+		root.size = screen
+		await frames(20)
+		v._sync_panel()
+		await frames(3)
+		var hud: Node = w.hud
+		var boxes := {"World Affairs": v._panel, "zoom switch": v._bar, "minimap": hud._minimap, "lenses": w.map_lenses._bar, "unit card": hud._sel}
+		var names: Array = boxes.keys()
+		for i in range(names.size()):
+			for k in range(i):
+				var a: Control = boxes[names[i]]
+				var b: Control = boxes[names[k]]
+				if a.visible and b.visible and a.get_global_rect().intersects(b.get_global_rect()):
+					check(false, "%s and %s overlap at %s" % [names[i], names[k], screen])
+		check(v._panel.visible and hud._sel.visible, "the nations and the unit card are both open at %s" % screen)
+	settle(w.max_zoom())
 	# Placing a building and aiming a missile are never taken for clicks on the map's counters.
 	w.placing = "house"
 	var e := InputEventMouseButton.new()

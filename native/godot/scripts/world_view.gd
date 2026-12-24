@@ -36,11 +36,14 @@ var _redraw := 0.0
 var _clock := 0.0
 var _last_eye := Transform3D.IDENTITY
 var _lift_set := -1.0
+var _exposure := -1.0           ## the battle camera's own exposure
 var _bar: PanelContainer
 var _buttons: Array[Button] = []
 var _panel: PanelContainer
 var _list: VBoxContainer
 var _card: VBoxContainer
+var _scroll: ScrollContainer
+var _rows: MarginContainer
 var _signature := ""
 var _said := ""
 
@@ -147,6 +150,11 @@ func _apply() -> void:
 	if lift != _lift_set:
 		_lift_set = lift
 		RenderingServer.global_shader_parameter_set("fog_lift", lift)
+		# A map lit by a low sun reads dark from straight above: expose for the ground, as a satellite does.
+		if not photographing() and world.env != null:
+			if _exposure < 0.0:
+				_exposure = world.env.tonemap_exposure
+			world.env.tonemap_exposure = lerpf(_exposure, _exposure * 1.75, blend)
 	# From high up a tree or a house is less than a pixel, yet all of them are in view at once: thousands of draw
 	# calls for nothing. Only the land and the sea stay; towns and armies are drawn here as symbols.
 	if blend > 0.6:
@@ -540,10 +548,15 @@ func _build_panel(hud: Node) -> void:
 	column.add_child(band)
 	var title := _text(band, UI.caps("World Affairs"), 17, UI.BRIGHT)
 	title.add_theme_font_override("font", UI.serif())
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(_scroll)
 	var body := MarginContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rows = body
 	for side in ["left", "right", "top", "bottom"]:
 		body.add_theme_constant_override("margin_" + side, 8)
-	column.add_child(body)
+	_scroll.add_child(body)
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 8)
 	body.add_child(rows)
@@ -597,6 +610,7 @@ func _sync_panel() -> void:
 	_panel.visible = is_world() and not covered
 	if not _panel.visible:
 		return
+	_fit_panel()
 	var d: Node = world.diplomacy
 	var signature := str([picked, _said, sendable().size() if picked > 0 else 0, size.y])
 	for id in range(d.n):
@@ -616,6 +630,14 @@ func _sync_panel() -> void:
 		_nation_row(id)
 	if picked >= 0:
 		_nation_card(picked)
+	_fit_panel()
+
+## As tall as its rows, but never over the card of the units selected below it: then it scrolls.
+func _fit_panel() -> void:
+	var floor_y := get_viewport_rect().size.y - 14.0
+	if world.hud._sel != null and world.hud._sel.visible and world.hud._sel.position.x < _panel.offset_right:
+		floor_y = minf(floor_y, world.hud._sel.position.y - 8.0)
+	_scroll.custom_minimum_size.y = clampf(_rows.get_combined_minimum_size().y, 60.0, maxf(60.0, floor_y - _panel.position.y - 48.0))
 	_panel.reset_size()
 	_panel.size.x = PANEL_W
 
