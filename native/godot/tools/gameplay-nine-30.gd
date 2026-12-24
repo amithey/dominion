@@ -257,7 +257,7 @@ func run() -> void:
 
 	# 27-28: a save to disk and back.
 	var rels := []
-	for i in range(1, count): rels.append(snappedf(d.rel(0, i), 0.1))
+	for i in range(1, count): rels.append(d.rel(0, i))
 	var buildings: int = w.buildings.filter(func(x): return not x.dead).size()
 	check(w.saves.save("nine30"), "the nine-nation match saves to disk")
 	w.economy.res.money = 1.0
@@ -270,10 +270,15 @@ func run() -> void:
 		w = current_scene
 	d = w.diplomacy
 	var rels2 := []
-	for i in range(1, w.map.nations.size()): rels2.append(snappedf(d.rel(0, i), 0.1))
+	for i in range(1, w.map.nations.size()): rels2.append(d.rel(0, i))
 	var levels_ok: bool = w.ai.nations.all(func(n): return str(n.get("level", "")) == Setup.level_of(w.match_config, int(n.id), "normal"))
 	check(loaded and w.map.nations.size() == 9 and w.ai.nations.size() == 8 and levels_ok, "it loads with nine nations, each rival at its level")
-	check(rels2 == rels and absf(w.buildings.filter(func(x): return not x.dead).size() - buildings) <= 1 and d.defeated(owner_of("turkiye")), "relations, towns and the fallen rival come back as they were")
+	var buildings2: int = w.buildings.filter(func(x): return not x.dead).size()
+	var fallen: bool = d.defeated(owner_of("turkiye"))
+	# (a small margin, not rounded values: -0.15 rounds either way after a trip through the file)
+	var same: bool = rels2.size() == rels.size() and range(rels.size()).all(func(i): return absf(rels2[i] - rels[i]) < 0.01)
+	check(same and absi(buildings2 - buildings) <= 1 and fallen,
+		"relations, towns and the fallen rival come back as they were (relations %s / %s, buildings %d / %d, fallen %s)" % [rels, rels2, buildings, buildings2, fallen])
 	DirAccess.remove_absolute(w.saves.path_of("nine30"))
 
 	# 29-30: the last capitals fall: victory.

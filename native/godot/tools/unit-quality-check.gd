@@ -181,11 +181,14 @@ func run() -> void:
 			w.game_time = 0.0   # (the rivals keep their national powers for later: a duel of tanks alone)
 			if not w.diplomacy.at_war(1, 2): w.diplomacy.declare_war(1, 2)
 			for n in w.ai.nations: n.money = 50000.0   # (fuel and shells cost money: war_costs.gd)
-			# (in the mirror match the sides swap each round, so the turn order evens out)
-			var first := 2 if duel[0] == duel[1] and round % 2 == 1 else 1
+			# (in the mirror match the sides swap each round, and so does the ground they
+			# stand on: one end of this field gives better cover than the other)
+			var swap: bool = duel[0] == duel[1] and round % 2 == 1
+			var first := 2 if swap else 1
+			var end := 11.0 if swap else -11.0
 			for i in range(4):
-				a.append(w.spawn_unit("tank", flat(base + Vector3(-15 + i * 10, 0, -11)), first))
-				b.append(w.spawn_unit("tank", flat(base + Vector3(-15 + i * 10, 0, 11)), 3 - first))
+				a.append(w.spawn_unit("tank", flat(base + Vector3(-15 + i * 10, 0, end)), first))
+				b.append(w.spawn_unit("tank", flat(base + Vector3(-15 + i * 10, 0, -end)), 3 - first))
 			for s in range(90):
 				sim(1.0)
 				if a.all(func(u): return u.dead) or b.all(func(u): return u.dead): break
