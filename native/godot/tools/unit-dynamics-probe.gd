@@ -19,6 +19,7 @@ var shots: Array = []   # [origin, unit key] of every projectile and shell fired
 func _initialize() -> void: call_deferred("run")
 
 func steps(seconds: float) -> void:
+	if w.game_over != "": w.continue_after_end()   # a unit under test may win the match: a won match stands still
 	for i in range(int(seconds / DT)):
 		w._physics_process(DT)
 		w.effects._physics_process(DT)
