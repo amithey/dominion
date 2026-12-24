@@ -13,6 +13,8 @@ var _terrain: ImageTexture
 var _half := 320.0
 var _refresh := 0.0
 var _fit := 1.0     # the island is scaled so no land is cut off at any angle
+var close := false
+const CLOSE := 210.0
 const SEA := Color("17474d")
 
 func setup(world_node: Node) -> void:
@@ -100,7 +102,12 @@ func to_map(p: Vector3) -> Vector2:
 func view_transform() -> Transform2D:
 	var centre := size * 0.5
 	var yaw: float = world.view_yaw if world != null else 0.0
-	return Transform2D(yaw, Vector2(_fit, _fit), 0.0, centre) * Transform2D(0.0, -centre)
+	var near := magnification()
+	return Transform2D(yaw, Vector2(_fit, _fit) * near, 0.0, centre) * Transform2D(0.0, -(centre if near <= 1.0 else to_map(world.cam_focus)))
+
+## The battle level's map shows only the fight: about CLOSE metres each way round the camera.
+func magnification() -> float:
+	return maxf(1.0, _half / CLOSE) if close and world != null else 1.0
 
 func to_world(point: Vector2) -> Vector3:
 	var f := view_transform().affine_inverse() * point / size

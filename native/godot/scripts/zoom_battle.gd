@@ -1,0 +1,179 @@
+extends RefCounted
+## The battle level's own panels: the roster of squads with a word about what each is doing (top left) and the command bar of
+## drills, rules of fire and the full retreat (bottom centre). What an order would do is drawn on the ground (zoom_ground.gd).
+
+const Panel_ := preload("res://scripts/zoom_panel.gd")
+const UI := preload("res://scripts/ui_theme.gd")
+const KEYS := {"suppress": KEY_Q, "bound": KEY_E, "flank": KEY_F, "assault": KEY_R, "breach": KEY_C, "fire": KEY_N, "retreat": KEY_P}
+const LETTERS := {"suppress": "Q", "bound": "E", "flank": "F", "assault": "R", "breach": "C", "fire": "N", "retreat": "P"}
+const URGENT := [Color("aebcb6"), Color("f0d690"), Color("f1a35f"), Color("ff6b55")]
+const SHOWN := 14
+
+var hud: Node
+var world: Node
+var roster: PanelContainer
+var bar: PanelContainer
+var _buttons := {}
+var _keys := {}
+var _hint: Label
+var _perks: HBoxContainer
+var _perks_for := ""
+var _last := {"unit": null, "at": 0}
+
+func _init(hud_node: Node) -> void:
+	hud = hud_node
+	world = hud.world
+	roster = Panel_.new()
+	roster.name = "BattleRoster"
+	roster.width = 232.0
+	roster.setup(hud, "Squads", "defence")
+	_build_bar()
+
+func _build_bar() -> void:
+	bar = PanelContainer.new()
+	bar.name = "CommandBar"
+	bar.visible = false
+	bar.add_theme_stylebox_override("panel", UI.plate(Color(UI.PANEL_TOP, 0.95), Color(UI.PANEL_LOW, 0.95), UI.TRIM, 6.0, UI.LIFT, Color(0, 0, 0, 0), 0, 7))
+	hud.add_child(bar)
+	hud._windows.obstacles.append(bar)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 4)
+	bar.add_child(column)
+	_hint = roster.label(column, "", 12, UI.MUTED)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_perks = HBoxContainer.new()
+	_perks.visible = false
+	column.add_child(_perks)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	column.add_child(row)
+	var drills: Dictionary = world.drills.DRILLS
+	for kind in drills.keys() + ["fire", "retreat"]:
+		var b := Button.new()
+		b.name = "Command_" + kind
+		b.focus_mode = Control.FOCUS_NONE
+		b.toggle_mode = drills.has(kind)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(62, 46)
+		b.clip_text = true
+		b.add_theme_font_size_override("font_size", 12)
+		b.text = "%s\n%s" % [LETTERS[kind], drills[kind][0] if drills.has(kind) else ("Fire at will" if kind == "fire" else "Retreat")]
+		b.tooltip_text = ("%s (%s)" % [drills[kind][1], LETTERS[kind]]) if drills.has(kind) else ("Rules of fire: at will, only when shot at, or an ambush at close range with a double first volley (N)" if kind == "fire" \
+			else "Full retreat: run to the nearest town, taking no orders on the way, and heal there for money (P)")
+		if kind == "retreat": b.add_theme_color_override("font_color", UI.BAD)
+		b.pressed.connect(func(): press(kind))
+		row.add_child(b)
+		_buttons[kind] = b
+
+func chosen() -> Array:
+	return world.drills.able(world.units.filter(func(u): return u.selected and u.owner == 0))
+
+## A command by its button or its key.
+func press(kind: String) -> bool:
+	var men := chosen()
+	if men.is_empty():
+		hud.notice("Select fighting troops first.")
+		sync_bar()
+		return false
+	match kind:
+		"fire":
+			var order: Array = world.drills.FIRE.keys()
+			world.drills.set_fire(men, order[(order.find(str(men[0].get("fire_mode", "free"))) + 1) % order.size()])
+		"retreat":
+			var n: int = world.drills.retreat(men)
+			hud.notice("%d in full retreat to the nearest town." % n if n > 0 else "There is no town of yours to retreat to.")
+		_:
+			world.order_mode = "" if world.order_mode == "drill:" + kind else "drill:" + kind
+	sync_bar()
+	return true
+
+func key(code: int) -> bool:
+	for kind in KEYS:
+		if KEYS[kind] == code:
+			if chosen().is_empty(): return false
+			return press(kind)
+	return false
+
+func sync_bar() -> void:
+	var men := chosen()
+	for kind in world.drills.DRILLS:
+		_buttons[kind].set_pressed_no_signal(world.order_mode == "drill:" + kind)
+		_buttons[kind].disabled = kind in ["assault", "breach"] and not men.any(func(u): return world.drills.foot(u))
+	if men.is_empty(): return
+	var mode := str(men[0].get("fire_mode", "free"))
+	_buttons.fire.text = "N\n%s" % world.drills.FIRE[mode]
+	var armed: String = str(world.order_mode).substr(6) if str(world.order_mode).begins_with("drill:") else ""
+	if armed != "": _hint.text = "%s: click the place. Right click or Esc cancels." % world.drills.DRILLS[armed][0]
+	else:
+		var pinned: int = men.filter(func(u): return world.soldiers.pinned(u)).size()
+		var covered: int = men.filter(func(u): return world.soldiers.in_cover(u)).size()
+		_hint.text = "%d selected, %d in cover%s" % [men.size(), covered, ", %d PINNED" % pinned if pinned > 0 else ""]
+	_hint.add_theme_color_override("font_color", UI.BRIGHT if armed != "" else UI.MUTED)
+	# A veteran's speciality is chosen here, where the squad stands.
+	var who: Dictionary = {}
+	for u in men:
+		if not world.drills.choices(u).is_empty():
+			who = u
+			break
+	var sign := "" if who.is_empty() else "%s %s" % [world.drills.call_sign(who), world.drills.choices(who)]
+	if sign == _perks_for: return
+	_perks_for = sign
+	_perks.visible = sign != ""
+	for c in _perks.get_children():
+		_perks.remove_child(c)
+		c.queue_free()
+	if sign == "": return
+	roster.label(_perks, "%s, veteran:" % world.drills.call_sign(who), 12, UI.GOLD)
+	for perk in world.drills.choices(who):
+		var words: Array = world.drills.PERKS[world.drills.branch(who)][perk]
+		roster.button(_perks, words[0], func(): world.drills.choose(who, perk), words[1])
+
+func sync_roster(top: float, bottom: float) -> void:
+	var list: Array = world.units.filter(func(u): return u.owner == 0 and not u.dead and u.dmg > 0.0 and u.key != "worker" and not u.get("stowed", false))
+	var near: Vector3 = world.cam_focus
+	var marked := list.map(func(u): return [u, world.drills.state(u)])
+	# Those here first; anyone in trouble elsewhere still shows, since that is what the list is for.
+	marked.sort_custom(func(a, b): return _place(a, near) < _place(b, near))
+	var shown := marked.slice(0, SHOWN)
+	shown.sort_custom(func(a, b): return a[1][1] > b[1][1] if a[1][1] != b[1][1] else int(a[0].node.get_instance_id()) < int(b[0].node.get_instance_id()))
+	roster.title("Squads · %d" % list.size())
+	if roster.stale(shown.map(func(m): return [m[0].node.get_instance_id(), m[1], roundi(10.0 * m[0].hp / m[0].max_hp), m[0].selected])):
+		for m in shown: _row(m[0], m[1])
+		if marked.size() > shown.size(): roster.label(roster.rows, "and %d more away from here" % (marked.size() - shown.size()), 12, UI.MUTED)
+		if list.is_empty(): roster.label(roster.rows, "No fighting troops yet. Train them at a Barracks.", 13, UI.MUTED, true)
+	roster.fit(top, bottom)
+
+static func _place(m: Array, near: Vector3) -> float:
+	return m[0].node.position.distance_to(near) - (90.0 if m[1][1] >= 3 else (30.0 if m[1][1] == 2 else 0.0)) - (400.0 if m[0].selected else 0.0)
+
+func _row(u: Dictionary, state: Array) -> void:
+	var b: Button = roster.button(roster.rows, "", func(): pick(u), "%s: %s. Click to select, twice to go there." % [world.unit_defs.get(u.key, {}).get("name", u.key), str(state[0]).capitalize()], "", u.selected)
+	b.custom_minimum_size.y = 32
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(row)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_theme_constant_override("separation", 0)
+	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(left)
+	var name_line: Label = roster.label(left, "%s · %s" % [world.drills.call_sign(u), world.unit_defs.get(u.key, {}).get("name", u.key)], 12, UI.CREAM)
+	name_line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_line.clip_text = true
+	roster.bar(left, float(u.hp) / maxf(float(u.max_hp), 1.0), roster.tone(float(u.hp) / maxf(float(u.max_hp), 1.0)), 4.0)
+	var word: Label = roster.label(row, state[0], 11, URGENT[int(state[1])])
+	word.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+func pick(u: Dictionary) -> void:
+	if u.dead: return
+	var now := Time.get_ticks_msec()
+	if is_same(_last.unit, u) and now - int(_last.at) < 450:
+		world.world_view.glide(u.node.position)
+	_last = {"unit": u, "at": now}
+	for other in world.units:
+		if other.owner == 0 and not Input.is_key_pressed(KEY_SHIFT): other.selected = false
+	u.selected = true
+	for other in world.units: other.ring.visible = other.selected
+	world.select_building(null)

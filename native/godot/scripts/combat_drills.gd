@@ -625,7 +625,10 @@ func _step_retreat(u: Dictionary, dt: float) -> void:
 		return
 	if not r.get("home", false):
 		r.home = Vector2(u.node.position.x - r.town.root.position.x, u.node.position.z - r.town.root.position.z).length() < w.site_reach(r.town) + 12.0
-		if not r.home and u.target == null: w.order_move([u], w._approach_candidate(r.town, u.node.position, 0))
+		if not r.home and u.target == null:
+			_issuing = true   # (a retreating squad is deaf to every order but this one)
+			w.order_move([u], w._approach_candidate(r.town, u.node.position, 0))
+			_issuing = false
 		if not r.home: u.retreating = r
 		return
 	var need := minf(float(u.max_hp) - float(u.hp), float(u.max_hp) * 0.05 * dt)

@@ -2846,6 +2846,7 @@ func start_match(difficulty: String) -> void:
 	drills = preload("res://scripts/combat_drills.gd").new(self)
 	for sys in LEVEL_SYSTEMS: set(sys, null)
 	for sys in LEVEL_SYSTEMS: set(sys, load("res://scripts/%s.gd" % LEVEL_SYSTEMS[sys]).new(self))
+	if hud != null and hud.zoom_ui != null: hud.zoom_ui.begin()
 	if ambience == null:
 		ambience = preload("res://scripts/ambience.gd").new(self)
 		add_child(ambience)
@@ -7038,6 +7039,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if bench_phase >= 0:
 		return
+	if hud != null and hud.zoom_ui != null and hud.zoom_ui.handle(event):
+		return   # the place for a division's order
 	if world_view != null and world_view.handle(event):
 		return   # an army counter or a nation on the world map
 	if event is InputEventMouseButton:
@@ -7205,6 +7208,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					if selected_building == null:
 						if resource == null: resource = preload("res://scripts/resource_picking.gd").site_at(self, event.position)
 						hud.open_resource_site(resource)
+						if resource == null and hud.zoom_ui.level == 1 and ground_point(event.position) != null: hud.zoom_ui.clicked(ground_point(event.position))
 					if hud.side_mode == "territory":
 						var point = ground_point(event.position)
 						if point != null:
@@ -7353,6 +7357,9 @@ func _input(event: InputEvent) -> void:
 			hud.close_windows()
 			get_viewport().set_input_as_handled()
 		return # Typing a building name must not trigger B/M/I or army orders.
+	if event is InputEventKey and event.pressed and not event.echo and hud != null and hud.visible and hud.zoom_ui != null and not (menu != null and menu.get("_root") != null and menu._root.visible) and hud.zoom_ui.key(event):
+		get_viewport().set_input_as_handled()   # drills and division orders (zoom_interface.gd)
+		return
 	if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE and order_mode!="":
 		order_mode = ""
 		get_viewport().set_input_as_handled()

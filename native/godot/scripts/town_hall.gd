@@ -234,11 +234,20 @@ func ask(which := -1, at = null) -> void:
 	var i: int = which if which >= 0 else pool[randi() % mini(3, pool.size())]
 	var q: Array = REQUESTS[i]
 	asked += 1
+	if w.get("politics") != null and w.politics.delegated("interior"):
+		_minister(b, i)
+		return
 	var answers := [["Agree", "good", func(): agree(b, i), q[3] if q[2].is_empty() else "$250 now, and the matter is closed"]]
 	if not q[2].is_empty(): answers.append(["Promise", "", func(): promise(b, i), "%s, or your word is worth less" % q[3]])
 	answers.append(["Refuse", "", func(): refuse(b, i), "They will remember"])
 	answers.append(["Send police", "bad", func(): police(b, i), "Quiet now, anger later"])
 	w.hud.choose("TOWN HALL · %s" % str(r.name).to_upper(), q[1] % r.name, answers)
+
+## The minister of the interior answers instead: a gifted one pays or gives way, a poor one refuses.
+func _minister(b: Dictionary, i: int) -> void:
+	var m: Dictionary = w.politics.state[0].ministers.interior
+	if randf() < 0.25 + 0.13 * float(m.skill) and (REQUESTS[i][2].is_empty() or w.economy.res.money > 700.0): agree(b, i)
+	else: refuse(b, i)
 
 func agree(b: Dictionary, i: int) -> void:
 	var r: Dictionary = towns.of(b)

@@ -516,7 +516,7 @@ func _build_bar(hud: Node) -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 12)
-		b.pressed.connect(func(): go_to(i))
+		b.pressed.connect(func(): hud.zoom_ui.jump(i) if hud.zoom_ui != null else go_to(i))
 		row.add_child(b)
 		_buttons.append(b)
 
@@ -533,9 +533,7 @@ func _sync_bar() -> void:
 func _build_panel(hud: Node) -> void:
 	_panel = PanelContainer.new()
 	_panel.name = "WorldAffairs"
-	_panel.offset_left = 12
-	_panel.offset_top = 136
-	_panel.offset_right = 12 + PANEL_W
+	_panel.offset_top = 134
 	_panel.visible = false
 	_panel.add_theme_stylebox_override("panel", UI.plate(Color(UI.PANEL_TOP, 0.95), Color(UI.PANEL_LOW, 0.95), UI.TRIM, 0.0, UI.LIFT, Color(0, 0, 0, 0), 0, 8))
 	hud.add_child(_panel)
@@ -612,7 +610,8 @@ func _sync_panel() -> void:
 		return
 	_fit_panel()
 	var d: Node = world.diplomacy
-	var signature := str([picked, _said, sendable().size() if picked > 0 else 0, size.y])
+	var desk = world.hud.zoom_ui.state if world.hud.zoom_ui != null and world.hud.zoom_ui.made() else null
+	var signature: String = (desk.dossier_signature(picked) if desk != null else "") + str([picked, _said, sendable().size() if picked > 0 else 0, size.y])
 	for id in range(d.n):
 		signature += "|%s %d %.0f" % [standing(id), roundi(d.rel(0, id)) if id > 0 else 0, land_share(id)]
 	# (not under a held mouse button: a rebuilt button would lose the click)
@@ -624,8 +623,8 @@ func _sync_panel() -> void:
 			box.remove_child(child)
 			child.queue_free()
 	for id in range(d.n):
-		# With a card open on a crowded world only the wars, the allies, you and that nation stay listed.
-		if picked >= 0 and d.n > 6 and id != picked and not standing(id) in ["You", "At war", "Ally"]:
+		# With a card open only that nation, the wars and the allies stay listed: the dossier needs the room.
+		if picked >= 0 and id != picked and not standing(id) in (["You", "At war", "Ally"] if d.n > 6 or picked == 0 else ["At war", "Ally"]):
 			continue
 		_nation_row(id)
 	if picked >= 0:
@@ -634,12 +633,11 @@ func _sync_panel() -> void:
 
 ## As tall as its rows, but never over the card of the units selected below it: then it scrolls.
 func _fit_panel() -> void:
-	var floor_y := get_viewport_rect().size.y - 14.0
-	if world.hud._sel != null and world.hud._sel.visible and world.hud._sel.position.x < _panel.offset_right:
-		floor_y = minf(floor_y, world.hud._sel.position.y - 8.0)
+	var floor_y := get_viewport_rect().size.y - 262.0   # (the switch and the minimap below)
 	_scroll.custom_minimum_size.y = clampf(_rows.get_combined_minimum_size().y, 60.0, maxf(60.0, floor_y - _panel.position.y - 48.0))
 	_panel.reset_size()
 	_panel.size.x = PANEL_W
+	_panel.position.x = get_viewport_rect().size.x - _panel.size.x - 12.0   # the right side: the government desk stands on the left
 
 func _nation_row(id: int) -> void:
 	var b := Button.new()
@@ -702,6 +700,13 @@ func _nation_card(id: int) -> void:
 		elif d.allied(id, other): friends.append("you" if other == 0 else d.name_of(other))
 	var story := _text(_card, "At war with: %s\nAllied with: %s" % [", ".join(wars) if not wars.is_empty() else "no one", ", ".join(friends) if not friends.is_empty() else "no one"], 13)
 	story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var pages = world.hud.zoom_ui.state if world.hud.zoom_ui != null and world.hud.zoom_ui.made() else null
+	if id > 0 and not d.defeated(id) and pages != null and world.politics.enabled:
+		pages.tabs(_card, id)   # demands and peace terms, pressure, secrets (zoom_world.gd)
+		if pages.file != "talk":
+			pages.dossier(_card, id)
+			if _said != "": _text(_card, _said, 13, Color("f0d690")).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			return
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 5)

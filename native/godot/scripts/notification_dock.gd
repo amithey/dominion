@@ -53,6 +53,7 @@ func space() -> float:
 	var right := get_viewport_rect().size.x - 12.0
 	if hud._prod != null and hud._prod.visible:
 		right = minf(right, hud._prod.get_global_rect().position.x - 10.0)
+	if hud.zoom_ui != null: right = minf(right, hud.zoom_ui.right_edge())
 	var left := 0.0
 	for n in [hud._win, hud._cabinet, hud._rs]:
 		if n != null and n.visible:
@@ -68,6 +69,7 @@ func _place() -> void:
 	var right := size_now.x - 12.0
 	if hud._prod != null and hud._prod.visible:
 		right = minf(right, hud._prod.get_global_rect().position.x - 10.0)
+	if hud.zoom_ui != null: right = minf(right, hud.zoom_ui.right_edge())   # a town's card or a nation's dossier
 	var free := space()
 	column.visible = free >= 300.0
 	strip.visible = free >= 56.0

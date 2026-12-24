@@ -64,6 +64,7 @@ func role_markers() -> Array:
 		for u in world.units:
 			if bool(u.get("selected", false)) != selected or u.dead or u.get("stowed", false) or not u.node.visible: continue
 			if world.get("fog") != null and not world.fog.shows(u): continue
+			if u.has("division") and int(u.owner) == 0 and world.hud.zoom_ui.level == 1: continue   # (its division's plate stands for it)
 			var at: Vector3 = u.node.get_global_transform_interpolated().origin + Vector3.UP * 3.5
 			var distance := cam.global_position.distance_to(at)
 			if distance > FAR or (distance < 85.0 and not selected) or cam.is_position_behind(at): continue

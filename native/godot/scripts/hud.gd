@@ -79,6 +79,7 @@ var _sel_queue: HFlowContainer
 var _sel_scroll: ScrollContainer
 var _sel_body: MarginContainer
 var _sel_medal: Control
+var _sel_compact := false   # several units: a smaller card
 var _sel_stats: HBoxContainer
 var _stat_values := {}    # caption -> [plate, value Label]
 var _commands := {}
@@ -106,6 +107,7 @@ var _cheats_button: Button = null   # the testing tools (cheats.gd)
 var _waiting := {}        # portrait key -> [TextureRect]
 var _windows: Node
 var _un_sessions: Control
+var zoom_ui: Node             # the panels that change with the zoom level (zoom_interface.gd)
 
 func open_un_session(chamber := "council") -> void:
 	if _un_sessions != null: _un_sessions.open_session(chamber)
@@ -163,6 +165,9 @@ func setup(world_node: Node, economy_node: Node) -> void:
 	var button_hints := preload("res://scripts/button_hints.gd").new()
 	button_hints.name = "ButtonHints"
 	add_child(button_hints)
+	zoom_ui = preload("res://scripts/zoom_interface.gd").new()
+	add_child(zoom_ui)
+	zoom_ui.setup(self)
 
 func _box(_at: Vector2) -> PanelContainer:
 	var box := PanelContainer.new()
@@ -1387,8 +1392,9 @@ func show_building(building) -> void:
 	if building != null:
 		prod_open = false
 	if building != null and building.owner != 0 and building.built and not building.dead and building.key in ["hq", "cityHall", "cityCenter"]:
-		open_diplomatic_contact(int(building.owner))
-		return
+		if zoom_ui == null or not zoom_ui.studies(building):   # (the theatre level shows the town itself)
+			open_diplomatic_contact(int(building.owner))
+			return
 	_selected = building
 	_update_panel()
 
@@ -1403,6 +1409,7 @@ func _update_panel() -> void:
 	_update_selection()
 	_update_health_color()
 	var mode := _panel_mode()
+	if mode != "" and mode != "build" and zoom_ui != null and zoom_ui.studies(_selected) and not zoom_ui.theatre.training: mode = ""   # its town card stands there
 	_prod.visible = mode != ""
 	get_node("Reopen").visible = false   # the dock Build button opens the list
 	if mode == "":
@@ -1677,6 +1684,8 @@ func _update_selection() -> void:
 	_commands["Demolish"].disabled = not (building_demolishable or can_clear_fort or can_obstacle)
 	_commands["Demolish"].text = "Clear Fort" if _selected == null else "Demolish"
 	_sel_stats.visible = false
+	_sel_compact = false
+	_sel_medal.custom_minimum_size = Vector2(150, 150)
 	_sel_fuel.visible = false
 	_launch_row.visible = false
 	_cargo_row.visible = false
@@ -1746,7 +1755,7 @@ func _update_selection() -> void:
 	if not units.is_empty():
 		_city_tiles.visible = false
 		_sel_info.visible = true
-		_sel.visible = true
+		_sel.visible = zoom_ui == null or not zoom_ui.hides_card(units)
 		var counts := {}
 		var hp := 0.0
 		var max_hp := 0.0
@@ -1767,6 +1776,11 @@ func _update_selection() -> void:
 		var shown_range: float = preload("res://scripts/war_tools.gd").STRIKE_REACH if lead.key == "carrier" else float(lead.range)
 		_show_stats({"ATTACK": "%d" % int(round(shown_attack * world.research.damage_mult(lead))), "ACCURACY": "%d%%" % mini(100, int(round(100.0 * float(lead.get("accuracy", 1.0))))), "RANGE": "%d m" % int(shown_range),
 			"SPEED": "%.1f m/s" % float(lead.speed), "HEALTH": "%d%%" % int(round(100.0 * hp / maxf(max_hp, 1.0)))})
+		# A group is a small card: the numbers of one of them say little about the rest, and the ground is needed.
+		_sel_compact = units.size() > 1 and own_units.any(func(u): return u.dmg > 0)
+		if _sel_compact:
+			_sel_stats.visible = false
+			_sel_medal.custom_minimum_size = Vector2(92, 92)
 		var name: String = world.unit_defs.get(main, {}).get("name", main)
 		_sel_title.text = UI.caps(name if units.size() == 1 else "%d units" % units.size())
 		var parts := PackedStringArray()
@@ -1863,7 +1877,7 @@ func _layout_selection() -> void:
 	if not is_instance_valid(_sel) or not _sel.visible: return
 	var view := get_viewport().get_visible_rect().size
 	var edge: float = _windows.EDGE
-	var width := minf(540.0, view.x - 2.0 * edge)
+	var width := minf(430.0 if _sel_compact else 540.0, view.x - 2.0 * edge)
 	var height_limit := minf(view.y * 0.48, view.y - _windows.TOP - edge)
 	var chrome := _sel.get_combined_minimum_size()
 	var height := minf(height_limit, chrome.y + _sel_body.get_combined_minimum_size().y)

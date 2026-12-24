@@ -1,0 +1,350 @@
+extends RefCounted
+## The world level's panels: the government desk (left: who supports you, the cabinet, laws, budget), the dossier pages added to
+## World Affairs (demands and peace terms, pressure, sources and operations), and the desk of matters that wait (bottom).
+
+const Panel_ := preload("res://scripts/zoom_panel.gd")
+const UI := preload("res://scripts/ui_theme.gd")
+const PAGES := {"power": "Power", "cabinet": "Cabinet", "laws": "Laws", "budget": "Budget"}
+const DOSSIER := {"talk": "Talk", "force": "Demand", "press": "Pressure", "spy": "Secrets"}
+
+var hud: Node
+var world: Node
+var desk: PanelContainer
+var matters: PanelContainer
+var page := "power"
+var file := "talk"
+var asked: Array = []        # the demands or terms ticked for the nation in the dossier
+var asked_of := -1
+var open_role := ""
+var open_law := ""
+var _matters_row: HBoxContainer
+var _matters_was := ""
+
+func _init(hud_node: Node) -> void:
+	hud = hud_node
+	world = hud.world
+	desk = Panel_.new()
+	desk.name = "GovernmentDesk"
+	desk.width = 318.0
+	desk.setup(hud, "The government", "cabinet")
+	matters = PanelContainer.new()
+	matters.name = "Matters"
+	matters.visible = false
+	matters.add_theme_stylebox_override("panel", UI.plate(Color(UI.PANEL_TOP, 0.95), Color(UI.PANEL_LOW, 0.95), UI.TRIM, 6.0, UI.LIFT, Color(0, 0, 0, 0), 0, 7))
+	hud.add_child(matters)
+	hud._windows.obstacles.append(matters)
+	_matters_row = HBoxContainer.new()
+	_matters_row.add_theme_constant_override("separation", 6)
+	matters.add_child(_matters_row)
+
+static func clock(seconds: float) -> String:
+	return "%d:%02d" % [maxi(0, int(seconds)) / 60, maxi(0, int(seconds)) % 60]
+
+# ---------------------------------------------------------------- the government desk
+
+func sync_desk(top: float, bottom: float) -> void:
+	var p: RefCounted = world.politics
+	desk.title("The government")
+	if not p.enabled:
+		if desk.stale("off"): desk.label(desk.rows, "Politics are switched off in this match (New Game, Politics).", 13, UI.MUTED, true)
+		desk.fit(top, bottom)
+		return
+	var s: Dictionary = p.state[0]
+	var moods: Array = p.BLOCS.keys().map(func(b): return roundi(float(s.mood[b])))
+	if desk.stale([page, moods, roundi(s.capital), s.laws, s.budget, s.bill, open_role, open_law, s.ministers.keys().map(func(r): return [s.ministers[r].name, int(s.ministers[r].loyalty) / 5]), int(s.plot) / 5, s.rigged, s.delegate, int(float(s.next_vote) - world.game_time) / 10, roundi(p.budget_cost(0) * 10.0)]):
+		var tabs: HBoxContainer = desk.line(desk.rows, 3)
+		for k in PAGES: desk.button(tabs, PAGES[k], func(): page = k, "", "", page == k)
+		match page:
+			"power": _power(p, s)
+			"cabinet": _cabinet(p, s)
+			"laws": _laws(p, s)
+			"budget": _budget(p, s)
+		desk.foot()
+	desk.fit(top, bottom)
+
+func _power(p: RefCounted, s: Dictionary) -> void:
+	desk.gauge("Approval", p.approval(0), Color(0, 0, 0, 0), "The mood of every bloc, by its weight")
+	desk.pair("Regime", str(p.regime(0)).capitalize())
+	if p.regime(0) != "autocracy":
+		desk.pair("Election in", "%s, about %d%%" % [clock(float(s.next_vote) - world.game_time), roundi(p.vote_share(0))], desk.tone((p.vote_share(0) - 30.0) / 35.0), "Below 50% you lose the majority and part of your cabinet")
+	if float(s.plot) > 20.0: desk.gauge("Coup plot", s.plot, UI.BAD, "Officers and ambitious ministers are talking. Please the army, change disloyal ministers, or declare an emergency.")
+	desk.caption("Who holds you up")
+	var ws: Dictionary = p.weights(0)
+	var all := 0.0
+	for b in ws: all += ws[b]
+	var inside: Array = p.coalition(0)
+	for b in p.BLOCS:
+		var words: Array = p.BLOCS[b]
+		var h: HBoxContainer = desk.line(desk.rows)
+		h.tooltip_text = "%s want: %s.\nAt 70 and above: %s.\nBelow 25: %s.\n%s. Moving toward %d." % [words[0], words[1].to_lower(), words[2], words[3], "In your coalition" if b in inside else "Outside your coalition", roundi(p.want(0, b))]
+		h.mouse_filter = Control.MOUSE_FILTER_PASS
+		var name_label: Label = desk.label(h, words[0] + (" ●" if b in inside else ""), 13, UI.CREAM)
+		name_label.custom_minimum_size.x = 118
+		name_label.clip_text = true
+		desk.label(h, "%d%%" % roundi(ws[b] / all * 100.0), 11, UI.MUTED).custom_minimum_size.x = 26
+		desk.bar(h, float(s.mood[b]) / 100.0, UI.BAD if s.mood[b] < p.ANGRY else (UI.GOOD if s.mood[b] >= p.HAPPY else UI.GOLD))
+		var to: float = p.want(0, b)
+		desk.label(h, "%d%s" % [roundi(s.mood[b]), "▲" if to > float(s.mood[b]) + 3.0 else ("▼" if to < float(s.mood[b]) - 3.0 else " ")], 12, UI.CREAM).custom_minimum_size.x = 30
+		var favour: Button = desk.button(h, "+", func(): return p.court(b), "A favour: 12 political capital, and they are friendlier for some minutes", "" if s.capital >= 12.0 else "Not enough political capital")
+		favour.size_flags_horizontal = Control.SIZE_SHRINK_END
+		favour.custom_minimum_size = Vector2(24, 22)
+	if p.regime(0) == "hybrid": desk.button(desk.rows, "Arrange the election", func(): return p.rig(), "15 political capital: +15% of the vote. If it comes out, the citizens will not forgive it.", "It is arranged" if s.rigged else "")
+
+func _cabinet(p: RefCounted, s: Dictionary) -> void:
+	desk.label(desk.rows, "Each minister brings a bloc into the coalition, a skill, and their own ambitions.", 12, UI.MUTED, true)
+	for role in p.MINISTERS:
+		var m: Dictionary = s.ministers[role]
+		var b: Button = desk.button(desk.rows, "%s · %s %s" % [p.MINISTERS[role][0], m.name, "★".repeat(int(m.skill))], func(): open_role = "" if open_role == role else role,
+			"%s. Loyalty %d, ambition %d." % [p.BLOCS[m.bloc][0], roundi(m.loyalty), roundi(m.ambition)], "", open_role == role, UI.BAD if m.loyalty < 35.0 else UI.TEXT)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if open_role != role: continue
+		desk.pair("Speaks for", p.BLOCS[m.bloc][0])
+		desk.pair("Loyalty", "%d" % roundi(m.loyalty), desk.tone(m.loyalty / 100.0))
+		desk.pair("Ambition", "%d" % roundi(m.ambition), UI.BAD if m.ambition > 65.0 else UI.CREAM)
+		if role in ["treasury", "interior"]:
+			var on: bool = p.delegated(role)
+			desk.button(desk.rows, "Trusted with the daily work" if on else "Trust them with the daily work", func(): s.delegate[role] = not on, "Treasury: keeps the budget balanced. Interior: answers the towns' requests for you, as well as their skill allows.", "", on)
+		desk.label(desk.rows, "Replace with someone from (%d capital):" % int(p.APPOINT_COST), 12, UI.MUTED)
+		var g: GridContainer = desk.grid()
+		for bloc in p.BLOCS: desk.button(g, p.BLOCS[bloc][0], func():
+			open_role = ""
+			return p.appoint(role, bloc), p.BLOCS[bloc][1], "" if s.capital >= p.APPOINT_COST else "Not enough political capital")
+
+func _laws(p: RefCounted, s: Dictionary) -> void:
+	if not s.bill.is_empty():
+		var b: Dictionary = s.bill
+		desk.label(desk.rows, "Before parliament: %s, %s" % [p.LAWS[b.area][0], str(p.LAWS[b.area][1][int(b.option)][0]).to_lower()], 14, UI.BRIGHT, true)
+		desk.pair("Readings", "%d for, %d against. 3 decide." % [int(b.passed), int(b.failed)])
+		desk.gauge("The odds", p.odds(0, b.area, int(b.option), b.bought) * 100.0)
+		var against: Array = p.BLOCS.keys().filter(func(x): return p.stance(0, x, b.area, int(b.option)) < 0.0 and not x in b.bought)
+		if not against.is_empty():
+			desk.label(desk.rows, "Bring them round (10 capital each):", 12, UI.MUTED)
+			var g: GridContainer = desk.grid()
+			for x in against: desk.button(g, p.BLOCS[x][0], func(): return p.compromise(x), "", "" if s.capital >= 10.0 else "Not enough political capital")
+		var price := 12 if p.regime(0) == "autocracy" else 30
+		desk.button(desk.rows, "Force it by decree (%d capital)" % price, func(): return p.force(), "Law tonight. The citizens and the world take note.", "" if s.capital >= price else "Not enough political capital", false, UI.BAD)
+	for area in p.LAWS:
+		var now: int = int(s.laws[area])
+		var row: Button = desk.button(desk.rows, "%s: %s" % [p.LAWS[area][0], p.LAWS[area][1][now][0]], func(): open_law = "" if open_law == area else area, p.LAWS[area][1][now][3], "", open_law == area)
+		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if open_law != area: continue
+		for o in range(3):
+			if o == now: continue
+			var words: Array = p.LAWS[area][1][o]
+			var cost: float = p.bill_cost(0, area, o)
+			var likes: Array = words[2].keys().filter(func(x): return words[2][x] > 0).map(func(x): return p.BLOCS[x][0])
+			var hates: Array = words[2].keys().filter(func(x): return words[2][x] < 0).map(func(x): return p.BLOCS[x][0])
+			desk.label(desk.rows, words[3], 12, UI.CREAM, true)
+			desk.label(desk.rows, "For: %s. Against: %s." % [", ".join(PackedStringArray(likes)) if likes else "no one", ", ".join(PackedStringArray(hates)) if hates else "no one"], 12, UI.MUTED, true)
+			desk.button(desk.rows, "Propose %s (%d capital, %d%%)" % [str(words[0]).to_lower(), int(cost), roundi(p.odds(0, area, o) * 100.0)], func(): return p.propose(area, o), words[3], "Parliament is busy" if not s.bill.is_empty() else ("" if s.capital >= cost else "Not enough political capital"))
+
+func _budget(p: RefCounted, s: Dictionary) -> void:
+	var cost: float = p.budget_cost(0)
+	desk.pair("Costs you", "%+.1f a second" % -cost, UI.BAD if cost > 0.0 else UI.GOOD, "Each step is about 3.5% of your income")
+	if float(s.debt) > 1.0: desk.pair("Debt", "$%d" % roundi(s.debt), UI.BAD, "Interest is paid every second; industrialists lose faith")
+	for l in p.BUDGET:
+		var words: Array = p.BUDGET[l]
+		var step: int = int(s.budget[l])
+		var h: HBoxContainer = desk.line(desk.rows)
+		h.tooltip_text = "%s. Two steps up or down." % words[3]
+		h.mouse_filter = Control.MOUSE_FILTER_PASS
+		desk.label(h, words[0], 13, UI.CREAM).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for d in [-1, 1]:
+			var b: Button = desk.button(h, "−" if d < 0 else "+", func(): p.set_budget(l, step + d), "", "" if absi(step + d) <= 2 else "That is the limit")
+			b.size_flags_horizontal = Control.SIZE_SHRINK_END
+			b.custom_minimum_size = Vector2(28, 24)
+			if d < 0:
+				var v: Label = desk.label(h, ["Slashed", "Low", "Normal", "High", "Lavish"][step + 2], 12, UI.GOOD if step > 0 else (UI.BAD if step < 0 else UI.MUTED))
+				v.custom_minimum_size.x = 50
+				v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+# ---------------------------------------------------------------- the dossier
+
+## What the dossier's pages depend on, for World Affairs to know when to redraw.
+func dossier_signature(id: int) -> String:
+	if id <= 0: return ""
+	var s: RefCounted = world.standoffs
+	var out := "%s %s %d" % [file, asked, roundi(s.influence[0])]
+	if file == "force": out += " %s %d %d" % [s.crisis.get("stage", ""), roundi(s.yield_chance() * 50.0) if not s.crisis.is_empty() else 0, roundi(s.score(0, id) / 2.0)] + str(s.crisis.get("sides", ""))
+	if file == "spy":
+		out += str(world.rings.sources.get(id, {}).keys(), world.rings.placing.size(), world.rings.evidence.size(), world.espionage.ready_agents().size(), roundi(float(world.espionage.network.get(id, 0.0))), world.rings.running.map(func(r): return [r.op, r.stage]))
+	return out
+
+func tabs(card: Node, id: int) -> void:
+	if asked_of != id:
+		asked = []
+		asked_of = id
+	var h: HBoxContainer = desk.line(card, 3)
+	for k in DOSSIER: _b(h, DOSSIER[k], func(): file = k, "", "", file == k)
+
+func _b(parent: Node, text: String, action: Callable, tip := "", reason := "", lit := false, colour := UI.TEXT) -> Button:
+	return desk.button(parent, text, func():
+		var answer = action.call()
+		if answer is String and answer != "": world.world_view._say(answer)
+		world.world_view._signature = ""
+		world.world_view._tick = 0.0, tip, reason, lit, colour)
+
+func _grid(card: Node) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 5)
+	g.add_theme_constant_override("v_separation", 5)
+	card.add_child(g)
+	return g
+
+func dossier(card: Node, id: int) -> void:
+	match file:
+		"force": _peace(card, id) if world.diplomacy.at_war(0, id) else _demand(card, id)
+		"press": _pressure(card, id)
+		"spy": _secrets(card, id)
+
+func _tick(card: Node, key: String, text: String, tip := "", reason := "") -> void:
+	var on: bool = key in asked
+	_b(card, ("☑ " if on else "☐ ") + text, func():
+		if on: asked.erase(key)
+		else: asked.append(key), tip, reason, on).alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+func _demand(card: Node, id: int) -> void:
+	var s: RefCounted = world.standoffs
+	var d: Node = world.diplomacy
+	if not s.crisis.is_empty():
+		_crisis(card)
+		return
+	desk.label(card, "A crisis: two minutes to gather friends and proof, forty-five seconds of silence, then they answer. A threat you do not mean costs your word.", 12, UI.MUTED, true)
+	asked = asked.filter(func(k): return s.DEMANDS.has(k))
+	for k in s.DEMANDS: _tick(card, k, s.DEMANDS[k][0])
+	_b(card, "Open the crisis (10 influence)", func():
+		var why: String = s.demand(id, asked)
+		if why == "": asked = []
+		return why, "", s.demand_blocked(id, asked), false, UI.BAD)
+	var g := _grid(card)
+	_b(g, "Guarantee it (%d)" % int(s.TOOLS.guarantee), func(): return s.guarantee(id), "Your public word that whoever attacks it answers to you, for fifteen minutes")
+	_b(g, "Red line: war (%d)" % int(s.TOOLS.red_line), func(): return s.draw_line(id, "war"), "It must attack nobody. If it does and you stand by, your word is worth less.")
+	_b(g, "Red line: border (%d)" % int(s.TOOLS.red_line), func(): return s.draw_line(id, "border"), "Its troops must keep off your land")
+
+func _crisis(card: Node) -> void:
+	var s: RefCounted = world.standoffs
+	var d: Node = world.diplomacy
+	var c: Dictionary = s.crisis
+	desk.label(card, "%s against %s" % [_who(int(c.from)), _who(int(c.to)).to_lower() if int(c.to) == 0 else _who(int(c.to))], 15, UI.BRIGHT)
+	desk.label(card, "Wanted: %s" % ", ".join(PackedStringArray(c.demands.map(func(k): return str(s.DEMANDS[k][0]).to_lower()))), 13, UI.TEXT, true)
+	desk.label(card, "%s · %s left" % [{"manoeuvre": "Manoeuvre", "locked": "Positions locked", "decide": "Your decision"}.get(c.stage, ""), clock(float(c.until) - world.game_time)], 13, UI.GOLD, true)
+	var h: HBoxContainer = desk.line(card)
+	desk.label(h, "Will give way", 13, UI.MUTED)
+	desk.bar(h, s.yield_chance(), UI.GOLD, 8.0)
+	desk.label(h, "%d%%" % roundi(s.yield_chance() * 100.0), 13, UI.CREAM)
+	if not s.involves(0):
+		return
+	var open: String = "" if c.stage == "manoeuvre" else "The positions are locked"
+	var g := _grid(card)
+	_b(g, "Move troops to border", func(): return s.mobilise(), "20 oil. Pressure everyone can see.", "Done" if c.moved else open)
+	for e in world.rings.evidence.filter(func(x): return s.involves(int(x.on))).slice(0, 1): _b(g, "Publish the evidence", func(): return s.leak(e), "%s: %s" % [_who(int(e.on)), e.what], open)
+	for i in range(1, d.n):
+		if d.defeated(i) or s.involves(i): continue
+		var side: String = s.side_of(i)
+		if side != "":
+			desk.label(card, "%s stands with %s" % [_who(i), "you" if side == s.side_of(0) else "them"], 12, UI.GOOD if side == s.side_of(0) else UI.BAD, true)
+			continue
+		var row: HBoxContainer = desk.line(card)
+		desk.label(row, _who(i), 12, UI.CREAM).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_b(row, "Persuade (12)", func(): return s.court(i), "Influence", open)
+		_b(row, "$400", func(): return s.court(i, true), "Promises of money work a little better", open)
+
+func _who(id: int) -> String:
+	return "You" if id == 0 else str(world.diplomacy.name_of(id))
+
+func _peace(card: Node, id: int) -> void:
+	var s: RefCounted = world.standoffs
+	var points: float = s.score(0, id)
+	desk.label(card, "The peace table. The war stands at %+d for you." % roundi(points), 13, UI.CREAM, true)
+	asked = asked.filter(func(k): return s.TERMS.has(k))
+	for k in s.TERMS:
+		_tick(card, k, "%s (%+d)" % [s.TERMS[k][0], int(s.TERMS[k][1])], "What it costs in war score. Terms far beyond the score are refused, and bitter terms are remembered.")
+	desk.label(card, "Asked: %d. They sign: %d%%" % [roundi(s.price(asked)), roundi(s.peace_chance(id, asked) * 100.0)], 13, UI.GOLD, true)
+	_b(card, "Send the terms" if not asked.is_empty() else "Offer peace as things stand", func(): return s.offer(id, asked), "", "", false, UI.GOOD)
+
+func _pressure(card: Node, id: int) -> void:
+	var s: RefCounted = world.standoffs
+	desk.label(card, "Influence %d. Its word is worth %d of 100." % [roundi(s.influence[0]), roundi(s.credibility_of(id))], 13, UI.CREAM, true)
+	var have := func(cost: float) -> String: return "" if float(s.influence[0]) >= cost else "Not enough influence"
+	var g := _grid(card)
+	_b(g, "Sanctions (%d)" % int(s.TOOLS.sanction), func(): return s.sanction(id), "Its income falls 15% for four minutes", have.call(s.TOOLS.sanction), false, UI.BAD)
+	_b(g, "Export controls (%d)" % int(s.TOOLS.embargo), func(): return s.embargo(id), "Its arms factories stop for 75 seconds", have.call(s.TOOLS.embargo), false, UI.BAD)
+	_b(g, "Lend $%d" % int(s.LOAN), func(): return s.lend(id), "Repaid with a quarter more in seven minutes. A debtor listens.")
+	_b(g, "Arm its war ($350)", func(): return s.arm(id), "Weapons for somebody else's war with one of its enemies")
+	_b(g, "United Nations", func(): hud.toggle_panel("un"))
+	_b(g, "World market", func(): hud.toggle_panel("market"))
+
+func _secrets(card: Node, id: int) -> void:
+	var r: RefCounted = world.rings
+	var spy: Node = world.espionage
+	if not spy.has_agency():
+		desk.label(card, "Build an Intelligence Agency to place sources and run operations.", 13, UI.MUTED, true)
+		return
+	desk.label(card, "Agents free: %d. Network here: %d." % [spy.ready_agents().size(), roundi(float(spy.network.get(id, 0.0)))], 13, UI.CREAM, true)
+	desk.label(card, "Sources ($%d)" % int(r.PLACE_COST), 12, UI.GOLD)
+	var g := _grid(card)
+	for f in r.FIELDS:
+		var on: bool = r.has_source(id, f)
+		var working: bool = r.placing.any(func(p): return int(p.nation) == id and p.field == f)
+		_b(g, ("● " if on else "") + r.FIELDS[f][0], func(): return r.place(id, f), r.FIELDS[f][2], "A source reports from here" if on else ("An agent is working on it" if working else ("No agent is free" if spy.ready_agents().is_empty() else "")), on)
+	desk.label(card, "Operations, in three stages", 12, UI.GOLD)
+	var o := _grid(card)
+	for op in r.BIG:
+		if not spy.ops().has(op): continue
+		var def: Dictionary = spy.ops()[op]
+		var why := "No agent is free" if spy.ready_agents().is_empty() else ""
+		_b(o, "%s %d%%" % [def.name, roundi(spy.success_chance(op, id) * 100.0)], func(): return r.begin(op, id), str(def.get("desc", def.get("text", def.name))), why)
+	for m in r.running.filter(func(x): return int(x.nation) == id): desk.label(card, "Under way: %s, stage %d of 3" % [spy.ops()[m.op].name, {"in": 1, "waiting": 2, "strike": 2, "out": 3}.get(m.stage, 1)], 12, UI.GOLD, true)
+	for e in r.evidence.filter(func(x): return int(x.on) == id).slice(0, 2):
+		desk.label(card, "Evidence: %s" % e.what, 12, UI.CREAM, true)
+		var h: HBoxContainer = desk.line(card)
+		_b(h, "To the UN", func(): return r.use(e, "un"))
+		_b(h, "For money", func(): return r.use(e, "money"))
+
+# ---------------------------------------------------------------- matters that wait
+
+## [words, colour, what a click does, tip]
+func waiting() -> Array:
+	var out: Array = []
+	var s: RefCounted = world.standoffs
+	var p: RefCounted = world.politics
+	if not s.crisis.is_empty():
+		var other: int = int(s.crisis.from) if int(s.crisis.to) == 0 else int(s.crisis.to)
+		out.append(["Crisis: %s and %s, %s" % [_who(int(s.crisis.from)), _who(int(s.crisis.to)), clock(float(s.crisis.until) - world.game_time)], UI.BAD, func(): _open(other, "force"), "Open the crisis"])
+	for l in s.red_lines:
+		if int(l.by) == 0 and l.get("crossed", false): out.append(["Red line crossed: %s, %s" % [_who(int(l.on)), clock(float(l.deadline) - world.game_time)], UI.BAD, func(): _open(int(l.on), "force"), "Answer by a crisis or by force"])
+	if p.enabled:
+		var g: Dictionary = p.state[0]
+		if not g.bill.is_empty(): out.append(["Bill: %s, %d for %d against" % [p.LAWS[g.bill.area][0], int(g.bill.passed), int(g.bill.failed)], UI.GOLD, func(): _page("laws"), "Parliament votes every %d seconds" % int(p.READING)])
+		if p.regime(0) != "autocracy" and float(g.next_vote) - world.game_time < 240.0: out.append(["Election in %s, about %d%%" % [clock(float(g.next_vote) - world.game_time), roundi(p.vote_share(0))], UI.GOLD, func(): _page("power"), "Who will vote for you"])
+		if float(g.plot) > 45.0: out.append(["Talk of a coup: %d" % roundi(g.plot), UI.BAD, func(): _page("power"), "Please the army, or change ministers"])
+		var low: Array = p.BLOCS.keys().filter(func(b): return float(g.mood[b]) < p.ANGRY)
+		if not low.is_empty(): out.append(["%s: angry" % p.BLOCS[low[0]][0], UI.BAD, func(): _page("power"), p.BLOCS[low[0]][3]])
+	for r in world.rings.running:
+		if r.get("asked", false) and str(r.stage) != "waiting": out.append(["Operation in %s waits" % _who(int(r.nation)), UI.GOLD, func(): _open(int(r.nation), "spy"), "It needs your word"])
+	if not world.rings.evidence.is_empty():
+		var e: Dictionary = world.rings.evidence[-1]
+		out.append(["Evidence on %s" % _who(int(e.on)), UI.CREAM, func(): _open(int(e.on), "spy"), str(e.what).capitalize()])
+	return out
+
+func _page(which: String) -> void:
+	page = which
+
+func _open(id: int, which: String) -> void:
+	file = which
+	if world.world_view.picked != id and id > 0: world.world_view.pick_nation(id)
+
+func sync_matters() -> void:
+	var list := waiting().slice(0, 4)
+	var sign := str(list.map(func(m): return m[0]))
+	if sign == _matters_was or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): return
+	_matters_was = sign
+	for c in _matters_row.get_children():
+		_matters_row.remove_child(c)
+		c.queue_free()
+	if list.is_empty(): desk.label(_matters_row, "Nothing waits on your desk. Choose a nation for its dossier.", 13, UI.MUTED)
+	for m in list:
+		var b: Button = desk.button(_matters_row, m[0], m[2], m[3], "", false, m[1])
+		b.clip_text = false
+		b.custom_minimum_size.y = 32
