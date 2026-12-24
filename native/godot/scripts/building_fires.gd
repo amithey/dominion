@@ -121,13 +121,13 @@ static func _damaged_material(src: Material, stage: int) -> Material:
 	var base := src as BaseMaterial3D
 	var m := base.duplicate() as BaseMaterial3D
 	if stage == 1:
-		m.albedo_color = base.albedo_color * Color(0.70, 0.65, 0.60)
+		m.albedo_color = base.albedo_color * Color(0.86, 0.83, 0.80)
 		m.roughness = maxf(base.roughness, 0.90)
 		m.metallic = base.metallic * 0.65
 		if m.emission_enabled:
-			m.emission_energy_multiplier = base.emission_energy_multiplier * 0.42
+			m.emission_energy_multiplier = base.emission_energy_multiplier * 0.55
 	else:
-		m.albedo_color = base.albedo_color * Color(0.42, 0.37, 0.33)
+		m.albedo_color = base.albedo_color * Color(0.62, 0.58, 0.54)
 		m.roughness = 0.98
 		m.metallic = base.metallic * 0.30
 		if m.emission_enabled:
@@ -147,7 +147,8 @@ static func _rubble_material(stage: int, ember := false) -> StandardMaterial3D:
 		m.emission = Color(1.0, 0.36, 0.08)
 		m.emission_energy_multiplier = 1.8
 	else:
-		m.albedo_color = Color(0.38, 0.35, 0.31) if stage == 1 else Color(0.23, 0.20, 0.18)
+		m.albedo_color = Color(0.50, 0.47, 0.43) if stage == 1 else Color(0.36, 0.33, 0.30)
+		m.vertex_color_use_as_albedo = true
 		m.roughness = 0.96
 	_rubble_mats[key] = m
 	return m
@@ -172,12 +173,12 @@ static func _ensure_particle_assets() -> void:
 	_smoke_draw_mat = StandardMaterial3D.new()
 	_smoke_draw_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_smoke_draw_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	_smoke_draw_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_smoke_draw_mat.vertex_color_use_as_albedo = true
-	_smoke_draw_mat.albedo_texture = tex
+	_smoke_draw_mat.albedo_texture = preload("res://scripts/effects.gd").PUFFS
+	preload("res://scripts/effects.gd").puffs(_smoke_draw_mat)
 	_smoke_draw_mat.disable_receive_shadows = true
 	_quad_smoke = QuadMesh.new()
-	_quad_smoke.size = Vector2(2.8, 2.8)
+	_quad_smoke.size = Vector2(3.6, 3.6)
 	_quad_smoke.material = _smoke_draw_mat
 
 	_water_draw_mat = StandardMaterial3D.new()
@@ -194,7 +195,7 @@ static func _ensure_particle_assets() -> void:
 	# Rising fire tongues
 	_flame_proc_mat = ParticleProcessMaterial.new()
 	_flame_proc_mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	_flame_proc_mat.emission_sphere_radius = 1.8
+	_flame_proc_mat.emission_sphere_radius = 1.0
 	_flame_proc_mat.direction = Vector3(0.08, 1.0, 0.04)
 	_flame_proc_mat.spread = 22.0
 	_flame_proc_mat.initial_velocity_min = 1.6
@@ -216,20 +217,32 @@ static func _ensure_particle_assets() -> void:
 	# Thick black-grey fire smoke
 	_smoke_proc_mat = ParticleProcessMaterial.new()
 	_smoke_proc_mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	_smoke_proc_mat.emission_sphere_radius = 2.0
+	_smoke_proc_mat.emission_sphere_radius = 0.7
 	_smoke_proc_mat.direction = Vector3(0.22, 1.0, 0.10)
 	_smoke_proc_mat.spread = 16.0
-	_smoke_proc_mat.initial_velocity_min = 1.8
-	_smoke_proc_mat.initial_velocity_max = 3.2
-	_smoke_proc_mat.gravity = Vector3(0.35, 0.45, 0.14)
+	_smoke_proc_mat.initial_velocity_min = 2.6
+	_smoke_proc_mat.initial_velocity_max = 4.2
+	_smoke_proc_mat.gravity = Vector3(0.42, 0.10, 0.18)
 	_smoke_proc_mat.scale_min = 0.8
-	_smoke_proc_mat.scale_max = 1.9
-	_smoke_proc_mat.angle_min = -180.0
-	_smoke_proc_mat.angle_max = 180.0
+	_smoke_proc_mat.scale_max = 1.5
+	_smoke_proc_mat.angular_velocity_min = -14.0
+	_smoke_proc_mat.angular_velocity_max = 14.0
+	var swell := Curve.new()
+	swell.max_value = 4.0
+	swell.add_point(Vector2(0.0, 0.5))
+	swell.add_point(Vector2(0.35, 1.5))
+	swell.add_point(Vector2(1.0, 3.2))
+	var swell_tex := CurveTexture.new()
+	swell_tex.curve = swell
+	_smoke_proc_mat.scale_curve = swell_tex
+	_smoke_proc_mat.angle_min = -35.0
+	_smoke_proc_mat.angle_max = 35.0
+	_smoke_proc_mat.anim_offset_max = 1.0
 	var sg := Gradient.new()
-	sg.set_color(0, Color(0.16, 0.14, 0.13, 0.0))
-	sg.add_point(0.15, Color(0.18, 0.16, 0.15, 0.68))
-	sg.set_color(sg.get_point_count() - 1, Color(0.26, 0.25, 0.24, 0.0))
+	sg.set_color(0, Color(0.05, 0.045, 0.04, 0.0))
+	sg.add_point(0.08, Color(0.055, 0.05, 0.047, 0.82))
+	sg.add_point(0.45, Color(0.11, 0.105, 0.10, 0.55))
+	sg.set_color(sg.get_point_count() - 1, Color(0.24, 0.235, 0.23, 0.0))
 	var sgt := GradientTexture1D.new()
 	sgt.gradient = sg
 	_smoke_proc_mat.color_ramp = sgt
@@ -245,6 +258,9 @@ static func _ensure_particle_assets() -> void:
 	_distress_proc_mat.gravity = Vector3(0.28, 0.25, 0.10)
 	_distress_proc_mat.scale_min = 0.55
 	_distress_proc_mat.scale_max = 1.15
+	_distress_proc_mat.angle_min = -35.0
+	_distress_proc_mat.angle_max = 35.0
+	_distress_proc_mat.anim_offset_max = 1.0
 	var dg := Gradient.new()
 	dg.set_color(0, Color(0.34, 0.33, 0.32, 0.0))
 	dg.add_point(0.18, Color(0.36, 0.34, 0.33, 0.38))
@@ -275,6 +291,7 @@ static func _ensure_particle_assets() -> void:
 	wgt.gradient = wg
 	_water_proc_mat.color_ramp = wgt
 
+## What has fallen lies under the holes it fell from (and here and there round a building that has none).
 static func _rebuild_damage_props(b: Dictionary, stage: int) -> void:
 	var old: Node = b.root.get_node_or_null("DamageVisual")
 	if old != null:
@@ -286,20 +303,33 @@ static func _rebuild_damage_props(b: Dictionary, stage: int) -> void:
 	holder.name = "DamageVisual"
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(absf(b.root.position.x * 73.0 + b.root.position.z * 137.0)) + stage * 19
-	var count := 4 if stage == 1 else 9
+	var Debris := preload("res://scripts/debris.gd")
+	var count := 7 if stage == 1 else 16
 	var reach := clampf(float(b.footprint) * 0.46, 2.2, 6.2)
-	var mat := _rubble_material(stage, false)
+	var holes: Array = b.get("wounds", [])
 	for i in range(count):
-		var a := TAU * float(i) / float(count) + rng.randf_range(-0.28, 0.28)
-		var r := reach * rng.randf_range(0.68, 1.08)
+		var size := rng.randf_range(0.3, 0.75) if rng.randf() < 0.75 else rng.randf_range(0.8, 1.3)
+		var at := Vector3.ZERO
+		if holes.is_empty() or i % 4 == 3:
+			var a := TAU * float(i) / float(count) + rng.randf_range(-0.28, 0.28)
+			at = Vector3(cos(a), 0, sin(a)) * reach * rng.randf_range(0.8, 1.15)
+		else:
+			var hole: Dictionary = holes[i % holes.size()]
+			var out := Vector3(hole.normal.x, 0, hole.normal.z)
+			if out.length() < 0.4:
+				out = Vector3(hole.at.x, 0, hole.at.z)   # a hole in the roof: it slid off the nearest eave
+			out = out.normalized() if out.length() > 0.01 else Vector3.RIGHT
+			at = Vector3(hole.at.x, 0, hole.at.z)
+			if absf(hole.normal.y) > 0.6:
+				at = out * reach
+			at += out * rng.randf_range(0.3, 1.9) + out.cross(Vector3.UP) * rng.randf_range(-1.1, 1.1) * float(hole.r)
 		var chunk := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		var beam := i % 3 == 0
-		box.size = Vector3(rng.randf_range(1.1, 1.9), rng.randf_range(0.16, 0.28), rng.randf_range(0.22, 0.36)) if beam else Vector3(rng.randf_range(0.45, 0.95), rng.randf_range(0.28, 0.62), rng.randf_range(0.42, 0.88))
-		chunk.mesh = box
+		chunk.mesh = Debris.piece(["chunk_a", "chunk_b", "slab_rebar", "bricks", "chunk_b", "beam"][rng.randi() % 6])
 		chunk.material_override = _rubble_material(stage, stage == 2 and i == 1)
-		chunk.position = Vector3(cos(a) * r, box.size.y * 0.42, sin(a) * r)
-		chunk.rotation = Vector3(rng.randf_range(-0.22, 0.22), rng.randf_range(0.0, TAU), rng.randf_range(-0.22, 0.22))
+		chunk.position = at + Vector3.UP * (0.1 + size * 0.16)
+		chunk.rotation = Vector3(rng.randf_range(-0.3, 0.3), rng.randf_range(0.0, TAU), rng.randf_range(-0.3, 0.3))
+		chunk.scale = Vector3.ONE * size
+		chunk.visibility_range_end = 150.0
 		chunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(chunk)
 	if DisplayServer.get_name() != "headless":
@@ -311,13 +341,18 @@ static func _rebuild_damage_props(b: Dictionary, stage: int) -> void:
 		wisp.process_material = _distress_proc_mat
 		wisp.draw_pass_1 = _quad_smoke
 		wisp.position = Vector3(0.0, clampf(float(b.footprint) * 0.42, 2.4, 5.2), 0.0)
+		var worst := 0.0
+		for hole in holes:   # it smokes from its worst hole
+			if float(hole.r) > worst:
+				worst = float(hole.r)
+				wisp.position = Vector3(hole.at) + Vector3(hole.normal) * 0.3
 		wisp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(wisp)
 	b.root.add_child(holder)
 
 ## Updates a building's 3D structural state (materials, sag/list, rubble, distress smoke)
 ## to match its current HP ratio. Safe and O(1) when the stage has not changed.
-static func sync_damage_state(_w: Node, b: Dictionary) -> void:
+static func sync_damage_state(w: Node, b: Dictionary) -> void:
 	if b.get("dead", false) or not b.get("built", false) or not is_instance_valid(b.get("model")) or not is_instance_valid(b.get("root")):
 		return
 	var stage := stage_for_hp(float(b.hp), float(b.max_hp))
@@ -327,6 +362,7 @@ static func sync_damage_state(_w: Node, b: Dictionary) -> void:
 		b._base_scale_y = float(b.get("full_scale_y", b.model.scale.y))
 		b._base_rot_x = float(b.model.rotation.x)
 		b._base_rot_z = float(b.model.rotation.z)
+	var was := int(b.get("damage_stage", 0))
 	b.damage_stage = stage
 	var base_y := float(b._base_scale_y)
 	var sign_z := 1.0 if fmod(absf(b.root.position.x * 3.1 + b.root.position.z), 2.0) >= 1.0 else -1.0
@@ -337,13 +373,13 @@ static func sync_damage_state(_w: Node, b: Dictionary) -> void:
 			b.model.rotation.x = float(b._base_rot_x)
 			b.model.rotation.z = float(b._base_rot_z)
 		1:
-			b.model.scale.y = base_y * 0.95
-			b.model.rotation.x = float(b._base_rot_x) + sign_x * 0.015
-			b.model.rotation.z = float(b._base_rot_z) + sign_z * 0.024
+			b.model.scale.y = base_y * 0.99
+			b.model.rotation.x = float(b._base_rot_x) + sign_x * 0.004
+			b.model.rotation.z = float(b._base_rot_z) + sign_z * 0.006
 		2:
-			b.model.scale.y = base_y * 0.86
-			b.model.rotation.x = float(b._base_rot_x) + sign_x * 0.032
-			b.model.rotation.z = float(b._base_rot_z) + sign_z * 0.052
+			b.model.scale.y = base_y * 0.97
+			b.model.rotation.x = float(b._base_rot_x) + sign_x * 0.012
+			b.model.rotation.z = float(b._base_rot_z) + sign_z * 0.02
 
 	var meshes: Array = b.model.find_children("*", "MeshInstance3D", true, false)
 	if b.model is MeshInstance3D:
@@ -356,7 +392,8 @@ static func sync_damage_state(_w: Node, b: Dictionary) -> void:
 		if not mi.has_meta("_orig_surf_mats"):
 			var orig := []
 			for s in range(surf_n):
-				orig.append(mi.get_surface_override_material(s))
+				var own: Material = mi.get_surface_override_material(s)
+				orig.append(own.get_meta("over") if own != null and own.has_meta("over") else own)   # (not the wounded skin over it)
 			mi.set_meta("_orig_surf_mats", orig)
 		var saved: Array = mi.get_meta("_orig_surf_mats")
 		for s in range(mini(surf_n, saved.size())):
@@ -365,6 +402,11 @@ static func sync_damage_state(_w: Node, b: Dictionary) -> void:
 				mi.set_surface_override_material(s, saved[s])
 			else:
 				mi.set_surface_override_material(s, _damaged_material(base_mat, stage))
+	var wounds: Node = w.get("wounds") if w != null else null
+	if wounds != null:
+		wounds.redress(b)   # the holes go back into the walls that have just been painted
+		if stage == 2 and was == 1:
+			wounds.shed_corner(b)
 	_rebuild_damage_props(b, stage)
 
 # ---------------------------------------------------------------- fire ignition & visuals
@@ -407,7 +449,7 @@ static func incendiary_power(_w: Node, source: Dictionary) -> float:
 		return incendiary_power(_w, copy)
 	return 0.20 if bool(source.get("vehicle", false)) else 0.0
 
-static func _sync_fire_visual(b: Dictionary) -> void:
+static func _sync_fire_visual(b: Dictionary, w: Node = null) -> void:
 	if not is_instance_valid(b.get("root")):
 		return
 	var fire := float(b.get("fire", 0.0))
@@ -429,24 +471,39 @@ static func _sync_fire_visual(b: Dictionary) -> void:
 		node.add_child(light)
 		if DisplayServer.get_name() != "headless":
 			_ensure_particle_assets()
-			var flames := GPUParticles3D.new()
-			flames.name = "Flames"
-			flames.amount = 18
-			flames.lifetime = 1.15
-			flames.process_material = _flame_proc_mat
-			flames.draw_pass_1 = _quad_flame
-			flames.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			node.add_child(flames)
-
-			var smoke := GPUParticles3D.new()
-			smoke.name = "Smoke"
-			smoke.amount = 16
-			smoke.lifetime = 2.8
-			smoke.position = Vector3(0.0, 1.2, 0.0)
-			smoke.process_material = _smoke_proc_mat
-			smoke.draw_pass_1 = _quad_smoke
-			smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			node.add_child(smoke)
+			# It burns where it was opened: at its wounds and out of its roof (building_wounds.gd), not in one ball over the middle.
+			var spots: Array = w.wounds.hearths(b) if w != null and w.get("wounds") != null else []
+			var filmed: bool = w != null and w.get("effects") != null and w.effects.books_on()
+			if spots.is_empty():
+				spots = [b.root.global_position + node.position]
+			for i in range(spots.size()):
+				var at: Vector3 = b.root.global_transform.affine_inverse() * Vector3(spots[i]) - node.position
+				if filmed:
+					var tongue: MeshInstance3D = w.effects.standing_flame(clampf(float(b.footprint) * 0.2, 1.8, 3.6) * (1.0 if i == 0 else 0.72))
+					tongue.name = "Tongue%d" % i
+					tongue.position = at
+					node.add_child(tongue)
+				var flames := GPUParticles3D.new()
+				flames.name = "Flames%d" % i
+				flames.amount = 8 if filmed else 14
+				flames.lifetime = 1.15
+				flames.process_material = _flame_proc_mat
+				flames.draw_pass_1 = _quad_flame
+				flames.scale = Vector3.ONE * (0.55 if filmed else 0.8)
+				flames.position = at + Vector3.UP * 0.5
+				flames.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				node.add_child(flames)
+				if i < 2:
+					var smoke := GPUParticles3D.new()
+					smoke.name = "Smoke%d" % i
+					smoke.amount = 26 if i == 0 else 14
+					smoke.lifetime = 6.5
+					smoke.position = at + Vector3.UP * 1.4
+					smoke.process_material = _smoke_proc_mat
+					smoke.draw_pass_1 = _quad_smoke
+					smoke.visibility_aabb = AABB(Vector3(-14, -2, -14), Vector3(28, 40, 28))
+					smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					node.add_child(smoke)
 
 			var spray := GPUParticles3D.new()
 			spray.name = "WaterSpray"
@@ -462,12 +519,13 @@ static func _sync_fire_visual(b: Dictionary) -> void:
 	var light_node := node.get_node_or_null("FireLight") as OmniLight3D
 	if light_node != null:
 		light_node.light_energy = lerpf(1.1, 3.8, clampf(fire, 0.0, 1.0))
-	var flames_node := node.get_node_or_null("Flames") as GPUParticles3D
-	if flames_node != null:
-		flames_node.amount_ratio = clampf(0.28 + 0.72 * fire, 0.25, 1.0)
-	var smoke_node := node.get_node_or_null("Smoke") as GPUParticles3D
-	if smoke_node != null:
-		smoke_node.amount_ratio = clampf(0.30 + 0.70 * fire, 0.25, 1.0)
+	for child in node.get_children():
+		if child is GPUParticles3D and child.name != "WaterSpray":
+			child.amount_ratio = clampf(0.30 + 0.70 * fire, 0.25, 1.0)
+		elif child is MeshInstance3D:
+			var full: float = child.get_meta("size", 2.0)
+			var size := full * lerpf(0.45, 1.15, clampf(fire, 0.0, 1.0))
+			child.scale = Vector3(size, size * 1.15, 1.0)
 	var spray_node := node.get_node_or_null("WaterSpray") as GPUParticles3D
 	if spray_node != null:
 		spray_node.emitting = int(b.get("fire_crews", 0)) > 0
@@ -481,7 +539,7 @@ static func ignite(w: Node, b: Dictionary, intensity: float, by_owner := -1, fro
 	if by_owner >= 0:
 		b.fire_by = by_owner
 	b.repairing = false
-	_sync_fire_visual(b)
+	_sync_fire_visual(b, w)
 	if not was_burning and int(b.owner) == 0 and w.get("sitrep") != null and w.sitrep != null:
 		var stations := station_count(w, 0)
 		var crews := crew_capacity(w, 0)
@@ -518,7 +576,7 @@ static func on_damaged(w: Node, b: Dictionary, amount: float, source: Dictionary
 static func restore_building(w: Node, b: Dictionary) -> void:
 	b.erase("damage_stage")
 	sync_damage_state(w, b)
-	_sync_fire_visual(b)
+	_sync_fire_visual(b, w)
 
 # ---------------------------------------------------------------- simulation tick
 
@@ -623,7 +681,7 @@ static func update(w: Node, delta: float) -> void:
 			if cur_fire <= 0.001:
 				b.fire = 0.0
 				b.fire_crews = 0
-				_sync_fire_visual(b)
+				_sync_fire_visual(b, w)
 				continue
 
 			# Burn damage over time: light structures suffer structural loss if unchecked; heavy buildings burn slowly.
@@ -634,7 +692,7 @@ static func update(w: Node, delta: float) -> void:
 			b.last_hit = w.game_time
 			b.repairing = false
 			sync_damage_state(w, b)
-			_sync_fire_visual(b)
+			_sync_fire_visual(b, w)
 
 			if b.hp <= 0.0:
 				if int(b.get("fire_by", -1)) >= 0:
@@ -674,7 +732,7 @@ static func update(w: Node, delta: float) -> void:
 		if not b.dead:
 			b.fire = 0.0
 			b.fire_crews = 0
-			_sync_fire_visual(b)
+			_sync_fire_visual(b, w)
 			w.destroy_building(b)
 
 ## Human-readable status line for a selected building in hud.gd ("" when intact and idle).

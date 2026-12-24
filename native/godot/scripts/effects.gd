@@ -18,13 +18,13 @@ var _puff: ParticleProcessMaterial
 var _fire_mesh: QuadMesh
 var _smoke_mesh: QuadMesh
 var _spark_mesh: QuadMesh
-var _dirt_mesh: QuadMesh
+var _dirt_mesh: BoxMesh
 var _flash_mesh: QuadMesh
 var _tracer_mesh: BoxMesh
 var _shell_mesh: BoxMesh
 var _scorch: Texture2D
 var _shock_mesh: PlaneMesh
-var debris: MultiMeshInstance3D  # debris.gd: ballistic pieces thrown by blasts
+var debris: Node3D  # debris.gd: ballistic pieces thrown by blasts
 var blasts: Node3D  # blasts.gd: explosions by kind (a grenade, a shell, a bomb, a fuel-air cloud...), built from layers
 
 # Live effects: {node, age, life, kind, ...}
@@ -34,24 +34,10 @@ var _shells: Array[Dictionary] = []
 func _ready() -> void:
 	debris = preload("res://scripts/debris.gd").new()
 	add_child(debris)
-	# The shock front of a blast: a bright ring racing outwards along the ground.
-	var ring := Gradient.new()
-	ring.set_color(0, Color(1, 0.9, 0.7, 0))
-	ring.add_point(0.72, Color(1, 0.85, 0.6, 0))
-	ring.add_point(0.9, Color(1, 0.9, 0.75, 0.55))
-	ring.set_color(ring.get_point_count() - 1, Color(1, 1, 1, 0))
-	var ring_tex := GradientTexture2D.new()
-	ring_tex.gradient = ring
-	ring_tex.fill = GradientTexture2D.FILL_RADIAL
-	ring_tex.fill_from = Vector2(0.5, 0.5)
-	ring_tex.fill_to = Vector2(0.5, 0.0)
-	ring_tex.width = 128
-	ring_tex.height = 128
+	# The shock front of a blast: a ring of dust whipped off the ground, racing outwards.
 	var shock_mat := StandardMaterial3D.new()
-	shock_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	shock_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	shock_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	shock_mat.albedo_texture = ring_tex
+	shock_mat.albedo_texture = load("res://assets/art/fx/fx_shock.png")
 	shock_mat.vertex_color_use_as_albedo = false
 	shock_mat.no_depth_test = false
 	_shock_mesh = PlaneMesh.new()
@@ -60,9 +46,15 @@ func _ready() -> void:
 	var soft := _radial([Color(1, 1, 1, 1), Color(1, 1, 1, 0.55), Color(1, 1, 1, 0)], [0.0, 0.45, 1.0])
 	# Fire, smoke and dust are torn clouds, not soft discs (a disc of smoke reads as cotton wool).
 	_fire_mesh = _quad(2.0, _billboard(cloud_texture(), true, false))
-	_smoke_mesh = _quad(2.4, _billboard(cloud_texture(), false, true))
+	_smoke_mesh = _quad(3.1, puffs(_billboard(PUFFS, false, true)))
 	_spark_mesh = _quad(0.22, _billboard(soft, true, false))
-	_dirt_mesh = _quad(0.5, _billboard(cloud_texture(), false, true))
+	# Earth and chips are solid: small lumps.
+	_dirt_mesh = BoxMesh.new()
+	_dirt_mesh.size = Vector3(0.24, 0.15, 0.19)
+	var crumb := StandardMaterial3D.new()
+	crumb.vertex_color_use_as_albedo = true
+	crumb.roughness = 1.0
+	_dirt_mesh.material = crumb
 	var flash_mat := _billboard(soft, true, false)
 	flash_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED  # a plain mesh, not a particle
 	flash_mat.albedo_color = Color(1.0, 0.78, 0.4)
@@ -107,12 +99,21 @@ func _ready() -> void:
 	tex.fill_to = Vector2(0.5, 0.0)
 	tex.width = 128
 	tex.height = 128
-	_scorch = tex
+	_scorch = load("res://assets/art/fx/fx_scorch.png") if ResourceLoader.exists("res://assets/art/fx/fx_scorch.png") else tex
 	blasts = preload("res://scripts/blasts.gd").new()
 	add_child(blasts)
 	blasts.setup(self)
 
 # ---------------------------------------------------------------- building blocks
+
+## Sixteen puffs of smoke rendered in Blender (native/tools/fx/render_puffs.py): lit crests, dark folds, torn edges.
+## Every particle of smoke or dust shows one of them (anim_offset picks it).
+const PUFFS := preload("res://assets/art/fx/fx_puffs_4x4.png")
+static func puffs(m: StandardMaterial3D) -> StandardMaterial3D:
+	m.particles_anim_h_frames = 4
+	m.particles_anim_v_frames = 4
+	m.particles_anim_loop = true
+	return m
 
 static var _cloud: Texture2D
 ## A puff of cloud, 128 pixels: a soft round falloff broken up by fractal noise,
@@ -187,10 +188,12 @@ func _particle_material(direction: Vector3, spread: float, v_min: float, v_max: 
 	p.damping_max = damping
 	p.scale_min = s_min
 	p.scale_max = s_max
-	p.angle_min = -180
-	p.angle_max = 180
-	p.angular_velocity_min = -30
-	p.angular_velocity_max = 30
+	p.angle_min = -35   # (the puffs are lit from above: they lean, they do not stand on their heads)
+	p.angle_max = 35
+	p.angular_velocity_min = -12
+	p.angular_velocity_max = 12
+	p.anim_offset_min = 0.0
+	p.anim_offset_max = 1.0
 	# Curling billows: the smoke and fire are pushed about by a noise field instead of drifting in straight lines.
 	p.turbulence_enabled = true
 	p.turbulence_noise_strength = 1.6
@@ -278,7 +281,7 @@ func _book(kind: String) -> Dictionary:
 	var shader := Shader.new()
 	var code: String = FileAccess.get_file_as_string("res://shaders/fx_flipbook.gdshader")
 	if def.add:
-		code = code.replace("blend_mix", "blend_add")
+		code = code.replace("blend_mix", "blend_add").replace("glow = 1.3", "glow = 0.95")
 	shader.code = code
 	var m := ShaderMaterial.new()
 	m.shader = shader
@@ -288,10 +291,83 @@ func _book(kind: String) -> Dictionary:
 	var q := QuadMesh.new()
 	q.size = Vector2.ONE
 	if def.yaw:
-		q.center_offset = Vector3(0, 0.5, 0)   # the quad stands on its anchor
+		# The quad stands on its anchor; in these films the ground runs an eighth of the way up the frame.
+		q.center_offset = Vector3(0, 0.5 if kind == "fire" else 0.38, 0)
 	q.material = m
+	m.set_shader_parameter("daylight", _daylight)
 	_books[kind] = {"mesh": q, "frames": def.frames}
 	return _books[kind]
+
+## The light of the day on smoke and dust that is filmed, not lit: full at noon, dim at night and under a storm.
+var _daylight := Vector3.ONE
+func _follow_sun() -> void:
+	var sun = world_ref.get("sun") if world_ref != null else null
+	if sun == null:
+		return
+	var k := clampf(float(sun.light_energy) / 1.85, 0.12, 1.1)
+	var c: Color = Color.WHITE.lerp(sun.light_color, 0.5)
+	var now := Vector3(c.r, c.g, c.b) * (0.12 + 0.88 * k) if k < 0.97 else Vector3.ONE
+	if now.distance_to(_daylight) > 0.03:
+		_daylight = now
+		for kind in _books:
+			(_books[kind].mesh.material as ShaderMaterial).set_shader_parameter("daylight", now)
+
+## A flame that stands where it is put, for a building that burns: the caller owns the node, building_wounds.gd runs it.
+func standing_flame(size: float) -> MeshInstance3D:
+	var book := _book("fire")
+	var node := MeshInstance3D.new()
+	node.mesh = book.mesh
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.scale = Vector3(size, size * 1.15, 1.0)
+	node.set_meta("size", size)
+	node.set_instance_shader_parameter("mirror", 1.0 if randf() < 0.5 else 0.0)
+	if world_ref != null and world_ref.get("wounds") != null:
+		world_ref.wounds.flame(node, int(book.frames))
+	return node
+
+## What a hit throws out of a wall: a jet of pulverised masonry along the wall's own direction, a cloud of its dust that
+## hangs and sinks, chips, and a wisp of smoke out of the hole. `r` is the radius of the hole.
+func wall_burst(at: Vector3, normal: Vector3, r: float, dust: Color) -> void:
+	var key := "%s:%s" % [str(normal.snappedf(0.34)), dust.to_html(false)]
+	if not _jets.has(key):
+		if _jets.size() > 40:
+			_jets.clear()
+		var d := Color(dust.r, dust.g, dust.b)
+		var jet := _particle_material((normal + Vector3.UP * 0.15).normalized(), 30.0, 3.5, 9.5, Vector3(0, -1.6, 0), 5.0,
+			[Color(d, 0.0), Color(d, 0.8), Color(d.lightened(0.12), 0.42), Color(d.lightened(0.2), 0.0)], [0.0, 0.05, 0.45, 1.0], 0.5, 1.3, [0.5, 1.6, 3.0])
+		var chips := _particle_material((normal + Vector3.UP * 0.35).normalized(), 48.0, 4.0, 13.0, Vector3(0, -13.0, 0), 0.3,
+			[Color(d.darkened(0.45), 1), Color(d.darkened(0.45), 1), Color(d.darkened(0.45), 0)], [0.0, 0.85, 1.0], 0.12, 0.42, [1.0, 1.0, 1.0])
+		chips.turbulence_enabled = false
+		_jets[key] = [jet, chips]
+	var low: bool = world_ref != null and str(world_ref.get("quality")) == "low"
+	var out := at + normal * 0.3
+	_burst(_jets[key][0], _smoke_mesh, out, int((6.0 + 8.0 * r) * (0.5 if low else 1.0)), 2.6 + 0.6 * r, 0.45 + 0.4 * r)
+	_burst(_jets[key][1], _dirt_mesh, out, int((8.0 + 14.0 * r) * (0.5 if low else 1.0)), 1.5, 1.0)
+	if r > 0.9 and not low:
+		_burst(_smoke, _smoke_mesh, out + Vector3.UP * r * 0.4, 5, 5.0, 0.5 + 0.25 * r)
+var _jets := {}   # "direction:colour" -> [the jet's particles, the chips' particles]
+
+## A heavy piece of masonry comes down: a puff at its foot (a few at a time; the rest land unseen in the dust).
+var _thumps := 0.0
+func thump(at: Vector3, size: float) -> void:
+	if _thumps > 3.0:
+		return
+	_thumps += 1.0
+	_burst(_puff, _smoke_mesh, at, 4, 1.4, 0.35 + 0.4 * size)
+
+## A building coming down: walls of dust roll out from its foot and climb over it. k: how far it has fallen (0..1).
+func collapse_dust(at: Vector3, reach: float, dust: Color, k: float) -> void:
+	_burst(blasts._dust, blasts._dust_mesh, at + Vector3.UP * 0.6, int(10 + 5 * reach), 4.5, 0.55 + reach * 0.16)
+	var key := "fall:%s" % dust.to_html(false)
+	if not _jets.has(key):
+		var d := Color(dust.r, dust.g, dust.b)
+		_jets[key] = [_particle_material(Vector3.UP, 62.0, 1.2, 4.6, Vector3(0.25, 0.25, 0.1), 1.6,
+			[Color(d, 0.0), Color(d, 0.9), Color(d.lightened(0.1), 0.6), Color(d.lightened(0.2), 0.0)], [0.0, 0.08, 0.5, 1.0], 0.8, 1.5, [0.6, 1.6, 2.8])]
+	var low: bool = world_ref != null and str(world_ref.get("quality")) == "low"
+	for i in range(3 if low else 6):
+		var a := randf() * TAU
+		_burst(_jets[key][0], _smoke_mesh, at + Vector3(cos(a), 0, sin(a)) * reach * randf_range(0.3, 1.0) + Vector3.UP * randf_range(0.2, 1.0 + 2.0 * (1.0 - k)), 5, 5.5, 0.4 + reach * 0.11)
+	shake.emit(0.35, at)
 
 ## Plays a flipbook: `width` metres wide (and `aspect` times that tall), over `seconds` (looping for that long when `loop`),
 ## after `delay`.
@@ -303,18 +379,45 @@ func flipbook(kind: String, at: Vector3, width: float, seconds: float, delay := 
 	node.scale = Vector3(width, width * aspect, 1.0)
 	node.visible = delay <= 0.0
 	node.set_instance_shader_parameter("frame", 0.0)
+	node.set_instance_shader_parameter("mirror", 1.0 if randf() < 0.5 else 0.0)
 	add_child(node)
 	node.global_position = at
 	if tint != Color.WHITE:
 		var tinted: ShaderMaterial = node.mesh.material.duplicate()
 		tinted.set_shader_parameter("tint", tint)
+		tinted.set_shader_parameter("daylight", _daylight)
 		node.material_override = tinted
 	_live.append({"node": node, "age": -delay, "life": seconds, "kind": "book", "frames": book.frames, "loop": loop})
 
 # ---------------------------------------------------------------- effects
 
-## Short bright flash at a barrel tip.
-func muzzle_flash(at: Vector3, big: bool) -> void:
+## A gun fires: a tongue of flame out of the barrel (along `dir`), its light, and for a cannon the smoke of the charge
+## blown forward and the dust its blast lifts off the ground.
+func muzzle_flash(at: Vector3, big: bool, dir := Vector3.ZERO) -> void:
+	dir = dir.normalized()
+	if books_on() and dir != Vector3.ZERO:
+		if _jet_mesh == null:
+			_jet_mesh = QuadMesh.new()
+			_jet_mesh.size = Vector2.ONE
+			var m := ShaderMaterial.new()
+			m.shader = preload("res://shaders/fx_jet.gdshader")
+			m.set_shader_parameter("sheet", load("res://assets/art/fx/fx_muzzle_flash_4x4.png"))
+			_jet_mesh.material = m
+		var jet := MeshInstance3D.new()
+		jet.mesh = _jet_mesh
+		jet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		jet.set_instance_shader_parameter("frame", 1.0)
+		add_child(jet)
+		var size := randf_range(5.6, 6.6) if big else randf_range(1.1, 1.6)
+		jet.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT).scaled(Vector3.ONE * size), at)
+		_live.append({"node": jet, "age": 0.0, "life": 0.26 if big else 0.1, "kind": "jet"})
+		if big:
+			var ahead := at + dir * 1.6
+			flipbook("puff", ahead - Vector3.UP * 0.7, 2.6, 1.5, 0.04, Color(0.95, 0.93, 0.9, 0.45))
+			if world_ref != null:
+				var ground: float = world_ref.height_at(ahead.x, ahead.z)
+				if at.y - ground < 4.0 and ground > float(world_ref.map.seaLevel):
+					flipbook("dust", Vector3(ahead.x, ground, ahead.z) + dir * 0.8, 4.4, 1.5, 0.02, Color(1.0, 0.95, 0.86, 0.55), false, 0.5)
 	var flash := MeshInstance3D.new()
 	flash.mesh = _flash_mesh
 	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -327,6 +430,8 @@ func muzzle_flash(at: Vector3, big: bool) -> void:
 	if big:
 		_light(at, 5.0, 14.0, 0.15)
 		_burst(_smoke, _smoke_mesh, at, 6, 2.2, 0.6)
+
+var _jet_mesh: QuadMesh
 
 ## Rifle tracer: a glowing streak that travels to the target in a few frames.
 func tracer(from: Vector3, to: Vector3) -> void:
@@ -434,7 +539,7 @@ func explosion(at: Vector3, size: float, on_ground: bool, crater := true) -> voi
 		_live.append({"node": mark, "age": 0.0, "life": 45.0, "kind": "scorch"})
 		if crater and world_ref != null and world_ref.get("battle_scars") != null:
 			world_ref.battle_scars.add_crater(at, size)
-	_light(at + Vector3.UP * size, 9.0 * size, 10.0 + 8.0 * size, 0.35 + 0.1 * size)
+	_light(at + Vector3.UP * size, 5.0 * size, 8.0 + 4.5 * size, 0.35 + 0.1 * size)
 	if audio:
 		audio.play("explosion", at, -4.0 + 3.0 * minf(size, 3.0), 1.6 + size)
 	shake.emit(0.25 * size, at)
@@ -757,6 +862,8 @@ func burn(at: Vector3, seconds: float) -> void:
 func _physics_process(delta: float) -> void:
 	var clock: int = world_ref.clock() if world_ref != null else 0
 	_move_projectiles(delta)
+	_follow_sun()
+	_thumps = maxf(0.0, _thumps - delta * 6.0)
 	blasts.step(delta)
 	for i in range(_shells.size() - 1, -1, -1):
 		var s: Dictionary = _shells[i]
@@ -779,8 +886,10 @@ func _physics_process(delta: float) -> void:
 		match e.kind:
 			"flash":
 				e.node.scale *= 0.8
+			"jet":
+				e.node.set_instance_shader_parameter("frame", 1.0 + minf(e.age / e.life, 1.0) * 13.0)
 			"light":
-				e.node.light_energy = e.energy * maxf(0.0, 1.0 - e.age / e.life)
+				e.node.light_energy = e.energy * pow(maxf(0.0, 1.0 - e.age / e.life), 2.0)
 			"tracer":
 				var k: float = minf(e.age / e.life, 1.0)
 				e.node.global_position = e.from.lerp(e.to, k)

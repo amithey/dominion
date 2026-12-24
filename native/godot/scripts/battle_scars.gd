@@ -1,34 +1,32 @@
 extends Node3D
 ## Terrain-conformal fading battle scars & impact craters (Track 4C).
-## Heavy shell, bomb, and missile blasts leave a 3D scorched crater ring aligned
-## to the local hillside normal that weathers and fades out over SCAR_LIFETIME s.
+## Heavy shell, bomb, and missile blasts leave a crater aligned to the hillside: a burnt
+## floor, a raised lip of thrown earth and clods (fx_debris_pieces.glb, build_debris.py).
+## It weathers, and at the end of SCAR_LIFETIME it settles back into the ground.
 ## Uses a fixed-size ring buffer (MAX_SCARS) so memory and node count stay bounded.
 
 const MAX_SCARS := 56
 const SCAR_LIFETIME := 115.0
 
 var w: Node
-var _pool: Array = []   # [{node, mat_rim, mat_pit, age, life}]
+var _pool: Array = []   # [{node, up, age, life}]
 var _cursor := 0
-var _rim_mesh: TorusMesh
-var _pit_mesh: CylinderMesh
+var _soil: StandardMaterial3D
 
 func _init(world: Node = null) -> void:
 	w = world
 	name = "BattleScars"
 
 func _ready() -> void:
-	_rim_mesh = TorusMesh.new()
-	_rim_mesh.inner_radius = 0.62
-	_rim_mesh.outer_radius = 1.0
-	_rim_mesh.rings = 18
-	_rim_mesh.ring_segments = 6
-
-	_pit_mesh = CylinderMesh.new()
-	_pit_mesh.top_radius = 0.72
-	_pit_mesh.bottom_radius = 0.55
-	_pit_mesh.height = 0.06
-	_pit_mesh.radial_segments = 16
+	_soil = StandardMaterial3D.new()
+	_soil.vertex_color_use_as_albedo = true
+	_soil.albedo_color = Color(0.42, 0.43, 0.42)
+	_soil.albedo_texture = load("res://assets/art/materials/dirt_dry_albedo.png")
+	_soil.uv1_triplanar = true
+	_soil.uv1_world_triplanar = true
+	_soil.uv1_scale = Vector3.ONE * 0.4
+	_soil.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA   # its apron thins out into the ground
+	_soil.roughness = 1.0
 
 func add_crater(at: Vector3, blast_size: float) -> void:
 	if w == null or blast_size < 1.35:
@@ -53,42 +51,24 @@ func add_crater(at: Vector3, blast_size: float) -> void:
 		right = up.cross(Vector3.RIGHT)
 	right = right.normalized()
 	var fwd := right.cross(up).normalized()
-	root.global_transform = Transform3D(Basis(right * radius, up * (0.28 + radius * 0.06), fwd * radius), Vector3(at.x, gy + 0.05, at.z))
+	root.global_transform = Transform3D(Basis(right * radius, up * radius * 0.8, fwd * radius), Vector3(at.x, gy + 0.02, at.z))
 	root.rotate_object_local(Vector3.UP, randf() * TAU)
 	root.visible = true
 	entry.age = 0.0
 	entry.life = SCAR_LIFETIME * clampf(0.85 + blast_size * 0.12, 0.85, 1.45)
-	(entry.mat_rim as StandardMaterial3D).albedo_color = Color(0.20, 0.17, 0.14, 0.88)
-	(entry.mat_pit as StandardMaterial3D).albedo_color = Color(0.08, 0.07, 0.06, 0.94)
+	entry.at = root.position
+	entry.up = up
+	entry.deep = radius * 0.3
 
 func _create_scar_slot() -> Dictionary:
-	var root := Node3D.new()
-	var mat_rim := StandardMaterial3D.new()
-	mat_rim.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat_rim.albedo_color = Color(0.20, 0.17, 0.14, 0.88)
-	mat_rim.roughness = 0.98
-	mat_rim.disable_receive_shadows = false
-
-	var mat_pit := StandardMaterial3D.new()
-	mat_pit.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat_pit.albedo_color = Color(0.08, 0.07, 0.06, 0.94)
-	mat_pit.roughness = 1.0
-
-	var rim := MeshInstance3D.new()
-	rim.mesh = _rim_mesh
-	rim.material_override = mat_rim
-	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(rim)
-
-	var pit := MeshInstance3D.new()
-	pit.mesh = _pit_mesh
-	pit.material_override = mat_pit
-	pit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(pit)
-
+	var root := MeshInstance3D.new()
+	root.mesh = preload("res://scripts/debris.gd").piece("crater")
+	root.material_override = _soil
+	root.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.visibility_range_end = 260.0
 	root.visible = false
 	add_child(root)
-	return {"node": root, "mat_rim": mat_rim, "mat_pit": mat_pit, "age": 0.0, "life": SCAR_LIFETIME}
+	return {"node": root, "age": 0.0, "life": SCAR_LIFETIME, "at": Vector3.ZERO, "up": Vector3.UP, "deep": 1.0}
 
 func update(delta: float) -> void:
 	for entry in _pool:
@@ -100,9 +80,7 @@ func update(delta: float) -> void:
 		if ratio >= 1.0:
 			root.visible = false
 			continue
-		var fade := 1.0 - smoothstep(0.55, 1.0, ratio)
-		(entry.mat_rim as StandardMaterial3D).albedo_color.a = 0.88 * fade
-		(entry.mat_pit as StandardMaterial3D).albedo_color.a = 0.94 * fade
+		root.position = Vector3(entry.at) - Vector3(entry.up) * float(entry.deep) * smoothstep(0.7, 1.0, ratio)
 
 func clear() -> void:
 	_cursor = 0

@@ -289,7 +289,7 @@ func setup(effects: Node) -> void:
 		[Color(0.45, 0.39, 0.31, 0.0), Color(0.45, 0.39, 0.31, 0.32), Color(0.52, 0.47, 0.4, 0.18), Color(0.56, 0.52, 0.46, 0.0)],
 		[0.0, 0.12, 0.55, 1.0], 1.6, 2.8, [0.6, 1.6, 2.8])
 	_dust.flatness = 1.0
-	_dust_mesh = fx._quad(2.2, fx._billboard(fx.cloud_texture(), false, true))
+	_dust_mesh = fx._quad(2.2, fx.puffs(fx._billboard(fx.PUFFS, false, true)))
 	_embers = fx._particle_material(Vector3.UP, 60.0, 2.0, 6.0, Vector3(0, -1.6, 0), 1.4,
 		[Color(1.0, 0.8, 0.4, 1), Color(1.0, 0.45, 0.1, 1), Color(0.5, 0.1, 0.02, 0)],
 		[0.0, 0.6, 1.0], 0.5, 1.1, [1.0, 0.9, 0.5])
@@ -297,7 +297,7 @@ func setup(effects: Node) -> void:
 	_spray = fx._particle_material(Vector3.UP, 16.0, 9.0, 17.0, Vector3(0, -9.8, 0), 0.2,
 		[Color(0.95, 0.97, 1.0, 0.0), Color(0.95, 0.97, 1.0, 0.85), Color(0.86, 0.9, 0.95, 0.5), Color(0.8, 0.86, 0.92, 0.0)],
 		[0.0, 0.06, 0.6, 1.0], 0.6, 1.3, [0.5, 1.3, 2.0])
-	_spray_mesh = fx._quad(1.4, fx._billboard(fx.cloud_texture(), false, false))
+	_spray_mesh = fx._quad(1.4, fx.puffs(fx._billboard(fx.PUFFS, false, true)))
 
 ## Draws one burst of every look out of sight (below the map) at the start of a match, so the graphics card
 ## builds each kind of particle and film the first time here, not with a stutter in the first battle.
@@ -371,16 +371,17 @@ func _layer(layer: String, at: Vector3, p: Dictionary, ctx: Dictionary) -> void:
 		"light":
 			var light := OmniLight3D.new()
 			light.light_color = p.get("col", Color(1.0, 0.62, 0.3))
-			var energy: float = float(p.get("e", 9.0)) * size
+			var energy: float = float(p.get("e", 9.0)) * size * 0.55
 			light.light_energy = energy
-			light.omni_range = 10.0 + 8.0 * size
+			light.omni_range = 8.0 + 4.5 * size
 			light.shadow_enabled = false
 			fx.add_child(light)
 			light.global_position = at + Vector3.UP * size
 			fx._live.append({"node": light, "age": 0.0, "life": float(p.get("life", 0.35)) + 0.1 * size, "kind": "light", "energy": energy})
 		"book":
 			if ctx.books:
-				fx.flipbook(str(p.kind), at + Vector3.UP * float(p.get("up", 0.0)) * g, float(p.get("w", 5.0)) * g,
+				# (the ground burst is filmed standing on the ground: on a wall or a roof the burst in the air takes its place)
+				fx.flipbook("air" if str(p.kind) == "ground" and not ctx.ground else str(p.kind), at + Vector3.UP * float(p.get("up", 0.0)) * g, float(p.get("w", 5.0)) * g,
 					float(p.get("life", 1.7)) * (1.0 + 0.05 * minf(size, 12.0)), 0.0, p.get("tint", Color.WHITE), false, float(p.get("aspect", 1.0)))
 		"fire":
 			var n: int = int(p.get("n", 1))
