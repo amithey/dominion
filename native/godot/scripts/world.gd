@@ -2628,25 +2628,26 @@ func walkable(x: float, z: float) -> bool:
 			return false
 	return true
 
+## Each match walks on a navigation map of its own, gone with it. The engine's shared one outlives the match: left in
+## the middle of a join on a worker thread, it never took in the next match's ground.
+var walk_map: RID
+
 func _exit_tree() -> void:
-	# The walk map outlives the match. A join still running on its worker thread is only collected while the map is
-	# asynchronous: switched off too early, the map waited for it for ever and no later match became ready. So the
-	# joins are run to their end first; the last one, with this match's ground gone, takes no time.
-	if is_inside_tree() and NavigationServer3D.map_get_use_async_iterations(get_world_3d().navigation_map):
-		var nav_map := get_world_3d().navigation_map
-		var last := NavigationServer3D.map_get_iteration_id(nav_map)
-		var joined := false
-		var quiet := 0
-		var until := Time.get_ticks_msec() + 5000
-		while Time.get_ticks_msec() < until and (not joined or quiet < 15):
-			NavigationServer3D.map_force_update(nav_map)
-			var id := NavigationServer3D.map_get_iteration_id(nav_map)
-			quiet = 0 if id != last else quiet + 1
-			joined = joined or id != last
-			last = id
-			OS.delay_msec(4)
-		NavigationServer3D.map_set_use_async_iterations(nav_map, false)
-		NavigationServer3D.map_force_update(nav_map)
+	if walk_map.is_valid():
+		NavigationServer3D.free_rid(walk_map)
+		walk_map = RID()
+
+func _make_walk_map() -> void:
+	var shared := get_world_3d().navigation_map   # (its cell size and margins come from the project settings)
+	walk_map = NavigationServer3D.map_create()
+	NavigationServer3D.map_set_up(walk_map, NavigationServer3D.map_get_up(shared))
+	NavigationServer3D.map_set_cell_size(walk_map, NavigationServer3D.map_get_cell_size(shared))
+	NavigationServer3D.map_set_cell_height(walk_map, NavigationServer3D.map_get_cell_height(shared))
+	NavigationServer3D.map_set_merge_rasterizer_cell_scale(walk_map, NavigationServer3D.map_get_merge_rasterizer_cell_scale(shared))
+	NavigationServer3D.map_set_edge_connection_margin(walk_map, NavigationServer3D.map_get_edge_connection_margin(shared))
+	NavigationServer3D.map_set_link_connection_radius(walk_map, NavigationServer3D.map_get_link_connection_radius(shared))
+	NavigationServer3D.map_set_use_async_iterations(walk_map, false)
+	NavigationServer3D.map_set_active(walk_map, true)
 
 const ASYNC_NAV_FROM := 2000.0   # map width, in metres
 var terrain_walkable := PackedByteArray()
@@ -2672,10 +2673,9 @@ func build_navigation() -> void:
 			else:
 				terrain_walkable[row * width + col] = int(normal_at(-half + (col + 0.5) * NAV_STEP, -half + (row + 0.5) * NAV_STEP).y >= 0.8)
 	_apply_building_footprints()
+	_make_walk_map()
 	var cells := rebuild_nav_mesh()
-	var nav_map := get_world_3d().navigation_map
-	NavigationServer3D.map_set_active(nav_map, true)
-	NavigationServer3D.map_set_use_async_iterations(nav_map, false)
+	var nav_map := walk_map
 	# The region joins the map on a later physics frame: wait until a query near
 	# the base lands on the walk grid rather than at the empty map's origin.
 	var probe := start + Vector3(0, 0, 30)
@@ -2700,7 +2700,7 @@ func build_navigation() -> void:
 ## Whether every walk tile with ground in it has joined the navigation map: a
 ## point at the middle of one of its cells is found on the map where it is.
 func nav_tiles_joined() -> bool:
-	var nav_map := get_world_3d().navigation_map
+	var nav_map := walk_map
 	for region in nav_tiles:
 		var mesh: NavigationMesh = region.navigation_mesh
 		if mesh == null or mesh.get_polygon_count() == 0:
@@ -2971,6 +2971,7 @@ func rebuild_nav_mesh() -> int:
 		nav_tiles_n = tiles
 		for i in range(tiles * tiles):
 			var region := NavigationRegion3D.new()
+			region.set_navigation_map(walk_map)
 			add_child(region)
 			nav_tiles.append(region)
 		nav_region = nav_tiles[0]
@@ -3076,7 +3077,7 @@ func path_between(from: Vector3, to: Vector3) -> PackedVector3Array:
 		_path_query = NavigationPathQueryParameters3D.new()
 		_path_query.path_search_max_polygons = 0
 		_path_result = NavigationPathQueryResult3D.new()
-	_path_query.map = get_world_3d().navigation_map
+	_path_query.map = walk_map
 	_path_query.start_position = from
 	_path_query.target_position = to
 	NavigationServer3D.query_path(_path_query, _path_result)
@@ -3214,7 +3215,7 @@ func steer_point(unit: Dictionary, goal: Vector3, chasing: bool, delta: float) -
 func nav_test() -> void:
 	var failures := 0
 	var tested := 0
-	var nav_map := get_world_3d().navigation_map
+	var nav_map := walk_map
 	var probe_from := Vector3(start.x - 30, height_at(start.x - 30, start.z + 30), start.z + 30)
 	var probe_to := Vector3(start.x + 30, height_at(start.x + 30, start.z + 30), start.z + 30)
 	print("  map: regions=%d closest_from=%s raw_path=%d iteration=%d" % [NavigationServer3D.map_get_regions(nav_map).size(), NavigationServer3D.map_get_closest_point(nav_map, probe_from), NavigationServer3D.map_get_path(nav_map, probe_from, probe_to, true).size(), NavigationServer3D.map_get_iteration_id(nav_map)])

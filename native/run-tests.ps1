@@ -129,6 +129,7 @@ $tests = @(
     @('about 100 gameplay checks: every building, unit, research, market, diplomacy, spies, missiles, land, roads, saves', @('--script', 'res://tools/gameplay-100.gd'), 'GAMEPLAY_100 PASS', 1500),
     @('nine factions: leaders, roster, doctrines and save identity', @('--script', 'res://tools/factions-check.gd'), 'FACTIONS_TEST PASS', 240),
     @('the wheel from the battlefield to the whole world: zoom, counters and orders, nations and their cards, fog, the way back', @('--script', 'res://tools/world-view-check.gd'), 'WORLD_VIEW PASS', 300),
+    @('a new match on another map after the largest one', @('--script', 'res://tools/map-change-check.gd'), 'MAP_CHANGE PASS', 400),
     @('map picker: previews, capacities and campaign selection', @('--script', 'res://tools/map-picker-check.gd'), 'MAP_PICKER_TEST PASS', 180),
     @('5-10 map regions: space, resources, passages and reproducible seeds', @('--script', 'res://tools/map-capacity-check.gd'), 'MAP_CAPACITY_TEST PASS', 600),
     @('matches of two to nine nations, each rival at its own difficulty; the New Game picker', @('--script', 'res://tools/nations-setup-check.gd'), 'NATIONS_SETUP PASS', 2400),

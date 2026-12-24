@@ -14,10 +14,12 @@ const TIMBER := 4.0   ## money for each tree felled
 static func conflicts(w: Node, key: String, at: Vector3) -> Dictionary:
 	var reach := radius(w, key)
 	var trees := []
-	for k in w.tree_parts:
-		var p: Vector2 = k
-		if not w.tree_parts[k].is_empty() and Vector2(p.x - at.x, p.y - at.z).length() < reach:
-			trees.append(k)
+	var grid := _tree_grid(w)
+	for cx in range(floori((at.x - reach) / TREE_CELL), floori((at.x + reach) / TREE_CELL) + 1):
+		for cz in range(floori((at.z - reach) / TREE_CELL), floori((at.z + reach) / TREE_CELL) + 1):
+			for k: Vector2 in grid.get(Vector2i(cx, cz), []):
+				if not w.tree_parts[k].is_empty() and Vector2(k.x - at.x, k.y - at.z).length() < reach:
+					trees.append(k)
 	var deposits := []
 	var own = null
 	if w.building_defs[key].get("onDeposit", false):
@@ -28,6 +30,19 @@ static func conflicts(w: Node, key: String, at: Vector3) -> Dictionary:
 		if Vector2(d.pos.x - at.x, d.pos.z - at.z).length() < reach + 4.0:
 			deposits.append(d)
 	return {"trees": trees, "deposits": deposits}
+
+## The trees by square of ground: a large map has 16,000, and looking at each took most of the time of placing a
+## building. Felled trees keep their key, so the grid is stale only when trees were added.
+const TREE_CELL := 32.0
+static func _tree_grid(w: Node) -> Dictionary:
+	if int(w.get_meta("tree_grid_count", -1)) == w.tree_parts.size():
+		return w.get_meta("tree_grid")
+	var grid := {}
+	for k: Vector2 in w.tree_parts:
+		grid.get_or_add(Vector2i(floori(k.x / TREE_CELL), floori(k.y / TREE_CELL)), []).append(k)
+	w.set_meta("tree_grid", grid)
+	w.set_meta("tree_grid_count", w.tree_parts.size())
+	return grid
 
 ## How far round its centre a building clears the ground.
 static func radius(w: Node, key: String) -> float:
