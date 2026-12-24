@@ -23,6 +23,8 @@ extends Node
 signal changed
 
 const TICK := 10.0
+const RIVAL_LOW := 70.0    # a rival nation tops up a resource below this
+const RIVAL_BARE := 25.0   # and below this buys it even with the money put aside for its next building
 const STEP := 2.0            # seconds between exchange steps
 const DEPTH := 450.0         # units the market absorbs per step before prices strain
 const HISTORY := 90          # price samples kept per commodity (3 minutes)
@@ -443,9 +445,12 @@ func trade_ai() -> void:
 				nation.grain_reserve = float(nation.get("grain_reserve", 0)) - released
 			stock[resource] = maxf(0.0, float(stock.get(resource, 100.0)) - use)
 			if desks == 0 or (world.un != null and world.un.market_closed(nation.id, resource)): continue
-			if stock[resource] < 70.0:
+			if stock[resource] < RIVAL_LOW:
 				var bill := ceili(quote(resource, 30, true))
-				if nation.money >= bill + 150:
+				# Topping up every resource every ten seconds used to eat the savings for a dear building (a shipyard,
+				# a helipad, a new city) as fast as they came in, and the nation built nothing more.
+				var kept: float = 0.0 if stock[resource] < RIVAL_BARE else world.ai.saving_for(nation)
+				if nation.money >= bill + 150 + kept:
 					nation.money -= bill
 					stock[resource] += 30
 					pressure(resource, 30, true)
