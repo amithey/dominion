@@ -231,6 +231,7 @@ var portraits: Node       # portraits.gd: pictures of every unit and building fo
 var health_overlay: Control  # hud.gd's health bars, for the feature probe
 var homefront: Node3D = null    # homefront.gd: fire engines, ambulances, the power grid and casualties
 var battle_scars: Node3D = null # battle_scars.gd: craters that fade from the hillsides
+var world_view: Control = null  # world_view.gd: the far end of the wheel, where the map is a political world
 var map_lenses: Control = null  # map_lenses.gd: the strategic overlays (F2 supply, F3 air defence, F4 emergency)
 var traffic_ctrl: Node = null   # route_traffic.gd: ambient road, rail and shipping traffic
 # Ground units are bucketed into 8 m cells once per frame; keeping clear of
@@ -288,6 +289,7 @@ var match_config: Dictionary = MatchSetup.DEFAULT.duplicate()
 var engagement: RefCounted
 var naval_navigation: RefCounted
 const Repairs := preload("res://scripts/repairs.gd")
+const WorldView := preload("res://scripts/world_view.gd")
 const BuildingFires := preload("res://scripts/building_fires.gd")
 const Motion := preload("res://scripts/motion.gd")
 const Tactics := preload("res://scripts/tactics.gd")
@@ -798,7 +800,7 @@ func build_terrain() -> void:
 
 func build_sea() -> void:
 	# Large enough to reach the horizon from any RTS camera angle; fine over the map, wide toward the horizon (sea_mesh.gd).
-	var plane: ArrayMesh = preload("res://scripts/sea_mesh.gd").build(float(map.mapSize) * 0.5, 2100.0)
+	var plane: ArrayMesh = preload("res://scripts/sea_mesh.gd").build(float(map.mapSize) * 0.5, maxf(2100.0, float(map.mapSize) * 1.6))
 	var material := ShaderMaterial.new()
 	material.shader = load("res://shaders/water.gdshader")
 	material.set_shader_parameter("tropical",climate.z)
@@ -2576,6 +2578,7 @@ func walkable(x: float, z: float) -> bool:
 			return false
 	return true
 
+const ASYNC_NAV_FROM := 2000.0   # map width, in metres
 var terrain_walkable := PackedByteArray()
 
 func build_navigation() -> void:
@@ -2617,6 +2620,11 @@ func build_navigation() -> void:
 		if NavigationServer3D.map_get_closest_point(nav_map, probe).distance_to(probe) < 20.0 and nav_tiles_joined():
 			nav_ready = true
 			break
+	# On the largest map every new building, anyone's, stopped the game for over a second while the whole walk map
+	# was joined again. There it is joined on a worker thread: for that second routes are planned on the ground as
+	# it was, and open_ground (always up to date) keeps units out of the new walls.
+	if float(map.mapSize) > ASYNC_NAV_FROM:
+		NavigationServer3D.map_set_use_async_iterations(nav_map, true)
 	print("Navigation: %d walkable cells, ready=%s" % [cells, nav_ready])
 
 ## Whether every walk tile with ground in it has joined the navigation map: a
@@ -6659,6 +6667,7 @@ func capture_battle() -> void:
 var cam_ground := INF
 
 var view_shift := 0.0
+var view_yaw := 0.0   # the way the camera faces now: cam_yaw, easing to north up in the world view
 
 func update_camera(delta: float) -> void:
 	cam_dist += (cam_dist_target - cam_dist) * (1.0 - exp(-delta * 12.0))
@@ -6667,7 +6676,13 @@ func update_camera(delta: float) -> void:
 	var ground := maxf(height_at(cam_focus.x, cam_focus.z), float(map.seaLevel))
 	cam_ground = ground if cam_ground == INF or delta >= 0.99 else lerpf(cam_ground, ground, 1.0 - exp(-delta * 3.0))
 	var focus := Vector3(cam_focus.x, cam_ground + cam_lift, cam_focus.z)
-	camera.global_position = focus + Vector3(sin(cam_yaw) * cam_dist * cos(cam_pitch), cam_dist * sin(cam_pitch), cos(cam_yaw) * cam_dist * cos(cam_pitch))
+	# Climbing to the world view the camera tips over until it looks almost straight down (world_view.gd).
+	var pitch := lerpf(cam_pitch, maxf(cam_pitch, WorldView.TOP_PITCH), WorldView.blend_at(cam_dist, float(map.mapSize))) if photo == null or not photo.active else cam_pitch
+	# and turns north up; cam_yaw and cam_pitch keep the battle's own angle for the way back.
+	view_yaw = cam_yaw if pitch == cam_pitch else lerp_angle(cam_yaw, 0.0, WorldView.blend_at(cam_dist, float(map.mapSize)))
+	camera.far = maxf(2600.0, cam_dist * 2.4)
+	camera.near = clampf(cam_dist * 0.02, 1.0, 20.0) if cam_dist > 500.0 else 1.0
+	camera.global_position = focus + Vector3(sin(view_yaw) * cam_dist * cos(pitch), cam_dist * sin(pitch), cos(view_yaw) * cam_dist * cos(pitch))
 	camera.look_at(focus)
 	# A window on the left or the build list on the right must not hide what it is
 	# about: the view slides so the focus stays in the middle of the free space.
@@ -6740,8 +6755,8 @@ func pan_camera(delta: float) -> void:
 	if hud != null and hud.get("_diplomatic_contact_screen") != null and hud._diplomatic_contact_screen.visible:
 		return
 	var pan := cam_dist * 0.9 * delta * pan_speed
-	var forward := Vector3(-sin(cam_yaw), 0, -cos(cam_yaw))
-	var right := Vector3(cos(cam_yaw), 0, -sin(cam_yaw))
+	var forward := Vector3(-sin(view_yaw), 0, -cos(view_yaw))
+	var right := Vector3(cos(view_yaw), 0, -sin(view_yaw))
 	var move := Vector2.ZERO
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP): move.y += 1.0
 	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN): move.y -= 1.0
@@ -6765,13 +6780,24 @@ func pan_camera(delta: float) -> void:
 ## Keeps the view over the island.
 func clamp_camera() -> void:
 	var half := float(map.mapSize) * 0.5
+	# With the whole map in view there is nothing to pan to: the view settles over its middle.
+	var span := WorldView.span_for(max_zoom())
+	var whole := smoothstep(span.y, max_zoom(), cam_dist)
+	var middle := -0.055 * float(map.mapSize) * whole   # (a little north of it: the top of the screen is the command bar's)
+	half *= 1.0 - 0.95 * whole
 	cam_focus.x = clampf(cam_focus.x, -half, half)
-	cam_focus.z = clampf(cam_focus.z, -half, half)
+	cam_focus.z = clampf(cam_focus.z, middle - half, middle + half)
+
+## The farthest the wheel goes: the whole map in view (world_view.gd).
+func max_zoom() -> float:
+	return WorldView.limit_for(float(map.mapSize))
 
 func ground_point(screen: Vector2) -> Variant:
 	var origin := camera.project_ray_origin(screen)
 	var direction := camera.project_ray_normal(screen)
 	var t := 0.0
+	if origin.y > 300.0 and direction.y < -0.01:
+		t = (origin.y - 120.0) / -direction.y   # from high up, start just above the tallest hills
 	for i in range(400):
 		var p := origin + direction * t
 		if p.y <= height_at(p.x, p.z):
@@ -6784,16 +6810,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if bench_phase >= 0:
 		return
+	if world_view != null and world_view.handle(event):
+		return   # an army counter or a nation on the world map
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
 			# Zoom in toward the point under the cursor, as in most strategy games.
+			# (longer strides high up: from the world to a battle in a dozen notches)
+			var stride := 0.88 if cam_dist_target <= 300.0 else 0.8
 			var point = ground_point(event.position)
 			if point != null and cam_dist_target > 18.0:
-				cam_focus = cam_focus.lerp(Vector3(point.x, cam_focus.y, point.z), 0.12)
+				cam_focus = cam_focus.lerp(Vector3(point.x, cam_focus.y, point.z), 1.0 - stride)
 				clamp_camera()
-			cam_dist_target = maxf(18.0, cam_dist_target * 0.88)
+			cam_dist_target = maxf(18.0, cam_dist_target * stride)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			cam_dist_target = minf(520.0, cam_dist_target / 0.88)
+			cam_dist_target = minf(max_zoom(), cam_dist_target / (0.88 if cam_dist_target < 300.0 else 0.8))
 		elif event.button_index == MOUSE_BUTTON_MIDDLE:
 			middle_drag = event.pressed
 		elif event.button_index == MOUSE_BUTTON_LEFT and land_buyer != null:
@@ -7008,8 +7038,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		cam_pitch = clampf(cam_pitch + event.relative.y * 0.004, 0.3, 1.25)
 	elif event is InputEventMouseMotion and middle_drag:
 		# With Shift the ground follows the mouse: drag it the way you would drag a map.
-		var forward := Vector3(-sin(cam_yaw), 0, -cos(cam_yaw))
-		var right := Vector3(cos(cam_yaw), 0, -sin(cam_yaw))
+		var forward := Vector3(-sin(view_yaw), 0, -cos(view_yaw))
+		var right := Vector3(cos(view_yaw), 0, -sin(view_yaw))
 		var scale := cam_dist * 0.0021
 		cam_focus -= (right * event.relative.x - forward * event.relative.y) * scale
 		clamp_camera()
@@ -7096,6 +7126,8 @@ func _input(event: InputEvent) -> void:
 			UrbanGarrison.evacuate(self, selected_building, false)   # a garrison leaves its building
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_F2, KEY_F3, KEY_F4] and map_lenses != null:
 		map_lenses.toggle_mode({KEY_F2: 1, KEY_F3: 2, KEY_F4: 3}[event.physical_keycode])   # strategic map lenses (map_lenses.gd)
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_Z and world_view != null:
+		world_view.toggle()   # between the battlefield and the whole world
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_Y:
 		hud.toggle_research()
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F8 and economy != null and preload("res://scripts/cheats.gd").allowed(self):

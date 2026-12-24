@@ -7,7 +7,7 @@ func _initialize() -> void:
 func run() -> void:
 	DirAccess.make_dir_recursive_absolute("res://ui/maps")
 	var source: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/map-seed1.json"))
-	for key in Catalogue.KEYS:
+	for key in (Catalogue.KEYS if OS.get_cmdline_user_args().is_empty() else Array(OS.get_cmdline_user_args())):   # (or only the maps named)
 		var data: Dictionary = source.duplicate(true)
 		Setup.apply(data, Setup.normalize({"map": key}))
 		var starts: Array = data.get("spawnPositions", [])
