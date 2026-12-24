@@ -16,6 +16,7 @@ extends Node3D
 ##   --air-sea-test / --capture-air-sea            ships stay at sea, aircraft fly, both fight
 ##   --save-test                                   save, change everything, load, compare
 
+const SelectionMark := preload("res://scripts/selection_mark.gd")
 const MAP_PATH := "res://data/map-seed1.json"
 const SOLDIER_HEIGHT := 2.35       # the browser's readable RTS scale
 const SOLDIER_SPEED := 5.2         # metres per second while running
@@ -1406,12 +1407,8 @@ func spawn_unit(key: String, at: Vector3, owner: int) -> Dictionary:
 		dust = make_dust()
 		node.add_child(dust)
 	var ring := MeshInstance3D.new()
-	ring.mesh = cached_ring_mesh(1.25 if not vehicle else 3.3, 0.08, 24)
-	ring.material_override = cached_material("ring", func():
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = Color("9ff29b")
-		return m)
+	ring.mesh = SelectionMark.box(2.0, 3.4) if vehicle else SelectionMark.soldier()
+	ring.material_override = SelectionMark.material()
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ring.position.y = 0.12
 	ring.visible = false
@@ -1657,12 +1654,8 @@ func spawn_craft(key: String, at: Vector3, owner: int) -> Dictionary:
 	var naval := key in NAVAL
 	var length: float = 8.0 if key == "missileBoat" else float(SHIP_LENGTH.get(key, WarTools.SHIP_LENGTH.get(key, 8.0)))
 	var ring := MeshInstance3D.new()
-	ring.mesh = cached_ring_mesh(length * 0.55 if naval else 3.0, 0.12, 32)
-	ring.material_override = cached_material("ring", func():
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = Color("9ff29b")
-		return m)
+	ring.mesh = SelectionMark.box(maxf(1.2, length * 0.16), length * 0.54) if naval else SelectionMark.box(2.4, 2.8)
+	ring.material_override = SelectionMark.material()
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ring.visible = false
 	node.add_child(ring)

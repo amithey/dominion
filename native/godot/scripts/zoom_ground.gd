@@ -134,6 +134,7 @@ func _battle() -> void:
 	if not world.line_draw.is_empty() and world.line_draw.on: _line(world.line_draw)
 	if world.quarters.lead != null: _led(world.quarters.lead)
 	for s in _spots:
+		if s.quality <= 0 and _spots.size() > 6: continue   # many men: only the places that cover are worth a mark
 		var c: Color = COVER[int(s.quality)]
 		var p := _screen(s.at + Vector3.UP * 0.2)
 		if p == Vector2.INF: continue
@@ -208,7 +209,6 @@ func _line(d: Dictionary) -> void:
 ## The unit in your hands: its reach, the sight under the mouse and how far its next round is.
 func _led(u: Dictionary) -> void:
 	ring(u.node.position, float(u.range), Color(UI.accent(), 0.28), 1.5)
-	ring(u.node.position, 2.6, UI.accent(), 2.5)
 	var at: Vector2 = get_viewport().get_mouse_position()
 	var far: bool = world.quarters.aim_at != Vector3.INF and u.node.position.distance_to(world.quarters.aim_at) > float(u.range)
 	var tint: Color = UI.BAD if far else UI.BRIGHT
@@ -231,7 +231,8 @@ func _drill(p: Dictionary, strength: float) -> void:
 	if strength > 0.9:
 		for group in [[p.base, Color("ffb45e")], [p.movers, Color("7fd4ff")]]:
 			for u in group[0]:
-				if not u.dead: ring(u.node.position, 1.5, group[1], 2.0)
+				var feet := Vector2.INF if u.dead else _screen(_up(u.node.position))
+				if feet != Vector2.INF: draw_circle(feet, 4.0, group[1])
 		var at := _screen(_up(p.at, 1.0))
 		if at != Vector2.INF: words((at - Vector2(0, 26)).clamp(Vector2(300, 150), size - Vector2(300, 150)), "%s: %s" % [world.drills.DRILLS[p.kind][0], p.note], UI.BRIGHT if p.get("ok", true) else UI.BAD)
 

@@ -61,12 +61,21 @@ func reach(men: Array, second: Array, front: Vector3, way: Vector3) -> void:
 	w.line_draw = {}
 	w.hud.zoom_ui.ground.set_process(true)
 	for u in men: u.selected = u.key == "tank"
+	for u in w.units: u.ring.visible = u.selected
 	var tank: Dictionary = men.filter(func(u): return u.key == "tank")[0]
 	w.quarters.take(tank)
 	w.quarters.aim_at = tank.node.position + way * 16.0
 	await view(tank.node.position, 38.0)
 	await shot("8-control")
 	w.quarters.release()
+	var crowd := squad(["soldier", "soldier", "machineGunTeam", "soldier", "soldier", "soldier", "soldier", "atgmTeam", "soldier", "soldier", "tank", "tank", "ifv", "soldier", "soldier", "soldier", "soldier", "tank", "soldier", "soldier"], land(front, -way, 14.0), 0)
+	for u in w.units: u.selected = crowd.any(func(c): return is_same(c, u))
+	for u in w.units: u.ring.visible = u.selected
+	await view(crowd[7].node.position, 52.0)
+	await shot("8-crowd")
+	if args.size() > 3 and args[3] == "marks":
+		quit(0)
+		return
 	w.diplomacy.set_score(0, 1, 90.0)
 	w.diplomacy.set_flag(w.diplomacy.alliance, 0, 1, true)
 	var spot: Vector3 = w.reach.station(1)
@@ -116,7 +125,7 @@ func run() -> void:
 	DirAccess.make_dir_recursive_absolute("res://build")
 	args = OS.get_cmdline_user_args()
 	seed(5)
-	root.size = Vector2i(int(args[3]) if args.size() > 3 else 1600, int(args[4]) if args.size() > 4 else 900)
+	root.size = Vector2i(int(args[3]) if args.size() > 3 and args[3].is_valid_int() else 1600, int(args[4]) if args.size() > 4 else 900)
 	set_meta("match_config", {"map": args[0] if args.size() else "island", "players": int(args[1]) if args.size() > 1 else 4, "nation": 0, "style": "sandbox", "fog": false})
 	change_scene_to_file("res://world.tscn")
 	for i in range(15000):

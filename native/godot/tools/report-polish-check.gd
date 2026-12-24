@@ -57,8 +57,11 @@ func run() -> void:
 	focus(home, 55.0)
 	check(overlay.role_markers().is_empty(), "Unselected nearby units leave the detailed model clear")
 	worker.selected = true
-	check(overlay.role_markers().size() == 1 and overlay.role_markers()[0].selected, "Selected nearby units keep a gold-framed role")
-	worker.selected = false; focus(home, 150.0)
+	worker.ring.show()
+	check(overlay.role_markers().is_empty() and worker.ring.visible, "A selected nearby unit is marked on the ground, with no letters over it")
+	focus(home, 150.0)
+	check(overlay.role_markers().size() == 1 and overlay.role_markers()[0].selected, "Selected units keep a gold-framed role at strategy zoom")
+	worker.selected = false; worker.ring.hide()
 	var worker2: Dictionary = w.spawn_unit("worker", home + Vector3(0.05, 0, 0.05), 0)
 	check(overlay.role_markers().size() == 1 and overlay.role_markers()[0].count == 2, "Overlapping same-role units combine with a count")
 	worker2.node.hide()
