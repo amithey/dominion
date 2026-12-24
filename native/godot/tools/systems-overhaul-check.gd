@@ -214,7 +214,8 @@ func run() -> void:
 
 	# 4B. Soundscape setup
 	check(w.ambience._city_player != null, "city near audio player created on SFX bus")
-	check(w.ambience._city_player.bus == "SFX", "audio routed to SFX bus per codebase constraints")
+	var cities := AudioServer.get_bus_index("Cities")
+	check(w.ambience._city_player.bus == "Cities" and cities >= 0 and AudioServer.get_bus_send(cities) == "SFX", "city sound has its own volume, on the Cities bus that feeds SFX")
 
 	# 4C. Battle Scars
 	check(w.battle_scars != null, "battle_scars system registered on world")
