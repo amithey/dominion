@@ -36,6 +36,7 @@ var world: Node
 var sites: Array = []          # {b, ...}: every unfinished building
 var works: Array = []          # {b, scaffold}: finished buildings with workers mending them
 var _clock := 0.0
+var _rng := RandomNumberGenerator.new()   # its own dice: how a site looks must not change what happens in the war
 var _repair_clock := 0.0
 var _plan_material: ShaderMaterial
 var _plot_material: ShaderMaterial
@@ -72,7 +73,7 @@ static func can_turn(w: Node, key: String) -> bool:
 
 ## Called for every new unfinished building (world.register_building).
 func begin(b: Dictionary) -> void:
-	var s := {"b": b, "shown": -1.0, "kit": null, "swapped": [], "late": [], "phase": randf() * TAU, "run": 0.0}
+	var s := {"b": b, "shown": -1.0, "kit": null, "swapped": [], "late": [], "phase": _rng.randf() * TAU, "run": 0.0}
 	for mi in _meshes(b.model):
 		_dress(mi, s)
 	sites.append(s)
@@ -637,7 +638,7 @@ func _animate(s: Dictionary, p: float, delta: float) -> void:
 	if welding and not kit.sparks.emitting:
 		var cells: Array = (_shape(b).cells as Dictionary).keys()
 		if not cells.is_empty():
-			var c: Vector2i = cells[randi() % cells.size()]
+			var c: Vector2i = cells[_rng.randi() % cells.size()]
 			var at := Vector3((c.x + 0.5) * CELL, 0, (c.y + 0.5) * CELL).rotated(Vector3.UP, b.model.rotation.y)
 			at.y = minf(float(s.cut) - b.root.global_position.y, float(_shape(b).cells[c])) + 0.15
 			kit.sparks.position = at
