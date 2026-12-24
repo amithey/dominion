@@ -154,7 +154,7 @@ func _apply() -> void:
 		if not photographing() and world.env != null:
 			if _exposure < 0.0:
 				_exposure = world.env.tonemap_exposure
-			world.env.tonemap_exposure = lerpf(_exposure, _exposure * 1.75, blend)
+			world.env.tonemap_exposure = lerpf(_exposure, _exposure * 2.3, blend)
 	# From high up a tree or a house is less than a pixel, yet all of them are in view at once: thousands of draw
 	# calls for nothing. Only the land and the sea stay; towns and armies are drawn here as symbols.
 	if blend > 0.6:
