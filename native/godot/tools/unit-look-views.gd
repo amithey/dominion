@@ -41,21 +41,21 @@ func environment() -> void:
 	env.sky.sky_material = sky_material
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.9
+	env.ambient_light_energy = 0.64
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.18
 	env.tonemap_white = 12.0
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.12
-	env.adjustment_contrast = 1.08
+	env.adjustment_contrast = 1.16
 	var we := WorldEnvironment.new()
 	we.environment = env
 	stage.add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-34, -48, 0)
-	sun.light_color = Color("fff0d6")
-	sun.light_energy = 1.85
+	sun.light_color = Color("ffe9c4")
+	sun.light_energy = 2.35
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 90
 	stage.add_child(sun)
