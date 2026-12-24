@@ -209,6 +209,8 @@ static func detonate(w: Node, shooter: Dictionary, munition: String, at: Vector3
 	var frag_reach: float = radius * float(p.frag) if float(p.frag_share) > 0.0 else 0.0
 	var far: float = maxf(radius, frag_reach)
 	var shock: float = p.shock
+	if w.get("soldiers") != null:
+		w.soldiers.burst(at, radius, owner)   # men near it keep their heads down
 	for other in w.units:
 		if other.dead or not w.hostile(owner, other.owner):
 			continue   # a burst does not hurt friends, or start wars with bystanders

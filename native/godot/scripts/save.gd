@@ -233,6 +233,7 @@ func capture() -> Dictionary:
 		"war_tools": preload("res://scripts/war_tools.gd").capture(world),   # minefields
 		"homefront": world.homefront.capture() if world.get("homefront") != null else {},
 		"fortifications": world.fortifications.export_state() if world.get("fortifications") != null else [],
+		"soldiers": world.soldiers.capture() if world.get("soldiers") != null else {},   # the wounded, prisoners
 		"power_effects": world.power_effects.duplicate(true),   # sanctions, export controls, a closed strait
 	}
 
@@ -641,6 +642,9 @@ func restore(data: Dictionary) -> void:
 		world.fortifications.setup(world)
 	world.fortifications.import_state(data.get("fortifications", []))
 	preload("res://scripts/war_tools.gd").restore(world, data.get("war_tools", {}))
+	if world.get("soldiers") == null:
+		world.soldiers = preload("res://scripts/soldiers.gd").new(world)
+	world.soldiers.restore(data.get("soldiers", {}))
 	if world.get("homefront") != null:
 		world.homefront.restore(data.get("homefront", {}))
 	if world.get("sitrep") != null and world.sitrep != null:

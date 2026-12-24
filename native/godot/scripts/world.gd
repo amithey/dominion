@@ -156,6 +156,7 @@ var order_marks: Node3D = null   # order_marks.gd: routes and flags of the selec
 var stats: RefCounted = null     # world_stats.gd: every nation's figures over time (Diplomacy, Statistics)
 var crisis: RefCounted = null    # crisis.gd: what lost buildings and infrastructure do to a nation (economic, political, humanitarian, diplomatic crises)
 var sitrep: RefCounted = null    # sitrep.gd: what happens to you, grouped (alerts, minimap pings, the report window)
+var soldiers: RefCounted = null   # soldiers.gd: cover, suppression, the wounded, prisoners
 var fortifications: RefCounted = null   # fortifications.gd: infantry-dug trenches & field dugouts
 var tree_nodes: Array[Node3D] = []
 var grass_nodes: Array[Node3D] = []
@@ -1778,6 +1779,8 @@ func order_attack(selected: Array, enemy: Dictionary) -> void:
 			continue
 		if not _air_order_allowed(u, enemy.node.position, 8.0, AirOperations.attack_release_range(u)):
 			continue
+		if soldiers != null:
+			soldiers.ordered(u)
 		u.erase("payload_order")
 		u.erase("patrol")
 		# Establish hostility before splash filters run, including the first shell.
@@ -1842,6 +1845,8 @@ func order_move(selected: Array, point: Vector3, attack := false) -> void:
 		return _air_order_allowed(u, point))
 	for u in selected:
 		_cancel_airlift_order(u)
+		if soldiers != null:
+			soldiers.ordered(u)
 		u.erase("payload_order")
 		u.erase("patrol")
 		# A return to base is cancelled by a new order while there is flight time left.
@@ -2139,6 +2144,9 @@ func _physics_process(delta: float) -> void:
 			battle_scars.update(delta)
 		UrbanGarrison.update(self, delta)   # squads entering and leaving buildings
 		tb = lap("  garrisons", tb)
+		if soldiers != null:
+			soldiers.update(delta)   # cover, suppression, the wounded
+			tb = lap("  soldiers", tb)
 	spent("build+train", t0)
 	var t_units := clock()
 	for i in range(units.size() - 1, -1, -1):
@@ -2741,6 +2749,7 @@ func start_match(difficulty: String) -> void:
 	stats = preload("res://scripts/world_stats.gd").new(self)
 	tests = preload("res://scripts/nuclear_tests.gd").new(self)
 	directorate = preload("res://scripts/ai_directorate.gd").new(self)
+	soldiers = preload("res://scripts/soldiers.gd").new(self)
 	if ambience == null:
 		ambience = preload("res://scripts/ambience.gd").new(self)
 		add_child(ambience)
@@ -2849,6 +2858,8 @@ func clear_match() -> void:
 		homefront.restore({})   # emergency vehicles off the roads, casualties cleared
 	if fortifications != null:
 		fortifications.import_state([])
+	if soldiers != null:
+		soldiers.clear()
 	if wmd != null:
 		wmd.restore({})
 	if battle_scars != null and battle_scars.has_method("clear"):
@@ -5910,6 +5921,8 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 	spent("    shots", t_shot)
 	if fired:
 		unit.reload = unit.cooldown * (1.0 - AdditionalPowers.bonus(self, unit.owner, "reload") if AdditionalFactions.base(unit.key) in ["artillery", "mlrs", "himars", "towedHowitzer", "wheeledHowitzer", "mortarTeam", "tos1a", "k9", "heavyRocket"] else 1.0) * randf_range(0.85, 1.15) * (1.0 - economy.depot_reload() if unit.owner == 0 and economy != null else 1.0)   # ammo depots
+		if soldiers != null:
+			unit.reload *= soldiers.reload_mult(unit)
 		unit.last_fire = game_time
 		shots_fired += 1
 	else:
@@ -6152,7 +6165,9 @@ func _fire_gun(unit: Dictionary, enemy: Dictionary) -> void:
 		effects.muzzle_flash(muzzle, false)
 		# Rifle fire: accurate close in, poor at the edge of range or at a running man.
 		var reach := clampf(gap_to(unit, enemy) / maxf(unit.range, 1.0), 0.0, 1.0)
-		var hit := randf() < (0.55 if enemy.vehicle else 0.7) * lerpf(1.1, 0.6, reach) * (0.75 if enemy.get("moving", false) else 1.0) * float(unit.get("accuracy", 1.0))
+		var hit: bool = randf() < (0.55 if enemy.vehicle else 0.7) * lerpf(1.1, 0.6, reach) * (0.75 if enemy.get("moving", false) else 1.0) * float(unit.get("accuracy", 1.0)) * (soldiers.aim_mult(unit) if soldiers != null else 1.0)
+		if soldiers != null:
+			soldiers.shot_at(unit, enemy)   # hit or miss, it keeps heads down
 		var end: Vector3 = aim + Vector3(randf_range(-0.3, 0.3), randf_range(-0.3, 0.3), randf_range(-0.3, 0.3))
 		if not hit:
 			end = enemy.node.position + Vector3(randf_range(-2.5, 2.5), 0, randf_range(-2.5, 2.5))
@@ -6194,6 +6209,9 @@ func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 	if unit.get("garrison_building") != null and not source.get("pierce", false):
 		amount *= UrbanGarrison.COVER_MULT   # fortified in a building
 	amount *= TacticsTerrain.damage_mult(self, source, unit)   # firing down from the high ground
+	if soldiers != null:
+		amount *= soldiers.taken_mult(unit, source)   # behind cover, flat on the ground
+	unit["hit_by"] = str(source.get("munition", ""))
 	unit.hp -= amount
 	if sitrep != null:
 		sitrep.damaged(unit, amount, source)   # the situation report (sitrep.gd)
@@ -6307,6 +6325,8 @@ func kill(unit: Dictionary, expended := false) -> void:
 			unit.turret.basis = Basis(unit.turret.get_meta("axis"), unit.turret_yaw + randf_range(-0.6, 0.6)).rotated(Vector3.RIGHT, randf_range(-0.2, 0.2))
 			if unit.get("turret_lod1") != null:
 				unit.turret_lod1.basis = unit.turret.basis
+	elif soldiers != null and unit.get("captive", false):
+		return   # he laid down his arms: led away, not shot (soldiers.gd)
 	elif unit.player and unit.get("death_clip", "") != "":
 		unit.player.get_animation(unit.death_clip).loop_mode = Animation.LOOP_NONE
 		unit.player.speed_scale = 1.0
@@ -6316,6 +6336,9 @@ func kill(unit: Dictionary, expended := false) -> void:
 		unit.fall = 1.0 if randf() < 0.5 else -1.0
 		if unit.player:
 			unit.player.speed_scale = 0.15
+	if soldiers != null and not unit.vehicle:
+		preload("res://scripts/soldier_stance.gd").hold(unit, 0.0, false)
+		soldiers.fallen(unit, expended)   # wounded, not dead, now and then: he lies there for help to come
 
 ## True when `owner` may field `key` (each nation's own weapons are its alone).
 func unit_allowed(owner: int, key: String) -> bool:
@@ -6542,6 +6565,10 @@ func update_dead(unit: Dictionary, delta: float, index: int) -> void:
 			unit.model.rotate_object_local(Vector3.RIGHT, float(unit.get("fling_spin", 3.0)) * delta)
 		unit.node.position = p
 		return
+	if unit.get("captive", false) and unit.dead_time > 6.0:
+		unit.dead_time = 999.0   # led away
+	if unit.get("casualty", false):
+		unit.dead_time = minf(unit.dead_time, 1.0)   # wounded: he lies where he fell until help comes (soldiers.gd)
 	if unit.has("fall"):
 		var k := minf(unit.dead_time / 0.6, 1.0)
 		unit.model.rotation.x = unit.fall * PI * 0.47 * k * k
