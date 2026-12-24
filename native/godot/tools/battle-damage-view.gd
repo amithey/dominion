@@ -56,7 +56,11 @@ func run() -> void:
 		w.order_attack([guns[i]], street[[0, 1, 1, 2, 2][i] % street.size()])
 	var t0: float = w.game_time
 	var struck := false
+	var quick := func():   # between the pictures a coarse image will do: minutes less without a graphics card
+		root.scaling_3d_scale = 0.12
+		w.sun.shadow_enabled = false
 	for n in range(MOMENTS.size()):
+		quick.call()
 		while w.game_time - t0 < MOMENTS[n]:
 			paused = false
 			await process_frame
@@ -64,6 +68,10 @@ func run() -> void:
 				struck = true   # an aircraft's bomb on the corner of the bank
 				preload("res://scripts/firepower.gd").detonate(w, guns[0], "bomb", street[1].root.position + Vector3(3, 5, 4), 260.0)
 		cam.current = true
+		root.scaling_3d_scale = 1.0
+		w.sun.shadow_enabled = true
+		await process_frame
+		await process_frame
 		if DisplayServer.get_name() != "headless":
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png("%s/battle-%d.png" % [out, n])

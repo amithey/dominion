@@ -8,13 +8,14 @@ extends Node3D
 ## filter. An "SFX" bus adds a little open-air reverb and a limiter keeps many
 ## explosions from clipping.
 
-const POOL_SIZE := 36
+const Priority := preload("res://scripts/sound_priority.gd")
+const POOL_SIZE := Priority.MAX_VOICES
 const VARIANTS := {"rifle": 3, "explosion": 3, "impact": 2}
 
 var scene_mix := preload("res://scripts/soundscape.gd").new()
 var _streams := {}
 var _pool: Array[AudioStreamPlayer3D] = []
-var _next := 0
+var mix := Priority.new()
 var _listener: AudioListener3D
 var _wind: AudioStreamPlayer
 var _surf: AudioStreamPlayer3D
@@ -29,14 +30,14 @@ var _focus := Vector3.ZERO
 var _click: AudioStreamPlayer
 var _feedback: AudioStreamPlayer
 var _cues := {}
-var _recent := {}  # name -> times played this frame, to cap stacked rifles
+var _bird_wait := 4.0
 
 func _ready() -> void:
 	_setup_buses()
 	for name in [
 		"cannon", "artillery_fire", "missile_launch", "nuke_blast", "mg_burst", "siren_short",
 		"engine_loop", "tank_loop", "jet_loop", "heli_loop", "ship_loop",
-		"wind_loop", "surf_loop"
+		"wind_loop", "surf_loop", "crow", "gull", "ui_click"
 	]:
 		var path := "res://audio/%s.wav" % name
 		if ResourceLoader.exists(path):
@@ -49,6 +50,7 @@ func _ready() -> void:
 	for i in range(POOL_SIZE):
 		var p := AudioStreamPlayer3D.new()
 		p.bus = "SFX"
+		p.max_db = 1.0
 		p.max_distance = 440.0
 		p.attenuation_filter_cutoff_hz = 3200.0
 		p.attenuation_filter_db = -20.0
@@ -74,8 +76,6 @@ func _ready() -> void:
 	_surf.volume_db = -10.0
 	_surf.bus = "Environment"
 	add_child(_surf)
-	if _surf.stream != null:
-		_surf.play()
 	# Music (tools/make-music.gd): 3-tier adaptive music (peace -> war tension -> active battle).
 	_music = AudioStreamPlayer.new()
 	_music.stream = scene_mix.bank.horizon
@@ -161,7 +161,8 @@ func reset_match() -> void:
 	_battle_mix = 0
 	_war_target = 0
 	_war_tension = 0
-	_recent.clear()
+	mix.reset()
+	_bird_wait = 4.0
 
 ## Updates the strategic war-tension target (0..1) from diplomacy / DEFCON state.
 func set_war_state(at_war: bool, defcon_level := 5) -> void:
@@ -176,37 +177,88 @@ func set_war_state(at_war: bool, defcon_level := 5) -> void:
 
 ## Plays a one-shot at a world position. `size` scales how far it carries.
 func play(name: String, at: Vector3, volume_db := 0.0, size := 1.0) -> void:
-	if not is_inside_tree():
+	if not is_inside_tree() or not Priority.SOURCES.has(name):
+		return
+	var spec: Array = Priority.SOURCES[name]
+	var distance := at.distance_to(_focus)
+	var unit := maxf(0.1, 14.0 * size)
+	var level := Priority.perceived(volume_db + spec[1], distance, unit, spec[0])
+	if level < -46.0:
 		return
 	var fog = get_parent().get("fog")
 	if fog != null and fog.enabled and not fog.watches(at):
 		return
-	if at.distance_squared_to(_focus) > 440.0*440.0:
-		return
-	if name in ["rifle", "mg_burst", "cannon", "artillery_fire", "missile_launch", "explosion", "nuke_blast"] and at.distance_to(_focus) < 240.0:
+	if name in ["rifle", "mg_burst", "cannon", "artillery_fire", "missile_launch", "explosion", "nuke_blast"] and distance < 240.0:
 		_battle_hold = 18.0
-	var count: int = _recent.get(name, 0)
-	if count >= 4:
+	var wild := name in ["crow", "gull"]
+	if wild and (mix.reduction("Wildlife") > 9.0 or not get_parent().wildlife_enabled or AudioServer.is_bus_mute(AudioServer.get_bus_index("Environment"))):
 		return
-	_recent[name] = count + 1
+	var slot := mix.choose(name, at, level, _voice_limit())
+	if slot < 0:
+		return
 	var key: String = name
 	if VARIANTS.has(name):
 		key = "%s_%d" % [name, scene_mix.rng.randi_range(1, VARIANTS[name])]
 	var stream = _streams.get(key)
-	if stream == null:
+	if stream == null and not wild:
 		stream = _streams.get("explosion_1" if name == "nuke_blast" else ("cannon" if name in ["artillery_fire", "missile_launch"] else "rifle_1"))
 	if stream == null:
 		return
-	var p := _pool[_next]
-	_next = (_next + 1) % POOL_SIZE
+	var p: AudioStreamPlayer3D
+	if slot < mix.voices.size():
+		p = mix.voices[slot].player
+	else:
+		for candidate in _pool:
+			if not candidate.playing and not mix.voices.any(func(v): return v.player == candidate):
+				p = candidate
+				break
 	if not is_instance_valid(p) or not p.is_inside_tree():
 		return
+	var voice := {"key":name, "at":at, "score":level, "db":volume_db, "age":0.0, "player":p, "wild":wild}
+	if slot < mix.voices.size():
+		mix.voices[slot] = voice
+	else:
+		mix.voices.append(voice)
+	p.bus = "Environment" if wild else "SFX"
 	p.stream = stream
-	p.unit_size = 14.0 * size
-	p.volume_db = volume_db
+	p.max_distance = spec[0]
+	p.unit_size = unit
+	p.volume_db = volume_db - 2.0 * log(mix.voices.size())
+	p.max_db = minf(1.0, p.volume_db + 2.0)
 	p.pitch_scale = scene_mix.rng.randf_range(0.92, 1.08)
 	p.global_position = at
+	p.reset_physics_interpolation()
 	p.play()
+
+func _voice_limit() -> int:
+	return Priority.LOW_VOICES if get_parent().quality == "low" else Priority.MAX_VOICES
+
+# Sample the actual flock positions only when a call is due. No per-bird players.
+func _wildlife(dt: float) -> void:
+	var w := get_parent()
+	if not w.wildlife_enabled or w.game_speed <= 0 or w.cam_dist > 165 or w.ambience == null:
+		return
+	_bird_wait -= dt
+	if _bird_wait > 0.0:
+		return
+	_bird_wait = 2.0
+	if mix.reduction("Wildlife") > 9.0 or w.ambience.dusk > 0.55:
+		return
+	var nearest := 130.0
+	var call := ""
+	var pos := Vector3.ZERO
+	for flock in w.ambience._flocks:
+		if not flock.home or flock.flee > 0.0 or not flock.root.is_visible_in_tree():
+			continue
+		var at: Vector3 = flock.birds[0].node.global_position
+		var distance := at.distance_to(_focus)
+		if distance < nearest and (w.fog == null or not w.fog.enabled or w.fog.watches(at)):
+			nearest = distance
+			call = "gull" if flock.gull else "crow"
+			pos = at
+	if call != "":
+		play(call, pos, -14.0, 2.2)
+		_bird_wait = scene_mix.rng.randf_range(10.0, 22.0)
 
 ## A looping engine tailored to unit class: "vehicle", "tank", "jet", "heli", or "ship".
 func add_engine(parent: Node3D, kind := "vehicle") -> AudioStreamPlayer3D:
@@ -218,7 +270,7 @@ func add_engine(parent: Node3D, kind := "vehicle") -> AudioStreamPlayer3D:
 		"ship": "ship_loop",
 	}.get(kind, "engine_loop")
 	p.stream = _streams.get(stream_key, _streams.get("engine_loop"))
-	p.bus = "SFX"
+	p.bus = "Vehicles"
 	match kind:
 		"jet":
 			p.unit_size = 14.0
@@ -265,13 +317,25 @@ func engine_update(engine: AudioStreamPlayer3D, moving: bool, delta: float, kind
 ## `coast` is the nearest shoreline point, where the surf plays from.
 func follow(focus: Vector3, camera: Camera3D, coast: Vector3) -> void:
 	_focus = focus
-	_recent.clear()
 	_listener.global_transform = Transform3D(camera.global_basis, focus + Vector3.UP * 2.0)
 	_surf.global_position = coast
+	var distance := focus.distance_to(coast)
+	if _surf.playing and distance > _surf.max_distance:
+		_surf.stop()
+	elif not _surf.playing and distance < _surf.max_distance - 5.0 and _surf.stream != null:
+		_surf.play()
 
 ## Real-time crossfade, independent of 1x/4x simulation speed.
 func _process(delta: float) -> void:
 	delta /= maxf(Engine.time_scale, 0.001)
+	var w := get_parent()
+	var weather := 0.0
+	if w.weather != null and not AudioServer.is_bus_mute(AudioServer.get_bus_index("Environment")):
+		weather = maxf(w.weather.state.x, w.weather.state.z * 0.75)
+	mix.step(delta, _focus, _voice_limit(), scene_mix.activity, weather)
+	_surf.volume_db = -10.0 - mix.reduction("Weather")
+	_surf.max_db = _surf.volume_db
+	_wildlife(delta)
 	_battle_hold = maxf(0.0, _battle_hold - delta)
 	_battle_mix = move_toward(_battle_mix, 1.0 if scene_mix.options.adaptive and _battle_hold > 0.0 else 0.0, delta / 6.0)
 	_war_tension = move_toward(_war_tension, _war_target if scene_mix.options.adaptive else 0.0, delta / 5.0)

@@ -1,91 +1,114 @@
 extends Node3D
-## Terrain-conformal fading battle scars & impact craters (Track 4C).
-## Heavy shell, bomb, and missile blasts leave a crater aligned to the hillside: a burnt
-## floor, a raised lip of thrown earth and clods (fx_debris_pieces.glb, build_debris.py).
-## It weathers, and at the end of SCAR_LIFETIME it settles back into the ground.
-## Uses a fixed-size ring buffer (MAX_SCARS) so memory and node count stay bounded.
-
+## A shallow relief laid over the terrain. The dark floor, broken lip and
+## scattered soil share one surface, without changing paths or collision.
 const MAX_SCARS := 56
 const SCAR_LIFETIME := 115.0
+const SECTORS := 32
+# Distance, height above terrain (both in radii), exposed soil, coverage.
+const PROFILE := [
+	Vector4(0.31, 0.003, 0.06, 1.0),
+	Vector4(0.49, 0.024, 0.22, 1.0),
+	Vector4(0.66, 0.105, 0.59, 1.0),
+	Vector4(0.76, 0.126, 0.97, 1.0),
+	Vector4(0.92, 0.041, 0.70, 0.89),
+	Vector4(1.10, 0.012, 0.78, 0.46),
+	Vector4(1.39, 0.000, 0.73, 0.0)
+]
 
 var w: Node
-var _pool: Array = []   # [{node, up, age, life}]
+var _pool: Array[Dictionary] = []
 var _cursor := 0
-var _soil: StandardMaterial3D
+var _material := ShaderMaterial.new()
+var _rng := RandomNumberGenerator.new()
 
 func _init(world: Node = null) -> void:
 	w = world
 	name = "BattleScars"
 
 func _ready() -> void:
-	_soil = StandardMaterial3D.new()
-	_soil.vertex_color_use_as_albedo = true
-	_soil.albedo_color = Color(0.42, 0.43, 0.42)
-	_soil.albedo_texture = load("res://assets/art/materials/dirt_dry_albedo.png")
-	_soil.uv1_triplanar = true
-	_soil.uv1_world_triplanar = true
-	_soil.uv1_scale = Vector3.ONE * 0.4
-	_soil.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA   # its apron thins out into the ground
-	_soil.roughness = 1.0
+	_material.shader = preload("res://shaders/battle_scar.gdshader")
+	if w != null and w.get("terrain_node") != null:
+		var terrain: ShaderMaterial = w.terrain_node.material_override
+		_material.set_shader_parameter("soil", terrain.get_shader_parameter("dirt_albedo"))
+		_material.set_shader_parameter("noise_tex", terrain.get_shader_parameter("noise_tex"))
 
 func add_crater(at: Vector3, blast_size: float) -> void:
 	if w == null or blast_size < 1.35:
 		return
 	var gy: float = w.height_at(at.x, at.z)
-	if w.get("map") != null and gy <= float(w.map.seaLevel) + 0.25:
+	var sea: float = w.map.seaLevel if w.get("map") != null else -INF
+	if gy <= sea + 0.25:
 		return
-	var entry: Dictionary
 	if _pool.size() < MAX_SCARS:
-		entry = _create_scar_slot()
-		_pool.append(entry)
-	else:
-		entry = _pool[_cursor]
-		_cursor = (_cursor + 1) % MAX_SCARS
-
+		var scar := MeshInstance3D.new()
+		scar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		scar.material_override = _material
+		add_child(scar)
+		_pool.append({"node": scar, "age": 0.0, "life": 0.0})
+	var entry := _pool[_cursor]
+	_cursor = (_cursor + 1) % MAX_SCARS
 	var radius := clampf(blast_size * 1.18, 1.5, 7.5)
-	var root: Node3D = entry.node
-	var nrm: Vector3 = w.normal_at(at.x, at.z) if w.has_method("normal_at") else Vector3.UP
-	var up := nrm.normalized()
-	var right := up.cross(Vector3.FORWARD)
-	if right.length() < 0.01:
-		right = up.cross(Vector3.RIGHT)
-	right = right.normalized()
-	var fwd := right.cross(up).normalized()
-	root.global_transform = Transform3D(Basis(right * radius, up * radius * 0.8, fwd * radius), Vector3(at.x, gy + 0.02, at.z))
-	root.rotate_object_local(Vector3.UP, randf() * TAU)
-	root.visible = true
+	var node: MeshInstance3D = entry.node
+	node.global_position = Vector3(at.x, gy, at.z)
+	node.mesh = _relief(node.global_position, radius, sea)
+	node.set_instance_shader_parameter("opacity", 1.0)
+	node.reset_physics_interpolation()
+	node.visible = true
 	entry.age = 0.0
 	entry.life = SCAR_LIFETIME * clampf(0.85 + blast_size * 0.12, 0.85, 1.45)
-	entry.at = root.position
-	entry.up = up
-	entry.deep = radius * 0.3
 
-func _create_scar_slot() -> Dictionary:
-	var root := MeshInstance3D.new()
-	root.mesh = preload("res://scripts/debris.gd").piece("crater")
-	root.material_override = _soil
-	root.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.visibility_range_end = 260.0
-	root.visible = false
-	add_child(root)
-	return {"node": root, "age": 0.0, "life": SCAR_LIFETIME, "at": Vector3.ZERO, "up": Vector3.UP, "deep": 1.0}
+func _relief(center: Vector3, radius: float, sea: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_color(Color(0, 0, 0, 1))
+	st.add_vertex(Vector3.UP * 0.04)
+	var phase := _rng.randf() * TAU
+	for i in range(SECTORS):
+		var angle := phase + TAU * i / SECTORS
+		var ray := Vector3(cos(angle), 0, sin(angle))
+		var reach := radius * _rng.randf_range(0.91, 1.09) * (1.0 + 0.08 * cos(3.0 * angle + phase))
+		var lip := radius * _rng.randf_range(0.48, 1.33)
+		for band: Vector4 in PROFILE:
+			var distance := band.x * reach
+			if band.x > 1.0:
+				distance *= _rng.randf_range(0.96, 1.18)
+			var p := ray * distance
+			var ground: float = w.height_at(center.x + p.x, center.z + p.z)
+			var shore := smoothstep(sea, sea + 0.25, ground) if is_finite(sea) else 1.0
+			p.y = ground - center.y + 0.04 + lip * band.y * _rng.randf_range(0.79, 1.19) * shore
+			var soil := minf(1.0, band.z * _rng.randf_range(0.68, 1.2))
+			st.set_color(Color(soil, 0, 0, band.w * shore))
+			st.add_vertex(p)
+	for i in range(SECTORS):
+		var a := 1 + i * PROFILE.size()
+		var b := 1 + ((i + 1) % SECTORS) * PROFILE.size()
+		st.add_index(0)
+		st.add_index(a)
+		st.add_index(b)
+		for j in range(PROFILE.size() - 1):
+			st.add_index(a + j)
+			st.add_index(a + j + 1)
+			st.add_index(b + j + 1)
+			st.add_index(a + j)
+			st.add_index(b + j + 1)
+			st.add_index(b + j)
+	st.generate_normals()
+	return st.commit()
 
 func update(delta: float) -> void:
 	for entry in _pool:
-		var root: Node3D = entry.node
-		if not root.visible:
+		var node: MeshInstance3D = entry.node
+		if not node.visible:
 			continue
-		entry.age = float(entry.age) + delta
-		var ratio := clampf(float(entry.age) / maxf(float(entry.life), 1.0), 0.0, 1.0)
+		entry.age += delta
+		var ratio: float = entry.age / entry.life
 		if ratio >= 1.0:
-			root.visible = false
-			continue
-		root.position = Vector3(entry.at) - Vector3(entry.up) * float(entry.deep) * smoothstep(0.7, 1.0, ratio)
+			node.visible = false
+		elif ratio > 0.55:
+			node.set_instance_shader_parameter("opacity", 1.0 - smoothstep(0.55, 1.0, ratio))
 
 func clear() -> void:
 	_cursor = 0
 	for entry in _pool:
-		var root: Node3D = entry.node
-		if is_instance_valid(root):
-			root.visible = false
+		entry.node.visible = false
 		entry.age = 0.0

@@ -25,6 +25,7 @@ var voice_ids := {}
 var repair_ticks := {}
 var voice_at := 0
 var duck := 0.0
+var activity := 0.0
 var speaking := false
 var muted_here := false
 var w: Node
@@ -310,15 +311,31 @@ func scan() -> void:
 	mix(groups,zoom)
 
 func mix(groups: Dictionary, zoom: float) -> void:
+	var masking = get_parent().mix
+	activity = 0.0
 	var ranked := groups.values()
 	ranked.sort_custom(func(a,b): return a.score>b.score)
 	var cap := 8 if w.quality=="low" else LIMIT
+	if masking.combat > 0.72:
+		cap = mini(cap, 5)
 	var wanted := {}
-	for i in mini(cap,ranked.size()):
-		wanted[ranked[i].id] = ranked[i]
+	var counts := {}
+	for g in ranked:
+		if wanted.size() >= cap:
+			break
+		var bus: String = g.bus
+		var idx := AudioServer.get_bus_index(bus)
+		if AudioServer.is_bus_mute(idx) or masking.reduction(bus) > 17.0:
+			continue
+		wanted[g.id] = g
+		counts[bus] = int(counts.get(bus, 0)) + 1
+		if bus == "Vehicles" or bus == "Cities":
+			var db: float = g.db + AudioServer.get_bus_volume_db(idx)
+			var heard: float = masking.perceived(db, w.cam_focus.distance_to(g.pos), 18.0, 155.0)
+			activity = maxf(activity, zoom * smoothstep(-36.0, -12.0, heard))
 	for id in active.keys():
 		if not wanted.has(id):
-			if active[id].bus=="Environment" and zoom>0 and active[id].player.volume_db > -58 and wanted.size() < cap:
+			if active[id].bus=="Environment" and zoom>0 and active[id].player.volume_db > -58 and wanted.size() < cap and masking.combat < 0.5:
 				active[id].db = -65
 				continue
 			active[id].player.stop()
@@ -336,13 +353,15 @@ func mix(groups: Dictionary, zoom: float) -> void:
 			if p == null:
 				continue
 			p.bus = g.bus
+			p.max_db = -53.0
 			p.stream = bank[g.key]
 			p.volume_db = -55
 			p.pitch_scale = g.pitch
 			p.global_position = g.pos
+			p.reset_physics_interpolation()
 			p.play(rng.randf()*p.stream.get_length()*.85)
 		g.player = p
-		g.db += linear_to_db(maxf(.001,zoom))
+		g.db += linear_to_db(maxf(.001,zoom)) - 3.0 * log(float(counts[g.bus]))
 		active[id] = g
 
 func _process(delta: float) -> void:
@@ -355,6 +374,7 @@ func _process(delta: float) -> void:
 			for p in pool:
 				p.stop()
 			active.clear()
+			activity = 0.0
 			was_paused = true
 		return
 	was_paused = false
@@ -364,16 +384,25 @@ func _process(delta: float) -> void:
 		scan()
 	for g in active.values():
 		var p: AudioStreamPlayer3D = g.player
-		p.volume_db = move_toward(p.volume_db,g.db,dt*(28 if g.bus=="Environment" else 105))
+		var mask: float = get_parent().mix.reduction(g.bus)
+		var rate := 360.0 if mask > 3.0 else (28.0 if g.bus=="Environment" else 105.0)
+		p.volume_db = move_toward(p.volume_db,g.db - mask,dt * rate)
+		p.max_db = player_ceiling(p.volume_db)
 		p.pitch_scale = move_toward(p.pitch_scale,g.pitch,dt*.7)
 		p.global_position = p.global_position.lerp(g.pos,minf(1,dt*9))
 
+
+static func player_ceiling(db: float) -> float:
+	# Sources at the camera focus must still obey the mask at point-blank range.
+	return minf(-8.0, db + 2.0)
 
 func reset() -> void:
 	stop_speech()
 	for p in pool:
 		p.stop()
 	active.clear()
+	activity = 0.0
+	elapsed = 0.0
 	repair_ticks.clear()
 	selected_id = 0
 	priority_until = 0
