@@ -38,6 +38,22 @@ Research sources and precise gameplay rules are in
 [the research and integration report](FACTIONS-RESEARCH-2026-10-02.md).
 The ten portraits are included in the subsequent 0.9.49 local release.
 
+## In development: soldiers who look after themselves, field command, supply lorries, two new match types
+
+- **Soldiers** (scripts/soldiers.gd): troops under fire take cover behind walls, rocks and wrecks; heavy fire pins them
+  (they crouch, move slower and shoot worse); the badly hit fall wounded and comrades drag them clear and treat them;
+  a surrounded, pinned squad may surrender. Prisoners are exchanged when peace is made.
+- **Field command** (scripts/field_command.gd): Ctrl + 1 to 9 makes a group, the number calls it and a second press
+  goes to it; Shift + right-click adds legs to a route; V lays a smoke screen; X falls back by halves, one covering
+  the other; H stops. Vehicles are weakest from behind, and a hit may break a track or wheel until it is repaired.
+- **Supply lorries** (scripts/convoys.gd): at war every town lives on a store of three loads, refilled by lorries that
+  drive the road from the capital. Destroy a rival's for part of its load; three lost in a row cut a town off with
+  its road whole. Right-click your own lorry with troops selected to guard that road. Rivals ambush too.
+- **Defence** (Rules on the New Game screen; scripts/game_modes.gd): time to dig in, then ten growing waves.
+- **Front line** (the same place): seven sectors between you and the nearest rival, taken only in order.
+
+Checks: tools/soldiers-check.gd, field-command-check.gd, convoys-check.gd, game-modes-check.gd.
+
 ## Version 1.0.0 ALPHA: the first build for testers
 
 Everything in the game was tried by an audit tool (a real match, every control pressed, every unit, building, weapon,

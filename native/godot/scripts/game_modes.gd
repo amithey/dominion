@@ -129,7 +129,10 @@ func update(delta: float) -> void:
 	var dt := _t
 	_t = 0.0
 	if w.game_over == "":
-		if not w.diplomacy.defeated(enemy) and not w.diplomacy.at_war(enemy, 0):
+		if w.diplomacy.defeated(enemy):
+			_win("VICTORY", "%s has fallen: the attacks are over." % w.diplomacy.name_of(enemy))
+			return
+		if not w.diplomacy.at_war(enemy, 0):
 			w.diplomacy.declare_war(enemy, 0)   # there is no separate peace in these matches
 		if style == "defence":
 			_defence(dt)
@@ -460,7 +463,6 @@ func _build_panel() -> void:
 	_panel.add_theme_stylebox_override("panel", UI.box(Color(UI.BG, 0.9), Color(UI.GOLD, 0.6), 1, 5, 10.0))
 	_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_panel.offset_top = 58
 	w.hud.add_child(_panel)
 	w.hud.move_child(_panel, 0)   # beneath every window
 	var col := VBoxContainer.new()
@@ -506,6 +508,8 @@ func _refresh() -> void:
 		return
 	if _panel == null or not is_instance_valid(_panel):
 		_build_panel()
+	_panel.offset_top = w.hud._command_row.get_global_rect().end.y + 12.0   # below the row of commands
+	_panel.offset_bottom = _panel.offset_top
 	_title.text = headline()
 	_line.text = detail()
 	if style == "defence":

@@ -51,6 +51,9 @@ func w_config(style: String) -> Dictionary:
 
 func _run() -> void:
 	seed(5)
+	if "frontline" in OS.get_cmdline_user_args():
+		await _frontline()
+		return
 	await open("defence")
 	var m = w.modes
 	ok(m.active() and m.style == "defence", "a defence match starts")
@@ -84,8 +87,11 @@ func _run() -> void:
 	await ticks(20)
 	ok(w.game_over == "victory", "holding through the last wave wins")
 
+	await _frontline()
+
+func _frontline() -> void:
 	await open("frontline")
-	m = w.modes
+	var m = w.modes
 	ok(m.active() and m.sectors.size() == 7, "a front line match has seven sectors")
 	if not m.active():
 		quit(1)
@@ -105,7 +111,7 @@ func _run() -> void:
 	await shot("mode-frontline-taking", m.sectors[3].at, 80.0)
 	await ticks(30 * 20)
 	ok(int(m.sectors[3].owner) == 0 and m.held(0) == 4, "the line moves forward")
-	file = JSON.parse_string(JSON.stringify(w.saves.capture()))
+	var file = JSON.parse_string(JSON.stringify(w.saves.capture()))
 	w.saves.restore(file)
 	m = w.modes
 	ok(m.held(0) == 4 and m.held(m.enemy) == 3, "a save keeps the line")
