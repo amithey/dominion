@@ -1,5 +1,13 @@
 # Working in parallel: Claude and Codex
 
+2026-12-24 Claude (towns that look like cities): every home is now a city block built round a courtyard, in seven regional
+styles and two plans (tools/models/blender/build_homes.py; build_homes_all.py makes all 77 in about 25 seconds). New town.gd
+owns the streets between districts: b.streets has bit 6 = a street runs round this hex and bits 8-13 = shared with the
+neighbour on that side; district.gdshader paints them, half on each hex. Trees, lamps and parked cars are MultiMeshes under
+b.root/Street; moving cars are drawn near the camera only. path_between ends in town.along_streets, which moves a route out of
+the houses onto the street. Night: role glow_window and the glass role light up through set_window_glow_scale, and the lamps and
+their light on the ground follow growing_season.w. Check: tools/town-streets-check.gd; pictures: tools/city-views.gd.
+
 2026-12-24 Claude: nature and surroundings after Defilade. Trees and shrubs rebuilt (tools/models/blender/build_trees.py: crowns of
 leaf-cluster cards, shaders/tree_cards.gdshader) with clusters and a 10 m tall-grass field rendered in Blender
 (build_foliage_textures.py). Terrain: straw and olive meadows, sand ripples, whole snow, two-rut dirt tracks (tracks.gd lines()).

@@ -5,9 +5,9 @@
 //   2 industrial    dark charcoal weathered tarmac/concrete with subtle amber bay line
 //   3 farm          rich dark ploughed soil and green/golden crop rows
 //   4 military      dark olive-khaki tactical tarmac with subtle bay markings
-// Streets run from connected hex edges (6-bit mask, bit k = direction k*60 deg)
-// into a perimeter loop around the central building, joining neighbouring districts
-// into a cohesive dark-asphalt street grid.
+// In a town a street runs round every hex, half of it on either side of the edge, so the streets of neighbours join into one
+// network with the blocks of houses between them (town.gd). `streets`: bit k = a driveway from the edge at k*60 deg to the yard,
+// or a road from outside; bit 6 = this hex has a street round it; bit 8+k = the hex over edge k has the other half of it.
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 
@@ -20,6 +20,7 @@ global uniform float winter;
 global uniform vec4 growing_season;
 uniform float hex_radius = 12.0;
 uniform float core = 5.0;
+uniform float lamp_light = 1.5;    // how bright the street lamps make the ground at night
 instance uniform int style = 0;
 instance uniform int streets = 0;
 instance uniform float seed = 0.0;
@@ -41,10 +42,21 @@ void fragment() {
 	vec2 p = local;
 	float apothem = hex_radius * 0.8660254;
 	float edge = 0.0;
+	float beside = 0.0;      // metres along the nearest edge, from its middle
+	int side = 0;
 	for (int k = 0; k < 6; k++) {
 		float a = float(k) * 1.0471976;
-		edge = max(edge, dot(p, vec2(cos(a), sin(a))));
+		vec2 n = vec2(cos(a), sin(a));
+		float d = dot(p, n);
+		if (d > edge) {
+			edge = d;
+			beside = dot(p, vec2(-n.y, n.x));
+			side = k;
+		}
 	}
+	bool ring = (streets & 64) != 0;
+	bool shared = (streets & (256 << side)) != 0;
+	float in_town = ring ? 1.0 : 0.0;
 	float to_rim = apothem - edge;
 	float rad = length(p);
 	vec2 w = world_pos.xz;
@@ -65,7 +77,7 @@ void fragment() {
 		col = mix(srgb(vec3(0.40, 0.37, 0.33)), srgb(vec3(0.50, 0.46, 0.40)), tone) * mix(0.90, 1.04, luma(stone));
 		col *= mix(0.74, 1.0, joint);
 		float wobble = (noise(w * 0.09 + seed * 2.3) - 0.5) * 1.8;
-		float green = smoothstep(core + 1.4, core + 3.6, rad + wobble) * (1.0 - solid);
+		float green = smoothstep(core + 1.4, core + 3.6, rad + wobble) * (1.0 - solid) * mix(1.0, 0.45 * smoothstep(3.6, 4.2, to_rim), in_town);
 		float mown = step(0.5, fract(dot(w, vec2(0.6, 0.8)) / 3.0));
 		vec3 lawn = meadow * vec3(0.88, 1.02, 0.84) * mix(0.95, 1.05, mown);
 		col = mix(col, lawn, green);
@@ -128,8 +140,10 @@ void fragment() {
 		float a = float(k) * 1.0471976;
 		vec2 n = vec2(cos(a), sin(a));
 		float along = dot(p, n);
-		if (along < 3.6) continue;
-		float fade_in = smoothstep(3.6, 5.0, along);
+		// In a town only yards have a driveway; a road from outside joins the street at the edge.
+		float from = !ring ? 3.6 : ((style == 2 || style == 4) ? 5.2 : apothem - 1.6);
+		if (along < from) continue;
+		float fade_in = ring ? 1.0 : smoothstep(3.6, 5.0, along);
 		float across = abs(dot(p, vec2(-n.y, n.x)));
 		road = max(road, (1.0 - smoothstep(half_w, half_w + 0.14, across)) * fade_in);
 		kerb = max(kerb, (1.0 - smoothstep(half_w + 0.24, half_w + 0.34, across)) * smoothstep(half_w, half_w + 0.14, across) * fade_in);
@@ -141,7 +155,7 @@ void fragment() {
 	if (style == 3) {
 		vec3 track = texture(dirt_tex, w * 0.35).rgb * 0.56;
 		col = mix(col, track, road);
-	} else if (streets != 0) {
+	} else if ((streets & 63) != 0) {
 		vec3 asphalt = srgb(vec3(0.165, 0.17, 0.18)) * mix(0.90, 1.10, grain) * mix(0.94, 1.04, stain);
 		asphalt = mix(asphalt, srgb(vec3(0.52, 0.50, 0.44)), dash * 0.55);
 		col = mix(col, srgb(vec3(0.38, 0.37, 0.34)) * mix(0.92, 1.04, grain), walk * (style == 1 ? 0.72 : 0.50));
@@ -150,8 +164,46 @@ void fragment() {
 		rough = mix(rough, 0.92, road);
 	}
 
+	if (ring) {
+		// The pavement: slabs behind a kerb, up to the house fronts. Then the carriageway, half of it on this hex.
+		float half_road = 1.9;
+		vec2 flag = fract(vec2(beside, to_rim) / vec2(0.9, 0.55));
+		vec3 slabs = srgb(vec3(0.53, 0.51, 0.47)) * mix(0.84, 1.08, luma(stone)) * mix(0.90, 1.06, grain);
+		slabs *= mix(0.80, 1.0, smoothstep(0.0, 0.06, min(flag.x, flag.y)));
+		slabs = mix(slabs, slabs * vec3(1.35, 1.12, 0.80), aridity * 0.5);
+		float paved = 1.0 - smoothstep(3.02, 3.10, to_rim + (style == 1 ? 0.0 : 0.25));
+		col = mix(col, slabs, paved * (1.0 - road));
+		rough = mix(rough, 0.86, paved);
+		float kerb_line = smoothstep(half_road - 0.02, half_road + 0.03, to_rim) * (1.0 - smoothstep(half_road + 0.17, half_road + 0.22, to_rim));
+		col = mix(col, srgb(vec3(0.62, 0.60, 0.56)) * mix(0.9, 1.05, grain), kerb_line * (1.0 - road));
+		float way = 1.0 - smoothstep(half_road - 0.04, half_road, to_rim);
+		vec3 asphalt = srgb(vec3(0.30, 0.30, 0.305)) * mix(0.86, 1.12, grain) * mix(0.86, 1.10, stain);
+		// Wheels polish two bands; repairs are darker squares; drains lie by the kerb.
+		asphalt *= mix(1.0, 1.13, smoothstep(0.30, 0.0, abs(abs(to_rim - 0.95) - 0.42)));
+		vec2 patch_cell = floor(w / vec2(2.7, 1.9));
+		asphalt *= mix(1.0, 0.80, step(0.70, noise(patch_cell * 0.173 + 0.31)) * step(0.45, noise(patch_cell * 0.291)));
+		asphalt *= mix(0.72, 1.0, smoothstep(0.0, 0.35, half_road - to_rim));
+		float white = 0.0;
+		float ends = abs(beside);
+		if (shared) {
+			// (measured from the middle both ways: the other hex counts along the edge the other way round)
+			white = (1.0 - smoothstep(0.07, 0.10, to_rim)) * step(fract(ends / 1.7 + 0.25), 0.5) * step(ends, 3.4);
+			// A crossing before each corner.
+			white = max(white, step(3.95, ends) * step(ends, 4.85) * step(0.46, fract((to_rim + 0.14) / 0.62)) * step(to_rim, half_road - 0.15));
+		}
+		asphalt = mix(asphalt, srgb(vec3(0.74, 0.73, 0.69)), white * mix(0.45, 0.80, grain));
+		// Where the town ends the street has a soft shoulder instead of an other half.
+		float shoulder = shared ? 0.0 : smoothstep(0.55, 0.15, to_rim + (grain - 0.5) * 0.3);
+		way *= 1.0 - shoulder * (1.0 - road);
+		col = mix(col, mix(slabs, meadow, 0.7), shoulder * (1.0 - road));
+		col = mix(col, asphalt, way);
+		rough = mix(rough, 0.88, way);
+		road = max(road, way);
+		walk = max(walk, paved);
+	}
+
 	float open = max(road, walk);
-	if (style == 1) {
+	if (style == 1 && !ring) {
 		float hedge = (1.0 - smoothstep(0.35, 0.58, abs(to_rim - 2.3))) * (1.0 - open);
 		col = mix(col, srgb(vec3(0.13, 0.24, 0.09)) * mix(0.82, 1.18, grain), hedge * 0.92);
 	}
@@ -163,7 +215,7 @@ void fragment() {
 		col = mix(col, srgb(vec3(0.36, 0.36, 0.35)) * mix(0.95, 1.05, grain), kerb_band * (1.0 - open) * 0.8);
 	}
 	// Green boulevard verge around each district lot so adjacent buildings read clearly apart.
-	col = mix(col, meadow * 0.94, smoothstep(2.6, 0.8, to_rim) * (1.0 - open) * (1.0 - solid));
+	col = mix(col, meadow * 0.94, smoothstep(2.6, 0.8, to_rim) * (1.0 - open) * (1.0 - solid) * (1.0 - in_town));
 	if (winter > 0.0) {
 		float drift = smoothstep(0.25, 0.7, grain + winter * 0.6);
 		col = mix(col, vec3(0.70, 0.74, 0.80), winter * drift * (1.0 - road * 0.8) * 0.9);
@@ -171,6 +223,19 @@ void fragment() {
 	float water = growing_season.z*smoothstep(.29,.65,stain+.13*grain);
 	col *= 1.-water*.24;
 	rough = mix(rough,.31,water);
+	if (ring && growing_season.w > 0.01) {
+		// The street lamps of this hex, and those over the way (town.gd: a shared street has its lamps on sides 0 to 2).
+		float lit = 0.0;
+		for (int k = 0; k < 6; k++) {
+			bool ours = k < 3 || (streets & (256 << k)) == 0;
+			float a = float(k) * 1.0471976;
+			vec2 n = vec2(cos(a), sin(a));
+			vec2 head = n * (apothem + (ours ? -1.4 : 1.4)) + vec2(-n.y, n.x) * (ours ? 4.3 : -4.3);
+			float far = distance(p, head) / 3.4;
+			lit += 1.0 / (1.0 + 2.2 * far * far + 4.0 * far * far * far * far);
+		}
+		EMISSION = col * vec3(1.0, 0.70, 0.38) * min(lit, 1.3) * growing_season.w * lamp_light;
+	}
 	ALBEDO = col;
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	ROUGHNESS = rough;

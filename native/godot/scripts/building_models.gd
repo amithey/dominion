@@ -35,11 +35,12 @@ const BLEND_ROLES := {
 	"gold": ["", 1.0, 0.34, 0.85, Color(0.88, 0.68, 0.22), 0.0],
 	"cladding": ["concrete_smooth", 4.0, 0.68, 0.18, Color(0.76, 0.78, 0.81), 0.0],
 	"glass": ["", 1.0, 0.08, 0.12, Color(0.15, 0.24, 0.31), 0.0],
+	"glow_window": ["", 1.0, 0.10, 0.12, Color(0.068, 0.086, 0.105), 0.0],   # glass by day, a lit room at night (set_window_glow_scale)
 	"glow_cyan": ["", 1.0, 1.0, 0.0, Color(0.75, 0.92, 1.0), 1.9],
 	"glow_dim": ["", 1.0, 1.0, 0.0, Color(0.45, 0.75, 1.0), 0.9],
 	"pavers": ["concrete_pavers", 2.0, 0.90, 0.0, Color(0.58, 0.55, 0.50), 0.0],
 	"paint": ["", 1.0, 0.48, 0.22, Color(0.90, 0.90, 0.90), 0.0],
-	"leaf": ["", 1.0, 0.94, 0.0, Color(0.56, 0.62, 0.52), 0.0],
+	"leaf": ["grass_dry", 0.7, 0.96, 0.0, Color(1.10, 1.30, 0.95), 0.0],
 	"solar": ["", 1.0, 0.22, 0.55, Color(0.07, 0.12, 0.20), 0.0],
 }
 static var _cache := {}
@@ -72,19 +73,49 @@ static func blend_material(role: String, tint := Color.WHITE) -> Material:
 		m.emission_enabled = true
 		m.emission = def[4]
 		m.emission_energy_multiplier = float(def[5])
+	if role == "glow_window":
+		m.emission_enabled = true
+		m.emission = Color(1.0, 0.72, 0.38)
+		m.emission_energy_multiplier = _window_glow
+	if role == "glass":
+		# Offices, schools, halls: at night some of the rooms behind their glass are lit (the UVs are in metres: a cell is a room).
+		m.emission_enabled = true
+		m.emission = Color(1.0, 0.80, 0.52)
+		m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+		m.emission_texture = _rooms()
+		m.emission_energy_multiplier = _window_glow * 0.8
+		m.uv1_scale = Vector3(1.0 / (ROOMS * 1.9), 1.0 / (ROOMS * 2.8), 1.0)
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	if role == "banner":
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_cache[key] = m
 	return m
 
+const ROOMS := 16
+static func _rooms() -> ImageTexture:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 311
+	var image := Image.create(ROOMS, ROOMS, false, Image.FORMAT_RGB8)
+	for x in range(ROOMS):
+		for y in range(ROOMS):
+			var light := rng.randf_range(0.55, 1.0) if rng.randf() < 0.38 else 0.0
+			image.set_pixel(x, y, Color(light, light * rng.randf_range(0.92, 1.0), light * rng.randf_range(0.8, 1.15)))
+	return ImageTexture.create_from_image(image)
+
 const PROP_NO_SHADOW_ROLES := [
-	"paint", "dark", "glow_warm", "glow_red", "glow_green", "glow_cyan", "glow_dim",
+	"paint", "dark", "glow_window", "glow_warm", "glow_red", "glow_green", "glow_cyan", "glow_dim",
 	"hazard", "sandbag", "banner", "glass", "pavers", "turf", "earth", "gravel", "asphalt", "solar",
 ]
 const DETAIL_CULL_ROLES := ["glow_warm", "glow_red", "glow_green", "glow_cyan", "glow_dim", "hazard", "sandbag", "banner"]
 
 ## Dynamic window glow multiplier controlled by ambience.gd (1.0 in daylight, up to 2.6 at dusk/winter/crisis).
+static var _window_glow := 0.0
 static func set_window_glow_scale(scale: float) -> void:
+	_window_glow = maxf(scale - 1.0, 0.0) * 1.1
+	if _cache.get("b:glow_window") is StandardMaterial3D:
+		_cache["b:glow_window"].emission_energy_multiplier = _window_glow
+	if _cache.get("b:glass") is StandardMaterial3D:
+		_cache["b:glass"].emission_energy_multiplier = _window_glow * 0.8
 	for r in ["glow_warm", "glow_cyan", "glow_dim"]:
 		var k: String = "b:" + r
 		if _cache.has(k) and _cache[k] is StandardMaterial3D:
