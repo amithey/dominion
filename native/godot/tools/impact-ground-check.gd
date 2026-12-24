@@ -47,29 +47,31 @@ func run() -> void:
 	world.add_child(debris)
 	debris.set_physics_process(false)
 	debris._rng.seed = 7
-	for key in [&"soil", &"masonry", &"armour"]:
-		var i := debris.alive()
-		debris.scatter(Vector3.ZERO, 1, 1, 0.6, Color.WHITE, 0.5, key)
-		debris._pos[i] = Vector3(0, 0.2, 0)
-		debris._vel[i] = Vector3(12, -1, 0)
+	debris.scatter(Vector3.ZERO, 6, 1, 0.6, Color.WHITE, 0.5, &"armour")
+	check(debris.alive() == 6, "a scatter throws as many as it is asked for")
+	debris.clear()
+	var slots := []
+	for response in [debris.SOIL, debris.MASONRY, debris.ARMOUR]:
+		slots.append(debris.launch(0, Vector3(0, 0.2, 0), Vector3(12, -1, 0), 0.6, Color.WHITE, {"response": response}))
 	debris._physics_process(0.05)
 	var normal := world.normal_at(0,0)
 	var rebounds := []
-	for i in range(3):
+	for i in slots:
 		var p := debris._pos[i]
 		check(p.y >= world.height_at(p.x,p.z), "uphill contact %d" % i)
 		rebounds.append(debris._vel[i].dot(normal))
 	check(rebounds[2] > rebounds[1] and rebounds[1] > rebounds[0] and rebounds[0] > 0, "metal rebounds farther than masonry and earth")
-	debris.scatter(Vector3(-10,-2,0), 1, 0, 0.5, Color.WHITE)
-	debris._pos[3] = Vector3(-10,-2,0)
+	var sunk := debris.launch(1, Vector3(-10,-2,0), Vector3.ZERO, 0.5, Color.WHITE)
 	for i in 60:
 		debris._physics_process(1.0/60)
-	check(debris._pos[3].y < -2.0, "water absorbs fragments")
-	debris.scatter(Vector3(9,6,0), debris.POOL + 5, 4, 0.3, Color.WHITE)
+	check(debris._pos[sunk].y < -2.0, "water absorbs fragments")
+	for shape in range(debris.SHAPES.size()):
+		for i in range(debris.PER_SHAPE + 5):
+			debris.launch(shape, Vector3(9,6,0), Vector3(1, 4, 0), 0.3, Color.WHITE)
 	check(debris.alive() == debris.POOL, "bounded fragment pool")
 	for i in 450:
 		debris._physics_process(1.0/30)
-	check(debris.alive() == 0 and debris.multimesh.visible_instance_count == 0, "sleeping pieces fade and release slots")
+	check(debris.alive() == 0 and debris._fields.all(func(f): return f.visible_instance_count == 0), "sleeping pieces fade and release slots")
 	world.free()
 	print("IMPACT_GROUND ", "FAIL" if failed else "PASS")
 	quit(1 if failed else 0)

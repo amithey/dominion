@@ -257,6 +257,8 @@ func _set_blackout(b: Dictionary, state: bool) -> void:
 					var orig: Material = preload("res://scripts/building_models.gd").blend_material(role, owner_col)
 					var stg := int(b.get("damage_stage", 0))
 					mi.set_surface_override_material(s, preload("res://scripts/building_fires.gd")._damaged_material(orig, stg) if stg > 0 else orig)
+	if w.get("wounds") != null and not b.get("dead", false):
+		w.wounds.redress(b)   # (the wounded walls keep their holes)
 
 # ---------------------------------------------------------------- physical emergency vehicles (1A)
 

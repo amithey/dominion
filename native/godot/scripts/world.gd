@@ -231,6 +231,7 @@ var research: Node        # research.gd: discoveries in stages, tracks, eras
 var portraits: Node       # portraits.gd: pictures of every unit and building for the interface
 var health_overlay: Control  # hud.gd's health bars, for the feature probe
 var homefront: Node3D = null    # homefront.gd: fire engines, ambulances, the power grid and casualties
+var wounds: Node3D = null       # building_wounds.gd: holes where a building was hit, the pieces that fall, its collapse
 var battle_scars: Node3D = null # battle_scars.gd: craters that fade from the hillsides
 var map_lenses: Control = null  # map_lenses.gd: the strategic overlays (F2 supply, F3 air defence, F4 emergency)
 var traffic_ctrl: Node = null   # route_traffic.gd: ambient road, rail and shipping traffic
@@ -2755,6 +2756,9 @@ func start_match(difficulty: String) -> void:
 	if battle_scars == null:
 		battle_scars = preload("res://scripts/battle_scars.gd").new(self)
 		add_child(battle_scars)
+	if wounds == null:
+		wounds = preload("res://scripts/building_wounds.gd").new(self)
+		add_child(wounds)
 	if fortifications != null:
 		fortifications.import_state([])
 	else:
@@ -2855,6 +2859,10 @@ func clear_match() -> void:
 		wmd.restore({})
 	if battle_scars != null and battle_scars.has_method("clear"):
 		battle_scars.clear()
+	if wounds != null:
+		wounds.clear()
+	if effects != null and effects.debris != null:
+		effects.debris.clear()
 	if ai != null:
 		ai._hq_cache.clear()
 	naval_navigation = null
@@ -5958,6 +5966,8 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 	var dir := Basis(Vector3.UP, unit.heading) * Vector3.BACK
 	var from: Vector3 = unit.node.position + dir * 1.5 + Vector3.UP * (1.6 if not unit.get("fly", false) else -0.8)
 	var dmg: float = unit.dmg * (2.5 if unit.get("fly",false) else 1.0)
+	if wounds != null and enemy.get("is_building", false) and weapon in ["missile", "rocket", "atgm", "fpv", "kamikaze", "guided"]:
+		target = wounds.aim(enemy, from)   # a round that flies straight at a building meets its wall
 	# Guided missiles, rockets and kamikaze drones can be blown up short of an
 	# armoured vehicle by its active protection (modern_warfare.gd).
 	if weapon in ["missile", "rocket", "atgm", "fpv", "kamikaze"] and Modern.aps_stops(self, enemy):
@@ -6044,7 +6054,7 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 		"railgun":
 			# A Mach 6.5 slug: a flash, a streak and a hit almost at once.
 			var muzzle: Vector3 = (unit.turret.global_position if unit.turret != null else unit.node.position) + Vector3.UP * 0.6
-			effects.muzzle_flash(muzzle, true)
+			effects.muzzle_flash(muzzle, true, target - muzzle)
 			effects.shell(muzzle, target, func(at): Firepower.detonate(self, unit, "railgun", at, dmg))
 		"thermobaric":
 			# A ripple of rockets, each a fuel-air blast over a wide area (they land close together: a salvo
@@ -6089,7 +6099,7 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 		"shell_arc":
 			var landing := target + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)) * spread
 			landing.y = maxf(height_at(landing.x, landing.z), float(map.seaLevel))
-			effects.muzzle_flash(unit.turret.global_position + dir * float(unit.get("muzzle", 4.0)) if unit.turret else from, true)
+			effects.muzzle_flash(unit.turret.global_position + dir * float(unit.get("muzzle", 4.0)) if unit.turret else from, true, dir + Vector3.UP * 0.8)
 			effects.projectile("shell_arc", from + Vector3.UP * 1.5, landing, func(at): Firepower.detonate(self, unit, "shell_arc", at, dmg))
 		"rocket_salvo":
 			for i in range(6):
@@ -6127,16 +6137,18 @@ func _fire_gun(unit: Dictionary, enemy: Dictionary) -> void:
 		var toward: Vector3 = (unit.node.position - enemy.node.position)
 		toward.y = 0
 		aim += toward.normalized() * enemy.footprint * 0.4
+		if wounds != null and enemy.get("built", false):
+			aim = wounds.aim(enemy, unit.node.position + Vector3.UP * 1.6)   # the very wall it would meet
 	if unit.get("fly", false) or (unit.get("naval", false) and unit.turret == null):
 		# Rockets and cannon from aircraft; torpedoes and missiles from boats.
 		var dir := Basis(Vector3.UP, unit.heading) * Vector3.BACK
 		var muzzle: Vector3 = unit.node.position + dir * 2.5 + Vector3.DOWN * (0.6 if unit.fly else 0.0)
-		effects.muzzle_flash(muzzle, false)
+		effects.muzzle_flash(muzzle, false, aim - muzzle)
 		effects.shell(muzzle, aim + Vector3(randf_range(-0.8, 0.8), 0, randf_range(-0.8, 0.8)), func(at: Vector3): shell_hit(unit, at))
 	elif unit.vehicle:
 		var dir := Basis(Vector3.UP, unit.heading + unit.turret_yaw) * Vector3.BACK
 		var muzzle: Vector3 = (unit.turret.global_position if unit.turret != null else unit.node.global_position + Vector3.UP * 1.6) + dir * (2.4 if unit.get("naval", false) else float(unit.get("muzzle", 4.2))) + Vector3.UP * 0.4
-		effects.muzzle_flash(muzzle, true)
+		effects.muzzle_flash(muzzle, true, aim - muzzle)
 		Motion.recoil(unit, 1.4 if unit.key in ["tank", "artillery"] else 0.7)
 		unit["gun_kick"] = 1.0
 		# Long shots and moving targets miss more often; point-blank shots rarely do.
@@ -6151,7 +6163,7 @@ func _fire_gun(unit: Dictionary, enemy: Dictionary) -> void:
 	else:
 		var dir := Basis(Vector3.UP, unit.heading) * Vector3.BACK
 		var muzzle: Vector3 = unit.node.position + Vector3.UP * 1.45 + dir * 0.75
-		effects.muzzle_flash(muzzle, false)
+		effects.muzzle_flash(muzzle, false, aim - muzzle)
 		# Rifle fire: accurate close in, poor at the edge of range or at a running man.
 		var reach := clampf(gap_to(unit, enemy) / maxf(unit.range, 1.0), 0.0, 1.0)
 		var hit := randf() < (0.55 if enemy.vehicle else 0.7) * lerpf(1.1, 0.6, reach) * (0.75 if enemy.get("moving", false) else 1.0) * float(unit.get("accuracy", 1.0))
@@ -6163,7 +6175,11 @@ func _fire_gun(unit: Dictionary, enemy: Dictionary) -> void:
 		effects.impact(end)
 		if hit:
 			unit["munition"] = "bullet"
+			unit["hit_at"] = end
+			unit["hit_dir"] = end - muzzle
 			damage(enemy, unit.dmg * effectiveness(unit, enemy), unit)
+			unit.erase("hit_at")
+			unit.erase("hit_dir")
 
 # A shell explodes where it lands and hurts everything close by.
 func shell_hit(shooter: Dictionary, at: Vector3) -> void:
@@ -6204,6 +6220,8 @@ func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 		unit.last_hit = game_time
 	if unit.get("is_building", false):
 		if amount > 0 and unit.hp > 0:
+			if wounds != null:
+				wounds.strike(unit, amount, source)   # the hole, and what falls from it
 			BuildingFires.on_damaged(self, unit, amount, source)
 			show_building_damage(unit)
 			if homefront != null:
@@ -6365,7 +6383,7 @@ func destroy_building(b: Dictionary) -> void:
 	UrbanGarrison.evacuate(self, b, true)   # the squads inside get out of the ruin
 	if homefront != null:
 		homefront.on_building_destroyed(b)
-	for aux_name in ["FireVisual", "DamageVisual"]:
+	for aux_name in ["FireVisual", "DamageVisual", "WoundLips"]:
 		var aux: Node = b.root.get_node_or_null(aux_name)
 		if aux != null:
 			b.root.remove_child(aux)
@@ -6387,19 +6405,27 @@ func destroy_building(b: Dictionary) -> void:
 	b.queue.clear()
 	b.queue_costs = []
 	var at: Vector3 = b.root.position
-	effects.explosion(at + Vector3.UP * 3.0, 4.0, true)
+	if b.key in ["oilRefinery", "ammoDepot", "powerPlant", "nuclearReactor", "missileSilo", "extractor", "offshoreRig"]:
+		effects.explosion(at + Vector3.UP * 1.0, 4.0, true, false)   # what it held goes up with it
+	else:
+		effects.blast("shell", at + Vector3.UP * 2.0, 2.0, {"on_ground": true, "crater": false})
 	effects.burn(at, 40.0)
 	logistics.damage_at(at, b.footprint * 0.7, 260.0)
 	if not charred:
 		charred = matte(Color("1b1916"), 1.0)
+	var standing: Array = wounds.walls(b) if wounds != null and b.built else []
 	for mesh_instance in b.model.find_children("*", "MeshInstance3D", true, false):
-		mesh_instance.material_override = charred
-	if b.model is MeshInstance3D:
-		b.model.material_override = charred
-	# The structure comes apart: masonry and beams are thrown and rain down.
-	effects.debris.scatter(at + Vector3.UP * 3.0, 22, 13.0, 0.9, Color(0.36, 0.33, 0.3), 0.6, &"masonry")
-	b.model.scale.y *= 0.28
-	b.model.rotation.z = randf_range(-0.08, 0.08)
+		if not mesh_instance in standing:
+			mesh_instance.material_override = charred
+	if standing.is_empty():
+		if b.model is MeshInstance3D:
+			b.model.material_override = charred
+		# The structure comes apart: masonry and beams are thrown and rain down.
+		effects.debris.scatter(at + Vector3.UP * 3.0, 22, 13.0, 0.9, Color(0.36, 0.33, 0.3), 0.6, &"masonry")
+		b.model.scale.y *= 0.28
+		b.model.rotation.z = randf_range(-0.08, 0.08)
+	else:
+		wounds.collapse(b)   # it comes down from the top, over a couple of seconds, into a heap of rubble
 	if b.has("pad"):
 		refresh_streets()
 	if AirOperations.is_base(b):

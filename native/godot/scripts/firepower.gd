@@ -104,6 +104,8 @@ const WARHEADS := {
 	"bio": {"look": "aerosol", "crater": false}, "anthrax": {"look": "aerosol", "crater": false},
 	"riot": {"look": "aerosol", "crater": false}, "incapacitant": {"look": "aerosol", "crater": false},
 }
+## Rounds that come down on their target from above.
+const PLUNGING := ["shell_arc", "mortar", "rocket_salvo", "thermobaric", "rockets"]
 const Blasts := preload("res://scripts/blasts.gd")   # LOOKS: how each burst looks
 const Conv := preload("res://scripts/conventional_missiles.gd")   # EMITTERS: the radars an anti-radiation warhead finds
 
@@ -187,22 +189,41 @@ static func detonate(w: Node, shooter: Dictionary, munition: String, at: Vector3
 	var height: float = at.y - ground
 	var on_ground: bool = height < 1.5
 	var radius: float = p.radius
+	var met = null   # the building it burst on
 	if float(p.fx) > 0.0:
 		# The burst looks like what made it (blasts.gd); spall and fragments are thrown back the way the round came.
 		var dir := Vector3.ZERO
 		var from = shooter.get("node")
 		if is_instance_valid(from) and from is Node3D:
 			dir = at - (from as Node3D).global_position
-		w.effects.blast(str(p.look), at, float(p.fx), {"on_ground": on_ground, "crater": bool(p.crater) and not bool(p.airburst), "dir": dir})
+		if munition in PLUNGING:
+			dir = Vector3(dir.x, 0.0, dir.z).normalized() * 0.7 + Vector3.DOWN
+		# A round that meets a building bursts on its wall or roof, where it struck, and opens it there (building_wounds.gd).
+		var show := at
+		shooter["hit_at"] = at
+		shooter["hit_dir"] = dir
+		if w.get("wounds") != null and not bool(p.airburst):
+			for b in w.buildings:
+				if not b.dead and b.built and w.hostile(int(shooter.owner), b.owner) and w.wounds.holds(b, at):
+					met = b
+					var wall: Dictionary = w.wounds.struck(b, at, dir)
+					if not wall.is_empty():
+						show = wall.at + wall.normal * 0.6
+						shooter["hit_at"] = wall.at
+						if show.y - ground > 1.5:
+							on_ground = false
+					break
+		w.effects.blast(str(p.look), show, float(p.fx), {"on_ground": on_ground, "crater": bool(p.crater) and not bool(p.airburst), "dir": dir})
 	# Roads and rails: only a burst at or near the ground reaches them.
 	if float(p.roads) > 0.0 and radius > 0.0 and height < 4.0 and not bool(p.airburst):
 		w.logistics.damage_at(at, float(p.road_reach) if float(p.road_reach) > 0.0 else radius, dmg * float(p.roads))
 	if radius <= 0.0:
+		_forget(shooter)
 		return
 	var owner: int = int(shooter.owner)
 	var reach: float = radius * float(p.structures)
 	for b in w.buildings:
-		if not b.dead and w.hostile(owner, b.owner) and Vector2(b.root.position.x - at.x, b.root.position.z - at.z).length() < b.footprint * 0.62 + reach:
+		if not b.dead and w.hostile(owner, b.owner) and (is_same(b, met) or Vector2(b.root.position.x - at.x, b.root.position.z - at.z).length() < b.footprint * 0.62 + reach):
 			w.damage(b, dmg * w.effectiveness(shooter, b), shooter)
 	if w.get("fortifications") != null and w.fortifications != null:
 		w.fortifications.splash(at, radius, dmg)
@@ -222,6 +243,12 @@ static func detonate(w: Node, shooter: Dictionary, munition: String, at: Vector3
 		elif other.get("garrison_building") == null and w.target_class(other) == "infantry":
 			# Fragments fly past the blast: they find men in the open, not armour and not troops behind walls.
 			w.damage(other, dmg * w.effectiveness(shooter, other) * float(p.frag_share) * (1.0 - (d - radius) / maxf(frag_reach - radius, 0.01) * 0.6), shooter)
+	_forget(shooter)
+
+## Where this burst was is of no use to the next thing the shooter does.
+static func _forget(shooter: Dictionary) -> void:
+	shooter.erase("hit_at")
+	shooter.erase("hit_dir")
 
 static func has_warhead(special: String) -> bool:
 	return WARHEADS.has(special) or _extra_warheads.has(special)
@@ -281,7 +308,8 @@ static func strategic(w: Node, key: String, def: Dictionary, at: Vector3, owner:
 	# How it looks is the warhead's (blasts.gd): the nuclear look brings the mushroom cloud.
 	w.effects.blast(str(p.look), at + Vector3.UP, minf(radius, 60.0) * float(p.fx), {"on_ground": true, "radius": radius, "crater": bool(p.crater)})
 	w.logistics.damage_at(at, radius * float(p.road_reach), dmg, nuclear)
-	var source := {"owner": owner, "dead": true, "key": "missile", "missile_key": key, "special": special, "nuclear": nuclear, "pierce": bool(p.pierce)}
+	var source := {"owner": owner, "dead": true, "key": "missile", "missile_key": key, "special": special, "nuclear": nuclear, "pierce": bool(p.pierce),
+		"hit_at": at + Vector3.UP * 2.0, "hit_dir": Vector3.DOWN}   # (a building beside the burst is struck on the side that faces it: building_wounds.gd)
 	var hit := []
 	var edge: float = p.edge
 	var shock: float = p.shock

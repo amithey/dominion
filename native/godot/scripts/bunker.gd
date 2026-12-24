@@ -42,7 +42,7 @@ static func update(w: Node, delta: float) -> void:
 		b.mg_reload = RELOAD
 		var from: Vector3 = b.root.position + Vector3.UP * 1.4
 		var to: Vector3 = enemy.node.position + Vector3.UP * 0.9
-		w.effects.muzzle_flash(from + (to - from).normalized() * 2.5, false)
+		w.effects.muzzle_flash(from + (to - from).normalized() * 2.5, false, to - from)
 		w.effects.tracer(from, to)
 		w.damage(enemy, DAMAGE * float(VERSUS.get(w.target_class(enemy), 0.5)), b)
 

@@ -98,7 +98,17 @@ func run() -> void:
 	check(ragged >= 8, "with a torn rim, not a smooth disc (%d of 32 steps change)" % ragged)
 	check(E.cloud_texture() == cloud, "one cloud texture, shared")
 	var smoke_tex = w.effects._smoke_mesh.material.albedo_texture
-	check(smoke_tex == cloud and w.effects._dirt_mesh.material.albedo_texture == cloud, "battle smoke and dust use it")
+	check(smoke_tex == E.PUFFS and w.effects.blasts._dust_mesh.material.albedo_texture == E.PUFFS, "battle smoke and dust use the sixteen rendered puffs")
+	check(w.effects._dirt_mesh is BoxMesh, "thrown earth flies as solid clods, not as puffs")
+	var puffs: Image = E.PUFFS.get_image()
+	if puffs.is_compressed(): puffs.decompress()
+	var cell := puffs.get_width() / 4
+	var bad := 0
+	for i in range(16):
+		var o := Vector2i(i % 4, i / 4) * cell
+		if puffs.get_pixelv(o + Vector2i(cell / 2, cell / 2)).a < 0.4 or puffs.get_pixelv(o + Vector2i(2, 2)).a > 0.02 or puffs.get_pixelv(o + Vector2i(cell - 3, cell - 3)).a > 0.02:
+			bad += 1
+	check(bad == 0, "every puff is dense at the heart and gone at its cell's edge (%d are not)" % bad)
 	var src := FileAccess.get_file_as_string("res://scripts/health_overlay.gd")
 	check(src.contains("_bar(ent, eye, screen_rect, 3.0, 40.0, 5.0)"), "a unit's health bar is slimmer than a building's")
 

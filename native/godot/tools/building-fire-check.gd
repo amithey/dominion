@@ -68,7 +68,7 @@ func run() -> void:
 
 	# Heavy non-incendiary damage -> critical damage state 2
 	w.damage(house1, house1.max_hp * 0.42, {"owner": 1, "key": "soldier", "dead": true})
-	check(int(house1.get("damage_stage", 0)) == 2 and house1.model.scale.y < orig_scale_y * 0.90, "heavy damage transitions house to critical damage_stage 2")
+	check(int(house1.get("damage_stage", 0)) == 2 and house1.model.scale.y < orig_scale_y * 0.98 and house1.get("wounds", []).size() >= 2, "heavy damage transitions house to critical damage_stage 2, with holes in its walls and a corner of its roof gone")
 
 	# Paid repair restores HP and reverses visual state back to 0
 	house1.last_hit = -100.0
