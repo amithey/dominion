@@ -341,8 +341,9 @@ func _confirmed(b: Button, label: String) -> bool:
 		return true
 	b.set_meta("armed", Time.get_ticks_msec())
 	b.text = "  Click again: unsaved progress is lost"
+	var id := b.get_instance_id()   # not the button itself: a menu closed in the meantime frees it, and the engine reports that as an error
 	get_tree().create_timer(4.0, true).timeout.connect(func():
-		if is_instance_valid(b): b.text = "  " + label)
+		if is_instance_id_valid(id): instance_from_id(id).text = "  " + label)
 	return false
 
 func save_campaign() -> void:
