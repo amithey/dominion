@@ -166,7 +166,11 @@ var politics: RefCounted = null   # home_politics.gd: blocs, ministers, laws, bu
 var standoffs: RefCounted = null  # standoffs.gd: crises, peace terms, influence, credibility
 var rings: RefCounted = null      # spy_rings.gd: sources, staged operations, evidence, double agents
 ## The systems of the theatre and world levels, in the order they are made, saved and restored.
-const LEVEL_SYSTEMS := {"politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings"}
+const LEVEL_SYSTEMS := {"quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command"}
+var reach: RefCounted = null     # projection.gd: divisions by sea and air, bases abroad, blockades
+var joint: RefCounted = null     # joint_command.gd: an ally's troops under your orders
+var line_draw := {}   # a line being drawn with the right button: {men, from, to, screen, on}
+var quarters: RefCounted = null   # close_quarters.gd: walls by side and floor, rounds, a unit led by hand, facing lines
 var drills: RefCounted = null     # combat_drills.gd: squad drills, positions, fire orders, broken parts, retreat
 var soldiers: RefCounted = null   # soldiers.gd: cover, suppression, the wounded, prisoners
 var fortifications: RefCounted = null   # fortifications.gd: infantry-dug trenches & field dugouts
@@ -2262,6 +2266,9 @@ func _physics_process(delta: float) -> void:
 				aim = wrapf(atan2(d.x, d.z) - unit.heading, -PI, PI)
 			else:
 				aim = 0.0 if unit.moving else sin(now * 0.25 + unit.phase) * 0.9
+				if unit.has("led") and quarters.aim_at != Vector3.INF:
+					var point: Vector3 = quarters.aim_at - unit.node.position   # led by hand: the gun follows the mouse
+					aim = wrapf(atan2(point.x, point.z) - unit.heading, -PI, PI)
 			unit.turret_yaw = lerp_angle(unit.turret_yaw, aim, minf(1.0, delta * (2.2 if unit.enemy != null else 0.8)))
 			unit.turret.basis = Basis(unit.turret.get_meta("axis"), unit.turret_yaw)
 			if unit.get("turret_lod1") != null:
@@ -2334,7 +2341,7 @@ func _physics_process(delta: float) -> void:
 			gap.y = 0
 			# Close in to a firing position of its own (tactics.gd), not onto the
 			# enemy itself; once there, hold until the enemy draws clear of range.
-			if gap_to(unit, unit.enemy) > unit.range * TacticsTerrain.range_mult(self, unit) * (1.03 if unit.get("holding", false) else 0.99):
+			if gap_to(unit, unit.enemy) > unit.range * TacticsTerrain.range_mult(self, unit) * (1.03 if unit.get("holding", false) else 0.99) and not unit.has("led"):
 				if thinks(unit) or not unit.has("spot"):
 					unit.spot = Tactics.firing_spot(self, unit, unit.enemy)
 				goal = unit.spot
@@ -2979,6 +2986,11 @@ func clear_match() -> void:
 		wmd.restore({})
 	if battle_scars != null and battle_scars.has_method("clear"):
 		battle_scars.clear()
+	if quarters != null:
+		quarters.clear()
+	if reach != null:
+		reach.clear()
+	line_draw = {}
 	if wounds != null:
 		wounds.clear()
 	if effects != null and effects.debris != null:
@@ -6023,7 +6035,7 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 		set_stance(unit)
 	# Units on a plain move order ignore the enemy; idle or attack-moving units engage.
 	# They look as far as their weapon reaches (artillery outranges its own eyes otherwise).
-	if unit.enemy == null and unit.search <= 0.0:
+	if unit.enemy == null and unit.search <= 0.0 and not unit.has("led"):
 		unit.search = 0.35
 		if unit.target == null or unit.attack_move or unit.key in ["aaVehicle", "samLauncher", "shortRangeSAM", "manpads", "laserAD", "irisT"]:
 			unit.enemy = Tactics.pick_target(self, unit, maxf(unit.aggro, unit.range * TacticsTerrain.range_mult(self, unit)))
@@ -6065,7 +6077,7 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 		if soldiers != null:
 			unit.reload *= soldiers.reload_mult(unit)
 		if drills != null:
-			unit.reload *= drills.reload_mult(unit)
+			unit.reload *= drills.reload_mult(unit) * (quarters.reload_mult(unit) if quarters != null else 1.0)
 		unit.last_fire = game_time
 		shots_fired += 1
 	else:
@@ -6119,6 +6131,7 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 	var dmg: float = unit.dmg * (2.5 if unit.get("fly",false) else 1.0)
 	if wounds != null and enemy.get("is_building", false) and weapon in ["missile", "rocket", "atgm", "fpv", "kamikaze", "guided"]:
 		target = wounds.aim(enemy, from)   # a round that flies straight at a building meets its wall
+		if quarters != null: target = quarters.wall_aim(unit, enemy, target)   # or the piece of it that was pointed out
 	# Guided missiles, rockets and kamikaze drones can be blown up short of an
 	# armoured vehicle by its active protection (modern_warfare.gd).
 	if weapon in ["missile", "rocket", "atgm", "fpv", "kamikaze"] and Modern.aps_stops(self, enemy):
@@ -6294,6 +6307,7 @@ func _fire_gun(unit: Dictionary, enemy: Dictionary) -> void:
 		aim += toward.normalized() * enemy.footprint * 0.4
 		if wounds != null and enemy.get("built", false):
 			aim = wounds.aim(enemy, unit.node.position + Vector3.UP * 1.6)   # the very wall it would meet
+			if quarters != null: aim = quarters.wall_aim(unit, enemy, aim)
 	if unit.get("fly", false) or (unit.get("naval", false) and unit.turret == null):
 		# Rockets and cannon from aircraft; torpedoes and missiles from boats.
 		var dir := Basis(Vector3.UP, unit.heading) * Vector3.BACK
@@ -6367,13 +6381,15 @@ func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 		amount *= directorate.damage_mult(source, unit)  # AI: autonomy, the fusion cell, targeting and undersea sensing
 	amount *= WarTools.damage_mult(self, source, unit)  # radars, airborne warning, jamming, submarine hunters
 	if unit.get("garrison_building") != null and not source.get("pierce", false):
-		amount *= UrbanGarrison.COVER_MULT   # fortified in a building
+		amount *= quarters.wall_cover(unit, source) if quarters != null else UrbanGarrison.COVER_MULT   # fortified in a building
 	amount *= TacticsTerrain.damage_mult(self, source, unit)   # firing down from the high ground
 	if soldiers != null:
 		amount *= soldiers.taken_mult(unit, source)   # behind cover, flat on the ground
 		if drills != null:
 			amount *= drills.damage_mult(source) * drills.taken_mult(unit, source)   # an ambush, a road, a speciality
 		amount *= field_command.facing_mult(unit, source)   # a tank's front, flank or rear
+		if quarters != null:
+			amount *= quarters.round_mult(source, unit) * quarters.damage_mult(source)   # the round that was loaded
 	if divisions != null and source.has("key"):
 		amount *= divisions.damage_mult(source) * divisions.taken_mult(unit)   # a prepared attack, an exhausted division, a dug-in one
 	unit["hit_by"] = str(source.get("munition", ""))
@@ -6955,6 +6971,8 @@ func _process(delta: float) -> void:
 func pan_camera(delta: float) -> void:
 	if hud != null and hud.modal_input_active():
 		return
+	if quarters != null and quarters.lead != null:
+		return   # the keys drive the unit, and the view goes with it
 	if get_viewport().gui_get_focus_owner() is LineEdit:
 		return
 	if hud != null and hud.get("_diplomatic_contact_screen") != null and hud._diplomatic_contact_screen.visible:
@@ -7217,7 +7235,14 @@ func _unhandled_input(event: InputEvent) -> void:
 					select_building(null)
 				for unit in units:
 					unit.ring.visible = unit.selected
+		elif event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed:
+			if not line_draw.is_empty() and line_draw.on and quarters != null:
+				var line := line_draw
+				var men: Array = line.men.filter(func(u): return not u.dead and u.owner == 0)
+				passage.check_order(men, (line.from + line.to) * 0.5, func(): quarters.order_line(men, line.from, line.to))
+			line_draw = {}
 		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			line_draw = {}
 			if order_mode!="":
 				order_mode = ""
 				def_line_start = null
@@ -7275,10 +7300,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				if valid_attackers.is_empty() and preload("res://scripts/war_tools.gd").is_submarine(target) and not selected.is_empty() and hud != null:
 					hud.notice("Only anti-submarine units (ASW Frigate, Destroyer, Maritime Patrol, Naval Helicopter, or Submarines) can attack submerged submarines.")
 				selected = valid_attackers
+				var clicked_at: Vector2 = event.position
 				if not selected.is_empty():
 					engagement.authorize(target.owner,func():
 						if not target.dead:
-							order_attack(selected.filter(func(u):return not u.dead),target))
+							order_attack(selected.filter(func(u):return not u.dead),target)
+							if target.get("is_building", false) and hud.zoom_ui.level == 0:
+								var piece: Dictionary = quarters.wall_under(target, clicked_at)
+								if not piece.is_empty(): quarters.aim_wall(selected, target, piece))   # that side, that floor
 			elif target == null and convoys != null and convoys.under(event.position) != null and convoys.order_escort(selected, convoys.under(event.position)) > 0:
 				pass   # troops onto one of your supply lorries: they guard its road
 			elif event.shift_pressed and field_command != null and ground_point(event.position) != null:
@@ -7289,6 +7318,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if point != null:
 					var attack: bool = event.ctrl_pressed or Input.is_physical_key_pressed(KEY_CTRL)
 					# Borders are checked first (passage.gd): foreign land needs leave.
+					line_draw = {"men": selected, "from": point, "screen": event.position, "to": point, "on": false}   # held and dragged: a line to stand on
 					var placed: bool = not attack and hud != null and hud.get("zoom_ui") != null and hud.zoom_ui.level == 0 and drills != null
 					passage.check_order(selected, point, func():
 						order_move(selected, point, attack)
@@ -7305,6 +7335,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		var scale := cam_dist * 0.0021
 		cam_focus -= (right * event.relative.x - forward * event.relative.y) * scale
 		clamp_camera()
+	elif event is InputEventMouseMotion and not line_draw.is_empty():
+		var end = ground_point(event.position)
+		if end != null: line_draw.to = end
+		line_draw.on = event.position.distance_to(line_draw.screen) > 22.0 and line_draw.from.distance_to(line_draw.to) > 4.0
 	elif event is InputEventMouseMotion and dragging:
 		var rect := Rect2(drag_start, event.position - drag_start).abs()
 		selection_box.position = rect.position

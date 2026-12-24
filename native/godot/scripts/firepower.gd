@@ -183,6 +183,8 @@ static func detonate(w: Node, shooter: Dictionary, munition: String, at: Vector3
 	var p: Dictionary = custom if not custom.is_empty() else profile(munition)
 	if p.has("on_detonate") and (p.on_detonate as Callable).call(w, shooter, at, dmg):
 		return
+	if shooter.has("round") and w.get("quarters") != null and w.quarters.smoke_burst(shooter, munition, at):
+		return
 	if munition != "":
 		shooter["munition"] = munition   # what it was hit with: building_fires asks, through world.damage(target, .., shooter)
 	var ground: float = maxf(w.height_at(at.x, at.z), float(w.map.seaLevel))

@@ -5,7 +5,7 @@ extends RefCounted
 const Panel_ := preload("res://scripts/zoom_panel.gd")
 const UI := preload("res://scripts/ui_theme.gd")
 const PAGES := {"power": "Power", "cabinet": "Cabinet", "laws": "Laws", "budget": "Budget"}
-const DOSSIER := {"talk": "Talk", "force": "Demand", "press": "Pressure", "spy": "Secrets"}
+const DOSSIER := {"talk": "Talk", "force": "Demand", "press": "Pressure", "reach": "Forces", "spy": "Secrets"}
 
 var hud: Node
 var world: Node
@@ -166,6 +166,9 @@ func dossier_signature(id: int) -> String:
 	var s: RefCounted = world.standoffs
 	var out := "%s %s %d" % [file, asked, roundi(s.influence[0])]
 	if file == "force": out += " %s %d %d" % [s.crisis.get("stage", ""), roundi(s.yield_chance() * 50.0) if not s.crisis.is_empty() else 0, roundi(s.score(0, id) / 2.0)] + str(s.crisis.get("sides", ""))
+	if file == "reach":
+		var b: Dictionary = world.reach.blockade_of(id, 0)
+		out += str(world.reach.base_with(id).size(), world.reach.base_blocked(id), roundi(world.reach.base_chance(id) * 20.0), world.joint.blocked(id), int(world.joint.of_ally(id).get("faith", -9.0)) / 3, world.reach.blockade_blocked(id), roundi(float(b.get("strength", -1.0)) * 20.0), world.diplomacy.allied(0, id))
 	if file == "spy":
 		out += str(world.rings.sources.get(id, {}).keys(), world.rings.placing.size(), world.rings.evidence.size(), world.espionage.ready_agents().size(), roundi(float(world.espionage.network.get(id, 0.0))), world.rings.running.map(func(r): return [r.op, r.stage]))
 	return out
@@ -174,7 +177,7 @@ func tabs(card: Node, id: int) -> void:
 	if asked_of != id:
 		asked = []
 		asked_of = id
-	desk.tabs(card, DOSSIER.keys().map(func(k): return [{"talk": "talk", "force": "demand", "press": "pressure", "spy": "secrets"}[k], DOSSIER[k], file == k, func():
+	desk.tabs(card, DOSSIER.keys().map(func(k): return [{"talk": "talk", "force": "demand", "press": "pressure", "reach": "base", "spy": "secrets"}[k], DOSSIER[k], file == k, func():
 		file = k
 		world.world_view._signature = ""
 		world.world_view._tick = 0.0]))
@@ -198,6 +201,7 @@ func dossier(card: Node, id: int) -> void:
 	match file:
 		"force": _peace(card, id) if world.diplomacy.at_war(0, id) else _demand(card, id)
 		"press": _pressure(card, id)
+		"reach": _reach(card, id)
 		"spy": _secrets(card, id)
 
 func _tick(card: Node, key: String, text: String, tip := "", reason := "") -> void:
@@ -277,6 +281,48 @@ func _pressure(card: Node, id: int) -> void:
 	_b(g, "United Nations", func(): hud.toggle_panel("un"))
 	_b(g, "World market", func(): hud.toggle_panel("market"))
 
+## Troops where diplomacy sends them: a base on its soil, its army under your orders, your ships off its coast.
+func _reach(card: Node, id: int) -> void:
+	var r: RefCounted = world.reach
+	var b: Dictionary = r.base_with(id)
+	desk.label(card, "A base on its soil", 12, UI.GOLD)
+	if b.is_empty():
+		var why: String = r.base_blocked(id)
+		_b(card, "Ask for a base (%d influence%s)" % [int(r.BASE_COST), ", %d%%" % roundi(r.base_chance(id) * 100.0) if why == "" else ""], func(): return r.ask_base(id),
+			"Ground for your troops at $%.1f a second: lifts land there, troops heal, divisions are supplied, and its land is open to you. Its enemies resent it." % r.BASE_RENT, why)
+	else:
+		desk.label(card, "%s: $%.1f a second%s" % [b.name, r.BASE_RENT, ". They want you out" if float(b.warned) > 0.0 else ""], 13, UI.BAD if float(b.warned) > 0.0 else UI.CREAM, true)
+		var g := _grid(card)
+		_b(g, "Go there", func(): world.world_view.dive(b.at))
+		_b(g, "Close it", func(): r.close_base(b, "%s is closed." % b.name))
+	desk.label(card, "Joint command", 12, UI.GOLD)
+	var d: Dictionary = world.joint.of_ally(id)
+	if d.is_empty():
+		_b(card, "Take command of its troops (%d influence)" % int(world.joint.COST), func(): return world.joint.ask(id), "Part of its army becomes a division on your order of battle. Beside yours it strikes 8% harder. Spend its men freely and it goes home.", world.joint.blocked(id))
+	else:
+		desk.label(card, "%s: %d units, faith in you %d" % [d.name, world.divisions.members(d).size(), roundi(d.faith)], 13, desk.tone((float(d.faith) - 20.0) / 60.0), true)
+		var g := _grid(card)
+		_b(g, "Show it", func():
+			world.world_view.go_to(1)
+			world.world_view.glide(world.divisions.centre(d))
+			hud.zoom_ui.theatre.choose(d), "On the theatre level, where it takes orders")
+		_b(g, "Send it home", func(): world.joint.release(d, "%s goes back to its own command." % d.name))
+		for foe in world.diplomacy.enemies_of(0):
+			if foe != id and not world.diplomacy.at_war(id, foe): _b(g, "Join war on %s" % _who(foe), func(): return world.joint.join_war(id, foe), "Its troops fight only its own wars", "", false, UI.BAD)
+	desk.label(card, "Blockade", 12, UI.GOLD)
+	var c: Dictionary = r.blockade_of(id, 0)
+	if c.is_empty():
+		_b(card, "Close its sea (%s)" % ("war" if world.diplomacy.at_war(0, id) else "%d influence" % int(r.BLOCKADE_COST)), func(): return r.blockade(id),
+			"Your warships go to its coast. Its sea trade stops and its income falls by up to 35%, more with every ship. It weighs in a crisis and at the peace table. Without cause the world disapproves, and it may answer with war.", r.blockade_blocked(id), false, UI.BAD)
+	else:
+		var h: HBoxContainer = desk.line(card)
+		desk.label(h, "Hold on its ports", 13, UI.MUTED)
+		desk.bar(h, c.strength, UI.GOLD, 8.0)
+		desk.label(h, "%d%%" % roundi(c.strength * 100.0), 13, UI.CREAM)
+		var g := _grid(card)
+		_b(g, "Go there", func(): world.world_view.dive(c.at))
+		_b(g, "Lift the blockade", func(): r.lift_blockade(c))
+
 func _secrets(card: Node, id: int) -> void:
 	var r: RefCounted = world.rings
 	var spy: Node = world.espionage
@@ -323,6 +369,11 @@ func waiting() -> Array:
 		if float(g.plot) > 45.0: out.append(["Talk of a coup: %d" % roundi(g.plot), UI.BAD, func(): _page("power"), "Please the army, or change ministers"])
 		var low: Array = p.BLOCS.keys().filter(func(b): return float(g.mood[b]) < p.ANGRY)
 		if not low.is_empty(): out.append(["%s: angry" % p.BLOCS[low[0]][0], UI.BAD, func(): _page("power"), p.BLOCS[low[0]][3]])
+	for b in world.reach.blockades:
+		if b.on == 0: out.append(["%s closes your sea: %d%%" % [_who(int(b.by)), roundi(b.strength * 100.0)], UI.BAD, func(): _open(int(b.by), "force"), "Your sea trade has stopped. Drive its ships off, or give way."])
+		elif b.by == 0: out.append(["Blockade of %s: %d%%" % [_who(int(b.on)), roundi(b.strength * 100.0)], UI.GOLD if b.strength > 0.0 else UI.CREAM, func(): _open(int(b.on), "reach"), "More ships, more pressure"])
+	for b in world.reach.bases:
+		if b.owner == 0 and float(b.warned) > 0.0: out.append(["%s must close: %s" % [b.name, clock(float(b.warned) - world.game_time)], UI.BAD, func(): _open(int(b.host), "talk"), "Mend relations to keep it"])
 	for r in world.rings.running:
 		if r.get("asked", false) and str(r.stage) != "waiting": out.append(["Operation in %s waits" % _who(int(r.nation)), UI.GOLD, func(): _open(int(r.nation), "spy"), "It needs your word"])
 	if not world.rings.evidence.is_empty():

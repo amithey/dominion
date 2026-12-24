@@ -4,10 +4,10 @@ extends RefCounted
 
 const Panel_ := preload("res://scripts/zoom_panel.gd")
 const UI := preload("res://scripts/ui_theme.gd")
-const KEYS := {"attack": KEY_Q, "defend": KEY_E, "line": KEY_R, "encircle": KEY_F, "raid": KEY_C, "reserve": KEY_N, "withdraw": KEY_P}
-const LETTERS := {"attack": "Q", "defend": "E", "line": "R", "encircle": "F", "raid": "C", "reserve": "N", "withdraw": "P"}
+const KEYS := {"attack": KEY_Q, "defend": KEY_E, "line": KEY_R, "encircle": KEY_F, "raid": KEY_C, "reserve": KEY_N, "withdraw": KEY_P, "sealift": KEY_BRACKETLEFT, "airlift": KEY_BRACKETRIGHT}
+const LETTERS := {"attack": "Q", "defend": "E", "line": "R", "encircle": "F", "raid": "C", "reserve": "N", "withdraw": "P", "sealift": "[", "airlift": "]"}
 
-const ICONS := {"attack": "advance", "defend": "defend", "line": "line", "encircle": "encircle", "raid": "flank", "reserve": "rest", "withdraw": "retreat"}
+const ICONS := {"attack": "advance", "defend": "defend", "line": "line", "encircle": "encircle", "raid": "flank", "reserve": "rest", "withdraw": "retreat", "sealift": "sealift", "airlift": "airlift"}
 
 var hud: Node
 var world: Node
@@ -57,7 +57,7 @@ func _build_table() -> void:
 	column.add_child(row)
 	var orders: Dictionary = world.divisions.ORDERS
 	for kind in orders:
-		var b := UI.tile(Button.new(), ICONS[kind], orders[kind][0], LETTERS[kind], Vector2(62, 58), 26)
+		var b := UI.tile(Button.new(), ICONS[kind], orders[kind][0], LETTERS[kind], Vector2(52, 58), 26)
 		b.name = "Order_" + kind
 		b.toggle_mode = true
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -70,7 +70,7 @@ func _build_table() -> void:
 	column.add_child(second)
 	for t in [["go", "Execute", "Begin every plan of the chosen divisions at once (Enter)", func(): execute()], ["cancel", "Drop plans", "Tear up the plans of the chosen divisions", func(): _each(func(d): world.divisions.cancel(d))],
 			["way", "By road", "How they travel: by road, or by rail where two stations are joined", func(): _way()], ["add", "Reinforce", "Selected units outside a division join the first chosen one", func(): _reinforce()],
-			["off", "Disband", "The units stay, the division is gone", func(): _each(func(d): world.divisions.disband(d))]]:
+			["off", "Disband", "The units stay, the division is gone", func(): _each(func(d): world.joint.release(d, "%s goes back to its own command." % d.name) if d.has("joint") else ("" if d.has("lift") else world.divisions.disband(d)))]]:
 		var b: Button = order_of_battle.button(second, t[1], t[3], t[2])
 		b.set_meta("tool", t[0])
 		_tools.append(b)
@@ -78,7 +78,7 @@ func _build_table() -> void:
 # ---------------------------------------------------------------- divisions
 
 func chosen() -> Array:
-	return world.divisions.of(0).filter(func(d): return int(d.id) in picked)
+	return world.divisions.commanded().filter(func(d): return int(d.id) in picked)
 
 func _each(what: Callable) -> void:
 	for d in chosen(): what.call(d)
@@ -164,7 +164,7 @@ func _way() -> void:
 func _reinforce() -> void:
 	var list := chosen()
 	var men := loose()
-	if list.is_empty() or men.is_empty():
+	if list.is_empty() or men.is_empty() or list[0].owner != 0 or list[0].has("lift"):
 		hud.notice("Select troops that belong to no division, together with the division they should join.")
 		return
 	world.divisions.add(list[0], men)
@@ -198,6 +198,9 @@ func sync_table() -> void:
 		var words := "%s, %s: click the place." % [head, str(world.divisions.ORDERS[aim][0]).to_lower()]
 		var spot = world.ground_point(hud.get_viewport().get_mouse_position())
 		if spot != null:
+			if aim in ["sealift", "airlift"]:
+				_hint.text = _lift_words(list[0], spot)
+				return
 			var e: Dictionary = world.divisions.estimate(list[0], aim, spot)
 			words = "%s, %s: arrives in %s, %d oil, %s" % [head, str(world.divisions.ORDERS[aim][0]).to_lower(), _clock(e.eta), roundi(e.fuel), ("odds %d%% against %d seen" % [roundi(e.odds * 100.0), e.foes]) if e.seen else "enemy unknown there"]
 		_hint.text = words
@@ -206,20 +209,27 @@ func sync_table() -> void:
 	else:
 		_hint.text = "%s. %s" % [head, world.divisions.ORDERS[list[0].order][1] if list.size() == 1 and world.divisions.ORDERS.has(list[0].order) else "Give an order."]
 
+func _lift_words(d: Dictionary, spot: Vector3) -> String:
+	var why: String = world.reach.lift_blocked(d, aim, spot)
+	if why != "": return why
+	var price: Dictionary = world.reach.lift_cost(d, aim)
+	var danger: int = world.reach.lift_danger(0, aim, world.divisions.centre(d), spot)
+	return "%s, %s: lands in about %s, $%d and %d oil, %s" % [d.name, str(world.divisions.ORDERS[aim][0]).to_lower(), _clock(world.reach.lift_time(d, aim, spot)), price.money, price.oil, "%d threats on the way" % danger if danger > 0 else "no threat seen on the way"]
+
 static func _clock(seconds: float) -> String:
 	return "%d:%02d" % [int(seconds) / 60, int(seconds) % 60]
 
 func sync_order_of_battle(top: float, bottom: float) -> void:
-	var divs: Array = world.divisions.of(0)
+	var divs: Array = world.divisions.commanded()
 	var free: Array = loose()
 	var most: int = world.divisions.most(0)
-	order_of_battle.title("Order of battle · %d/%d" % [divs.size(), most])
-	var sums := divs.map(func(d): return [d.id, world.divisions.members(d).size(), roundi(world.divisions.strength(d) * 20.0), int(d.org) / 5, int(d.supply) / 5, d.order, d.plan.get("kind", ""), int(d.prep * 50.0), d.cut, world.divisions.silent(d), d.name])
+	order_of_battle.title("Order of battle · %d/%d" % [world.divisions.of(0).size(), most])
+	var sums := divs.map(func(d): return [d.id, world.divisions.members(d).size(), roundi(world.divisions.strength(d) * 20.0), int(d.org) / 5, int(d.supply) / 5, d.order, d.plan.get("kind", ""), int(d.prep * 50.0), d.cut, world.divisions.silent(d), d.name, d.get("lift", {}).get("stage", ""), int(d.get("lift", {}).get("whole", 0.0)) / 5, int(d.get("faith", 0.0)) / 3])
 	if order_of_battle.stale([sums, picked, free.size(), most]):
 		for d in divs: _division_row(d)
 		if divs.is_empty(): order_of_battle.label(order_of_battle.rows, "Select troops, form them into a division, and command the whole front with arrows on the map.", 13, UI.MUTED, true)
 		var short: String = "" if free.size() >= world.divisions.FEWEST else "Select at least %d fighting units that belong to no division" % world.divisions.FEWEST
-		if divs.size() >= most: short = "Your staff can run %d divisions: more generals and towns allow more" % most
+		if world.divisions.of(0).size() >= most: short = "Your staff can run %d divisions: more generals and towns allow more" % most
 		order_of_battle.button(order_of_battle.rows, "Form division (%d selected)" % free.size(), func():
 			var d: Dictionary = world.divisions.form(loose(), 0)
 			if not d.is_empty(): choose(d), "A division marches, digs in and attacks as one", short)
@@ -247,9 +257,12 @@ func _division_row(d: Dictionary) -> void:
 	name_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_line.clip_text = true
 	var word := "SILENT" if world.divisions.silent(d) else ("CUT OFF" if d.cut else ("PLAN +%d%%" % roundi(d.prep * 100.0) if not d.plan.is_empty() else str(world.divisions.ORDERS.get(d.order, ["Waiting"])[0])))
+	if d.has("lift"): word = "BOARDING" if d.lift.stage == "board" else ("AT SEA" if d.lift.kind == "sealift" else "IN THE AIR")
 	o.label(head, word, 12, UI.BAD if word in ["SILENT", "CUT OFF"] else UI.GOLD)
 	var g = world.divisions.general_of(d)
-	o.label(column, "%s · %d units" % ["Gen. %s" % g.name if g != null else "No general", world.divisions.members(d).size()], 12, UI.MUTED)
+	var count: int = d.lift.aboard.size() if d.has("lift") and d.lift.stage == "way" else world.divisions.members(d).size()
+	if d.has("joint"): o.label(column, "Allied, %d units · faith in you %d" % [count, roundi(d.faith)], 12, o.tone((float(d.faith) - 20.0) / 60.0))
+	else: o.label(column, "%s · %d units" % ["Gen. %s" % g.name if g != null else "No general", count], 12, UI.MUTED)
 	var bars: HBoxContainer = o.line(column, 8)
 	bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for t in [["Str", world.divisions.strength(d)], ["Org", float(d.org) / 100.0], ["Sup", float(d.supply) / 100.0]]:

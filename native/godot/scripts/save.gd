@@ -116,7 +116,7 @@ func capture() -> Dictionary:
 			"key": b.key, "owner": b.owner, "pos": _v(b.root.position), "built": b.built, "turn": int(b.get("turn", 0)),
 			"local_improvement": b.get("local_improvement", ""),
 			"rally_point": _v(b.rally_point) if b.has("rally_point") else null,
-			"wounds": world.wounds.state(b) if world.wounds != null else [], "wound_deficit": float(b.get("wound_deficit", 0.0)),
+			"wounds": world.wounds.state(b) if world.wounds != null else [], "wound_deficit": float(b.get("wound_deficit", 0.0)), "walls": preload("res://scripts/close_quarters.gd").keep_building(b),
 			"progress": b.progress, "hp": b.hp, "queue": b.queue, "queue_prog": b.queue_prog,
 			"queue_costs": b.get("queue_costs", []).duplicate(true),
 			"disabled_until": b.get("disabled_until", 0.0), "intercept_ready": b.get("intercept_ready", 0.0), "aa_reload": b.get("aa_reload", 0.0),
@@ -469,6 +469,7 @@ func restore(data: Dictionary) -> void:
 		elif b.built:
 			if world.wounds != null and s.get("wounds") is Array:
 				world.wounds.restore(b, s.wounds, float(s.get("wound_deficit", 0.0)))   # its holes, where they were
+			if world.get("quarters") != null: world.quarters.put_back(b, s.get("walls", {}))
 			preload("res://scripts/building_fires.gd").restore_building(world, b)
 	# Roads and railways.
 	for e in data.edges:

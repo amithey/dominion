@@ -13,6 +13,7 @@ var _tick := 0.0
 var _spots: Array = []
 var _plan := {}
 var _at := Vector3.INF
+var _walls = null        # the building whose sections are shown
 
 func setup(interface: Node) -> void:
 	ui = interface
@@ -32,6 +33,7 @@ func look() -> void:
 	_spots = []
 	_plan = {}
 	_at = Vector3.INF
+	_walls = _studied()
 	if world.camera == null or ui.level > 1 or not world.hud.visible or world.photo != null and world.photo.active: return
 	if ui.level == 1 and ui.theatre.aim == "": return
 	if get_viewport().gui_get_hovered_control() != null or world.dragging: return
@@ -39,12 +41,22 @@ func look() -> void:
 	var spot = world.ground_point(get_viewport().get_mouse_position())
 	if spot != null: preview(spot)
 
+## The building whose walls matter now: the one your garrison holds and you look at, or the enemy's under the mouse.
+func _studied() -> Variant:
+	if world.camera == null or ui.level != 0 or world.wounds == null: return null
+	var b = world.selected_building
+	if b != null and not b.dead and b.built and (b.has("sections") or not (b.get("garrison", []) as Array).is_empty()): return b
+	if get_viewport().gui_get_hovered_control() != null or world.dragging or world.placing != "" or ui.battle.chosen().is_empty(): return null
+	b = world.building_under(get_viewport().get_mouse_position())
+	return b if b != null and not b.dead and b.built and world.hostile(0, int(b.owner)) else null
+
 func preview(spot: Vector3) -> void:
 	_at = spot
 	if ui.level != 0: return
 	var men: Array = ui.battle.chosen()
 	if men.is_empty(): return
 	var mode: String = str(world.order_mode)
+	if world.quarters.lead != null: return
 	if mode.begins_with("drill:"): _plan = world.drills.plan(mode.substr(6), men, spot)
 	elif mode == "": _spots = world.drills.positions(men.slice(0, PREVIEW_MEN), spot)
 
@@ -113,10 +125,14 @@ func _draw() -> void:
 	if ui.level < 2: _towns()
 	if ui.level == 0: _battle()
 	elif ui.level == 1: _theatre()
+	if ui.level > 0: _abroad()
 
 # ---------------------------------------------------------------- battle
 
 func _battle() -> void:
+	if _walls != null and not _walls.dead: _sections(_walls)
+	if not world.line_draw.is_empty() and world.line_draw.on: _line(world.line_draw)
+	if world.quarters.lead != null: _led(world.quarters.lead)
 	for s in _spots:
 		var c: Color = COVER[int(s.quality)]
 		var p := _screen(s.at + Vector3.UP * 0.2)
@@ -140,6 +156,68 @@ func _battle() -> void:
 		var from := _screen(u.node.position + Vector3.UP * 1.4)
 		var to := _screen(_up(u.suppressing.at))
 		if from != Vector2.INF and to != Vector2.INF: draw_dashed_line(from, to, Color("ffb45e", 0.4), 1.5, 8.0)
+
+## The walls of `b` toward the camera, piece by piece: what holds, what is shaken, what is open; and who stands behind.
+func _sections(b: Dictionary) -> void:
+	var q: RefCounted = world.quarters
+	var floors: int = q.floors_of(b)
+	var half: float = float(b.footprint) * 0.42
+	var tall: float = maxf(world.wounds.bounds(b).size.y, q.FLOOR) / floors
+	var aimed := []
+	if world.hostile(0, int(b.owner)):
+		var hit: Dictionary = q.wall_under(b, get_viewport().get_mouse_position())
+		if not hit.is_empty(): aimed = q.section_at(b, hit.at, hit.normal)
+	var men: Array = preload("res://scripts/urban_garrison.gd").occupants(b) if int(b.owner) == 0 else []
+	for s in range(4):
+		var out: Vector3 = Vector3.BACK.rotated(Vector3.UP, s * PI * 0.5)
+		var along := Vector3(out.z, 0, -out.x)
+		var middle: Vector3 = b.root.to_global(out * half)
+		if (b.root.global_transform.basis * out).dot(world.camera.global_position - middle) <= 0.0: continue
+		for f in range(floors):
+			var quad := PackedVector2Array()
+			for c in [[-1, 0], [1, 0], [1, 1], [-1, 1]]:
+				var p := _screen(b.root.to_global(out * half + along * half * c[0] * 0.98 + Vector3.UP * tall * (f + c[1] * 0.96)))
+				if p == Vector2.INF: return
+				quad.append(p)
+			var share: float = b.sections[s][f] if b.has("sections") else 1.0
+			var tint: Color = UI.GOOD if share > 0.6 else (UI.GOLD if share > 0.0 else UI.BAD)
+			var on: bool = aimed == [s, f]
+			if share < 1.0 or on: draw_colored_polygon(quad, Color(tint, 0.42 if on else 0.24))
+			quad.append(quad[0])
+			draw_polyline(quad, Color(tint, 1.0 if on else 0.55), 2.5 if on else 1.2, true)
+			var at := (quad[0] + quad[2]) * 0.5
+			var inside: int = men.filter(func(u): return u.get("post", []) == [s, f]).size()
+			if share <= 0.0: words(at, "OPEN", UI.BAD, 12)
+			elif inside > 0: words(at, "%d" % inside, UI.BRIGHT, 13)
+			elif on: words(at, "%s, floor %d · %d%%" % [q.SIDES[s].capitalize(), f + 1, ceili(share * 100.0)], UI.BRIGHT, 13)
+
+## A line being drawn with the right button: where each will stand, and the way they will look.
+func _line(d: Dictionary) -> void:
+	var plan: Dictionary = world.quarters.line_places(d.men, d.from, d.to)
+	var blue := Color("7fd4ff")
+	var a := _screen(_up(d.from))
+	var b := _screen(_up(d.to))
+	if a != Vector2.INF and b != Vector2.INF: draw_line(a, b, Color(blue, 0.8), 2.0, true)
+	for s in plan.slots:
+		var p := _screen(_up(s.at))
+		if p == Vector2.INF: continue
+		draw_circle(p, 5.0 if s.unit.get("vehicle", false) else 3.5, blue)
+	var middle: Vector3 = (d.from + d.to) * 0.5
+	arrow([middle, middle + plan.facing * 9.0], blue, 5.0)
+
+## The unit in your hands: its reach, the sight under the mouse and how far its next round is.
+func _led(u: Dictionary) -> void:
+	ring(u.node.position, float(u.range), Color(UI.accent(), 0.28), 1.5)
+	ring(u.node.position, 2.6, UI.accent(), 2.5)
+	var at: Vector2 = get_viewport().get_mouse_position()
+	var far: bool = world.quarters.aim_at != Vector3.INF and u.node.position.distance_to(world.quarters.aim_at) > float(u.range)
+	var tint: Color = UI.BAD if far else UI.BRIGHT
+	for k in range(4):
+		var dir := Vector2.RIGHT.rotated(k * PI * 0.5)
+		draw_line(at + dir * 8.0, at + dir * 20.0, tint, 2.0, true)
+	var ready := 1.0 - clampf(float(u.reload) / maxf(float(u.cooldown), 0.1), 0.0, 1.0)
+	draw_arc(at, 24.0, -PI * 0.5, -PI * 0.5 + TAU * ready, 32, UI.GOOD if ready >= 1.0 else UI.GOLD, 3.0, true)
+	if far: words(at + Vector2(0, 44), "Out of range", UI.BAD, 12)
 
 func _drill(p: Dictionary, strength: float) -> void:
 	var good := Color("7fd4ff", strength) if p.get("ok", true) else Color("ff6b55", strength)
@@ -185,8 +263,11 @@ func _towns() -> void:
 func _theatre() -> void:
 	var dv: RefCounted = world.divisions
 	for d in dv.all:
+		if d.has("lift"):
+			_lift(d)
+			continue
 		if dv.members(d).is_empty(): continue
-		var mine: bool = d.owner == 0
+		var mine: bool = d.owner == 0 or d.has("joint")
 		if not mine and not (world.rings.sees_plans(int(d.owner)) and world.hostile(0, d.owner)): continue
 		var from: Vector3 = dv.centre(d)
 		var colour := Color("ffd36a") if mine else Color("ff6b55")
@@ -205,6 +286,35 @@ func _theatre() -> void:
 		if world.fog != null and world.fog.enabled and not world.fog.watches(p.at) and who != 0: continue
 		draw_circle(at, 4.0, Color(world.map.nations[who].color).lightened(0.3) if who >= 0 else Color("c9d2d0"))
 		draw_string(UI.font(500), at + Vector2(8, 4), p.name + (" · CUT OFF" if who == 0 and t.is_cut(0, int(p.cell)) else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, 0.62) if not (who == 0 and t.is_cut(0, int(p.cell))) else UI.BAD)
+
+## A division on its way by sea or air: the route left, and where it is.
+func _lift(d: Dictionary) -> void:
+	if d.owner != 0 and not d.has("joint"): return
+	var l: Dictionary = d.lift
+	var blue := Color("7fd4ff")
+	if l.stage == "way": arrow([l.at] + (l.route if l.route.size() > 0 else [l.to]), Color(blue, 0.8), 4.0, true)
+	else: arrow([l.gate, l.to], Color(blue, 0.5), 3.0, true)
+	ring(l.to, 14.0, blue, 2.5)
+	_badge(d, l.at if l.stage == "way" else world.divisions.centre(d), int(d.id) in ui.theatre.picked)
+
+## Bases on foreign soil and the seas that are closed.
+func _abroad() -> void:
+	for b in world.reach.bases:
+		if b.owner != 0 and b.host != 0 and world.fog != null and world.fog.enabled and not world.fog.watches(b.at): continue
+		var at := _screen(_up(b.at, 10.0))
+		if at == Vector2.INF: continue
+		var tint := Color(world.map.nations[b.owner].color).lightened(0.35)
+		draw_texture_rect(UI.icon("base"), Rect2(at - Vector2(11, 38), Vector2(22, 22)), false, tint)
+		words(at, b.name, tint, 12)
+	for b in world.reach.blockades:
+		var mine: bool = b.by == 0
+		var tint: Color = UI.accent() if mine else UI.BAD
+		ring(b.at, world.reach.STATION, Color(tint, 0.35), 2.0)
+		ring(b.at, world.reach.STATION, tint, 5.0, maxf(0.02, b.strength))
+		var at := _screen(_up(b.at, 4.0))
+		if at == Vector2.INF: continue
+		draw_texture_rect(UI.icon("blockade"), Rect2(at - Vector2(13, 44), Vector2(26, 26)), false, tint)
+		words(at, "Blockade of %s: %d%%" % [world.diplomacy.name_of(b.on) if b.on > 0 else "your coast", roundi(b.strength * 100.0)] if b.strength > 0.0 else "Ships are on their way", UI.BRIGHT, 13)
 
 func _plan_arrow(kind: String, from: Vector3, to: Vector3, colour: Color, planned: bool, note: String) -> void:
 	var dir := to - from

@@ -212,6 +212,8 @@ func strike(b: Dictionary, amount: float, source: Dictionary) -> void:
 	var r := 0.42 if small else clampf(0.35 + 1.0 * pow(size, 1.1), 0.4, minf(MAX_RADIUS, maxf(tall * 0.38, 0.8)))
 	if hit.has("off"):
 		r *= 0.7   # a burst beside it, not on it
+	if w != null and w.get("quarters") != null:
+		w.quarters.struck(b, hit, amount)   # that section of the building is weaker (close_quarters.gd)
 	_open(b, hit, r)
 	_later(b)
 	_burst(b, hit, r)

@@ -347,6 +347,7 @@ func missile_strike(n: Dictionary, home: Dictionary, tech: float) -> Dictionary:
 
 # Money-equivalent price (ai.js weights materials the AI does not stockpile).
 func available(u: Dictionary) -> bool:
+	if int(u.get("division", 0)) > 0 and world.divisions != null and world.divisions.lent(int(u.division)): return false   # under the player's command, or at sea
 	return not u.dead and not u.has("wave") and not u.has("convoy") and (u.dmg>0 or u.key in ForceCatalog.SCOUTS) and not world.disabled(u) and (not u.get("fly",false) or String(u.get("air_state","ready")) in ["ready","parked","standby"] and u.get("ammo",0)>0)
 
 func production_sites(owner: int, key: String, sites_by_type: Variant = null) -> Array:

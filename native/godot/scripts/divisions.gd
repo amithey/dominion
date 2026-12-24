@@ -31,6 +31,8 @@ const ORDERS := {
 	"raid": ["Raid", "Strike and come back: fast, at the enemy's supply rather than the town."],
 	"reserve": ["Reserve", "Rest near home: organisation returns three times as fast, and it answers calls alone."],
 	"withdraw": ["Withdraw", "Break off and fall back to the nearest town of yours."],
+	"sealift": ["By sea", "Board at a port or shipyard and land on a coast. Warships on the way sink men; an escort halves that."],
+	"airlift": ["By air", "Board at an airfield. Infantry drops anywhere open; vehicles need an airfield or a base at the other end. Air defence on the way costs men."],
 }
 const OFFENSIVE := ["attack", "encircle", "raid"]
 const WAYS := {"road": ["By road", 1.0, "Ambushes and broken bridges"], "rail": ["By rail", 2.6, "Fast, but a cut line strands it"]}
@@ -52,6 +54,14 @@ func by_id(id: int) -> Dictionary:
 	for d in all:
 		if int(d.id) == id: return d
 	return {}
+
+## What the player commands: his own divisions and those an ally lent him (joint_command.gd).
+func commanded() -> Array:
+	return all.filter(func(d): return d.owner == 0 or d.has("joint"))
+
+func lent(id: int) -> bool:
+	var d := by_id(id)
+	return d.has("joint") or d.has("lift")
 
 func members(d: Dictionary) -> Array:
 	return w.units.filter(func(u): return not u.dead and int(u.get("division", 0)) == int(d.id))
@@ -100,7 +110,7 @@ func add(d: Dictionary, list: Array) -> void:
 	_sweep()
 
 func _sweep() -> void:
-	all = all.filter(func(d): return not members(d).is_empty())
+	all = all.filter(func(d): return d.has("lift") or not members(d).is_empty())
 
 ## The unit that carries the headquarters: the general's, or the strongest.
 func hq_of(d: Dictionary):
@@ -117,6 +127,7 @@ func general_of(d: Dictionary):
 	return null
 
 func centre(d: Dictionary) -> Vector3:
+	if d.has("lift") and d.lift.stage == "way": return d.lift.at
 	var men := members(d)
 	var sum := Vector3.ZERO
 	for u in men: sum += u.node.position
@@ -125,6 +136,8 @@ func centre(d: Dictionary) -> Vector3:
 ## Share of the size it was formed at that is still there, with their health.
 func strength(d: Dictionary) -> float:
 	var sum := 0.0
+	if d.has("lift"):
+		for c in d.lift.aboard: sum += float(c.hp) / maxf(float(c.max), 1.0)
 	for u in members(d): sum += float(u.hp) / maxf(float(u.max_hp), 1.0)
 	return clampf(sum / maxf(float(d.size), 1.0), 0.0, 1.0)
 
@@ -162,7 +175,12 @@ func estimate(d: Dictionary, kind: String, point: Vector3) -> Dictionary:
 func command(d: Dictionary, kind: String, point = null) -> String:
 	if silent(d): return "%s's headquarters was hit: no new orders for %d seconds." % [d.name, ceili(float(d.silent_until) - w.game_time)]
 	if not ORDERS.has(kind): return "No such order."
+	if d.has("lift"): return "%s is on its way: no orders until it lands." % d.name
 	if point == null: point = centre(d)
+	if kind in ["sealift", "airlift"]: return w.reach.order_lift(d, kind, point)
+	if kind in OFFENSIVE and d.has("joint"):
+		var no: String = w.joint.refuses(d, w.territory.owner_at(point))
+		if no != "": return no
 	if kind in OFFENSIVE:
 		if float(d.org) < STALL: return "%s is exhausted (organisation %d): let it rest." % [d.name, int(d.org)]
 		if float(d.supply) < 20.0: return "%s has no ammunition or fuel for an attack." % d.name
@@ -180,7 +198,7 @@ func execute(d: Dictionary) -> String:
 	var kind: String = d.plan.kind
 	var at: Vector3 = d.plan.at
 	d.attack_until = w.game_time + PREP_LASTS
-	d.bonus = d.prep
+	d.bonus = float(d.prep) + (w.joint.bonus(d, at) if w.joint != null else 0.0)   # struck together with an ally
 	d.plan = {}
 	d.prep = 0.0
 	_carry(d, kind, at)
@@ -285,6 +303,7 @@ func update(delta: float) -> void:
 	if slow: _slow = 0.0
 	for d in all.duplicate():
 		var men := members(d)
+		if d.has("lift") and d.lift.stage == "way": continue
 		if men.is_empty():
 			all.erase(d)
 			continue
@@ -293,6 +312,7 @@ func update(delta: float) -> void:
 	if slow:
 		_rivals_watch()
 		for d in all:
+			if d.has("lift"): continue
 			if d.auto and members(d).size() < int(d.size): _fill(d)
 			if d.order == "reserve": _answer(d)
 
@@ -314,6 +334,7 @@ func _live(d: Dictionary, men: Array, dt: float) -> void:
 	var near := INF
 	for b in w.buildings:
 		if b.owner == d.owner and b.built and not b.dead and b.key in ["hq", "cityCenter", "villageCenter"] and b.get("supplied", true): near = minf(near, b.root.position.distance_to(from))
+	if w.get("reach") != null: near = minf(near, w.reach.supplies(d.owner, from))   # a base abroad
 	var reach := 260.0 + (60.0 * mini(2, w.towns.centre_count(d.owner, "junction")) if w.get("towns") != null else 0.0)
 	if d.cut: d.supply = maxf(0.0, float(d.supply) - dt * 0.8)
 	elif near > reach: d.supply = maxf(25.0, float(d.supply) - dt * 0.25)
@@ -499,6 +520,7 @@ func ai_attack(owner: int, squad: Array, target: Dictionary) -> bool:
 	var d := form(squad, owner)
 	if d.is_empty(): return false
 	d.auto = false
+	if w.reach != null and w.reach.ai_lift(d, target.root.position): return true   # across the water
 	var kind := "encircle" if squad.size() >= 10 and randf() < 0.35 else "attack"
 	if command(d, kind, target.root.position) != "":
 		disband(d)
@@ -508,7 +530,7 @@ func ai_attack(owner: int, squad: Array, target: Dictionary) -> bool:
 
 func _rivals_watch() -> void:
 	for d in all:
-		if d.owner == 0: continue
+		if d.owner == 0 or d.has("joint") or d.has("lift"): continue
 		if not d.plan.is_empty() and w.game_time >= float(d.ready_at): execute(d)
 		elif d.plan.is_empty() and d.get("reached", false) and d.order == "attack" and float(d.org) < 40.0: _carry(d, "reserve", centre(d))
 	# They see your preparations, and strengthen what they think you mean to attack: a feint draws them as well as the truth.
@@ -538,6 +560,7 @@ func capture() -> Dictionary:
 		c.erase("hq_id")
 		c.goal = _v(d.goal)
 		c.home = _v(d.home)
+		if d.has("lift"): c.lift = w.reach.pack(d.lift)
 		if not c.plan.is_empty():
 			c.plan.at = _v(d.plan.at)
 			c.plan.from = _v(d.plan.from)
@@ -563,6 +586,7 @@ func restore(data: Dictionary) -> void:
 		if not d.plan.is_empty():
 			d.plan.at = _p(s.plan.at)
 			d.plan.from = _p(s.plan.from)
+		if s.has("lift"): d.lift = preload("res://scripts/projection.gd").unpack(s.lift)
 		all.append(d)
 	_sweep()
 

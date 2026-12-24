@@ -112,6 +112,7 @@ static func exit_unit(w: Node, u: Dictionary, b: Dictionary, idx := 0, emergency
 		u.range = float(u.pre_garrison_range)
 		u.erase("pre_garrison_range")
 	u.erase("garrison_building")
+	u.erase("post")
 	u.erase("garrison_order")
 	if u.get("dead", false):
 		return
@@ -187,9 +188,10 @@ static func on_building_hit(w: Node, b: Dictionary, raw_amount: float, source: D
 	if list.is_empty() or raw_amount <= 2.0:
 		return
 	var cover := 1.0 if source.get("pierce", false) else COVER_MULT
-	var each := (raw_amount * cover * 0.30) / maxf(float(list.size()), 1.0)
+	var share := (raw_amount * cover * 0.30) / maxf(float(list.size()), 1.0)
 	for u in list.duplicate():
 		if not u.dead:
+			var each: float = share * (w.quarters.bleed_share(b, u) if w.get("quarters") != null else 1.0)
 			if float(u.hp) <= each:
 				var left := maxf(float(u.hp), 0.0)
 				exit_unit(w, u, b, 0, false)

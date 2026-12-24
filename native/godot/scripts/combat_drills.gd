@@ -30,12 +30,14 @@ const BAIL_CHANCE := 0.22
 const CAPTURE_SECONDS := 6.0
 const GRENADE_AGAIN := 40.0
 const HEAL_COST := 0.4           # money for each point of health made good after a retreat
+const LINKED := 6.5              # metres between two stretches of one trench
+const TRENCH_GRENADES := 12.0    # seconds until the party has the next grenades ready
 const DRILLS := {
 	"suppress": ["Suppress", "Keep firing at one place: whoever is there cannot move or aim. Click the place."],
 	"bound": ["Bound", "Half the squad fires while the other half advances, turn by turn. Click where to go. Fails when the enemy is on the flank."],
 	"flank": ["Flank", "Part of the squad pins the enemy, the rest goes round and attacks from the side, past his cover. Click the enemy. Fails when the way round is seen."],
 	"assault": ["Assault", "Smoke, grenades and a rush onto the position. Click it. Costly unless the defender is pinned first."],
-	"breach": ["Breach", "Infantry break into an enemy building, bunker or trench and clear it. Click it. Slow against a strong garrison."],
+	"breach": ["Clear", "Infantry break into an enemy building, faster through a hole in its ground floor, or roll up a trench from its end, grenade by grenade, while the heavy weapons fire ahead of them. Click it. Slow against a strong garrison; stuck when the men are pinned."],
 }
 const FIRE := {"free": "Fire at will", "return": "Return fire", "ambush": "Ambush"}
 const PERKS := {
@@ -120,11 +122,13 @@ static func has_perk(u: Dictionary, perk: String) -> bool:
 func positions(list: Array, point: Vector3) -> Array:
 	var men: Array = list.filter(func(u): return foot(u) and not u.dead)
 	if men.is_empty() or w.soldiers == null: return []
-	var slots: Array = Tactics.formation(men, point)
-	var threat := _threat(men, point)
+	return covers(men, Tactics.formation(men, point), point, _threat(men, point), POSITION_REACH)
+
+## Cover for `men` near their `slots`, against danger from the way `threat` points.
+func covers(men: Array, slots: Array, point: Vector3, threat: Vector3, reach: float) -> Array:
 	var spread := 0.0
 	for s in slots: spread = maxf(spread, s.distance_to(point))
-	var screens: Array = w.soldiers.screens_at(point, int(men[0].owner), spread + POSITION_REACH)
+	var screens: Array = w.soldiers.screens_at(point, int(men[0].owner), spread + reach)
 	var used: Array = []
 	var out := []
 	for i in range(men.size()):
@@ -137,7 +141,7 @@ func positions(list: Array, point: Vector3) -> Array:
 			var run := Vector2(spot.x - slots[i].x, spot.z - slots[i].z).length()
 			var quality := 2 if float(s[1]) > 0.8 else 1
 			var score := quality * 2.0 - run
-			if run > POSITION_REACH + float(s[1]) or score <= best_score or not w.open_ground(spot): continue
+			if run > reach + float(s[1]) or score <= best_score or not w.open_ground(spot): continue
 			if used.any(func(p): return p.distance_to(spot) < 1.4): continue
 			best_score = score
 			spot.y = w.height_at(spot.x, spot.z)
@@ -182,6 +186,15 @@ func take_positions(list: Array, point: Vector3) -> int:
 		s.unit.cover = {"spot": s.at, "toward": s.toward, "heavy": s.quality == 2}
 		n += 1
 	return n
+
+## The same for a line that was drawn (close_quarters.gd): nobody strays far from his place on it.
+func take_places(slots: Array, facing: Vector3) -> void:
+	var on: Array = slots.filter(func(s): return foot(s.unit))
+	if on.is_empty(): return
+	for s in covers(on.map(func(p): return p.unit), on.map(func(p): return p.at), on[on.size() / 2].at, facing, 3.5):
+		if s.quality <= 0: continue
+		s.unit.target = s.at
+		s.unit.cover = {"spot": s.at, "toward": facing, "heavy": s.quality == 2}
 
 ## On top of soldiers.taken_mult.
 func taken_mult(u: Dictionary, source: Dictionary) -> float:
@@ -295,7 +308,22 @@ func plan(kind: String, list: Array, point: Vector3) -> Dictionary:
 			if out.ok:
 				out.at = _place(out.target)
 				out.route = PackedVector3Array([from, out.at])
-				out.note = "Garrison %d, about %d s" % [_holders(out.target).size(), ceili(100.0 / _breach_rate(out.movers, out.target))]
+				var line := trench_line(out.target, from)
+				if line.size() > 0:
+					# Along the trench from its near end; machine guns and hulls stay out and fire ahead of the party.
+					out.line = line
+					var heavy: Array = men.filter(func(u): return _weight(u) >= 1.5)
+					if out.movers.any(func(u): return _weight(u) < 1.5):
+						out.base = heavy
+						out.movers = out.movers.filter(func(u): return _weight(u) < 1.5)
+					out.at = line[0].pos
+					out.route = PackedVector3Array([from] + line.map(func(e): return e.pos))
+					var inside := 0
+					for e in line: inside += _holders(e).size()
+					out.note = "%d stretches, %d inside; in from the end" % [line.size(), inside] if line.size() > 1 else "%d inside" % inside
+				else:
+					var hole: bool = w.quarters != null and w.quarters.ground_open(out.target, from)
+					out.note = "Garrison %d, about %d s%s" % [_holders(out.target).size(), ceili(100.0 / _breach_rate(out.movers, out.target)), ": the wall is open" if hole else ""]
 			else:
 				out.note = "Breaching is for infantry." if out.movers.is_empty() else "Point at an enemy building, bunker or trench."
 	return out
@@ -329,6 +357,31 @@ func target_at(owner: int, point: Vector3):
 static func _place(target: Dictionary) -> Vector3:
 	return target.root.position if target.get("is_building", false) else target.pos
 
+## The stretches of the trench that `target` is part of, from the end nearest to `from` on: [] for a building.
+func trench_line(target: Dictionary, from: Vector3) -> Array:
+	if target.get("is_building", false): return []
+	var linked := [target]
+	for e in linked:   # (it grows as it goes)
+		if linked.size() >= 12: break
+		for other in w.fortifications.entries:
+			if not other.dead and other.built and other.kind in ["trench", "dugout"] and int(other.owner) == int(target.owner) and other.pos.distance_to(e.pos) < LINKED \
+				and not linked.any(func(k): return is_same(k, other)): linked.append(other)
+	# Its two ends are the pair farthest apart; go in at the one that is nearer.
+	var ends := [linked[0], linked[0]]
+	for a in linked:
+		for b in linked:
+			if a.pos.distance_to(b.pos) > ends[0].pos.distance_to(ends[1].pos): ends = [a, b]
+	var at: Dictionary = ends[0] if ends[0].pos.distance_to(from) <= ends[1].pos.distance_to(from) else ends[1]
+	var out := []
+	while not linked.is_empty():
+		var next = null
+		for e in linked:
+			if next == null or e.pos.distance_to(at.pos) < next.pos.distance_to(at.pos): next = e
+		linked = linked.filter(func(e): return not is_same(e, next))
+		out.append(next)
+		at = next
+	return out
+
 func _holders(target: Dictionary) -> Array:
 	if target.get("is_building", false): return preload("res://scripts/urban_garrison.gd").occupants(target)
 	return w.units.filter(func(u): return not u.dead and is_same(u.get("garrisoned_in"), target))
@@ -339,7 +392,8 @@ func _breach_rate(men: Array, target: Dictionary) -> float:
 		if not u.dead and not w.soldiers.pinned(u): power += float(u.hp) / float(u.max_hp) * (2.0 if has_perk(u, "urban") else 1.0)
 	var against := 1.0
 	for u in _holders(target): against += 1.4 * float(u.hp) / float(u.max_hp)
-	return clampf(9.0 * power / against, 0.5, 25.0)
+	var hole: bool = w.quarters != null and target.get("is_building", false) and not men.is_empty() and w.quarters.ground_open(target, _centre(men))
+	return clampf(9.0 * power / against * (w.quarters.ENTRY if hole else 1.0), 0.5, 25.0)
 
 func order(kind: String, list: Array, point: Vector3, quiet := false) -> bool:
 	var p := plan(kind, list, point)
@@ -369,6 +423,7 @@ func order(kind: String, list: Array, point: Vector3, quiet := false) -> bool:
 			w.order_move(p.movers, point - way * 9.0)
 			if not p.base.is_empty(): _suppress(p.base, point, 15.0)
 		"breach":
+			if not p.base.is_empty(): _suppress(p.base, point, 40.0)
 			for i in range(p.movers.size()):
 				w.order_move([p.movers[i]], w._approach_candidate(p.target, p.movers[i].node.position, i) if p.target.get("is_building", false) else p.at)
 	_issuing = false
@@ -396,6 +451,7 @@ func _bound(p: Dictionary) -> void:
 
 ## Orders from elsewhere take a unit out of its drill (soldiers.ordered).
 func ordered(u: Dictionary) -> void:
+	if w.quarters != null: w.quarters.ordered(u)
 	if _issuing: return
 	u.erase("suppressing")
 	if u.has("drill"): _leave([u])
@@ -486,6 +542,9 @@ func _grenades(p: Dictionary) -> void:
 		if foot(foe) and foe.get("garrison_building") == null: w.damage(foe, minf(12.0 * ready.size(), 55.0), hand)
 
 func _step_breach(p: Dictionary, dt: float) -> void:
+	if p.has("line"):
+		_step_trench(p, dt)
+		return
 	var t: Dictionary = p.target
 	if p.movers.is_empty() or t.get("dead", false) or not w.hostile(p.owner, int(t.owner)):
 		_finish(p)
@@ -518,6 +577,62 @@ func _step_breach(p: Dictionary, dt: float) -> void:
 	else: t.owner = p.owner
 	_tell(p, "%s cleared." % (t.def.name if t.get("is_building", false) else "Enemy position"))
 	_finish(p)
+
+## Rolling up a trench: a grenade round the corner, in after it, and on to the next stretch with the enemy running before them.
+func _step_trench(p: Dictionary, dt: float) -> void:
+	while not p.line.is_empty() and (p.line[0].dead or int(p.line[0].owner) == int(p.owner)): p.line.pop_front()
+	if p.line.is_empty():
+		_tell(p, "The trench is cleared.")
+		_finish(p)
+		return
+	if p.movers.is_empty():
+		_finish(p)
+		return
+	if p.movers.filter(func(u): return w.soldiers.pinned(u)).size() * 2 > p.movers.size():
+		_tell(p, "The trench party is pinned down. What it has taken it keeps.")
+		_finish(p)
+		return
+	var e: Dictionary = p.line[0]
+	if not is_same(p.target, e):
+		p.target = e
+		p.at = e.pos
+		p.stage = 0
+		p.t = 0.0
+		_issuing = true
+		for u in p.movers:
+			var inside = u.get("garrisoned_in")
+			if inside != null: w.fortifications.exit_unit(u)
+			w.order_move([u], e.pos)
+		_issuing = false
+		for u in p.base:
+			if u.has("suppressing"): u.suppressing = {"at": p.line[mini(1, p.line.size() - 1)].pos, "until": w.game_time + 20.0}   # ahead of the party
+	var near: Array = p.movers.filter(func(u): return Vector2(u.node.position.x - e.pos.x, u.node.position.z - e.pos.z).length() < 8.0)
+	if near.is_empty(): return
+	if p.stage == 0:
+		p.stage = 1
+		if w.game_time >= float(p.get("grenades", 0.0)):
+			p.grenades = w.game_time + TRENCH_GRENADES
+			var hand: Dictionary = near[0].duplicate()
+			hand.munition = "grenade"
+			hand.erase("round")
+			w.effects.explosion(e.pos + Vector3.UP * 0.4, 0.9, true)
+			for h in _holders(e):
+				w.soldiers.suppress(h, 1.5)
+				w.damage(h, 30.0, hand)
+			p.meter += 25.0
+	p.t = 1.0
+	p.meter += _breach_rate(near, e) * dt * 1.4
+	if randf() < dt * 0.5 and not _holders(e).is_empty(): w.soldiers.suppress(near[randi() % near.size()], 0.2)
+	if p.meter < 100.0: return
+	p.meter = 35.0   # they are moving: the next stretch starts with the enemy off balance
+	var next: Dictionary = p.line[1] if p.line.size() > 1 else {}
+	for h in _holders(e):
+		w.fortifications.exit_unit(h)
+		w.damage(h, float(h.max_hp) * 0.35, near[0])
+		if h.dead: continue
+		h.suppressed = 1.0
+		if not next.is_empty() and w.fortifications._seat_unit_immediately(h, next): continue   # he runs along the trench
+	e.owner = p.owner
 
 # ---------------------------------------------------------------- hulls
 
@@ -711,7 +826,7 @@ func _rivals() -> void:
 
 # ---------------------------------------------------------------- saves
 
-const KEPT := ["call_sign", "perks", "kills", "fire_mode", "optics_left", "turret_left"]
+const KEPT := ["call_sign", "perks", "kills", "fire_mode", "optics_left", "turret_left", "round", "face"]
 
 static func keep(u: Dictionary) -> Dictionary:
 	var out := {}

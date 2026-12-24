@@ -4,8 +4,12 @@ extends RefCounted
 
 const Panel_ := preload("res://scripts/zoom_panel.gd")
 const UI := preload("res://scripts/ui_theme.gd")
-const KEYS := {"suppress": KEY_Q, "bound": KEY_E, "flank": KEY_F, "assault": KEY_R, "breach": KEY_C, "fire": KEY_N, "retreat": KEY_P}
-const LETTERS := {"suppress": "Q", "bound": "E", "flank": "F", "assault": "R", "breach": "C", "fire": "N", "retreat": "P"}
+const KEYS := {"suppress": KEY_Q, "bound": KEY_E, "flank": KEY_F, "assault": KEY_R, "breach": KEY_C, "fire": KEY_N, "ammo": KEY_BRACKETLEFT, "control": KEY_BRACKETRIGHT, "retreat": KEY_P}
+const LETTERS := {"suppress": "Q", "bound": "E", "flank": "F", "assault": "R", "breach": "C", "fire": "N", "ammo": "[", "control": "]", "retreat": "P"}
+const ORDERS := {"fire": ["At will", "Rules of fire: at will, only when shot at, or an ambush at close range with a double first volley (N)"],
+	"ammo": ["Rounds", "What the crews load. Tanks: armour-piercing or high explosive. Guns and mortars: airburst or smoke. Anti-tank teams: tandem or bunker buster. Changing takes 4 seconds ([)"],
+	"control": ["Lead", "Take one unit into your own hands: WASD drives, the mouse aims, the left button fires. It reloads and aims better under you. Right click or Esc hands it back (])"],
+	"retreat": ["Retreat", "Full retreat: run to the nearest town, taking no orders on the way, and heal there for money (P)"]}
 const URGENT := [UI.MUTED, UI.GOLD, Color("f1a35f"), Color("ff6b55")]
 const SHOWN := 14
 
@@ -49,13 +53,12 @@ func _build_bar() -> void:
 	row.add_theme_constant_override("separation", 4)
 	column.add_child(row)
 	var drills: Dictionary = world.drills.DRILLS
-	for kind in drills.keys() + ["fire", "retreat"]:
-		var b := UI.tile(Button.new(), kind, drills[kind][0] if drills.has(kind) else ("At will" if kind == "fire" else "Retreat"), LETTERS[kind], Vector2(62, 58), 26)
+	for kind in drills.keys() + ORDERS.keys():
+		var b := UI.tile(Button.new(), kind, drills[kind][0] if drills.has(kind) else ORDERS[kind][0], LETTERS[kind], Vector2(54, 58), 26)
 		b.name = "Command_" + kind
-		b.toggle_mode = drills.has(kind)
+		b.toggle_mode = drills.has(kind) or kind == "control"
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.tooltip_text = ("%s (%s)" % [drills[kind][1], LETTERS[kind]]) if drills.has(kind) else ("Rules of fire: at will, only when shot at, or an ambush at close range with a double first volley (N)" if kind == "fire" \
-			else "Full retreat: run to the nearest town, taking no orders on the way, and heal there for money (P)")
+		b.tooltip_text = ("%s (%s)" % [drills[kind][1], LETTERS[kind]]) if drills.has(kind) else ORDERS[kind][1]
 		if kind == "retreat": UI.tile_look(b, true)
 		b.pressed.connect(func(): press(kind))
 		row.add_child(b)
@@ -75,6 +78,17 @@ func press(kind: String) -> bool:
 		"fire":
 			var order: Array = world.drills.FIRE.keys()
 			world.drills.set_fire(men, order[(order.find(str(men[0].get("fire_mode", "free"))) + 1) % order.size()])
+		"ammo":
+			var now: String = world.quarters.next_round(men)
+			hud.notice("Loading: %s. Ready in %d s." % [now, roundi(world.quarters.SWAP)] if now != "" else "These troops carry one kind of round only.")
+		"control":
+			if world.quarters.lead != null: world.quarters.release()
+			else:
+				var who: Array = men.filter(func(u): return world.quarters.can_lead(u))
+				if who.is_empty(): hud.notice("Select a squad or a vehicle on the ground to lead.")
+				else:
+					pick(who[0])
+					world.quarters.take(who[0])
 		"retreat":
 			var n: int = world.drills.retreat(men)
 			hud.notice("%d in full retreat to the nearest town." % n if n > 0 else "There is no town of yours to retreat to.")
@@ -95,12 +109,17 @@ func sync_bar() -> void:
 	for kind in world.drills.DRILLS:
 		_buttons[kind].set_pressed_no_signal(world.order_mode == "drill:" + kind)
 		_buttons[kind].disabled = kind in ["assault", "breach"] and not men.any(func(u): return world.drills.foot(u))
+	_buttons.control.set_pressed_no_signal(world.quarters.lead != null)
 	if men.is_empty(): return
+	var gunner := men.filter(func(u): return not world.quarters.loads(u).is_empty())
+	_buttons.ammo.disabled = gunner.is_empty()
+	_buttons.ammo.text = world.quarters.round_name(gunner[0]) if not gunner.is_empty() else "Rounds"
 	var mode := str(men[0].get("fire_mode", "free"))
 	_buttons.fire.text = world.drills.FIRE[mode]
 	_buttons.fire.icon = UI.icon("ambush" if mode == "ambush" else ("hold" if mode != "free" else "fire"))
 	var armed: String = str(world.order_mode).substr(6) if str(world.order_mode).begins_with("drill:") else ""
-	if armed != "": _hint.text = "%s: click the place. Right click or Esc cancels." % world.drills.DRILLS[armed][0]
+	if world.quarters.lead != null: _hint.text = "%s is in your hands. WASD drives, left button fires, right click hands it back." % world.drills.call_sign(world.quarters.lead)
+	elif armed != "": _hint.text = "%s: click the place. Right click or Esc cancels." % world.drills.DRILLS[armed][0]
 	else:
 		var pinned: int = men.filter(func(u): return world.soldiers.pinned(u)).size()
 		var covered: int = men.filter(func(u): return world.soldiers.in_cover(u)).size()

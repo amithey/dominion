@@ -93,6 +93,7 @@ func _process(delta: float) -> void:
 		_fade = 0.0
 		theatre.aim = ""
 		if str(world.order_mode).begins_with("drill:"): world.order_mode = ""
+		if level > 0: world.quarters.release()
 		_apply()
 		_tick = 0.0
 	if _fade < 1.0:
@@ -260,6 +261,9 @@ func jump(to: int) -> void:
 
 ## Orders that wait for a place on the map, before the world hears the click.
 func handle(event: InputEvent) -> bool:
+	if made() and world.quarters.handle(event):
+		soon()
+		return true   # the unit you lead yourself
 	if not made() or level != 1 or theatre.aim == "" or not event is InputEventMouseButton or not event.pressed: return false
 	if event.button_index == MOUSE_BUTTON_RIGHT:
 		theatre.aim = ""
@@ -281,6 +285,10 @@ func clicked(point: Vector3) -> void:
 
 func key(event: InputEventKey) -> bool:
 	if not made() or covered() or event.ctrl_pressed or event.alt_pressed: return false
+	if event.physical_keycode == KEY_ESCAPE and world.quarters.lead != null:
+		world.quarters.release()
+		soon()
+		return true
 	if event.physical_keycode == KEY_ESCAPE and theatre.aim != "":
 		theatre.aim = ""
 		soon()

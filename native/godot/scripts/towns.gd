@@ -179,6 +179,7 @@ func capture_town(town: Dictionary, by: int, peaceful := false) -> void:
 	if from == by or town.dead: return
 	var r := of(town)
 	var capital: bool = town.key == "hq"
+	if w.get("joint") != null: w.joint.town_taken(town, by)
 	var all := buildings_of(town)
 	var standing := 0.0
 	for b in all: standing += float(b.hp) / maxf(float(b.max_hp), 1.0)

@@ -2269,7 +2269,7 @@ func _fill_garrison(b: Dictionary) -> void:
 	var Garrison := preload("res://scripts/urban_garrison.gd")
 	var cap := Garrison.capacity_of(b)
 	var list := Garrison.occupants(b)
-	var sig := "%d:%d:%d" % [b.get("root", self).get_instance_id() if b.get("root") != null else 0, list.size(), cap]
+	var sig := "%d:%d:%d:%s" % [b.get("root", self).get_instance_id() if b.get("root") != null else 0, list.size(), cap, b.get("man_floor", "")]
 	_garrison_row.visible = cap > 0 or not list.is_empty()
 	if sig == _garrison_sig:
 		return
@@ -2288,6 +2288,19 @@ func _fill_garrison(b: Dictionary) -> void:
 		var label := _text("Squads: " + ", ".join(parts), 12, UI.CREAM)
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_garrison_row.add_child(label)
+		if world.quarters != null and world.quarters.floors_of(b) > 1:
+			var floors := HBoxContainer.new()
+			floors.add_theme_constant_override("separation", 4)
+			_garrison_row.add_child(floors)
+			for f in [["", "All floors", "Spread over the building."], ["high", "Upper floors", "They see and shoot 10% farther, and suffer more from what falls from above."], ["low", "Ground floor", "Thicker walls: 15% less harm. They hold the doors."]]:
+				var pick := _button(floors, f[1], func():
+					world.quarters.man_floor(b, f[0])
+					_garrison_sig = ""
+					return "")
+				pick.toggle_mode = true
+				pick.set_pressed_no_signal(str(b.get("man_floor", "")) == f[0])
+				pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				pick.tooltip_text = f[2]
 		var btn := _button(_garrison_row, "Evacuate Garrison (J)", func():
 			Garrison.evacuate(world, b, false)
 			_garrison_sig = ""

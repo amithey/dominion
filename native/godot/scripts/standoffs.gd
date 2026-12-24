@@ -207,6 +207,7 @@ func weight_of(side: String) -> float:
 		if i != lead and side_of(i) == side: v += sqrt(float(w.diplomacy.army_strength(i)) + 1.0) * 4.0 + 5.0
 	v *= 0.75 + credibility_of(lead) / 200.0
 	v += float(crisis.edge[side])
+	if w.get("reach") != null: v += w.reach.weight(lead, int(crisis.to if side == "from" else crisis.from))   # a blockade on station (projection.gd)
 	if w.defcon != null and w.defcon.nuclear(lead):
 		v += 10.0 + (6.0 if w.get("politics") != null and int(w.politics.state[lead].laws.nuclear) == 2 else 0.0)
 	return v
@@ -446,6 +447,7 @@ func score(a: int, b: int) -> float:
 	if w.get("divisions") != null:
 		for d in w.divisions.all:
 			if d.cut and d.owner in [a, b]: s += 5.0 if d.owner == b else -5.0
+	if w.get("reach") != null: s += w.reach.weight(a, b) - w.reach.weight(b, a)
 	return clampf(s, -100.0, 100.0)
 
 func price(terms: Array) -> float:
