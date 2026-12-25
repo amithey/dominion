@@ -63,6 +63,18 @@ growing_season={
 "value": Vector4(0, 0, 0, 0)
 }
 
+season_look={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+relief={
+"type": "vec4",
+"value": Vector4(0, 20, 0.86, 0.35)
+}
+sky_glow={
+"type": "vec4",
+"value": Vector4(0.37, 0.55, 0.7, 1)
+}
 leaf_turn={
 "type": "float",
 "value": 0.0

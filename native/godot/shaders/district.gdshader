@@ -16,7 +16,7 @@ uniform float aridity = 0.0;   // 1 in the desert: thin, sandy lawns
 uniform sampler2D grass_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D dirt_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
-global uniform float winter;
+#include "res://shaders/season.gdshaderinc"
 global uniform vec4 growing_season;
 uniform float hex_radius = 12.0;
 uniform float core = 5.0;
@@ -50,7 +50,7 @@ void fragment() {
 	vec2 w = world_pos.xz;
 	float stain = noise(w * 0.05 + seed);
 	float grain = noise(w * 0.8 + seed * 1.7);
-	vec3 meadow = mix(vec3(0.115, 0.135, 0.032), vec3(0.250, 0.195, 0.048), stain * 0.6) * mix(vec3(1.0), vec3(1.9, 1.35, 1.6), aridity) * (0.35 + 6.0 * texture(grass_tex, w * 0.13).g);
+	vec3 meadow = mix(vec3(0.115, 0.135, 0.032), vec3(0.250, 0.195, 0.048), clamp(stain * 0.6 + meadow_season(world_pos.y, 0.0, 0.6), 0.0, 1.0)) * mix(vec3(1.0), vec3(1.9, 1.35, 1.6), aridity) * (0.35 + 6.0 * texture(grass_tex, w * 0.13).g);
 	vec3 stone = texture(paving_tex, w * 0.25).rgb;
 	vec3 col;
 	float rough = 0.90;
@@ -164,6 +164,7 @@ void fragment() {
 	}
 	// Green boulevard verge around each district lot so adjacent buildings read clearly apart.
 	col = mix(col, meadow * 0.94, smoothstep(2.6, 0.8, to_rim) * (1.0 - open) * (1.0 - solid));
+	float winter = snow_line(world_pos.y, 0.0);
 	if (winter > 0.0) {
 		float drift = smoothstep(0.25, 0.7, grain + winter * 0.6);
 		col = mix(col, vec3(0.70, 0.74, 0.80), winter * drift * (1.0 - road * 0.8) * 0.9);

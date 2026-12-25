@@ -59,6 +59,7 @@ func _ready() -> void:
 	# must not inherit the last match's snow.
 	winter = snow_at(float(w.game_time))
 	RenderingServer.global_shader_parameter_set("leaf_turn",0.0)
+	RenderingServer.global_shader_parameter_set("season_look",preload("res://scripts/daylight.gd").season(float(w.game_time)))
 	RenderingServer.global_shader_parameter_set("winter", winter*snow_factor)
 	_industry_mat = _smoke_material(Color(0.62, 0.61, 0.6, 0.55), 1.6, 2.8, 5.0)
 	_home_mat = _smoke_material(Color(0.78, 0.77, 0.76, 0.35), 0.5, 1.2, 3.0)

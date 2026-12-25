@@ -11,6 +11,7 @@ global uniform float fog_lift;   // the world view (world_view.gd) lets the land
 // Winter (ambience.gd): 0 most of the year, 1 in deep winter; snow settles on
 // what faces the sky.
 global uniform float winter;
+#include "res://shaders/season.gdshaderinc"
 
 vec3 snowy(vec3 c, float amount) {
 	return mix(c, vec3(0.86, 0.89, 0.93), clamp(amount, 0.0, 1.0));

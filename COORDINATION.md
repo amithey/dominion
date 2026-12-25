@@ -7,6 +7,10 @@ stop that settles into a slowdown. Read an effect through Policies.value(), not 
 FactionPowers.production_mult(). End one with Policies.lift(). A new standing power: add its row to STANDING.
 Check: tools/national-policies-check.gd.
 
+2026-12-24 Claude: day, night and the seasons (scripts/daylight.gd: four days of 180 s a year, sun, moon, valley mist, the year's curves;
+shaders/season.gdshaderinc: snow line, turning leaves and meadow colour by height, aspect and damp). Shaders that lay snow should call
+snow_line(world_y, north) rather than read the global `winter`. tools/earth-views.gd takes `view@second`, e.g. ridge@620.
+
 2026-12-24 Claude: nature and surroundings after Defilade. Trees and shrubs rebuilt (tools/models/blender/build_trees.py: crowns of
 leaf-cluster cards, shaders/tree_cards.gdshader) with clusters and a 10 m tall-grass field rendered in Blender
 (build_foliage_textures.py). Terrain: straw and olive meadows, sand ripples, whole snow, two-rut dirt tracks (tracks.gd lines()).
