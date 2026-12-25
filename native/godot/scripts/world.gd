@@ -5808,7 +5808,9 @@ func move_craft(unit: Dictionary, delta: float) -> void:
 			var approach: Vector3 = unit.enemy.node.position - pos
 			if absf(angle_difference(unit.heading, atan2(approach.x, approach.z))) > 1.0:
 				# A close target behind the wing needs a new approach, not an endless tight orbit.
-				unit.egress = pos + Basis(Vector3.UP, unit.heading) * Vector3.BACK * 80.0
+				# Another aircraft does not wait for that: a long run-out only loses it.
+				var run_out: float = 25.0 if unit.enemy.get("fly", false) else 80.0
+				unit.egress = pos + Basis(Vector3.UP, unit.heading) * Vector3.BACK * run_out
 	if unit.get("naval",false) and goal != null:
 		sea_lanes()
 		naval_navigation.move(unit,goal,delta)   # (a ship under way is steered there; nothing below sees one)
