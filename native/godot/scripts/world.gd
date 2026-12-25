@@ -314,6 +314,7 @@ const Repairs := preload("res://scripts/repairs.gd")
 const WorldView := preload("res://scripts/world_view.gd")
 const BuildingFires := preload("res://scripts/building_fires.gd")
 const Motion := preload("res://scripts/motion.gd")
+const RunningGear := preload("res://scripts/running_gear.gd")
 const Tactics := preload("res://scripts/tactics.gd")
 const Modern := preload("res://scripts/modern_warfare.gd")
 const Arsenal := preload("res://scripts/national_arsenal.gd")
@@ -1757,7 +1758,6 @@ func place_on_ground(unit: Dictionary, at: Vector3) -> void:
 		node.basis = Basis(Vector3.UP, unit.heading) * Basis(Vector3.RIGHT, sin(t * 0.7 * beat + unit.phase) * 0.02 * sway + bow) * Basis(Vector3.BACK, sin(t * 0.55 * beat + unit.phase * 2.0) * 0.03 * sway + float(unit.heel))
 		return
 	node.position = Vector3(at.x, height_at(at.x, at.z), at.z)
-	var heading := Basis(Vector3.UP, unit.heading)
 	if unit.vehicle:
 		# Vehicles pitch and roll with the ground under their tracks, on springs (motion.gd).
 		# The ground's slope changes over metres, not millimetres: sample it again
@@ -1773,7 +1773,7 @@ func place_on_ground(unit: Dictionary, at: Vector3) -> void:
 			for mesh_instance in unit.get("meshes", []):
 				mesh_instance.set_instance_shader_parameter("ground_y", node.position.y)
 	else:
-		node.basis = heading
+		node.basis = Motion.man_basis(unit, get_physics_process_delta_time())
 
 func find_clip(player: AnimationPlayer, names: Array) -> String:
 	for wanted in names:
@@ -1936,6 +1936,14 @@ func order_move(selected: Array, point: Vector3, attack := false) -> void:
 	for i in range(ground.size()):
 		ground[i].target = slots[i]
 		ground[i].pace = pace if ground.size() > 1 else INF
+		ground[i].erase("start_at")
+		ground[i].gear_for = null
+		if ground.size() > 1:
+			# An order goes round a group: not everyone is off on the same instant, nor do men on foot keep step.
+			var own := fposmod(float(ground[i].phase) * 7.13, 1.0)
+			ground[i].start_at = game_time + own * 0.45
+			if not ground[i].vehicle:
+				ground[i].pace = pace * (0.94 + 0.06 * own)
 	var width := maxi(1, ceili(sqrt(selected.size())))
 	var rows := ceili(float(selected.size()) / width)
 	for i in range(selected.size()):
@@ -2247,15 +2255,9 @@ func _physics_process(delta: float) -> void:
 			for tr in unit.get("tail_rotors", []):
 				if is_instance_valid(tr):
 					tr.rotate_object_local(Vector3.RIGHT, delta * 46.0 * spin)
-		if unit.moving and unit.get("detail", true):
-			var travelled: float = unit.get("cur_speed", unit.speed) * delta
-			for a in unit.get("axles", []):
-				a.node.rotate_x(travelled / a.radius)  # wheels roll with the ground
-			if not unit.get("tracks", []).is_empty():
-				# The track pads run back along the loop as the tank goes forward (16.5 m round).
-				unit.track_u = fposmod(float(unit.get("track_u", 0.0)) - travelled / float(unit.get("track_loop", 16.5)), 1.0)
-				for tr in unit.tracks:
-					tr.set_instance_shader_parameter("track_u", unit.track_u)
+		if unit.vehicle and unit.get("detail", true) and not unit.get("fly", false) and not unit.get("naval", false):
+			RunningGear.run(unit, delta)
+			RunningGear.dust(unit)
 		spent("  wheels and rotors", t_parts)
 		if unit.turret:
 			var aim: float
@@ -2265,11 +2267,11 @@ func _physics_process(delta: float) -> void:
 				var d: Vector3 = unit.enemy.node.position - unit.node.position
 				aim = wrapf(atan2(d.x, d.z) - unit.heading, -PI, PI)
 			else:
-				aim = 0.0 if unit.moving else sin(now * 0.25 + unit.phase) * 0.9
+				aim = 0.0
 				if unit.has("led") and quarters.aim_at != Vector3.INF:
 					var point: Vector3 = quarters.aim_at - unit.node.position   # led by hand: the gun follows the mouse
 					aim = wrapf(atan2(point.x, point.z) - unit.heading, -PI, PI)
-			unit.turret_yaw = lerp_angle(unit.turret_yaw, aim, minf(1.0, delta * (2.2 if unit.enemy != null else 0.8)))
+			RunningGear.lay_turret(unit, aim, now, delta)
 			unit.turret.basis = Basis(unit.turret.get_meta("axis"), unit.turret_yaw)
 			if unit.get("turret_lod1") != null:
 				unit.turret_lod1.basis = unit.turret.basis
@@ -2354,15 +2356,18 @@ func _physics_process(delta: float) -> void:
 				if not unit.vehicle:
 					unit.heading = lerp_angle(unit.heading, atan2(gap.x, gap.z), minf(1.0, delta * 8.0))
 					place_on_ground(unit, node.position)
-				Motion.halt(unit, delta)
-				if unit.moving:
+				if roll_to_rest(unit, delta):
+					pass   # still rolling: the crew fires on the move, a man brings his rifle up in his last steps
+				elif unit.moving:
 					animate(unit, false)
 				else:
 					set_stance(unit)
 		spent("  engage", t_pre)
 		if goal == null:
 			var t_idle := clock()
-			Motion.halt(unit, delta)
+			if roll_to_rest(unit, delta):
+				spent("  standing", t_idle)
+				continue
 			if unit.target == null and unit.moving:
 				animate(unit, false)
 			settle(unit)
@@ -2423,7 +2428,7 @@ func _physics_process(delta: float) -> void:
 				unit.go_serial = int(unit.get("path_serial", 0))
 				unit.best_go = to_go
 			# Waiting in line behind a comrade is not being stuck.
-			if remaining < float(unit.get("best_rem", INF)) - 0.4 or (to_go > remaining * 1.4 + 10.0 and to_go < float(unit.get("best_go", INF)) - 1.2) or float(unit.get("traffic_cap", INF)) < 0.6:
+			if remaining < float(unit.get("best_rem", INF)) - 0.4 or (to_go > remaining * 1.4 + 10.0 and to_go < float(unit.get("best_go", INF)) - 1.2) or float(unit.get("traffic_cap", INF)) < 0.6 or (float(unit.get("coming_about", 0.0)) > 0.0 and float(unit.coming_about) < 4.0):
 				unit.best_rem = minf(remaining, float(unit.get("best_rem", INF)))
 				unit.best_go = minf(to_go, float(unit.get("best_go", INF)))
 				unit.stall = 0.0
@@ -2457,9 +2462,9 @@ func _physics_process(delta: float) -> void:
 			if not chasing:
 				unit.target = null
 				unit.attack_move = false
-			Motion.halt(unit, delta)
-			animate(unit, false)
-			settle(unit)
+			if not roll_to_rest(unit, delta):
+				animate(unit, false)
+				settle(unit)
 			continue
 		# Speed, turning and slope are physical now: see motion.gd.
 		var t_drive := clock()
@@ -2520,6 +2525,22 @@ func _physics_process(delta: float) -> void:
 		spent("  placing", t_place)
 	spent("move", t_move)
 	prof_frames += 1 if profiling else 0
+
+## A unit that has nowhere more to go rolls (or steps) to a halt in its own braking distance instead of stopping dead.
+## True while it is still on the move. Anything in the way, or the end of open ground, stops it at once.
+func roll_to_rest(unit: Dictionary, delta: float) -> bool:
+	var step := Motion.roll_out(unit, delta)
+	if not unit.vehicle and unit.moving:
+		animate(unit, false)
+	if step == Vector3.ZERO:
+		return false
+	var at: Vector3 = unit.node.position
+	var next := at + step
+	if not open_ground(next) or height_at(next.x, next.z) < float(map.seaLevel) + 0.25 or (unit.vehicle and Tactics.hard_push(self, unit, next).dot(step) < 0.0) or (fortifications != null and not fortifications.entries.is_empty() and fortifications.blocks_vehicle(unit, next)) or not WarCosts.travel(self, unit, at, next):
+		Motion.halt(unit, delta)
+		return false
+	place_on_ground(unit, next)
+	return true
 
 # Standing units that overlap step apart a little at a time (a pile would
 # block fire and feed every splash). Checked every fourth frame per unit, or
@@ -2634,6 +2655,8 @@ func thinks(unit: Dictionary) -> bool:
 func settle(unit: Dictionary) -> void:
 	if unit.vehicle and absf(unit.get("sus_pitch", 0.0)) + absf(unit.get("sus_pitch_v", 0.0)) + absf(unit.get("sus_roll", 0.0)) + absf(unit.get("sus_roll_v", 0.0)) > 0.006:
 		place_on_ground(unit, unit.node.position)
+	elif not unit.vehicle and unit.get("lean", Vector2.ZERO) != Vector2.ZERO:
+		place_on_ground(unit, unit.node.position)   # he straightens up
 
 # ---------------------------------------------------------------- navigation
 
@@ -3236,6 +3259,23 @@ func shore_step(unit: Dictionary, goal: Vector3, travel: Vector3, delta: float) 
 			return pos + back.limit_length(step)
 	return pos
 
+## A route that goes out and comes back past the hull: it takes up the route where it comes past. The point it steers
+## at runs along the route ahead of it (Tactics.look_ahead), so on such a spur that point came back under the hull and
+## went round it, and a heavy hull that turns slowly went on turning after it in the middle of a street.
+func _cut_spur(unit: Dictionary, pos: Vector3) -> void:
+	var here := Vector2(pos.x, pos.z)
+	var from := Vector2(unit.path[0].x, unit.path[0].z)
+	var gone := here.distance_to(from)
+	for i in range(1, unit.path.size()):
+		if gone > 14.0:
+			return
+		var next := Vector2(unit.path[i].x, unit.path[i].z)
+		if Geometry2D.get_closest_point_to_segment(here, from, next).distance_to(here) < 1.5:
+			unit.path = unit.path.slice(i)
+			return
+		gone += from.distance_to(next)
+		from = next
+
 # Next point to head for; plans (and re-plans while chasing) the route.
 func steer_point(unit: Dictionary, goal: Vector3, chasing: bool, delta: float) -> Vector3:
 	unit.repath -= delta
@@ -3249,6 +3289,8 @@ func steer_point(unit: Dictionary, goal: Vector3, chasing: bool, delta: float) -
 	var pos: Vector3 = unit.node.position
 	while unit.path.size() > 1 and Vector2(unit.path[0].x - pos.x, unit.path[0].z - pos.z).length() < 1.5:
 		unit.path.remove_at(0)
+	if unit.vehicle and unit.path.size() > 1:
+		_cut_spur(unit, pos)
 	return unit.path[0] if not unit.path.is_empty() else unit.node.position
 
 # Headless check: a route across the base must go around every building.
@@ -5756,7 +5798,17 @@ func move_craft(unit: Dictionary, delta: float) -> void:
 	if goal == null and fixed:
 		var t: float = game_time * 0.35 + unit.phase   # game time: the circle pauses and speeds up with the game
 		goal = unit.orbit + Vector3(cos(t), 0, sin(t)) * 30.0
+	if goal == null and unit.get("fly", false) and unit.enemy != null and not servicing:
+		# In reach of its target: it slides round it with its nose on it (flight.gd), it does not hang still.
+		pos += Flight.strafe(self, unit, unit.enemy.node.position, unit.range * 0.8, delta)
+		Flight.attitude(unit, false, delta)
+		unit.moving = true
+		place_on_ground(unit, pos)
+		return
 	if goal == null:
+		if unit.get("naval", false) and float(unit.get("sailing_speed", 0.0)) > 0.05:
+			sea_glide(unit, delta)
+			return
 		unit.moving = false
 		if unit.dust:
 			unit.dust.emitting = false
@@ -5804,12 +5856,28 @@ func move_craft(unit: Dictionary, delta: float) -> void:
 	var next := pos + step
 	if unit.fly:
 		Flight.attitude(unit, fixed, delta)
+		if fixed:
+			Flight.attack_run(unit, delta)
 	else:
 		unit.bank = 0.0
 	unit.moving = true
 	if unit.dust:
 		unit.dust.emitting = true
 	place_on_ground(unit, next)
+
+## A ship with no more orders loses her way slowly, as long as there is deep water ahead of her.
+func sea_glide(unit: Dictionary, delta: float) -> void:
+	var way: float = float(unit.sailing_speed)
+	var hull: float = maxf(float(unit.get("length", 12.0)), 4.0)
+	way = maxf(0.0, way - (0.12 * way + 0.25 + 1.6 / hull) * delta)
+	var ahead := Vector3(sin(unit.heading), 0, cos(unit.heading))
+	var next: Vector3 = unit.node.position + ahead * way * delta
+	unit.moving = way > 0.05 and is_water(next + ahead * maxf(3.0, hull * 0.45))
+	unit.sailing_speed = way if unit.moving else 0.0
+	unit.yaw_rate = move_toward(float(unit.get("yaw_rate", 0.0)), 0.0, 0.4 * delta)
+	if unit.dust:
+		unit.dust.emitting = unit.moving
+	place_on_ground(unit, next if unit.moving else unit.node.position)
 
 ## Aircraft, a ship and a gunboat duel over the coast: checks ships never leave
 ## the water, aircraft keep their altitude, and the damage table lets

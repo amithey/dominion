@@ -9,6 +9,10 @@
 ## away, swing wide when the order changes and flare to a hover instead of stopping dead. The fuselage shows it: nose down
 ## to gather speed, nose up to stop, rolled toward a sideways push.
 ##
+## In a fight a helicopter does not hang in one place: with its nose on the target it slides round it, now one way, now the
+## other, holding its distance, and breaks away the other way when it is hit. An aeroplane comes down on its target in a
+## shallow dive and pulls up as it passes over.
+##
 ## Height. Aircraft hold their height over the ground with a limited rate of climb and descent, looking a little ahead, so
 ## they rise before a hill and sink after it (nose up, nose down) instead of copying every bump of the ground below.
 ##
@@ -30,6 +34,9 @@ const ROTARY_BRAKE := 4.5      # the deceleration a helicopter plans its stop wi
 const CLIMB := {true: 9.0, false: 5.5}    # m/s, fixed wing and rotary
 const SINK := {true: 7.0, false: 4.5}
 const FALL_GRAVITY := 12.0
+const STRAFE_PACE := 0.42      # the share of its speed a helicopter slides round its target with
+const DIVE := 6.0              # metres an aeroplane comes down in its attack
+const TREETOPS := 20.0         # and the height it never dives below
 
 static func class_of(unit: Dictionary, fixed: bool) -> Array:
 	var c = unit.get("_flight")
@@ -81,13 +88,13 @@ static func attitude(unit: Dictionary, fixed: bool, delta: float) -> void:
 	unit.bank = move_toward(float(unit.get("bank", 0.0)), bank_want, float(c[2]) * delta)
 
 ## A helicopter's step toward a goal `to` metres away (flat): its velocity is pulled toward the one wanted.
-static func hover_step(unit: Dictionary, to: Vector3, delta: float) -> Vector3:
+static func hover_step(unit: Dictionary, to: Vector3, delta: float, pace := 1.0) -> Vector3:
 	var v: Vector3 = unit.get("air_vel", Vector3.ZERO)
 	var dist := to.length()
 	var want := Vector3.ZERO
 	if dist > 0.01:
 		# Never faster than it can stop in the distance left.
-		want = to / dist * minf(float(unit.speed), sqrt(2.0 * ROTARY_BRAKE * dist) + 0.4)
+		want = to / dist * minf(float(unit.speed) * pace, sqrt(2.0 * ROTARY_BRAKE * dist) + 0.4)
 	var nv := v.move_toward(want, ROTARY_ACCEL * delta)
 	unit.air_acc = (nv - v) / maxf(delta, 0.0001)
 	unit.air_vel = nv
@@ -95,6 +102,39 @@ static func hover_step(unit: Dictionary, to: Vector3, delta: float) -> Vector3:
 	if dist > 0.01 and step.length() > dist and step.dot(to) > 0.0:
 		step = to
 	return step
+
+## One frame of a helicopter fighting: it slides round the target at `foe` with its nose on it, inside `reach` of it.
+static func strafe(w: Node, unit: Dictionary, foe: Vector3, reach: float, delta: float) -> Vector3:
+	var now: float = w.game_time
+	var out: Vector3 = unit.node.position - foe
+	out.y = 0.0
+	var dist := out.length()
+	out = out / dist if dist > 0.5 else -(Basis(Vector3.UP, unit.heading) * Vector3.BACK)
+	var way: float = unit.get("strafe_way", 1.0 if fposmod(float(unit.phase), 2.0) < 1.0 else -1.0)
+	var hurt: bool = float(unit.hp) < float(unit.get("strafe_hp", unit.hp)) - 0.01
+	if hurt and now > float(unit.get("dodge_until", 0.0)):
+		way = -way
+		unit.dodge_until = now + 2.2
+		unit.strafe_until = now + 4.0
+	elif now > float(unit.get("strafe_until", 0.0)):
+		way = -way
+		unit.strafe_until = now + 5.0 + 3.0 * fposmod(now * 0.37 + float(unit.phase), 1.0)
+	unit.strafe_way = way
+	unit.strafe_hp = unit.hp
+	var side := Vector3(out.z, 0.0, -out.x) * way
+	var hold := clampf(dist, reach * 0.55, reach * 0.93)
+	unit.heading = turn(unit, atan2(-out.x, -out.z), false, delta)
+	return hover_step(unit, side * 12.0 + out * (hold - dist) * 2.0, delta, 0.85 if now < float(unit.get("dodge_until", 0.0)) else STRAFE_PACE)
+
+## How far into its attack dive an aeroplane is (0 to 1): on while it closes on its target, off as it passes over.
+static func attack_run(unit: Dictionary, delta: float) -> void:
+	var diving := 0.0
+	if unit.enemy != null and unit.get("egress") == null and is_instance_valid(unit.enemy.get("node")) and not unit.enemy.get("fly", false):
+		var to: Vector3 = unit.enemy.node.position - unit.node.position
+		var flat := Vector2(to.x, to.z).length()
+		if flat < 75.0 and flat > 14.0 and absf(angle_difference(unit.heading, atan2(to.x, to.z))) < 0.5:
+			diving = 1.0
+	unit.dive = move_toward(float(unit.get("dive", 0.0)), diving, delta * 0.8)
 
 ## A helicopter with no goal slows to a hover (it does not stop dead); returns this frame's drift.
 static func coast(unit: Dictionary, delta: float) -> Vector3:
@@ -112,7 +152,8 @@ static func coast(unit: Dictionary, delta: float) -> Vector3:
 ## climb and descent. The first placement, and a jump across the map, put it straight at its height.
 static func altitude(w: Node, unit: Dictionary, at: Vector3, floor_y: float, fixed: bool) -> float:
 	var node: Node3D = unit.node
-	var want: float = floor_y + float(unit.altitude)
+	var height: float = float(unit.altitude) - minf(DIVE, maxf(float(unit.altitude) - TREETOPS, 0.0)) * float(unit.get("dive", 0.0))
+	var want: float = floor_y + height
 	var now: float = w.game_time
 	var jumped: bool = Vector2(at.x - node.position.x, at.z - node.position.z).length() > 25.0
 	if not unit.has("alt_y") or jumped:
@@ -133,7 +174,7 @@ static func altitude(w: Node, unit: Dictionary, at: Vector3, floor_y: float, fix
 			var lead := (1.2 if fixed else 0.8) * float(unit.speed)
 			var ax: float = at.x + sin(unit.heading) * lead
 			var az: float = at.z + cos(unit.heading) * lead
-			want = maxf(want, maxf(w.height_at(ax, az), float(w.map.seaLevel)) + float(unit.altitude))
+			want = maxf(want, maxf(w.height_at(ax, az), float(w.map.seaLevel)) + height)
 		var v_want := clampf((want - y) * 1.8, -float(SINK[fixed]), float(CLIMB[fixed]))
 		v = move_toward(v, v_want, 14.0 * dt)
 		y += v * dt

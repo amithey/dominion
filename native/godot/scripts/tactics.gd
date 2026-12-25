@@ -268,7 +268,10 @@ static func formation(selected: Array, point: Vector3) -> Array:
 			var row := k / width
 			var in_row := mini(width, members.size() - row * width)
 			var across := (k % width - (in_row - 1) / 2.0) * spacing
-			result[members[k]] = point + side * across - forward * (depth + row * spacing)
+			# A body in the field keeps its ranks loosely: each stands a pace off his exact place, always the same way.
+			var loose := 0.55 if g == 1 else 0.7
+			var own := float(selected[members[k]].get("phase", 0.0))
+			result[members[k]] = point + side * (across + sin(own * 5.3) * loose) - forward * (depth + row * spacing + cos(own * 3.7) * loose)
 		extent = depth + (rows - 1) * spacing
 		depth += rows * spacing + 1.5
 	# Centre the whole block, first rank to last, on the point clicked.
@@ -421,7 +424,7 @@ static func traffic(w: Node, unit: Dictionary, to: Vector3, remaining := INF) ->
 				# obstacle (the front rank at rest, just ahead of a rear-rank slot).
 				if ahead <= 0.0 or ahead > 11.0 or absf(lateral) > lane or ahead > remaining + 1.0:
 					continue
-				var other_fwd := Vector3(sin(other.heading), 0, cos(other.heading))
+				var other_fwd := Vector3(sin(other.heading), 0, cos(other.heading)) * float(other.get("gear", 1.0))   # (the way it goes: one backing up goes tail first)
 				var other_speed: float = other.get("cur_speed", 0.0) if other.get("moving", false) else 0.0
 				# Only a hull that is in front by its own heading too is followed:
 				# two hulls converging on one gap each saw the other "ahead" and

@@ -7,6 +7,12 @@
 ## hull pivots on the spot and only then moves, instead of sliding sideways.
 ## A climb slows everyone and a descent helps a little.
 ##
+## A hull has weight in its turns too: it gathers its turn and slows out of it, and a heavy tank comes round slower than a
+## light carrier. It pulls away hard and gains less as it gets faster, with a nod at each change of gear. A short move to a
+## place behind it is driven in reverse, and so is a longer one with the enemy in front (the thick armour stays toward him).
+## A wheeled vehicle cannot spin: told to go back the way it came it shunts, back and forth on full lock. Told to stop, a
+## vehicle rolls to a halt in its own braking distance, and a running man takes his last steps.
+##
 ## Each vehicle rides a sprung body (a damped spring on pitch and roll):
 ## it squats when it pulls away, dips its nose when it brakes, leans out of
 ## a turn, rocks back when its gun fires, and follows the ground's slope
@@ -18,7 +24,9 @@ const INFANTRY_BRAKE := 16.0
 const INFANTRY_TURN := 11.0    # rad/s
 const VEHICLE_ACCEL := 2.4     # a tank needs about two seconds to reach its top speed
 const VEHICLE_BRAKE := 5.0
-const VEHICLE_TURN := 1.35     # rad/s; tracked hulls pivot in place
+const VEHICLE_TURN := 1.35     # rad/s: the quickest a light vehicle comes round
+const HEAVY_TURN := 1.0        # and a main battle tank (tracked hulls pivot in place)
+const TURN_ACCEL := 3.6        # rad/s²: how fast a hull gathers its turn
 const PIVOT_ANGLE := 1.25      # past this heading error a vehicle stops and turns first
 const STEER_GAIN := 3.0        # turn rate per radian of heading error (then capped)
 
@@ -27,6 +35,18 @@ const DAMPING := 8.5           # below critical, so a hard stop rocks once or tw
 const SQUAT := 0.018           # radians of pitch per m/s² of acceleration
 const LEAN := 0.05             # radians of roll per rad/s·(m/s) of cornering
 const MAX_TILT := 0.16
+const ROUGH := 0.011           # radians the body works on its springs at speed, over open ground
+const SHIFTS := [0.38, 0.7]    # the shares of top speed at which it changes gear
+const SHIFT_TIME := 0.2
+const BACK_ANGLE := 2.0        # a mark further round than this is behind the vehicle
+const BACK_REACH := 18.0       # m: how far a tracked hull backs up rather than turn round
+const BACK_REACH_WHEELS := 10.0
+const BACK_REACH_FIGHT := 48.0 # with the enemy before it
+const BACK_PACE := 0.8         # reverse speed as a share of forward speed (tracks, wheels)
+const BACK_PACE_WHEELS := 0.5
+const SHUNT := 2.6             # m: one leg of a wheeled vehicle's turn in the road
+const MAN_LEAN := 0.013        # radians a running man leans per m/s² and per rad/s·(m/s)
+const HEAVY_KEYS := ["tank", "heavyTank", "heavyAPC", "artillery", "k9", "tos1a", "mineClearer", "recoveryVehicle"]
 const WHEEL_CIRCLE := 4.0      # m: the tightest circle a wheeled vehicle turns (front wheels steer, the hull cannot pivot)
 
 ## How this vehicle drives: {accel, brake, wheeled, soft}. A tracked hull pivots on the spot; a wheeled one has to roll to
@@ -42,39 +62,129 @@ static func profile(unit: Dictionary) -> Dictionary:
 	p = {"wheeled": wheeled,
 		"accel": clampf(0.62 * speed, 2.0, 4.0) if wheeled else clampf(0.6 * speed, VEHICLE_ACCEL, 3.6),
 		"brake": 6.0 if wheeled else VEHICLE_BRAKE,
-		"soft": 1.4 if wheeled else 1.0}
+		"soft": 1.4 if wheeled else 1.0,
+		"turn": HEAVY_TURN if tracked and preload("res://scripts/additional_factions.gd").base(str(unit.get("key", ""))) in HEAVY_KEYS else VEHICLE_TURN,
+		"back": BACK_PACE_WHEELS if wheeled else BACK_PACE}
 	unit["_drive"] = p
 	return p
+
+## Forward (1) or reverse (-1) for the way to the mark, chosen once for each mark: a vehicle does not change its mind halfway.
+static func choose_gear(w: Node, unit: Dictionary, want: float, remaining: float, chasing: bool, wheeled: bool) -> float:
+	var gear: float = unit.get("gear_want", 1.0)
+	var mark = unit.get("target")
+	if chasing or mark == null:
+		unit.gear_for = null
+		return 1.0
+	if unit.get("gear_for") == null or mark != unit.gear_for:
+		unit.gear_for = mark
+		var off := absf(angle_difference(unit.heading, want))
+		var reach := BACK_REACH_WHEELS if wheeled else BACK_REACH
+		if off > (1.3 if gear < 0.0 else BACK_ANGLE):
+			if remaining > reach and remaining < BACK_REACH_FIGHT and (unit.has("falling_back") or _foe_ahead(w, unit)):
+				reach = BACK_REACH_FIGHT
+			return -1.0 if remaining < reach else 1.0
+		return 1.0
+	if gear < 0.0 and remaining > BACK_REACH_FIGHT + 12.0:
+		return 1.0
+	return gear
+
+## An enemy the crew can see, in front of the hull.
+static func _foe_ahead(w: Node, unit: Dictionary) -> bool:
+	var foe = w.nearest_enemy(unit, 50.0)
+	if foe == null or not is_instance_valid(foe.get("node")):
+		return false
+	var at: Vector3 = foe.node.position
+	if int(unit.owner) == 0 and w.get("fog") != null and not w.fog.watches(at):
+		return false
+	return absf(angle_difference(unit.heading, atan2(at.x - unit.node.position.x, at.z - unit.node.position.z))) < 1.2
+
+## A wheeled vehicle that has to come about: the gear of this leg of its shunt (0 when it need not shunt).
+static func _shunt(unit: Dictionary, err: float, delta: float) -> float:
+	var leg: float = unit.get("shunt", 0.0)
+	if leg == 0.0:
+		if absf(err) < 1.7 or float(unit.get("cur_speed", 0.0)) > 2.0:
+			return 0.0
+		leg = 1.0
+		unit.shunt_from = unit.node.position
+		unit.shunt_t = 0.0
+	elif absf(err) < 0.8:
+		unit.erase("shunt")
+		return 0.0
+	unit.shunt_t = float(unit.get("shunt_t", 0.0)) + delta
+	var gone: float = Vector2(unit.node.position.x - unit.shunt_from.x, unit.node.position.z - unit.shunt_from.z).length()
+	if gone > SHUNT or unit.shunt_t > 2.4:   # (a wall or a comrade in the way ends the leg too)
+		leg = -leg
+		unit.shunt_from = unit.node.position
+		unit.shunt_t = 0.0
+	unit.shunt = leg
+	return leg
 
 ## Moves `unit` toward `to` (flat vector to its next waypoint), `remaining`
 ## metres from the end of its route, and returns this frame's displacement.
 static func drive(w: Node, unit: Dictionary, to: Vector3, remaining: float, chasing: bool, delta: float) -> Vector3:
 	var vehicle: bool = unit.vehicle
+	if float(unit.get("start_at", 0.0)) > w.game_time and float(unit.get("cur_speed", 0.0)) < 0.3:
+		unit.yaw_rate = 0.0
+		return Vector3.ZERO   # the order is still going round the group (world.order_move)
 	var want := atan2(to.x, to.z)
-	var err := angle_difference(unit.heading, want)
-	var turn_rate := VEHICLE_TURN if vehicle else INFANTRY_TURN
+	var turn_rate := INFANTRY_TURN
 	var prof: Dictionary = profile(unit) if vehicle else {}
 	var wheeled: bool = vehicle and prof.wheeled
+	var gear := 1.0
+	if vehicle:
+		gear = choose_gear(w, unit, want, remaining, chasing, wheeled)
+		unit.gear_want = gear
+		if gear < 0.0:
+			want = wrapf(want + PI, -PI, PI)   # its tail goes first
+			unit.erase("shunt")
+		turn_rate = VEHICLE_TURN if unit.has("led") else prof.turn   # led by hand, it answers the driver at once
+	var err := angle_difference(unit.heading, want)
+	var leg := 0.0
 	if wheeled:
+		if gear > 0.0:
+			leg = _shunt(unit, err, delta)
+			if leg != 0.0: gear = leg
 		# Front wheels steer: the turn rate comes from rolling (speed over the turning circle). Standing, it can only
 		# shuffle round slowly.
-		turn_rate = clampf(float(unit.get("cur_speed", 0.0)) / WHEEL_CIRCLE, 0.9, VEHICLE_TURN)
+		var circle := 2.4 if leg != 0.0 else WHEEL_CIRCLE   # (a shunt is on full lock)
+		turn_rate = clampf(float(unit.get("cur_speed", 0.0)) / circle, 0.3, VEHICLE_TURN)
+	# Coming about is work, not being stuck (world.gd's stall clock), as long as it does not go on for ever.
+	if vehicle:
+		if absf(err) > 0.6:
+			unit.coming_about = float(unit.get("coming_about", 0.0)) + delta
+		elif float(unit.get("cur_speed", 0.0)) > 1.5:
+			unit.coming_about = 0.0   # under way again: only then is the next turn a new one
 	var old_heading: float = unit.heading
 	# Proportional steering: a full-rate turn only when well off the line,
 	# easing in as the heading comes round, so a hull settles on its course
 	# instead of swinging past it and back (the old bang-bang weave).
-	var turn := clampf(err * STEER_GAIN, -turn_rate, turn_rate) * delta
-	if absf(turn) > absf(err):
+	var rate := clampf(err * STEER_GAIN, -turn_rate, turn_rate)
+	if vehicle:
+		var gather := TURN_ACCEL * (2.5 if unit.has("led") else 1.0)
+		var ease_out := sqrt(2.0 * gather * absf(err)) * 0.85   # never faster than it can stop turning on its course
+		rate = move_toward(float(unit.get("yaw_rate", 0.0)), clampf(rate, -ease_out, ease_out), gather * delta)
+	var turn := rate * delta
+	if turn * err > 0.0 and absf(turn) > absf(err):
 		turn = err
 	unit.heading = wrapf(unit.heading + turn, -PI, PI)
 	unit.yaw_rate = angle_difference(old_heading, unit.heading) / maxf(delta, 0.0001)
-	var fwd := Vector3(sin(unit.heading), 0, cos(unit.heading))
+	var nose := Vector3(sin(unit.heading), 0, cos(unit.heading))
+	# A change of direction waits until it has stopped.
+	var geared: float = unit.get("gear", 1.0)
+	var reversing_gear: bool = vehicle and geared != gear
+	if reversing_gear and float(unit.get("cur_speed", 0.0)) < 0.25:
+		unit.cur_speed = 0.0
+		geared = gear
+		reversing_gear = false
+	unit.gear = geared if vehicle else 1.0
+	var fwd := nose * float(unit.gear)
 	# Throttle falls with the heading error; a hull facing away turns first.
 	var align := 1.0
 	if vehicle:
 		# A wheeled vehicle keeps rolling through a turn (it sweeps an arc); a tracked one stops and pivots.
 		align = clampf(1.0 - absf(err) / (2.4 if wheeled else PIVOT_ANGLE), 0.0, 1.0)
 		align = align * align * (3.0 - 2.0 * align)
+		if leg != 0.0: align = 1.0
 	else:
 		align = clampf(cos(err) * 0.5 + 0.5, 0.35, 1.0)
 	# Grade along the direction of travel (rise over run).
@@ -88,8 +198,14 @@ static func drive(w: Node, unit: Dictionary, to: Vector3, remaining: float, chas
 		top *= 0.32   # crippled track / shrapnel wound from a minefield blast
 	if not vehicle and w.get("soldiers") != null and w.soldiers.pinned(unit):
 		top *= w.soldiers.PINNED_PACE   # crawling under fire (soldiers.gd)
+	if float(unit.gear) < 0.0:
+		top *= float(prof.back)
+	if leg != 0.0:
+		top = minf(top, 1.9)
+	if reversing_gear:
+		top = 0.0
 	var brake: float = float(prof.brake) if vehicle else INFANTRY_BRAKE
-	if wheeled and absf(err) > 0.35:
+	if wheeled and leg == 0.0 and absf(err) > 0.35:
 		# Never faster than the arc that still reaches the waypoint: a circle through it has the radius d / (2 sin err),
 		# and a wider one would orbit it for ever.
 		top = minf(top, turn_rate * to.length() / (2.0 * maxf(sin(minf(absf(err), PI * 0.5)), 0.2)) * 0.8 + 0.3)
@@ -97,27 +213,70 @@ static func drive(w: Node, unit: Dictionary, to: Vector3, remaining: float, chas
 			top = minf(top, 1.3)   # a sharp turn is taken at a crawl, on full lock: a wide sweep at speed pushed the men beside it off the road
 	# Never faster than a stop within the distance left: at the end of a route,
 	# or at a firing position (otherwise a hull circles a moving mark forever).
-	top = minf(top, sqrt(2.0 * brake * maxf(remaining if not chasing else to.length(), 0.0)) + 0.35)
+	if leg == 0.0:
+		top = minf(top, sqrt(2.0 * brake * maxf(remaining if not chasing else to.length(), 0.0)) + 0.35)
 	var v: float = unit.get("cur_speed", 0.0)
 	var old_v := v
-	v = move_toward(v, top, (float(prof.accel) if vehicle else INFANTRY_ACCEL) * delta if top > v else brake * delta)
+	v = move_toward(v, top, (_pull(unit, prof, v, delta) if vehicle else INFANTRY_ACCEL) * delta if top > v else brake * delta)
 	unit.cur_speed = v
 	unit.accel = (v - old_v) / maxf(delta, 0.0001)
 	if unit.player != null and unit.get("clip", "") == unit.get("run_clip", "#"):
 		unit.player.speed_scale = maxf(v, 0.8) / unit.get("clip_speed", 4.6)
 	# Soldiers step toward the waypoint while they finish turning; hulls go where they point.
 	var dir := fwd if vehicle else fwd.lerp(to.normalized(), 0.5).normalized()
-	return dir * minf(v * delta, to.length() + (0.0 if vehicle else 0.05))
+	unit.travel_dir = dir
+	unit.odo = float(unit.get("odo", 0.0)) + v * delta
+	return dir * minf(v * delta, (to.length() if leg == 0.0 else INF) + (0.0 if vehicle else 0.05))
+
+## The acceleration the engine gives at speed `v`: strong at a crawl, less near the top, none while the gear changes.
+static func _pull(unit: Dictionary, prof: Dictionary, v: float, delta: float) -> float:
+	var shifting: float = unit.get("shift_t", 0.0)
+	if shifting > 0.0:
+		unit.shift_t = shifting - delta
+		return 0.0
+	var share := v / maxf(float(unit.speed), 0.1)
+	var next := share + float(prof.accel) * delta / maxf(float(unit.speed), 0.1)
+	for s in SHIFTS:
+		if share < s and next >= s and float(unit.gear) > 0.0:
+			unit.shift_t = SHIFT_TIME
+	return float(prof.accel) * lerpf(1.4, 0.8, clampf(share, 0.0, 1.0))
+
+## A unit with nowhere more to go carries on in its own braking distance. Returns this frame's step, zero once it stands.
+static func roll_out(unit: Dictionary, delta: float) -> Vector3:
+	var v: float = unit.get("cur_speed", 0.0)
+	var brake: float = float(profile(unit).brake) if unit.vehicle else INFANTRY_BRAKE
+	var next := v - brake * delta
+	if v < 0.25 or next <= 0.0 or not unit.has("travel_dir"):
+		halt(unit, delta)
+		return Vector3.ZERO
+	unit.cur_speed = next
+	unit.accel = -brake
+	unit.yaw_rate = 0.0
+	unit.odo = float(unit.get("odo", 0.0)) + next * delta
+	return Vector3(unit.travel_dir) * next * delta
+
+## The way a man on foot carries himself: forward into a run, back as he stops, into his turns.
+static func man_basis(unit: Dictionary, delta: float) -> Basis:
+	var v: float = unit.get("cur_speed", 0.0)
+	var want := Vector2(clampf(float(unit.get("accel", 0.0)) * MAN_LEAN + v * 0.008, -0.12, 0.2), clampf(-float(unit.get("yaw_rate", 0.0)) * v * MAN_LEAN, -0.2, 0.2))
+	if v < 0.05: want = Vector2.ZERO
+	var lean: Vector2 = unit.get("lean", Vector2.ZERO)
+	lean = lean.lerp(want, 1.0 - exp(-9.0 * delta))
+	if want == Vector2.ZERO and lean.length_squared() < 0.00002: lean = Vector2.ZERO
+	unit.lean = lean
+	var heading := Basis(Vector3.UP, unit.heading)
+	return heading if lean == Vector2.ZERO else heading * Basis(Vector3.RIGHT, lean.x) * Basis(Vector3.BACK, lean.y)
 
 ## The unit is holding still this frame (arrived, firing or blocked).
 static func halt(unit: Dictionary, delta: float) -> void:
+	if unit.has("shunt"): unit.erase("shunt")
 	var v: float = unit.get("cur_speed", 0.0)
 	if v == 0.0:
 		unit.accel = 0.0
 		unit.yaw_rate = 0.0
 		return
 	unit.cur_speed = 0.0
-	unit.accel = -v / maxf(delta, 0.0001) * 0.25  # a firm stop, felt through the springs
+	unit.accel = -minf(v / maxf(delta, 0.0001) * 0.25, 9.0)  # a firm stop, felt through the springs
 	unit.yaw_rate = 0.0
 
 ## A gun firing kicks the hull back on its springs.
@@ -141,8 +300,16 @@ static func body_basis(unit: Dictionary, ground_up: Vector3, heading: float, del
 	var base := Basis.looking_at(-travel, up)
 	# Accelerating squats the tail (nose up), braking dives; turning leans out.
 	var soft: float = float(profile(unit).soft)   # wheeled vehicles ride softer springs: they squat and lean more
-	var want_pitch := clampf(-float(unit.get("accel", 0.0)) * SQUAT * soft, -MAX_TILT, MAX_TILT)
-	var want_roll := clampf(float(unit.get("yaw_rate", 0.0)) * float(unit.get("cur_speed", 0.0)) * LEAN * soft, -MAX_TILT, MAX_TILT)
+	var gear: float = unit.get("gear", 1.0)   # backing up, it squats and dips the other way round
+	var speed: float = unit.get("cur_speed", 0.0)
+	var want_pitch := clampf(-float(unit.get("accel", 0.0)) * gear * SQUAT * soft, -MAX_TILT, MAX_TILT)
+	var want_roll := clampf(float(unit.get("yaw_rate", 0.0)) * speed * gear * LEAN * soft, -MAX_TILT, MAX_TILT)
+	if speed > 0.5:
+		# Open ground is never smooth: the hull works on its springs, more the faster it goes.
+		var odo: float = float(unit.get("odo", 0.0)) + float(unit.get("phase", 0.0)) * 3.0
+		var work := ROUGH * soft * minf(speed / 5.0, 1.3)
+		want_pitch += (sin(odo * 0.83) + 0.6 * sin(odo * 1.9 + 1.0)) * work
+		want_roll += (sin(odo * 0.61 + 2.0) + 0.5 * sin(odo * 1.47)) * work * 0.8
 	var pitch: float = unit.get("sus_pitch", 0.0)
 	var pitch_v: float = unit.get("sus_pitch_v", 0.0)
 	var roll: float = unit.get("sus_roll", 0.0)
