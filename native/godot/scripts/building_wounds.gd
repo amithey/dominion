@@ -174,10 +174,16 @@ func _mark(b: Dictionary, from: Vector3, steep: float) -> Vector3:
 ## Where a round fired from `from` at building `b` lands: on the wall that faces it, not in the middle of the house.
 ## steep: how far it comes down from above (0: flat, 1: straight down, onto the roof).
 func aim(b: Dictionary, from: Vector3, steep := 0.0) -> Vector3:
-	var mark := _mark(b, from, steep)
-	var flat := Vector3(mark.x - from.x, 0.0, mark.z - from.z).normalized()
-	var dir := (mark - from).normalized().lerp((flat * (1.0 - steep) + Vector3.DOWN * (0.25 + steep)).normalized(), clampf(steep * 2.0, 0.0, 1.0)).normalized()
-	var hit := meet(b, mark - dir * (float(b.footprint) + 12.0), dir)
+	var mark: Vector3
+	var flat: Vector3
+	var hit := {}
+	for turn in range(3):            # (a mark between columns or under a gable can have no wall behind it: another one, then)
+		mark = _mark(b, from, steep)
+		flat = Vector3(mark.x - from.x, 0.0, mark.z - from.z).normalized()
+		var dir := (mark - from).normalized().lerp((flat * (1.0 - steep) + Vector3.DOWN * (0.25 + steep)).normalized(), clampf(steep * 2.0, 0.0, 1.0)).normalized()
+		hit = meet(b, mark - dir * (float(b.footprint) + 12.0), dir)
+		if not hit.is_empty():
+			break
 	var at: Vector3 = hit.at if not hit.is_empty() else mark - flat * float(b.footprint) * 0.35
 	return at
 

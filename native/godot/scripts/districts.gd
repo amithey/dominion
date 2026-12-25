@@ -29,6 +29,7 @@ const BLENDER_MADE := ["bunker", "aiDataCenter", "missileSilo", "fusionCell", "a
 ## Keys whose building is a complete composition (no yard props or landmarks added).
 const COMPLETE := ["extractor", "mountainMine", "oilRefinery", "chipFab", "aiDataCenter", "fusionCell", "strategicComplex", "specialLab", "nuclearReactor", "solarFarm", "shipyard",
 	"port", "fishingWharf", "ammoDepot", "missileSilo", "bunker", "samSite", "park", "stadium", "foodDepot", "powerPlant", "tvStation", "techPark", "intelAgency", "market", "library", "university", "museum", "cityHall", "hq", "cityCenter", "bank", "hospital", "school", "policeStation", "tankFactory", "warehouse", "commandCenter", "waterTreatment", "courthouse", "cottage", "residential", "workerHouse", "luxuryVillas", "housing", "apartments", "villageCenter", "fireStation", "railwayStation", "lighthouse", "worship", "prison", "embassy", "stockExchange"]
+var site := Vector3.ZERO   # the centre of the hex being built on
 var harbour_turn := 0.0   # a harbour faces the water (set in build)
 var world: Node
 var extract_type := ""     # the kind of deposit under the district being built: picks the extractor model
@@ -66,6 +67,7 @@ func style_of(key: String) -> int:
 func build(key: String, centre: Vector3, seed: float, owner_id := 0, size := 0) -> Dictionary:
 	owner = owner_id
 	city_size = size
+	site = centre
 	var floor_y := floor_height(centre)
 	var dep = world.deposit_near(centre, 10.0)
 	extract_type = dep.type if dep != null else ("iron" if key == "mountainMine" else "")
@@ -296,6 +298,16 @@ static func extractor_model(deposit: String) -> String:
 		kind = "iron"   # a deposit with no model of its own is worked as a mine
 	return "extractor_" + kind if BModels.has_blender("extractor_" + kind) else ""
 
+## The commonest homes come as two different blocks (KEY and KEY_b): which one stands at `at`.
+const TWO_BLOCKS := ["cottage", "residential", "housing", "apartments"]
+static func second_block(key: String, at: Vector3) -> bool:
+	return key in TWO_BLOCKS and posmod(roundi(at.x * 0.31 + at.z * 0.73), 2) == 1
+
+## A block of homes has no front of its own: it lies turned some sixths of a circle, by its place, so neighbours are not twins.
+## (The player's own turn comes on top.)
+static func block_turn(key: String, at: Vector3) -> int:
+	return posmod(roundi(at.x * 0.77 + at.z * 1.37), 6) if key in HOME_KEYS and key != "villageCenter" else 0
+
 func main_building(key: String, container: Node3D, footprint: float, at := Vector3.ZERO) -> void:
 	var blend_name: String = key
 	if blend_name in STYLED_CIVIC:
@@ -304,8 +316,10 @@ func main_building(key: String, container: Node3D, footprint: float, at := Vecto
 			blend_name = blend_name + "_" + civic_style
 	if key in HOME_KEYS:
 		var style := home_style(preload("res://scripts/factions.gd").identity(world, owner))
-		if style != "euro" and BModels.has_blender(key + "_" + style):
-			blend_name = key + "_" + style
+		if second_block(key, site) and BModels.has_blender(key + "_b"):
+			blend_name = key + "_b"
+		if style != "euro" and BModels.has_blender(blend_name + "_" + style):
+			blend_name = blend_name + "_" + style
 	if key == "worship":
 		blend_name = "worship_" + worship_variant(preload("res://scripts/factions.gd").identity(world, owner))
 	if key == "extractor":

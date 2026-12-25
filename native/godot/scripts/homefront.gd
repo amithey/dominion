@@ -249,7 +249,7 @@ func _set_blackout(b: Dictionary, state: bool) -> void:
 		for s in range(mi.mesh.get_surface_count()):
 			var src_mat: Material = mi.mesh.surface_get_material(s)
 			var role := src_mat.resource_name if src_mat != null else ""
-			if role in ["glow_warm", "glow_cyan", "glow_dim"]:
+			if role in ["glow_warm", "glow_window", "glass", "glow_cyan", "glow_dim"]:
 				if state:
 					mi.set_surface_override_material(s, dark_mat)
 				else:

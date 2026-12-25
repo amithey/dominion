@@ -62,6 +62,7 @@ const BUILDING_SIZE := {"hq": 10.0, "barracks": 9.0, "tankFactory": 9.5, "wareho
 # centre, which leaves at least two 4 m walk cells between any two neighbouring
 # districts (6.0 left a single cell, and armour jammed in city streets).
 const DISTRICT_NAV_SIZE := 4.5
+const Districts := preload("res://scripts/districts.gd")
 const INFANTRY := ["soldier", "sniper", "commando", "rocketSoldier", "worker", "fpvTeam", "atgmTeam", "manpads", "medic", "machineGunTeam", "mortarTeam", "scoutTeam", "recoillessTeam"]
 const VEHICLES := ["tank", "apc", "artillery", "aaVehicle", "mlrs", "samLauncher", "himars", "ewVehicle", "laserAD", "abmLauncher", "df17", "shahedLauncher", "irisT", "hpmVehicle", "tos1a", "brahmos", "k9", "saudiThaad", "heavyRocket", "bushmaster", "ifv", "heavyAPC", "reconVehicle", "directFire", "towedHowitzer", "wheeledHowitzer", "shortRangeSAM"] + preload("res://scripts/war_tools.gd").VEHICLES
 const NAVAL := ["gunboat", "corvette", "destroyer", "submarine", "nuclearSub", "seaDrone", "railgunShip", "orca", "aegisCruiser", "type45", "kcr60", "missileBoat"] + preload("res://scripts/war_tools.gd").NAVAL
@@ -154,6 +155,7 @@ var wmd: RefCounted = null   # wmd.gd: fallout, gas, disease; who used what
 var un: RefCounted = null   # un.gd: the Security Council and the General Assembly
 var tests: RefCounted = null   # nuclear_tests.gd: nuclear tests and the deterrent they prove
 var directorate: RefCounted = null   # ai_directorate.gd: artificial intelligence, compute and autonomy
+var town: Node3D = null       # town.gd: streets, street trees, parked and moving cars
 var ambience: Node3D = null   # ambience.gd: smoke, birds, winter, order markers
 var order_marks: Node3D = null   # order_marks.gd: routes and flags of the selected units
 var stats: RefCounted = null     # world_stats.gd: every nation's figures over time (Diplomacy, Statistics)
@@ -493,6 +495,9 @@ func _ready() -> void:
 	traffic.world = self
 	add_child(traffic)
 	traffic_ctrl = traffic
+	town = preload("res://scripts/town.gd").new(self)   # the streets between the blocks, and what stands and drives on them
+	add_child(town)
+	refresh_streets()
 	espionage = preload("res://scripts/espionage.gd").new()
 	add_child(espionage)
 	espionage.setup(self, map.espionage)
@@ -1219,7 +1224,7 @@ func place_district(key: String, at: Vector3, owner: int, built: bool, turn := 0
 	root.position = Vector3(centre.x, parts.floor_y, centre.z)
 	add_child(root)
 	parts.pad.position.y = centre.y - parts.floor_y
-	if not key in Construction.FIXED: parts.container.rotation.y = TAU / 6.0 * turn
+	if not key in Construction.FIXED: parts.container.rotation.y = TAU / 6.0 * (turn + Districts.block_turn(key, centre))
 	root.add_child(parts.pad)
 	root.add_child(parts.container)
 	building_spots.append(Vector3(centre.x, DISTRICT_NAV_SIZE, centre.z))
@@ -1228,6 +1233,7 @@ func place_district(key: String, at: Vector3, owner: int, built: bool, turn := 0
 	var entity := register_building(key, owner, built, root, parts.container, footprint, centre)
 	entity.pad = parts.pad
 	entity.turn = turn
+	entity.block = Districts.second_block(key, centre)
 	entity.hex = logistics.world_hex(centre)
 	district_hex[entity.hex] = entity
 	return entity
@@ -1317,8 +1323,10 @@ func refresh_streets() -> void:
 		var mask := 0
 		# A building that fills its whole hex (an airfield's runway, a stadium,
 		# a refinery...) has no streets running through it.
+		var ring: int = town.street_bits(hex, b) if town != null else 0
+		b.streets = ring
 		if not logistics.has_district_streets(b.key):
-			districts.set_streets(b.pad, 0)
+			districts.set_streets(b.pad, ring)
 			continue
 		for d in logistics.DIRECTIONS:
 			var other: Vector2i = hex + d
@@ -1329,11 +1337,13 @@ func refresh_streets() -> void:
 			var towards: Vector3 = logistics.hex_center(other) - centre
 			var k := posmod(int(roundf(rad_to_deg(atan2(towards.z, towards.x)) / 60.0)), 6)
 			mask |= 1 << k
-		districts.set_streets(b.pad, mask)
+		b.streets = mask | ring
+		districts.set_streets(b.pad, mask | ring)
 		if b.key == "farm":
 			var rows: Node = b.model.get_node_or_null("CropRows")
 			if rows != null:
 				rows.set_instance_shader_parameter("streets",mask)
+	if town != null: town.refresh()
 	logistics.rebuild_mesh()
 
 # ---------------------------------------------------------------- deposits
@@ -3137,7 +3147,8 @@ func path_between(from: Vector3, to: Vector3) -> PackedVector3Array:
 	# Open terrain needs one leg. The same walkability test already validates
 	# simplified routes; avoid a full-map polygon search for every short chase.
 	if open_ground(from) and open_ground(to) and clear_line(from, to):
-		return PackedVector3Array([to])
+		var straight := PackedVector3Array([to])
+		return town.along_streets(from, straight) if town != null else straight
 	# The engine's default search gives up after 4096 polygons and returns a
 	# route to the nearest point it reached: on the 4 m walk grid that cut
 	# every march longer than about 300 m short, and the army stopped halfway
@@ -3157,7 +3168,7 @@ func path_between(from: Vector3, to: Vector3) -> PackedVector3Array:
 	route.remove_at(0)  # the unit's own position
 	if route.is_empty():
 		route.append(to)
-	return route
+	return town.along_streets(from, route) if town != null else route
 
 ## The navigation grid is 4 m cells, so its routes zigzag cell to cell (36
 ## corners over 140 m of open field). Keep a corner only where the straight

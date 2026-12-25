@@ -734,23 +734,29 @@ func _cylinder(sides: int) -> CylinderMesh:
 	m.rings = 1
 	return m
 
+func _car_parts(parts: Array) -> void:
+	# A saloon: rounded-off body, bonnet sloping to the nose, a glasshouse
+	# with raked windscreen and rear window, the roof in body colour.
+	_part(parts, "taper", Vector3(1.6, 0.42, 3.8), Vector3(0, 0.5, 0), LIVERY, "paint", 0.0, Vector3(0.97, 0.95, 0.0))
+	_part(parts, "taper", Vector3(1.56, 0.18, 1.2), Vector3(0, 0.8, 1.2), LIVERY, "paint", 0.0, Vector3(0.94, 0.8, -0.1))
+	_part(parts, "taper", Vector3(1.5, 0.46, 2.1), Vector3(0, 0.94, -0.35), Color("1c262e"), "glass", 0.0, Vector3(0.84, 0.56, -0.06))
+	_part(parts, "taper", Vector3(1.28, 0.06, 1.2), Vector3(0, 1.2, -0.42), LIVERY, "paint", 0.0, Vector3(0.95, 0.92, 0.0))
+	_part(parts, "box", Vector3(1.62, 0.2, 0.14), Vector3(0, 0.36, 1.86), Color("2a2c2f"))
+	_part(parts, "box", Vector3(1.62, 0.2, 0.14), Vector3(0, 0.36, -1.86), Color("2a2c2f"))
+	for side in [-1.0, 1.0]:
+		_part(parts, "box", Vector3(0.14, 0.08, 0.22), Vector3(side * 0.82, 0.98, 0.52), Color("1c1e20"))  # mirrors
+	_wheels(parts, [1.15, -1.15], 0.66, 0.3, 0.22)
+	_lamps(parts, 1.83, -1.83, 0.5, 0.62)
+
+## The saloon on its own, for the streets of the towns (town.gd).
+func car_mesh() -> Mesh:
+	return _models[_model("car", _car_parts)].mesh
+
 func _make_road_vehicle(c: Dictionary) -> void:
 	var roll := _rng.randf()
 	var body := {"lift": 0.1, "offset": 0.0}
 	if roll < 0.58:
-		body.model = _model("car", func(parts):
-			# A saloon: rounded-off body, bonnet sloping to the nose, a glasshouse
-			# with raked windscreen and rear window, the roof in body colour.
-			_part(parts, "taper", Vector3(1.6, 0.42, 3.8), Vector3(0, 0.5, 0), LIVERY, "paint", 0.0, Vector3(0.97, 0.95, 0.0))
-			_part(parts, "taper", Vector3(1.56, 0.18, 1.2), Vector3(0, 0.8, 1.2), LIVERY, "paint", 0.0, Vector3(0.94, 0.8, -0.1))
-			_part(parts, "taper", Vector3(1.5, 0.46, 2.1), Vector3(0, 0.94, -0.35), Color("1c262e"), "glass", 0.0, Vector3(0.84, 0.56, -0.06))
-			_part(parts, "taper", Vector3(1.28, 0.06, 1.2), Vector3(0, 1.2, -0.42), LIVERY, "paint", 0.0, Vector3(0.95, 0.92, 0.0))
-			_part(parts, "box", Vector3(1.62, 0.2, 0.14), Vector3(0, 0.36, 1.86), Color("2a2c2f"))
-			_part(parts, "box", Vector3(1.62, 0.2, 0.14), Vector3(0, 0.36, -1.86), Color("2a2c2f"))
-			for side in [-1.0, 1.0]:
-				_part(parts, "box", Vector3(0.14, 0.08, 0.22), Vector3(side * 0.82, 0.98, 0.52), Color("1c1e20"))  # mirrors
-			_wheels(parts, [1.15, -1.15], 0.66, 0.3, 0.22)
-			_lamps(parts, 1.83, -1.83, 0.5, 0.62))
+		body.model = _model("car", _car_parts)
 		body.tint = Color(CAR_PAINT[_rng.randi() % CAR_PAINT.size()])
 		body.length = 3.6
 		c.merge({"vmax": _rng.randf_range(8.5, 11.0), "accel": 2.6, "decel": 5.0, "keep": 2.2, "heavy": 0.2})

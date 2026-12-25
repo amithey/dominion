@@ -27,7 +27,7 @@ const REPAIR_SEARCH := 60.0    # metres a worker looks for the next damaged buil
 const FIXED := ["airfield", "helipad", "port", "shipyard", "fishingWharf", "lighthouse", "farm"]
 ## Roles of a model that are its structure (not yards, vehicles, trees or signs).
 const STRUCTURE := ["wall_concrete", "stone", "plaster", "brick", "cladding", "roof_slate", "roof_tile", "camo", "metal", "copper", "wood", "steel_dark"]
-const OPENINGS := ["glass", "glow_warm", "glow_cyan", "glow_dim", "dark"]
+const OPENINGS := ["glass", "glow_window", "glow_warm", "glow_cyan", "glow_dim", "dark"]
 
 static var _shape_cache := {}  # building model -> its outline (see outline_of)
 static var _swaps := {}        # original material -> its construction version
@@ -243,7 +243,7 @@ func _level(s: Dictionary, p: float) -> void:
 func _shape(b: Dictionary) -> Dictionary:
 	if b.has("_outline"):
 		return b._outline
-	var id := "%s:%d" % [b.key, int(b.owner)]
+	var id := "%s:%d:%s" % [b.key, int(b.owner), b.get("block", false)]
 	if not _shape_cache.has(id):
 		_shape_cache[id] = outline_of(b.model, str(b.key))
 	b._outline = _shape_cache[id]
@@ -719,7 +719,7 @@ func plot_mesh(at: Vector3, corners: PackedVector2Array, material: Material, fro
 	return mi
 
 ## The preview that follows the mouse: the building's own model as a plan, its plot and its front.
-func make_ghost(key: String) -> Node3D:
+func make_ghost(key: String, at := Vector3.ZERO) -> Node3D:
 	var ghost := Node3D.new()
 	var body := Node3D.new()
 	body.name = "Body"
@@ -727,6 +727,7 @@ func make_ghost(key: String) -> Node3D:
 	var d = world.districts
 	if world.is_district(key) and key in d.BLENDER_MADE:
 		d.owner = 0
+		d.site = at
 		d.main_building(key, body, world.footprint_of(key))
 	else:
 		body.add_child(world.building_model(key, 0, 0))
@@ -739,6 +740,7 @@ func make_ghost(key: String) -> Node3D:
 	ghost.set_meta("plan", plan)
 	ghost.set_meta("plot", plot)
 	ghost.set_meta("key", key)
+	ghost.set_meta("block", world.districts.second_block(key, at))
 	return ghost
 
 func colour_ghost(ghost: Node3D, colour: Color) -> void:
@@ -754,7 +756,19 @@ func lay_ghost(ghost: Node3D, turn: int) -> void:
 	var stamp := "%.1f,%.1f,%d" % [ghost.position.x, ghost.position.z, turn]
 	if ghost.get_meta("stamp", "") == stamp: return
 	ghost.set_meta("stamp", stamp)
-	body.rotation.y = yaw
+	if world.is_district(key) and world.districts.second_block(key, ghost.position) != ghost.get_meta("block", false):
+		# Another of the two blocks stands on this hex: show that one.
+		var other := make_ghost(key, ghost.position)
+		var fresh: Node3D = other.get_node("Body")
+		other.remove_child(fresh)
+		for mi in fresh.find_children("*", "MeshInstance3D", true, false): mi.material_override = ghost.get_meta("plan")
+		ghost.remove_child(body)
+		body.queue_free()
+		ghost.add_child(fresh)
+		body = fresh
+		ghost.set_meta("block", other.get_meta("block"))
+		other.free()
+	body.rotation.y = yaw + TAU / 6.0 * world.districts.block_turn(key, ghost.position)
 	if world.is_district(key):
 		body.position.y = world.districts.floor_height(ghost.position) - ghost.position.y
 		if key in ["port", "shipyard", "fishingWharf"]:
