@@ -72,7 +72,16 @@ func run() -> void:
 	var only := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="): only = a.split("=")[1]
+	# Manual steps do not drain deferred frees. Let the engine flush prior cases
+	# in small batches without advancing gameplay between scripted orders.
+	var batch_start := 0
 	for key in keys:
+		if tested-batch_start>=4:
+			batch_start = tested
+			paused = true
+			await process_frame
+			paused = false
+			K.clean("orders", "batch cleanup")
 		if only != "" and not key in only.split(","): continue
 		var def: Dictionary = w.unit_defs[key]
 		if float(def.get("dmg", 0)) <= 1.0 or key in ["carrierJet", "carrierDrone", "shahed", "wingman", "interceptorDrone"]:
@@ -166,5 +175,8 @@ func run() -> void:
 		K.clean("order-far", key)
 		for x in w.units.filter(func(x): return not x.dead and (is_same(x, u2) or is_same(x, enemy2))): w.kill(x)
 		if enemy2.get("is_building", false) and not enemy2.dead: w.destroy_building(enemy2)
+	paused = true
+	await process_frame
+	K.clean("orders", "final cleanup")
 	K.ok("orders", "summary", "%d armed units tried" % tested)
 	quit(K.finish())

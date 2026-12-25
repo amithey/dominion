@@ -115,6 +115,8 @@ static func effect(w: Node, kind: String, owner: int, value: float, duration: fl
 	w.power_effects.append(e)
 	return e
 static func bonus(w: Node, owner: int, kind: String) -> float:
+	if w.power_effects.is_empty():
+		return 0.0
 	var value: float = Regional.bonus(w, owner, kind)
 	for e in w.power_effects:
 		if e.kind == "extra_" + kind and int(e.nation) == owner and float(e.until) > w.game_time:

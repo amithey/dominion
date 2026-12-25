@@ -340,6 +340,29 @@ var lake_mask := PackedByteArray()   # 1 where a height-grid cell is lake water 
 const NAV_STEP := 4.0
 var fps_frames := 0
 
+const TERRAIN_LAYERS := ["grass", "dirt", "rock", "sand"]
+var _terrain_requests := {}
+
+# These eight textures are needed on every map. Start the reads while the main
+# thread builds the height field and noise. Only bind resources on this thread.
+func _request_terrain() -> void:
+	for layer in TERRAIN_LAYERS:
+		for channel in ["color","normal"]:
+			var path := "res://assets/terrain/%s_%s.jpg" % [_terrain_photo(layer),channel]
+			if ResourceLoader.load_threaded_request(path,"Texture2D")==OK:
+				_terrain_requests[path] = true
+
+## The picture of a layer: the grass is a field of tall grass rendered in Blender (build_foliage_textures.py).
+static func _terrain_photo(layer: String) -> String:
+	return "field" if layer == "grass" else layer
+
+func _terrain_texture(path: String) -> Texture2D:
+	if _terrain_requests.erase(path):
+		var texture := ResourceLoader.load_threaded_get(path) as Texture2D
+		if texture != null:
+			return texture
+	return load(path) as Texture2D
+
 func _ready() -> void:
 	var loading: CanvasLayer
 	if DisplayServer.get_name() != "headless":
@@ -354,6 +377,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if not (a.begins_with("--quality") or a.begins_with("--difficulty") or a == "--no-vsync"):
 			interactive = false
+	_request_terrain()
 	map = JSON.parse_string(FileAccess.get_file_as_string(MAP_PATH))
 	match_config = MatchSetup.normalize(get_tree().get_meta("match_config",MatchSetup.DEFAULT))
 	if "--campaign-test" in OS.get_cmdline_user_args():
@@ -774,13 +798,25 @@ func height_at(x: float, z: float) -> float:
 	var r := int(gz)
 	var fx := gx - c
 	var fz := gz - r
-	var i := r * grid_size + c
+	return _grid_height(r * grid_size + c, fx, fz)
+
+func _grid_height(i: int, fx: float, fz: float) -> float:
 	var top := lerpf(heights[i], heights[i + 1], fx)
 	var bottom := lerpf(heights[i + grid_size], heights[i + grid_size + 1], fx)
 	return lerpf(top, bottom, fz)
 
 func normal_at(x: float, z: float) -> Vector3:
 	var e := grid_step
+	# At integral grid spacing, all four neighbours share interpolation weights.
+	# Keep the original clamped sampling on the rim and for fractional spacings.
+	if e == 1.0 or e == 2.0 or e == 4.0:
+		var gx := (x-grid_origin.x)/e
+		var gz := (z-grid_origin.y)/e
+		if gx>=1 and gz>=1 and gx<grid_size-2.001 and gz<grid_size-2.001:
+			var i := int(gz)*grid_size+int(gx)
+			var fx := gx-int(gx)
+			var fz := gz-int(gz)
+			return Vector3(_grid_height(i-1,fx,fz)-_grid_height(i+1,fx,fz),2.*e,_grid_height(i-grid_size,fx,fz)-_grid_height(i+grid_size,fx,fz)).normalized()
 	return Vector3(height_at(x - e, z) - height_at(x + e, z), 2.0 * e, height_at(x, z - e) - height_at(x, z + e)).normalized()
 
 func build_terrain() -> void:
@@ -825,10 +861,9 @@ func build_terrain() -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var material := ShaderMaterial.new()
 	material.shader = load("res://shaders/terrain.gdshader")
-	for layer in ["grass", "dirt", "rock", "sand"]:
-		var photo: String = "field" if layer == "grass" else layer   # (tall grass rendered in Blender: build_foliage_textures.py)
-		material.set_shader_parameter(layer + "_albedo", load("res://assets/terrain/%s_color.jpg" % photo))
-		material.set_shader_parameter(layer + "_normal", load("res://assets/terrain/%s_normal.jpg" % photo))
+	for layer in TERRAIN_LAYERS:
+		material.set_shader_parameter(layer + "_albedo", _terrain_texture("res://assets/terrain/%s_color.jpg" % _terrain_photo(layer)))
+		material.set_shader_parameter(layer + "_normal", _terrain_texture("res://assets/terrain/%s_normal.jpg" % _terrain_photo(layer)))
 	material.set_shader_parameter("sea_level", float(map.seaLevel))
 	material.set_shader_parameter("noise_tex", noise_texture)
 	tracks_mask = preload("res://scripts/tracks.gd").build(self)
@@ -979,9 +1014,9 @@ func build_grass() -> void:
 				var x := cx + rng.randf() * cell
 				var z := cz + rng.randf() * cell
 				var y := height_at(x, z)
-				var flat: bool = normal_at(x, z).y >= 0.94
+				# Consume yaw even for rejected samples to preserve the seeded landscape.
 				var yaw := rng.randf() * TAU
-				if y < sea + 1.15 or not flat or track_at(x, z) > 0.25:
+				if y < sea + 1.15 or track_at(x, z) > 0.25 or normal_at(x, z).y < 0.94:
 					continue
 				var r := rng.randf()
 				var soil := soil_at(x,z)
@@ -1779,7 +1814,9 @@ func place_on_ground(unit: Dictionary, at: Vector3) -> void:
 		node.position = Vector3(at.x, float(map.seaLevel) + sin(t * 0.9 * beat + unit.phase) * 0.12 * sway - (0.9 if sub else 0.0), at.z)
 		node.basis = Basis(Vector3.UP, unit.heading) * Basis(Vector3.RIGHT, sin(t * 0.7 * beat + unit.phase) * 0.02 * sway + bow) * Basis(Vector3.BACK, sin(t * 0.55 * beat + unit.phase * 2.0) * 0.03 * sway + float(unit.heel))
 		return
-	node.position = Vector3(at.x, height_at(at.x, at.z), at.z)
+	var grounded := Vector3(at.x, height_at(at.x, at.z), at.z)
+	if node.position != grounded:
+		node.position = grounded
 	if unit.vehicle:
 		# Vehicles pitch and roll with the ground under their tracks, on springs (motion.gd).
 		# The ground's slope changes over metres, not millimetres: sample it again
@@ -2234,6 +2271,7 @@ func _physics_process(delta: float) -> void:
 			tb = lap("  soldiers", tb)
 	spent("build+train", t0)
 	var t_units := clock()
+	var detail_eye := camera.global_position if camera != null else Vector3.ZERO
 	for i in range(units.size() - 1, -1, -1):
 		var unit: Dictionary = units[i]
 		if unit.dead:
@@ -2251,7 +2289,7 @@ func _physics_process(delta: float) -> void:
 		var t_parts := clock()
 		if camera != null:
 			# Fine animation (wheels, track pads, the gun's lift) only where the detailed model shows (LOD0, up to 60 m).
-			unit.detail = camera.global_position.distance_squared_to(unit.node.global_position) < 4900.0
+			unit.detail = detail_eye.distance_squared_to(unit.node.global_position) < 4900.0
 		# Engines run down on the apron (parked, being rearmed) and spool up again to taxi out.
 		var spin := 1.0
 		if unit.get("fly", false):
@@ -2443,10 +2481,14 @@ func _physics_process(delta: float) -> void:
 			# from the mark: on the real-world maps a tank sent round the Yellow
 			# Sea used to give up after 16 s. In streets the old measure stands.
 			var to_go := remaining
-			if unit.path.size() > 1:
-				to_go = Vector2(unit.path[0].x - node.position.x, unit.path[0].z - node.position.z).length()
-				for i in range(1, unit.path.size()):
-					to_go += Vector2(unit.path[i].x - unit.path[i - 1].x, unit.path[i].z - unit.path[i - 1].z).length()
+			var route: PackedVector3Array = unit.path
+			if route.size() > 1:
+				var last := route[0]
+				to_go = Vector2(last.x - node.position.x, last.z - node.position.z).length()
+				for i in range(1, route.size()):
+					var point := route[i]
+					to_go += Vector2(point.x - last.x, point.z - last.z).length()
+					last = point
 			# A new route sets a new baseline: a shorter plan is not ground covered.
 			if int(unit.get("path_serial", 0)) != int(unit.get("go_serial", -1)):
 				unit.go_serial = int(unit.get("path_serial", 0))
@@ -2501,39 +2543,21 @@ func _physics_process(delta: float) -> void:
 		# and keeps the last result in between; nothing moves differently.
 		var t_sep := clock()
 		var push: Vector3 = unit.get("push", Vector3.ZERO)
-		if perf_opts and (sim_tick + slot) % 2 != 0:
-			spent("  keeping clear", t_sep)
-			next += (push if unit.vehicle else Tactics.sidestep(unit, travel, push)).limit_length(maxf(step * 1.5, delta * 1.5))
-			if height_at(next.x, next.z) < float(map.seaLevel) + 0.25 and height_at(node.position.x + travel.x, node.position.z + travel.z) >= float(map.seaLevel) + 0.25:
-				next = node.position + travel   # jostled toward the water by its neighbours: it keeps to its own line
-			if height_at(next.x, next.z) < float(map.seaLevel) + 0.25:
-				next = shore_step(unit, goal, travel, delta)
-				if next == Vector3.INF:
-					unit.target = null
-					Motion.halt(unit, delta)
-					animate(unit, false)
-					continue
-			var t_place_now := clock()
-			next = ground_step(unit, next, delta)
-			if next == Vector3.INF: continue
-			if not WarCosts.travel(self, unit, node.position, next):
-				Motion.halt(unit, delta)
-				animate(unit, false)
-				continue
-			place_on_ground(unit, next)
-			animate(unit, true)
-			spent("  placing", t_place_now)
-			continue
-		push = Tactics.hard_push(self, unit, next) if unit.vehicle else Tactics.crowd_push(self, unit, next)
-		unit.push = push
+		if not perf_opts or (sim_tick + slot) % 2 == 0:
+			push = Tactics.hard_push(self, unit, next) if unit.vehicle else Tactics.crowd_push(self, unit, next)
+			unit.push = push
 		spent("  keeping clear", t_sep)
 		next += (push if unit.vehicle else Tactics.sidestep(unit, travel, push)).limit_length(maxf(step * 1.5, delta * 1.5))
-		if height_at(next.x, next.z) < float(map.seaLevel) + 0.25 and height_at(node.position.x + travel.x, node.position.z + travel.z) >= float(map.seaLevel) + 0.25:
-			next = node.position + travel   # jostled toward the water by its neighbours: it keeps to its own line (it used to drop its orders there)
-		if height_at(next.x, next.z) < float(map.seaLevel) + 0.25:
+		var shoreline := float(map.seaLevel) + 0.25
+		var below_shore := height_at(next.x, next.z) < shoreline
+		if below_shore and height_at(node.position.x + travel.x, node.position.z + travel.z) >= shoreline:
+			next = node.position + travel
+			# Recheck the rounded Vector3 only if the proposed step changed.
+			below_shore = height_at(next.x, next.z) < shoreline
+		if below_shore:
 			next = shore_step(unit, goal, travel, delta)
 			if next == Vector3.INF:
-				unit.target = null  # land units stop at the waterline
+				unit.target = null
 				Motion.halt(unit, delta)
 				animate(unit, false)
 				continue
@@ -2980,7 +3004,28 @@ func capture_menu() -> void:
 	get_tree().quit()
 
 ## Removes every building, unit and road, before a saved game is restored.
+# Entity dictionaries use reference counting. Mutual targets otherwise survive
+# both in-place reloads and transitions to a different scene.
+func _release_targets() -> void:
+	for u in units:
+		u.enemy = null
+		u.erase("chase_of")
+		u.erase("garrison_building")
+		u.erase("garrisoned_in")
+	for b in buildings:
+		b.enemy = null
+		b.erase("garrison")
+	for deposit in deposits:
+		deposit.extractor = null
+
+func _exit_tree() -> void:
+	for path in _terrain_requests:
+		ResourceLoader.load_threaded_get(path)
+	_terrain_requests.clear()
+	_release_targets()
+
 func clear_match() -> void:
+	_release_targets()
 	audio.reset_match()
 	effects.clear_projectiles()
 	if hud != null:
@@ -3002,7 +3047,6 @@ func clear_match() -> void:
 	district_hex.clear()
 	building_spots.clear()
 	for d in deposits:
-		d.extractor = null
 		if d.get("water", false): d.node.show()
 	logistics.edges.clear()
 	drill.clear()
@@ -6672,6 +6716,7 @@ func kill(unit: Dictionary, expended := false) -> void:
 	unit.ring.visible = false
 	unit.target = null
 	unit.enemy = null
+	unit.erase("chase_of")
 	unit.dead_time = 0.0
 	if unit.get("fly", false) or unit.get("naval", false):
 		if not expended:
