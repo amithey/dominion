@@ -97,7 +97,7 @@ func run() -> void:
 	seed(8080)
 
 	# ------------------------------------------------ A. stores (1-10)
-	check(absf(eco.res.food - 250.0) < 30.0 and absf(eco.res.iron - 120.0) < 30.0 and absf(eco.res.gas - 100.0) < 10.0 and eco.civilians >= 100.0, "a nation starts with food, iron, gas and 120 citizens (%d food, %d iron, %d gas)" % [int(eco.res.food), int(eco.res.iron), int(eco.res.gas)])
+	check(absf(eco.res.food - 250.0) < 30.0 and absf(eco.res.iron - 120.0) < 30.0 and absf(eco.res.gas - 180.0) < 10.0 and eco.civilians >= 100.0, "a nation starts with food, iron, gas and 120 citizens (%d food, %d iron, %d gas)" % [int(eco.res.food), int(eco.res.iron), int(eco.res.gas)])
 	eco.recalculate()
 	var extra: float = 400.0 * eco.owned("warehouse")   # the starting town has a warehouse
 	check(eco.caps.iron == 500.0 + extra and eco.caps.oil == 500.0 + extra and eco.caps.silicon == 400.0 + extra and eco.caps.uranium == 300.0 + extra and eco.caps.gas == 400.0 + extra and eco.caps.food == 300.0, "storage: 500 iron and oil, 400 silicon and gas, 300 uranium, 300 food (and %d from its warehouse)" % int(extra))

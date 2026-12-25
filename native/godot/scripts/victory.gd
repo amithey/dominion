@@ -7,7 +7,7 @@ extends RefCounted
 ## peaceful partnerships. Both can be pursued from the Cabinet without conquest.
 
 const CIVIL_HOLD := 180.0
-const RESERVE := 6000
+const RESERVE := 12000
 const TOWNS := 3
 const SECTORS := {"farm": "Food", "fishingWharf": "Food", "market": "Commerce", "bank": "Commerce",
 	"school": "Education", "university": "Education", "hospital": "Health"}

@@ -81,7 +81,7 @@ const MISSILES := {
 const RIVALS := {
 	"easy": {"maxArmy": 16},
 	"normal": {"income": 15.0, "maxArmy": 30},
-	"hard": {"income": 20.0, "maxArmy": 36, "trainEvery": 14.0, "firstAttack": 540.0},
+	"hard": {"income": 18.0, "maxArmy": 32, "trainEvery": 14.0, "firstAttack": 540.0},
 }
 
 static func apply(w: Node) -> void:
