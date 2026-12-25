@@ -21,6 +21,8 @@ var clock_s := 0.0
 var lightning := 0.0
 var strike := -100.0
 
+const PLAIN_CLOUD := .62   # share of cloud white in the plain sky of the lower graphics levels
+
 func _init(world: Node) -> void:
 	w = world
 
@@ -136,14 +138,16 @@ func apply(t: float) -> void:
 	RenderingServer.global_shader_parameter_set("sky_glow",Color(.37,.55,.70).lerp(Color(.78,.50,.32),gold*.7).lerp(Color(.50,.33,.40),dusk).lerp(Color(.10,.17,.32),night*(1.0-dusk*.5)))
 	w.sea_node.material_override.set_shader_parameter("swell",.32+.11*storm)
 	var tick := floori(t*2)
-	var options := int(w.weather_enabled)+2*int(w.night_enabled)+4*int(w.quality=="low")
+	var options := int(w.weather_enabled)+2*int(w.night_enabled)+4*int(w.env.sky==w.sky_plain)
 	if tick != sky_tick or sky_options != options:
 		sky_options = options
 		sky_tick = tick
-		if w.quality=="low":
+		if w.env.sky==w.sky_plain:
 			var plain: ProceduralSkyMaterial = w.sky_plain.sky_material
-			plain.sky_top_color = zenith.linear_to_srgb()
-			plain.sky_horizon_color = horizon.linear_to_srgb()
+			# This sky draws no clouds, but it lights the land like the clouded one: its blue is thinned by their white, or every shadow and all snow would turn blue.
+			var white := Color(.58,.56,.53)*(1.0-.75*night)
+			plain.sky_top_color = (zenith.lerp(white,PLAIN_CLOUD+.2*storm)*.83).linear_to_srgb()
+			plain.sky_horizon_color = (horizon.lerp(white,.3)*.83).linear_to_srgb()
 			plain.ground_horizon_color = plain.sky_horizon_color
 			plain.sky_energy_multiplier = 1.15-.33*storm-.41*night
 			plain.sun_angle_max = 20.*(1.-night)
@@ -175,7 +179,7 @@ func position_particles() -> void:
 	var close := 1.0-smoothstep(130,290,w.cam_dist)
 	precipitation.visible = storm>.01 and close>0.0
 	if precipitation.visible:
-		precipitation.multimesh.visible_instance_count = roundi(close*storm*float({"low":750,"balanced":2450,"high":4800}.get(w.quality,2450)))
+		precipitation.multimesh.visible_instance_count = roundi(close*storm*float({"minimum":400,"low":750,"balanced":2450,"high":4800,"ultra":4800}.get(w.quality,2450)))
 		var span := clampf(w.cam_dist*1.18,35,165)
 		var centre: Vector3 = w.camera.global_position-w.camera.global_basis.z*span*.43
 		precipitation.position = centre

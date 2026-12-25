@@ -328,7 +328,7 @@ func has(look: String) -> bool:
 	return LOOKS.has(look)
 
 func _low() -> bool:
-	return fx.world_ref != null and str(fx.world_ref.get("quality")) == "low"
+	return preload("res://scripts/graphics_levels.gd").sparse(fx.world_ref)
 
 ## Plays `look` at `at` for a burst of `size`. opts: on_ground (default: by the height over the ground), crater
 ## (default true), dir (the way the round was flying, for what is thrown back), radius (a strategic burst's radius),

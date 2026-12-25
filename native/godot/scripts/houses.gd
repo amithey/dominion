@@ -311,7 +311,7 @@ func _come_down(f: Dictionary, delta: float) -> bool:
 		return k >= 1.0
 	var foot: Vector3 = b.root.to_global(f.h.at)
 	var turn: float = b.root.global_rotation.y + float(f.h.yaw)
-	f.owed += delta * (12.0 if str(w.get("quality")) == "low" else 26.0) / FALL
+	f.owed += delta * (12.0 if preload("res://scripts/graphics_levels.gd").sparse(w) else 26.0) / FALL
 	while f.owed >= 1.0:
 		f.owed -= 1.0
 		var side := Vector3(rng.randf_range(-0.5, 0.5) * f.h.w, 0.0, rng.randf_range(-0.2, 0.6) * f.h.d).rotated(Vector3.UP, turn)

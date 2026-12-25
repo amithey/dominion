@@ -83,7 +83,7 @@ func run() -> void:
 	for i in 90: await physics_frame
 	if drawn:
 		RenderingServer.render_loop_enabled = true
-		var levels: Array = ["high", "balanced", "low"]
+		var levels: Array = ["ultra", "high", "balanced", "low", "minimum"]
 		if args.size() > 1 and args[1] != "all": levels = Array(args[1].split(","))
 		var only := args[3].split(",") if args.size() > 3 and args[3] != "all" else PackedStringArray()
 		w.set_physics_process(false)
