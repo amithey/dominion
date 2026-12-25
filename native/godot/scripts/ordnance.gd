@@ -111,7 +111,7 @@ static func place(f: Dictionary, p: Dictionary, k: float) -> Vector3:
 			var out := minf(k / 0.42, 1.0)
 			pos.y = lerpf(from.y, to.y, smoothstep(0.12, 0.45, k)) + sin(PI * out) * minf(float(p.dist) * 0.12, 7.0)
 		"drop":
-			pos.y += float(f.arc) * float(p.dist) * hump - sin(PI * minf(k / 0.4, 1.0)) * 1.6
+			pos.y += float(f.arc) * float(p.dist) * hump - pow(sin(PI * minf(k / 0.5, 1.0)), 2.0) * 1.6
 	pos.y += float(p.get("lift", 0.0)) * hump
 	return pos
 
