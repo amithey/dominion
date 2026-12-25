@@ -12,6 +12,7 @@ import random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
 from bl_parts import truck, fan, fence_poly, slats, crate, container
+import bl_plant as pl
 from bl_civic import lamp, flagpole, tree
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "warehouse.glb"
@@ -131,12 +132,9 @@ container(m, 7.6, 6.2, 0.0, hexc("2f5a78"), 2.6, 1.25, 1.25, y0=0.13)
 container(m, 7.6, 7.6, 0.0, hexc("8a3a2e"), 2.6, 1.25, 1.25, y0=0.13)
 container(m, 7.6, 6.9, 0.0, hexc("a8782a"), 2.6, 1.25, 1.25, y0=1.38)
 # the gate house and fence
-m.box(CLAD, (-0.9, 0.1, 6.6), (0.9, 2.5, 7.8), bevel=0.04, seg=1, tint=hexc("d8d4c0"))
-m.box(CONC, (-1.0, 2.5, 6.5), (1.0, 2.65, 7.9), bevel=0.03, seg=1)
-m.box(GLASS, (-0.8, 1.1, 7.78), (0.8, 2.3, 7.84), tint=(1.6, 1.8, 2.0))
-m.pipe(METAL, (1.0, 1.0, 7.2), (2.4, 1.0, 7.2), 0.05, 6)
-for k in range(3):
-    m.box("paint", (1.0 + k * 0.45, 0.95, 7.15), (1.25 + k * 0.45, 1.05, 7.25), tint=hexc("c83a2e") if k % 2 == 0 else hexc("f0eee4"))
+pl.gate_house(m, -2.3, 7.2)
+pl.pallets(m, -8.2, 4.4, random.Random(4), 3)
+pl.pallets(m, -7.6, 6.0, random.Random(6), 2)
 for p in ((-9.0, 3.0), (9.0, 3.0), (-9.0, -9.0), (9.0, -9.2), (0.0, 8.6)):
     m.pipe(METAL, (p[0], 0.1, p[1]), (p[0], 5.4, p[1]), 0.05, 8)
     m.box(DARK, (p[0] - 0.45, 5.4, p[1] - 0.17), (p[0] + 0.45, 5.52, p[1] + 0.17), bevel=0.02, seg=1)

@@ -113,7 +113,21 @@ static func stage_for_hp(hp: float, max_hp: float) -> int:
 	return 2
 
 static func _damaged_material(src: Material, stage: int) -> Material:
-	if src == null or stage <= 0 or not (src is BaseMaterial3D):
+	if src == null or stage <= 0:
+		return src
+	if src is ShaderMaterial and src.has_meta("plain"):
+		# A weathered wall (building_models.gd): the same marks of age over the damaged colour.
+		var worn_key := [src.get_instance_id(), stage]
+		if not _damaged_mats.has(worn_key):
+			var burnt := _damaged_material(src.get_meta("plain"), stage) as BaseMaterial3D
+			var worn: ShaderMaterial = src.duplicate()
+			worn.set_shader_parameter("albedo", burnt.albedo_color)
+			worn.set_shader_parameter("roughness", burnt.roughness)
+			worn.set_shader_parameter("metallic", burnt.metallic)
+			worn.set_meta("plain", burnt)
+			_damaged_mats[worn_key] = worn
+		return _damaged_mats[worn_key]
+	if not (src is BaseMaterial3D):
 		return src
 	var key := [src.get_instance_id(), stage]
 	if _damaged_mats.has(key):

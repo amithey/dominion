@@ -112,6 +112,7 @@ func _own(s: Dictionary, template: ShaderMaterial) -> ShaderMaterial:
 func _swap(source: Material, role := "") -> ShaderMaterial:
 	if source == null:
 		return null
+	source = BModels.plain(source)       # (new work has not weathered yet)
 	if _swaps.has(source):
 		return _swaps[source]
 	var m := ShaderMaterial.new()

@@ -282,10 +282,14 @@ class Model:
             rows.append(row)
         for j in range(nz):
             for i in range(nx):
+                if max(v.co.z for v in (rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i])) < base - 0.4:
+                    continue                  # (outside the heap: nothing there)
                 try:
                     bm.faces.new((rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]))
                 except ValueError:
                     pass
+        for v in [v for v in bm.verts if not v.link_faces]:
+            bm.verts.remove(v)
         self.add(role, bm, None, tint)
         bm.free()
 

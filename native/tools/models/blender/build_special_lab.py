@@ -13,6 +13,7 @@ import random
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
+import bl_plant as pl
 from bl_parts import slats, fan, container, vent_stack, fence_poly, lattice
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "special_lab.glb"
@@ -183,12 +184,7 @@ m.box(CLAD, (-9.0, 0.14, 3.4), (-6.4, 1.9, 5.0), bevel=0.04, seg=1)
 m.box(CONC, (-9.1, 1.9, 3.3), (-6.3, 2.02, 5.1), bevel=0.03, seg=1)
 slats(m, -8.6, -6.9, 0.4, 1.7, 5.0, tint=LIGHT)
 m.pipe(DARK, (-8.5, 2.02, 4.0), (-8.5, 3.4, 4.0), 0.12, 8)
-m.box(CLAD, (-4.2, 0.14, 6.6), (-2.6, 2.4, 7.8), bevel=0.04, seg=1)
-m.box(CONC, (-4.3, 2.4, 6.5), (-2.5, 2.52, 7.9), bevel=0.03, seg=1)
-m.box(GLASS, (-4.1, 1.1, 7.78), (-2.7, 2.2, 7.84))
-m.pipe(METAL, (-2.6, 1.0, 7.2), (-1.4, 1.0, 7.2), 0.05, 6)
-for k in range(3):
-    m.box("paint", (-2.6 + k * 0.4, 0.95, 7.15), (-2.4 + k * 0.4, 1.05, 7.25), tint=hexc("c83a2e") if k % 2 == 0 else hexc("f0eee4"))
+pl.gate_house(m, -3.4, 7.2)
 biohazard((-3.4, 2.9, 7.88), 0.3)
 for p in ((-9.0, 1.0), (9.0, 1.0), (9.0, -9.0), (-3.0, 8.4), (3.0, 8.4)):
     m.pipe(METAL, (p[0], 0.1, p[1]), (p[0], 5.2, p[1]), 0.05, 8)

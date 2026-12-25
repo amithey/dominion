@@ -12,6 +12,7 @@ import random
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
+import bl_plant as pl
 from bl_parts import truck, watch_tower, fence_poly, crate, drum, container, fan
 from bl_civic import lamp, flagpole, tree
 
@@ -46,9 +47,23 @@ def dorm(cx, z0, z1, hw=2.4, number=1):
                 m.box(GLASS, (min(sx, sx + face * 0.05), y + 0.05, zc - 0.45), (max(sx, sx + face * 0.05), y + 1.35, zc + 0.45), tint=(1.6, 1.8, 2.0))
                 m.box(CONC, (min(sx, sx + face * 0.14), y - 0.1, zc - 0.62), (max(sx, sx + face * 0.14), y, zc + 0.62), bevel=0.01, seg=1, tint=(1.5, 1.5, 1.45))
                 m.box(CONC, (min(sx, sx + face * 0.03), y, zc - 0.02), (max(sx, sx + face * 0.05), y + 1.4, zc + 0.02), tint=(1.6, 1.6, 1.55))
-    # the roof: a lean-to with ribs, high on the parade side
-    m.hull(CLAD, [(x0 - 0.4, 6.4, z0 - 0.4), (x1 + 0.4, 6.4, z0 - 0.4), (x0 - 0.4, 6.4, z1 + 0.4), (x1 + 0.4, 6.4, z1 + 0.4), (x0 - 0.4, 7.0, z0 - 0.4), (x0 - 0.4, 7.0, z1 + 0.4)], tint=(0.75, 0.78, 0.8))
-    m.box(CONC, (x0 - 0.45, 6.4, z0 - 0.45), (x1 + 0.45, 6.55, z1 + 0.45), bevel=0.03, seg=1)
+    # the roof: two pitches of ribbed sheet with gable ends, a ridge, roof lights, stove pipes and gutters
+    m.hull("plaster", [(x, y, z) for z in (z0, z1) for x, y in ((x0, 6.4), (x1, 6.4), (cx, 7.75))], tint=(1.05, 1.0, 0.88))
+    for sx in (-1, 1):
+        e = cx + sx * (hw + 0.45)
+        m.hull(CLAD, [(x, y + t, z) for z in (z0 - 0.35, z1 + 0.35) for x, y in ((e, 6.28), (cx, 7.8)) for t in (0.0, 0.1)], tint=(0.80, 0.86, 0.84))
+        m.pipe(METAL, (e, 6.3, z0 - 0.3), (e, 6.3, z1 + 0.3), 0.07, 6)
+        m.pipe(METAL, (cx + sx * (hw + 0.07), 0.2, z1 - 0.1), (cx + sx * (hw + 0.07), 6.3, z1 - 0.1), 0.045, 6)
+        for k in range(3):
+            z = z0 + (z1 - z0) * (k + 0.5) / 3
+            xa, xb = cx + sx * 0.75, cx + sx * 1.6
+            ya, yb = 7.8 - 0.75 * 1.52 / (hw + 0.45), 7.8 - 1.6 * 1.52 / (hw + 0.45)
+            m.hull(METAL, [(x, y + t, z + d) for x, y in ((xa, ya), (xb, yb)) for d in (-0.42, 0.42) for t in (0.1, 0.17)])
+            m.hull(GLASS, [(x, y + t, z + d) for x, y in ((xa + sx * 0.06, ya - 0.03), (xb - sx * 0.06, yb + 0.03)) for d in (-0.36, 0.36) for t in (0.1, 0.19)])
+    m.box(METAL, (cx - 0.16, 7.82, z0 - 0.35), (cx + 0.16, 7.94, z1 + 0.35))
+    for k in range(2):
+        z = z0 + (z1 - z0) * (0.33 + 0.34 * k)
+        pl.vent(m, cx - 0.5, 7.4, z, 1.1, 0.12)
     # the porch at the south end
     pz = z1
     m.box(CONC, (cx - 1.2, 0.1, pz), (cx + 1.2, 3.2, pz + 1.0), bevel=0.04, seg=1, tint=(1.15, 1.15, 1.2))
@@ -86,16 +101,8 @@ m.box("paint", (-2.6, 0.165, -1.6), (2.6, 0.17, -1.4), tint=hexc("f0eee4"))
 m.box("paint", (-2.6, 0.165, 3.9), (2.6, 0.17, 4.1), tint=hexc("f0eee4"))
 
 # ------------------------------------------------------------------ the guard house, barrier, sandbag post
-m.box(CLAD, (2.0, 0.1, 6.4), (4.0, 2.6, 8.2), bevel=0.04, seg=1, tint=hexc("c8c0a8"))
-m.box(CONC, (1.9, 2.6, 6.3), (4.1, 2.75, 8.3), bevel=0.03, seg=1)
-m.box(GLASS, (2.2, 1.1, 8.18), (3.8, 2.4, 8.24), tint=(1.6, 1.8, 2.0))
-m.pipe(METAL, (2.0, 1.0, 7.4), (-0.2, 1.0, 7.4), 0.05, 6)
-for k in range(4):
-    m.box("paint", (1.8 - k * 0.55, 0.95, 7.35), (1.5 - k * 0.55, 1.05, 7.45), tint=hexc("c83a2e") if k % 2 == 0 else hexc("f0eee4"))
-for row in range(3):
-    for k in range(5 - row):
-        m.box("sandbag", (-4.6 + k * 0.42 + row * 0.2, 0.15 + row * 0.2, 6.6), (-4.2 + k * 0.42 + row * 0.2, 0.35 + row * 0.2, 6.9), bevel=0.06, seg=2, tint=hexc("d8c9a0"))
-m.box("dark", (-3.9, 0.55, 6.2), (-3.5, 0.65, 6.4))
+pl.gate_house(m, -2.4, 7.5)
+pl.pallets(m, 4.6, 7.4, random.Random(5), 3, ("5c6648", "6f7a58", "7a6a42"))
 watch_tower(m, 8.0, 5.4, 5.2)
 watch_tower(m, -8.2, 5.4, 5.2)
 
