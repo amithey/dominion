@@ -405,13 +405,15 @@ func _update_lighting_and_windows(_delta: float) -> void:
 		return
 	var t := float(w.game_time)
 	var day := fmod(t, YEAR)
-	# Subtle golden-hour / dusk wave during late summer-autumn-winter (360..660s of the 720s year)
-	var cycle_dusk := smoothstep(320.0, 480.0, day) * (1.0 - smoothstep(620.0, 710.0, day)) if t >= 45.0 else 0.0
+	# Without weather.gd's days and nights: a subtle dusk wave during late summer-autumn-winter (360..660s of the 720s year).
+	# With them the lamps and windows follow the real night, or they would burn through every autumn noon.
+	var nights: bool = w.get("weather") != null
+	var cycle_dusk := smoothstep(320.0, 480.0, day) * (1.0 - smoothstep(620.0, 710.0, day)) if t >= 45.0 and not nights else 0.0
 	var defcon_tension := 0.0
 	if w.get("defcon") != null and w.defcon != null and w.defcon.level() <= 2:
 		defcon_tension = 0.35 if w.defcon.level() == 2 else 0.65
 	var target_dusk := clampf(maxf(cycle_dusk * 0.75, defcon_tension), 0.0, 0.85)
-	if w.get("weather") != null:
+	if nights:
 		target_dusk = maxf(target_dusk,w.weather.night)
 	if absf(target_dusk - dusk) > 0.005:
 		dusk = target_dusk
@@ -423,7 +425,7 @@ func _update_lighting_and_windows(_delta: float) -> void:
 			var warm_dusk := Color(1.0, 0.78, 0.62) if defcon_tension < 0.4 else Color(1.0, 0.68, 0.58)
 			w.sun.light_color = _base_sun_color.lerp(warm_dusk, dusk * 0.65)
 			w.sun.light_energy = _base_sun_energy * lerpf(1.0, 0.76, dusk)
-		preload("res://scripts/building_models.gd").set_window_glow_scale(lerpf(1.0, 2.35, maxf(dusk, winter * 0.65)))
+		preload("res://scripts/building_models.gd").set_window_glow_scale(lerpf(1.0, 2.35, dusk if nights else maxf(dusk, winter * 0.65)))
 
 func _load_amb_stream(path: String) -> AudioStream:
 	if ResourceLoader.exists(path):

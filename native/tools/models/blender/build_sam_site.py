@@ -13,6 +13,8 @@ import random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
 from bl_parts import lattice, container, fence_poly, slats
+from bl_dress import *
+from bl_plant import gate_house, storage_tank, bullet, shed, air_unit, vent, pallets, ladder, rail
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 out = args[0] if args else "sam_site.glb"
@@ -147,7 +149,7 @@ for i in range(4):
         vls_block(lx, -3.4)
     else:
         launcher_truck(lx, -3.6, i < 3)
-    bag_wall(lx, -6.95)
+    hesco(m, lx - 1.45, -7.3, 3, rng=rng)
 phased_array(0.0, 5.4, 2.8)
 search_radar(7.0, 5.2)
 m.box(CONC, (-1.8, 0.1, 3.2), (1.8, 0.14, 7.2), bevel=0.02, seg=1)
@@ -157,32 +159,17 @@ container(m, -6.7, 3.7, 0.0, hexc("6f7a58"), 3.0, 1.4, 1.9)
 m.box("glow_cyan", (-7.6, 1.2, 4.4), (-5.8, 1.7, 4.43))
 m.pipe(METAL, (-7.4, 2.0, 3.6), (-7.4, 4.4, 3.6), 0.03, 5)
 m.pipe(DARK, (-7.9, 4.4, 3.6), (-6.9, 4.4, 3.6), 0.03, 4)
-for k in range(4):
-    m.pipe(METAL, (-8.8 + (k % 2) * 4.2, 0.1, 2.0 + (k // 2) * 3.4), (-8.8 + (k % 2) * 4.2, 3.0, 2.0 + (k // 2) * 3.4), 0.05, 6)
-net = []
-for j in range(9):
-    z = 2.0 + j * (5.4 - 2.0) / 8
-    net.append([(-8.8 + i * 4.2 / 10, 3.0 - 0.18 * math.sin(math.pi * i / 10) * math.sin(math.pi * j / 8) - 0.04 * math.sin(i * 1.7 + j * 1.3), z) for i in range(11)])
-m.loft("net", net, outward_from=(-6.7, 0.0, 3.7), tint=(1, 1, 1))
-m.loft("net", [[(x, y - 0.015, z) for x, y, z in row] for row in net], outward_from=(-6.7, 0.0, 3.7), inward=True, tint=(0.8, 0.8, 0.8))
-m.loft("net", [[(-8.8 + i * 4.2 / 10, 3.0 - 0.7 * (1 - j / 3) - 0.0, 2.0 - 0.6 * (j / 3)) for i in range(11)] for j in range(4)][::-1], outward_from=(-6.7, 0.0, 3.7), tint=(0.9, 0.9, 0.9))   # the drooping front edge
-m.box(CLAD, (-4.0, 0.1, 6.2), (-2.4, 1.6, 7.6), bevel=0.04, seg=1)                                  # a generator
-m.box(CONC, (-4.1, 1.6, 6.1), (-2.3, 1.72, 7.7), bevel=0.03, seg=1)
-m.pipe(DARK, (-3.4, 1.72, 6.6), (-3.4, 2.8, 6.6), 0.1, 8)
-m.box("glow_green", (-2.4, 1.0, 6.8), (-2.36, 1.2, 7.0))
-slats(m, -3.8, -2.6, 0.3, 1.3, 7.6, tint=hexc("dfe4e6"))
-
+netting(m, -8.6, -4.8, 2.2, 5.2, 3.1, 2.0)
+container(m, -3.4, 7.0, 0.0, OLIVE, 2.2, 1.4, 1.7)
+m.pipe(DARK, (-3.9, 1.8, 6.8), (-3.9, 2.9, 6.8), 0.09, 8)
+m.wire(DARK, [(-3.0, 0.2, 6.2), (-2.2, 0.13, 5.4), (-1.4, 0.3, 5.0)], 0.05, 6)
+hesco(m, -9.0, 6.6, 3, 0.0, rng=rng)
+barriers(m, 4.6, 8.4, 2, -0.1)
+pallets(m, 3.0, 2.6, rng, 2)
 # ------------------------------------------------------------------ guard post, floodlights, fence
-m.box(CLAD, (2.2, 0.1, 8.0), (3.6, 2.3, 9.2), bevel=0.04, seg=1)
-m.box(CONC, (2.1, 2.3, 7.9), (3.7, 2.42, 9.3), bevel=0.03, seg=1)
-m.box(GLASS, (2.3, 1.0, 9.18), (3.5, 2.1, 9.24))
-m.pipe(METAL, (1.2, 1.0, 8.4), (-0.2, 1.0, 8.4), 0.05, 6)
-for k in range(3):
-    m.box("paint", (1.0 - k * 0.46, 0.95, 8.35), (1.2 - k * 0.46, 1.05, 8.45), tint=hexc("c83a2e") if k % 2 == 0 else hexc("f0eee4"))
-for p in ((-9.0, 5.0), (9.0, 3.0), (9.0, -6.0), (-9.0, -7.0), (0.0, -8.6)):
-    m.pipe(METAL, (p[0], 0.1, p[1]), (p[0], 5.2, p[1]), 0.05, 8)
-    m.box(DARK, (p[0] - 0.45, 5.2, p[1] - 0.17), (p[0] + 0.45, 5.3, p[1] + 0.17), bevel=0.02, seg=1)
-    m.box("glow_warm", (p[0] - 0.4, 5.17, p[1] - 0.14), (p[0] + 0.4, 5.2, p[1] + 0.14))
+gate_house(m, 2.9, 8.2)
+for p, a in (((9.0, 3.0), -1.4), ((9.0, -6.0), -0.8), ((-9.0, -7.0), 0.8)):
+    floodlight(m, p[0], p[1], 5.2, a)
 fence_poly(m, 10.6, gate=(-1.6, 1.6), hazard_every=5, h=1.8)
 m.pipe(METAL, (-9.0, 0.1, 7.0), (-9.0, 6.4, 7.0), 0.05, 6)
 m.box("banner", (-8.98, 5.1, 7.0), (-8.96, 6.2, 8.0))

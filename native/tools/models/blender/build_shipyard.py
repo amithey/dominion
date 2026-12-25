@@ -13,10 +13,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
 from bl_parts import fan, truck
 from bl_harbour import quay, mast_lights, beam, Q, CONC, CLAD, METAL, DARK, GLASS
+import random
+from bl_dress import *
+from bl_plant import gate_house, storage_tank, bullet, shed, air_unit, vent, pallets, ladder, rail, stockpile, bund, steel_tower
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "shipyard.glb"
 m = Model("shipyard")
-GOLD = hexc("c8902a")
+rng = random.Random(19)
+GOLD = hexc("b98a3a")
 
 
 def smoothstep(a, b, x):
@@ -30,17 +34,17 @@ quay(m, False)
 HX, HZ, HW, HD = -4.6, -2.4, 3.4, 5.6
 m.cut_box(CLAD, (HX - HW, Q, HZ - HD), (HX + HW, 6.43, HZ + HD), [[(HX - 2.7, Q - 0.1, HZ + HD + 0.2), (HX + 2.7, Q - 0.1, HZ + HD + 0.2), (HX - 2.7, 5.4, HZ + HD + 0.2), (HX + 2.7, 5.4, HZ + HD + 0.2),
                                                                    (HX - 2.7, Q - 0.1, HZ + HD - 0.5), (HX + 2.7, Q - 0.1, HZ + HD - 0.5), (HX - 2.7, 5.4, HZ + HD - 0.5), (HX + 2.7, 5.4, HZ + HD - 0.5)]], bevel=0.04, seg=1)
-m.vault(CLAD, HX, HZ - HD, HZ + HD, HW, 6.43, 1.9, 14, thick=0.14)
-for k in range(11):
-    z = HZ - HD + 0.4 + k * (2 * HD - 0.8) / 10
-    pts = [(HX + math.sin(-math.pi / 2 + math.pi * j / 14) * (HW + 0.04), 6.43 + 1.94 * math.cos(-math.pi / 2 + math.pi * j / 14), z) for j in range(15)]
-    for a, b in zip(pts, pts[1:]):
-        m.pipe(METAL, a, b, 0.04, 4)
+seam_vault(m, HX, HZ - HD - 0.2, HZ + HD + 0.2, HW + 0.1, 6.43, 1.95, 0.6, tint=(0.90, 0.94, 0.90))
+vault_end(m, HX, HZ + HD - 0.08, HW, 6.43, 1.88)
+vault_end(m, HX, HZ - HD + 0.08, HW, 6.43, 1.88)
+for i in range(7):                                                                          # steel portals show down the sides
+    for sx in (-1, 1):
+        m.box(CLAD, (HX + sx * (HW + 0.09) - 0.09, Q, HZ - HD + 0.1 + i * 1.8), (HX + sx * (HW + 0.09) + 0.09, 6.4, HZ - HD + 0.34 + i * 1.8), tint=(0.82, 0.86, 0.82))
+corners(m, HX - HW, HX + HW, HZ - HD, HZ + HD, 0.6, 6.3)
 m.box("dark", (HX - 2.7, Q, HZ + HD - 0.55), (HX + 2.7, 5.4, HZ + HD - 0.5))
 m.box("glow_warm", (HX - 2.4, 5.0, HZ + HD - 0.6), (HX + 2.4, 5.12, HZ + HD - 0.1))
 for k in range(3):
     m.box("glow_warm", (HX - 1.8 + k * 1.8, 3.6, HZ + HD - 0.05), (HX - 1.4 + k * 1.8, 3.7, HZ + HD + 0.0))
-m.box("glow_warm", (HX - 3.0, 6.0, HZ - HD + 1), (HX + 3.0, 6.06, HZ + HD - 1))
 for sx in (-1, 1):
     m.box(METAL, (HX + sx * 2.8 - 0.1, Q, HZ + HD + 0.0), (HX + sx * 2.8 + 0.1, 5.4, HZ + HD + 0.12), bevel=0.01, seg=1)
 m.box("hazard", (HX - 2.8, 5.4, HZ + HD), (HX + 2.8, 5.55, HZ + HD + 0.2))
@@ -50,7 +54,7 @@ for i in range(6):                                                              
 for k in range(8):
     m.box(CLAD, (HX - HW + 0.4 + k * 0.78, Q + 0.2, HZ + HD - 0.01), (HX - HW + 0.45 + k * 0.78, 4.3, HZ + HD + 0.02), tint=(0.88, 0.88, 0.9))
 m.box(CLAD, (HX + HW, Q, HZ - HD), (HX + HW + 2.0, 3.0, HZ - HD + 3.4), bevel=0.03, seg=1)           # the office wing
-m.box(CONC, (HX + HW - 0.1, 3.0, HZ - HD - 0.1), (HX + HW + 2.1, 3.15, HZ - HD + 3.5), bevel=0.03, seg=1)
+deck(m, HX + HW + 0.02, HX + HW + 2.06, HZ - HD - 0.06, HZ - HD + 3.46, 3.0, rng, units=1, vents=1, hatch=False, par=0.3)
 for k in range(2):
     m.box(GLASS, (HX + HW + 1.98, 1.0, HZ - HD + 0.5 + k * 1.4), (HX + HW + 2.04, 2.2, HZ - HD + 1.5 + k * 1.4))
 m.pipe(METAL, (HX - HW + 0.8, 6.3, HZ + HD + 0.3), (HX - HW + 0.8, 8.3, HZ + HD + 0.3), 0.04, 6)
@@ -128,9 +132,7 @@ for k in range(4):
     m.pipe("paint", (-7.8, 0.75 + (k % 2) * 0.35, 7.0 + k * 0.4), (-3.4, 0.75 + (k % 2) * 0.35, 7.0 + k * 0.4), 0.16, 12, tint=hexc("c9972a") if k % 2 == 0 else hexc("8e999e"))
 for x in (-7.5, -5.5, -3.5):
     m.box(DARK, (x - 0.08, Q, 6.9), (x + 0.08, 1.2, 8.7), bevel=0.01, seg=1)
-m.box(CLAD, (-3.0, Q, 6.4), (-0.8, 2.4, 8.0), bevel=0.03, seg=1)                                # the welding cabin
-m.box(CONC, (-3.1, 2.4, 6.3), (-0.7, 2.52, 8.1), bevel=0.03, seg=1)
-m.box(GLASS, (-2.6, 1.1, 7.98), (-1.2, 2.0, 8.04))
+shed(m, -3.0, -0.8, 6.2, 7.9, 2.5, wall=hexc("8d9a93"), roof=hexc("8a5a44"), rise=0.5, door=-1.9, windows=False)
 m.box("glow_green", (-0.82, 1.5, 7.2), (-0.78, 1.7, 7.4))
 for p in ((-8.0, 0.0), (0.4, -7.6), (8.0, -7.6)):
     m.pipe(METAL, (p[0], Q, p[1]), (p[0], 6.2, p[1]), 0.06, 8)

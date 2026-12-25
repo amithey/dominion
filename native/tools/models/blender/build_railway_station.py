@@ -14,6 +14,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
 from bl_parts import truck, fence_poly, crate, container
 from bl_civic import *
+from bl_dress import *
+from bl_plant import gate_house, storage_tank, bullet, shed, air_unit, vent, pallets, ladder, rail, stockpile, bund, steel_tower
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "railway_station.glb"
 m = Model("railway_station")
@@ -118,6 +120,22 @@ m.box(STONE, (HX0, 1.0, HZ0), (HX1, 6.6, HZ1), bevel=0.03, seg=1)
 for k in range(10):
     m.box("dark", (HX0, 1.3 + k * 0.55, HZ1 - 0.01), (HX1, 1.32 + k * 0.55, HZ1 + 0.02), tint=(0.5, 0.5, 0.5))
 m.box(STONE, (HX0 - 0.3, 6.6, HZ0 - 0.3), (HX1 + 0.3, 7.0, HZ1 + 0.3), bevel=0.04, seg=2)
+dentils(m, HX0, HX1, 6.6, HZ1, 0.45)
+for px in (HX0 + 0.35, -3.6, 1.25, HX1 - 0.35):
+    pilaster(m, px, HZ1, 1.0, 6.4, 0.42)
+for side in (-1, 1):
+    for z in (-7.0, -5.6):
+        with m.frame((HX1 if side > 0 else HX0, 0, z), yaw=side * math.pi / 2):
+            window(m, 0.0, 2.2, 0.0, 0.8, 2.0, 1)
+            window(m, 0.0, 5.0, 0.0, 0.8, 1.1, 1)
+for k in range(5):
+    with m.frame((-5.2 + k * 2.2, 0, HZ0), yaw=math.pi):
+        window(m, 0.0, 2.2, 0.0, 0.9, 2.0, 1)
+        window(m, 0.0, 5.0, 0.0, 0.8, 1.1, 1)
+for k in range(2):
+    window(m, (-4.7, 2.4)[k], 5.1, HZ1, 0.8, 1.0, 1)
+chimney(m, -4.6, -6.6, 7.6, 9.8)
+chimney(m, -1.4, -7.0, 7.6, 10.0)
 hip_roof(m, HX0, HX1, HZ0, HZ1, 7.0, 2.2, overhang=0.2, role="roof_slate")
 # the great arched window over the concourse door
 pts = [(math.cos(math.pi * k / 12) * 2.0, 3.6 + math.sin(math.pi * k / 12) * 2.0) for k in range(13)]
@@ -153,6 +171,7 @@ for f in range(4):
         m.box("dark", (-0.03, 9.37, 1.34), (0.4, 9.43, 1.37))
         m.box("dark", (-0.4, 10.4, 1.3), (0.4, 11.0, 1.34))
 m.box(STONE, (TX - 1.5, 11.4, TZ - 1.5), (TX + 1.5, 11.7, TZ + 1.5), bevel=0.04, seg=2)
+dentils(m, TX - 1.2, TX + 1.2, 11.4, TZ + 1.3, 0.4)
 m.hull("copper", [(TX - 1.5, 11.7, TZ - 1.5), (TX + 1.5, 11.7, TZ - 1.5), (TX - 1.5, 11.7, TZ + 1.5), (TX + 1.5, 11.7, TZ + 1.5), (TX, 13.9, TZ)])
 m.pipe("gold", (TX, 13.9, TZ), (TX, 14.8, TZ), 0.04, 6, r2=0.012)
 
@@ -204,12 +223,8 @@ for k, tz in enumerate(TRACKS):
     m.cyl("glow_red" if k == 1 else "glow_warm", (sgx - 0.16, 3.7, tz), 0.07, 0.04, 8)
 
 # ------------------------------------------------------------------ the goods yard: a freight shed, a loading crane, crates and containers
-m.box(CLAD, (3.6, 0.1, 5.2), (8.0, 3.2, 7.6), bevel=0.04, seg=1, tint=hexc("c8cdd0"))
-m.hull(CLAD, [(3.4, 3.2, 5.0), (8.2, 3.2, 5.0), (3.4, 3.2, 7.8), (8.2, 3.2, 7.8), (3.4, 4.2, 6.4), (8.2, 4.2, 6.4)], tint=(0.72, 0.75, 0.78))
-for k in range(2):
-    m.box("dark", (4.0 + k * 2.0, 0.1, 5.18), (5.8 + k * 2.0, 2.6, 5.22))
-    for q in range(8):
-        m.box(METAL, (4.05 + k * 2.0, 0.2 + q * 0.3, 5.16), (5.75 + k * 2.0, 0.28 + q * 0.3, 5.18))
+shed(m, 3.6, 8.2, 5.4, 7.8, 3.0, wall=hexc("8d9a93"), roof=hexc("8a5a44"), rise=0.9, door=5.0)
+pallets(m, 5.0, 8.7, rng, 3)
 for k in range(3):
     crate(m, -8.4 + k * 1.4, 0.14, 5.4, 1.0, 0.8, 1.0, hexc("7a6a42") if k % 2 else hexc("6f7a58"))
 container(m, -4.0, 6.2, 0.0, hexc("2f5a78"), 2.6, 1.25, 1.25, y0=0.14)
@@ -217,14 +232,8 @@ container(m, -4.0, 7.6, 0.0, hexc("8a3a2e"), 2.6, 1.25, 1.25, y0=0.14)
 container(m, -4.0, 6.9, 0.0, hexc("a8782a"), 2.6, 1.25, 1.25, y0=1.39)
 
 # ------------------------------------------------------------------ the forecourt: a taxi rank, a bus, lamps, trees, a flag
-for k in range(3):
-    with m.frame((-1.0 + k * 2.2, 0, 7.6), yaw=math.pi / 2):
-        m.box("paint", (-0.85, 0.3, -1.9), (0.85, 0.9, 1.9), bevel=0.15, seg=3, tint=hexc("e8b020"))
-        m.box(GLASS, (-0.74, 0.9, -1.0), (0.74, 1.4, 0.9), bevel=0.1, seg=2)
-        m.box("glow_warm", (-0.2, 1.4, -0.3), (0.2, 1.55, 0.3))
-        for sx in (-1, 1):
-            for sz in (-1.2, 1.2):
-                m.pipe("dark", (sx * 0.78, 0.33, sz), (sx * 0.96, 0.33, sz), 0.33, 12)
+bed(m, -0.2, 8.2, 2.4, 0.9, rng)
+iron_fence(m, [(-9.0, 4.95), (-1.6, 4.95)], 1.3, plinth=0.15, pier=3.7)
 for p in ((-7.8, 7.4), (8.8, 2.6), (-9.6, 4.6), (0.0, 9.6)):
     tree(m, p[0], p[1], 2.3, 1.0)
 for sx in (-1, 1):

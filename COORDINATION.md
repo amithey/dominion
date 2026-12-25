@@ -1,5 +1,10 @@
 # Working in parallel: Claude and Codex
 
+2026-12-25 Claude: PRs 20 to 26 joined (interface, national policies, unit movement, seasons, towns, units, buildings). Where they met:
+a led turret aims at the mouse through RunningGear.lay_turret; snow on buildings comes from snow_line, like the ground's; windows and
+street lamps follow weather.night alone (the seasonal dusk wave of ambience.gd lit them at noon in autumn); materials with the meta
+`window` go dark on a building that has been hit.
+
 2026-12-24 Claude: national powers that are policies (sanctions, export controls, bans, the OPEC+ cut, Hormuz, Suez, the French
 guarantee, Houthi pressure, Ethiopian and Nigerian contracts) and the world level's sanctions stay until lifted. New
 national_policies.gd owns them: entries of world.power_effects that carry `policy`, `at`, `since`, and `shock`/`then` for a full

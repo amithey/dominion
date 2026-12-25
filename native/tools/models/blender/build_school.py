@@ -15,6 +15,8 @@ from bl_kit import Model, P, hexc
 from bl_parts import truck
 from bl_civic import *
 from bl_style import STYLE, apply_style, crown, forecourt
+from bl_dress import *
+from bl_plant import gate_house, shed, air_unit, vent, pallets, ladder, rail
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "school.glb"
 m = Model("school")
@@ -67,6 +69,10 @@ for bx in (-5.5, -3.0, -0.5, 2.0):
     for y in (1.5, 4.5):
         with m.frame((bx, 0, Z0), yaw=math.pi):
             sash(0.0, y, 0.0)
+cornice(m, X0, X1, Z0, Z1, 7.2)
+corners(m, X0, X1, Z0, Z1, 1.0, 7.1)
+with m.frame((X1, 0, -5.0), yaw=math.pi / 2):
+    sash(0.0, 5.0, 0.0)
 # the entrance bay: a projecting pavilion with a pediment, double doors, a fanlight and steps
 EX0, EX1, EZ = -3.2, -0.8, Z1 + 1.0
 m.box(BRICK, (EX0, 1.0, Z1), (EX1, 7.8, EZ), bevel=0.02, seg=1)
@@ -82,8 +88,7 @@ for sx in (-2.2, -1.4):
 m.hull(GLASS, [(-2.6 + math.cos(math.pi * k / 8) * 1.0 + 0.2 - 0.2, 3.3 + math.sin(math.pi * k / 8) * 0.55, EZ + z_) for k in range(9) for z_ in (0.0, 0.05)])
 m.box(STONE, (-2.7, 3.2, EZ), (-0.7, 3.35, EZ + 0.2), bevel=0.02, seg=1)
 sash(-2.0, 4.8, EZ, 1.3, 1.8)
-m.box("paint", (-2.8, 6.4, EZ + 0.02), (-1.2, 7.2, EZ + 0.06), tint=hexc("2f6f9e"))
-m.box("gold", (-2.6, 6.55, EZ + 0.06), (-1.4, 7.05, EZ + 0.08), tint=(1, 1, 1))
+sign(m, -2.95, -1.05, 6.75, 7.3, EZ, (0.16, 0.3, 0.26), "SCHOOL")
 steps(m, -2.7, -0.7, EZ + 0.1, 4, 0.22, 0.4, role=STONE)
 for k in range(2):
     m.box("glow_warm", (-3.0 + k * 2.6 - 0.1, 3.4, EZ + 0.0), (-3.0 + k * 2.6 + 0.1, 3.7, EZ + 0.2))
@@ -121,7 +126,12 @@ for k in range(5):
     m.box(STONE, (GX0 + 0.35 + k * 1.1, 2.3, GZ1), (GX0 + 1.35 + k * 1.1, 2.4, GZ1 + 0.15), bevel=0.01, seg=1)
 for sx in (GX1,):
     m.box(GLASS, (sx - 0.02, 2.4, GZ0 + 1.0), (sx + 0.03, 3.6, GZ1 - 1.0), tint=(1.6, 1.8, 2.0))
-m.box("paint", (GX0 + 1.2, 4.3, GZ1 + 0.01), (GX1 - 1.2, 5.3, GZ1 + 0.05), tint=hexc("c0392b"))
+sign(m, GX0 + 1.4, GX1 - 1.4, 4.35, 5.0, GZ1 + 0.02, (0.16, 0.3, 0.26), "SPORTS")
+vault_end(m, (GX0 + GX1) / 2, GZ0 - 0.02, (GX1 - GX0) / 2, 4.2, 1.4, role=BRICK)
+for z in (-8.2, -6.5, -4.8):
+    m.box(BRICK, (GX1, 0.9, z - 0.22), (GX1 + 0.22, 4.1, z + 0.22), bevel=0.02, seg=1)
+for x in (GX0 + 0.3, GX1 - 0.3):
+    m.box(BRICK, (x - 0.3, 0.9, GZ1), (x + 0.3, 4.2, GZ1 + 0.14), bevel=0.02, seg=1)
 
 # ------------------------------------------------------------------ the playground
 m.box("asphalt", (3.6, 0.13, -2.6), (9.4, 0.15, 3.6))                                                     # the court
@@ -136,6 +146,7 @@ for gz in (-2.3, 3.4):                                                          
     m.pipe(METAL, (6.5, 0.13, gz), (6.5, 3.0, gz), 0.06, 8)
     m.box("paint", (6.0, 2.9, gz - 0.03), (7.0, 3.5, gz + 0.03), tint=hexc("f0eee4"))
     m.tube("paint", (6.5, 2.95, gz + (0.35 if gz < 0 else -0.35)), 0.22, 0.19, 0.03, 14, tint=hexc("d85a2a"))
+bed(m, -5.6, -3.4, 2.6, 0.8, rng)
 # hopscotch
 for k in range(8):
     m.box("paint", (-5.4 + (0.45 if k in (3, 6) else 0.0), 0.15, 0.6 + k * 0.5), (-4.9 + (0.45 if k in (3, 6) else 0.0) + (0.5 if k in (3, 6) else 0.0), 0.152, 1.0 + k * 0.5), tint=hexc(["e0b020", "c0392b", "2f6f9e", "5a8a46"][k % 4]))

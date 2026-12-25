@@ -14,6 +14,7 @@ from bl_kit import Model, P, hexc
 from bl_parts import truck
 from bl_civic import *
 from bl_style import STYLE, apply_style, crown, forecourt
+from bl_dress import *
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "bank.glb"
 m = Model("bank")
@@ -104,15 +105,29 @@ for sx in (-1, 1):
         m.cyl(METAL, (bx, 0.13, 4.6), 0.1, 0.8, 10)
         m.cyl("gold", (bx, 0.93, 4.6), 0.105, 0.05, 10)
         m.cyl("glow_warm", (bx, 0.98, 4.6), 0.06, 0.02, 8)
-m.box(CONC, (6.6, 0.13, 3.0), (8.0, 2.4, 4.0), bevel=0.04, seg=1, tint=(1.2, 1.2, 1.2))                          # an ATM kiosk
-m.box("glow_cyan", (6.8, 1.3, 4.0), (7.8, 1.9, 4.03))
-m.box("dark", (6.9, 0.9, 4.0), (7.7, 1.2, 4.04))
-m.box("glow_warm", (6.6, 2.4, 3.0), (8.0, 2.5, 4.0))
+m.box(CONC, (6.7, 0.0, 3.0), (7.9, 2.2, 3.9), bevel=0.04, seg=1, tint=(0.9, 0.9, 0.9))                          # a cash machine under a little hood
+m.hull(METAL, [(x, y, z) for x in (6.55, 8.05) for y, z in ((2.2, 2.9), (2.2, 4.5), (2.4, 2.9), (2.27, 4.5))])
+m.box("dark", (6.95, 0.85, 3.9), (7.65, 1.75, 3.93))
+m.box("glow_dim", (7.05, 1.35, 3.93), (7.4, 1.65, 3.95))
+m.box(METAL, (6.95, 0.8, 3.9), (7.65, 0.88, 4.1))
+quoins(m, -X, X, Z0, Z1, 1.4, 6.9, tint=GRANITE)
+cornice(m, -X, X, Z0, Z1, 7.0, tint=GRANITE, which="lrb")
+for sx in (-1, 1):
+    with m.frame((sx * X, 0, -5.3), yaw=sx * math.pi / 2):
+        for k in range(4):
+            pilaster(m, -3.3 + k * 2.2, 0.0, 1.4, 6.9, 0.42, tint=GRANITE)
+with m.frame((0, 0, Z0), yaw=math.pi):
+    for x in (-2.7, 0.0, 2.7):
+        arched_window(x, 2.2, 0.0, 1.2, 3.0, 1)
+for k in range(12):                                                                                                # standing seams on the roof
+    z = Z0 + 0.4 + k * (PZ - Z0 - 0.4) / 11
+    for sx in (-1, 1):
+        m.pipe(METAL, (sx * 4.68, 7.53, z), (0.0, 9.32, z), 0.025, 4)
 for p in ((-6.5, 7.0), (-4.0, -10.0), (4.0, -10.0), (-8.5, 0.0), (9.0, -2.0)):
     tree(m, p[0], p[1], 2.2, 1.0)
 for sx in (-5.8, -4.6):
     m.box(STONE, (sx - 0.5, 0.13, 6.4), (sx + 0.5, 0.75, 7.4), bevel=0.04, seg=1)
-    m.dome("leaf", (sx, 0.75, 6.9), 0.5, 0.45, 10, 3, tint=hexc("3f6e3c"))
+    clump(m, (sx, 1.0, 6.9), 0.5, rng, (0.27, 0.37, 0.19), 0.7, 0.9)
 for sx in (-1, 1):
     lamp(m, sx * 5.0, 1.8)
     bench(m, sx * 7.0, 2.0, math.pi / 2)

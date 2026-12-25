@@ -38,6 +38,16 @@ def _hull(points):
     return bm
 
 
+def _settle(role, tint):
+    """Outdoor colours: paint loses the brightness it left the tin with, banked grass is dry rather than lawn green."""
+    if role == "paint":
+        grey = 0.30 * tint[0] + 0.59 * tint[1] + 0.11 * tint[2]
+        return tuple((grey + (c - grey) * 0.72) * 0.94 for c in tint)
+    if role == "turf":
+        return tuple(0.42 * c + 0.58 * d for c, d in zip(tint, (0.56, 0.62, 0.40)))
+    return tint
+
+
 class Model:
     def __init__(self, name):
         self.name = name
@@ -71,6 +81,8 @@ class Model:
             tint = tuple(a * b for a, b in zip(tint, self.role_tint[role]))
         if not str(role).startswith("glow"):
             tint = tuple(min(1.04, 1.0 + (c - 1.0) * 0.12) if c > 1.0 else c for c in tint)
+        if not str(self.name).startswith("homes_"):
+            tint = _settle(role, tint)
         acc = self._acc(role)
         tmp = src.copy()
         for f in reversed(self.stack):
@@ -100,6 +112,11 @@ class Model:
         bpy.data.meshes.remove(mesh)
         self.add(role, bm, obj.matrix_world.copy(), tint)
         bm.free()
+
+    def matrix_seed(self):
+        """A number that differs from one frame to the next, for small variations that must come out the same on every run."""
+        t = sum((m.translation for m in self.stack), Vector((0.0, 0.0, 0.0)))
+        return t.x * 1.7 + t.y * 3.1 + t.z * 0.9
 
     def marker(self, name, pos):
         """An empty node the game reads (Smoke_Industry_0 ... for chimney smoke), at a game point."""
@@ -170,6 +187,11 @@ class Model:
         bm.free()
 
     def dome(self, role, c, r, h, seg=14, rings=5, tint=(1, 1, 1)):
+        if role == "leaf" and h >= 0.28 and not str(self.name).startswith("homes_"):      # a bush is ragged, never a ball
+            from bl_civic import clump
+            rng = random.Random(int(c[0] * 91 + c[2] * 57))
+            clump(self, (c[0], c[1] + h * 0.35, c[2]), max(r, h) * 0.95, rng, (0.28, 0.38, 0.19), c[1], h * 1.4)
+            return
         bm = bmesh.new()
         bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=rings * 2, radius=1.0)
         for v in list(bm.verts):
@@ -282,10 +304,14 @@ class Model:
             rows.append(row)
         for j in range(nz):
             for i in range(nx):
+                if max(v.co.z for v in (rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i])) < base - 0.4:
+                    continue                  # (outside the heap: nothing there)
                 try:
                     bm.faces.new((rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]))
                 except ValueError:
                     pass
+        for v in [v for v in bm.verts if not v.link_faces]:
+            bm.verts.remove(v)
         self.add(role, bm, None, tint)
         bm.free()
 
@@ -364,7 +390,7 @@ class Model:
     def finish(self, out_path, smooth_angle=38.0):
         scene = bpy.context.scene
         # Subtle silhouette boost for compact land buildings while keeping footprints safely inside the hex
-        if self.name not in self._FIXED_PAD_NAMES and not self._is_prop_asset() and not str(self.name).startswith("homes_"):
+        if self.name not in self._FIXED_PAD_NAMES and not self._is_prop_asset() and not str(self.name).startswith(("homes_", "fort_")):
             max_h = max((math.hypot(v.co.x, v.co.y) for bm in self.parts.values() for v in bm.verts if v.co.z > 0.25), default=0.0)
             if 0.5 < max_h < 9.6:
                 sx = min(1.10, 10.2 / max_h)

@@ -12,6 +12,9 @@ import random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
 from bl_parts import slats, lattice, hazard_ring, fence, truck
+from bl_dress import *
+from bl_plant import gate_house, storage_tank, bullet, shed, air_unit, vent, pallets, ladder, rail
+from bl_parts import watch_tower
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "missile_silo.glb"
 m = Model("missile_silo")
@@ -100,14 +103,8 @@ for x in (-2.3, 2.7):                                                           
 with m.frame((0, 0, 5.5)):
     m.box(CONC, (-4.3, 0.1, -1.8), (4.3, 2.6, 1.8), bevel=0.06)
     m.box(CONC, (-4.55, 2.6, -2.0), (4.55, 3.0, 2.0), bevel=0.06)
-    m.box("gravel", (-4.2, 3.0, -1.6), (4.2, 3.05, 1.6))
-    for sx in (-1.0,):                                                                   # earth banked against the left end
-        cxm = sx * 4.7
-
-        def mound(x, z, cxm=cxm):
-            d = ((x - cxm) / 1.8) ** 2 + (z / 2.4) ** 2
-            return -0.03 if d >= 1.0 else (1.9 * (1.0 - d) ** 0.7 + 0.12 * noise(x, z) * (1.0 - d)) + 0.0
-        m.grid("turf", cxm - 1.8, cxm + 1.8, -2.4, 2.4, mound, 22, 22, base=0.1, tint=hexc("5f8d4a"))
+    deck(m, -4.5, 4.5, -1.95, 1.95, 3.0, rng, units=1, vents=2, par=0.28)
+    bank(m, -6.9, -4.2, -2.4, 2.2, 2.5, 1.0, '-x')
     m.box("dark", (-1.5, 0.1, 1.76), (1.5, 2.55, 1.84))                                  # the blast door in its recess
     m.box(DARK, (-1.25, 0.1, 1.84), (1.25, 2.25, 1.98), bevel=0.04, seg=1)
     for k in range(6):
@@ -132,21 +129,11 @@ with m.frame((0, 0, 5.5)):
 
 # ------------------------------------------------------------------ tanks, pump house, generator shed, transformer, truck, tower
 for i in range(2):
-    tx, r = 5.8 + i * 1.7, 0.8 - i * 0.1
-    m.pipe("paint", (tx, 1.15, 1.9), (tx, 1.15, 5.7), r, 24, tint=LIGHT)
-    for zz, pit in ((1.9, -math.pi / 2), (5.7, math.pi / 2)):
-        with m.frame((tx, 1.15, zz), pitch=pit):
-            m.dome("paint", (0, 0, 0), r, 0.3, 24, 4, tint=LIGHT)
-    for z in (2.4, 5.2):
-        m.box(CONC, (tx - 0.8, 0.1, z - 0.2), (tx + 0.8, 0.85, z + 0.2), bevel=0.04, seg=1)
-    m.box(DARK, (tx - 0.12, 1.9 - i * 0.1, 3.6), (tx + 0.12, 2.0 - i * 0.1, 4.0), bevel=0.02, seg=1)
-m.box(CLAD, (5.6, 0.1, 6.4), (8.2, 2.3, 7.9), bevel=0.04, seg=1)                          # the pump house
-m.box(CONC, (5.5, 2.3, 6.3), (8.3, 2.46, 8.0), bevel=0.04, seg=1)
-m.box("dark", (6.4, 0.1, 7.88), (7.4, 1.8, 7.94))
-m.box(DARK, (6.5, 0.1, 7.92), (7.3, 1.75, 7.98), bevel=0.02, seg=1)
+    bullet(m, 6.0 + i * 1.7, 3.8, 3.0, 0.62, math.pi / 2)
+shed(m, 5.7, 8.1, 6.5, 7.9, 2.5, wall=hexc("a9afa6"), rise=0.5, door=None)
+m.box(DARK, (6.4, 0.1, 7.92), (7.3, 1.85, 7.98), bevel=0.02, seg=1)
 m.pipe("paint", (6.2, 0.5, 5.8), (6.2, 0.5, 6.4), 0.12, 8, tint=hexc("c83a2e"))
-m.box(CLAD, (-8.2, 0.1, 3.4), (-6.0, 2.4, 6.4), bevel=0.04, seg=1)                         # the generator shed
-m.box(CONC, (-8.3, 2.4, 3.3), (-5.9, 2.55, 6.5), bevel=0.04, seg=1)
+shed(m, -8.2, -6.0, 3.4, 6.4, 2.6, wall=hexc("8c948a"), rise=0.5, windows=False, along="z")
 slats(m, -7.9, -6.3, 0.5, 2.0, 6.4, tint=LIGHT)
 m.pipe(DARK, (-7.4, 2.55, 4.0), (-7.4, 4.0, 4.0), 0.13, 8)
 m.cyl(DARK, (-7.4, 4.0, 4.0), 0.2, 0.08, 8)
@@ -159,16 +146,7 @@ for k in range(3):
     for s in range(3):
         m.cyl("paint", (-7.7 + k * 0.5, 1.8 + s * 0.2, 7.5), 0.13, 0.05, 10, tint=hexc("c8b890"))
 truck(m, 0.5, 2.0, yaw=math.pi / 2)
-lattice(m, -7.4, -7.2, 6.0, 1.3, 0.1, 0.045)                                                # the guard tower
-m.box(CLAD, (-8.2, 6.0, -8.0), (-6.6, 7.5, -6.4), bevel=0.04, seg=1)
-m.box(GLASS, (-8.15, 6.4, -6.43), (-6.65, 7.2, -6.37))
-m.box(GLASS, (-6.63, 6.4, -7.95), (-6.57, 7.2, -6.45))
-m.box(CONC, (-8.4, 7.5, -8.2), (-6.4, 7.65, -6.2), bevel=0.03, seg=1)
-m.box("glow_warm", (-7.6, 7.3, -6.2), (-7.0, 7.4, -6.1))
-m.pipe(METAL, (-7.4, 7.65, -7.2), (-7.4, 8.4, -7.2), 0.03, 5)
-for k in range(5):                                                                         # the ladder up the tower
-    m.pipe(METAL, (-6.9, 0.3 + k * 1.15, -6.5), (-6.9, 0.3 + k * 1.15, -6.1), 0.02, 4)
-
+watch_tower(m, -7.2, -7.0, 5.6)
 # ------------------------------------------------------------------ fence with a gate, floodlights, the flag
 fence(m, -8.4, 8.4, -8.0, 8.0, gap=(3.0, 5.6, 8.0))
 for gx in (3.0, 5.6):
@@ -176,10 +154,10 @@ for gx in (3.0, 5.6):
 m.box(DARK, (3.15, 0.2, 7.95), (5.45, 1.7, 8.05), bevel=0.02, seg=1)                       # the sliding gate
 for k in range(6):
     m.box("hazard" if k % 2 == 0 else "dark", (3.2 + k * 0.38, 0.9, 8.06), (3.2 + k * 0.38 + 0.19, 1.6, 8.09))
-for p in [(-8.0, 7.6), (8.0, 7.6), (8.0, -7.4), (0.0, -7.4)]:
-    m.pipe(METAL, (p[0], 0.1, p[1]), (p[0], 5.0, p[1]), 0.05, 8)
-    m.box(DARK, (p[0] - 0.4, 5.0, p[1] - 0.16), (p[0] + 0.4, 5.12, p[1] + 0.16), bevel=0.02, seg=1)
-    m.box("glow_warm", (p[0] - 0.36, 4.97, p[1] - 0.13), (p[0] + 0.36, 5.0, p[1] + 0.13))
+for p, a in (((8.0, -7.4), -0.8), ((0.0, -7.4), 0.0), ((-8.0, 7.6), 2.4)):
+    floodlight(m, p[0], p[1], 5.2, a)
+hesco(m, -2.4, -7.6, 4, rng=rng)
+barriers(m, -4.6, 0.9, 2)
 m.pipe(METAL, (2.4, 0.1, 7.4), (2.4, 6.6, 7.4), 0.05, 6)
 m.box("banner", (2.42, 5.3, 7.4), (2.44, 6.4, 8.3))
 

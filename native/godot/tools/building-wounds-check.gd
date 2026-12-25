@@ -137,7 +137,8 @@ func run() -> void:
 	var clean := true
 	for mi in W.walls(hall):
 		for s in range(mi.mesh.get_surface_count()):
-			if mi.get_surface_override_material(s) is ShaderMaterial: clean = false
+			var worn := mi.get_surface_override_material(s) as ShaderMaterial
+			if worn != null and worn.shader == W.SHADER: clean = false       # weathered walls wear a shader of their own
 	check(clean, "in its own materials")
 
 	# ---- it comes down

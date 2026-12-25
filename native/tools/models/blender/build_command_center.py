@@ -14,6 +14,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
 from bl_parts import truck, fan, dish, radome, lattice, fence_poly, slats, watch_tower, hazard_ring
 from bl_civic import lamp, flagpole
+from bl_dress import *
+from bl_parts import container
+from bl_plant import gate_house, storage_tank, bullet, shed, air_unit, vent, pallets, ladder, rail
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "command_center.glb"
 m = Model("command_center")
@@ -21,22 +24,6 @@ rng = random.Random(111)
 CONC, CLAD, METAL, DARK, GLASS = "wall_concrete", "cladding", "metal", "steel_dark", "glass"
 OLIVE = hexc("55633f")
 GREEN = hexc("5a8a46")
-
-
-def noise(x, z):
-    return (math.sin(x * 1.9) * math.cos(z * 2.4) + math.sin(x * 3.7 + z * 3.3) * 0.5) / 1.5
-
-
-def berm(x0, x1, z0, z1, h, fx=0.0):
-    """An earth berm banked against a wall: a height field sloping away from the wall at the +z side."""
-    def f(x, z):
-        u = (x - (x0 + x1) / 2) / ((x1 - x0) / 2)
-        v = (z - z0) / (z1 - z0)
-        if abs(u) >= 1.0 or v <= 0.0 or v >= 1.0:
-            return -0.03
-        prof = (1.0 - u * u) ** 0.5 * min(1.0, (1.0 - v) * 1.6) ** 0.8
-        return h * prof + 0.1 * noise(x * 2, z * 2) * prof
-    m.grid("turf", x0, x1, z0, z1, f, int((x1 - x0) * 4), int((z1 - z0) * 4), base=0.1, tint=GREEN)
 
 
 def bag_row(x0, x1, z, courses=3):
@@ -69,20 +56,18 @@ for k in range(9):
         m.cyl("dark", (-X + 0.7 + k * 1.15, 1.2 + r_ * 0.9, Z1 - 0.002), 0.03, 0.03, 6)
 m.box(CONC, (-X - 0.3, H, Z0 - 0.3), (X + 0.3, H + 0.45, Z1 + 0.3), bevel=0.06, seg=2)                 # a heavy roof slab
 m.box(CONC, (-X - 0.1, H + 0.45, Z0 - 0.1), (X + 0.1, H + 0.7, Z1 + 0.1), bevel=0.04, seg=1, tint=(0.9, 0.9, 0.92))
-m.box("gravel", (-X, H + 0.7, Z0), (X, H + 0.74, Z1), tint=(0.9, 0.9, 0.9))
+deck(m, -X - 0.1, X + 0.1, Z0 - 0.1, Z1 + 0.1, H + 0.68, rng, units=0, vents=4, hatch=True, par=0.3)
+for sx in (-1, 1):                                                                          # ribs that carry the slab, and earth on its back edge
+    for k in range(3):
+        m.hull(CONC, [(sx * (3.0 + k * 1.05) + d, y, z) for d in (-0.16, 0.16) for y, z in ((0.7, Z1), (0.7, Z1 + 0.55), (H, Z1), (H, Z1 + 0.22))], tint=(0.92, 0.92, 0.94))
+netting(m, 0.9, 5.0, -8.6, -5.9, H + 2.6, 4.0, 0.4)
 for k in range(9):                                                                          # the lit slit band
     m.box("dark", (-X + 0.5 + k * 1.1, 3.0, Z1 - 0.01), (-X + 1.4 + k * 1.1, 3.4, Z1 + 0.05))
     m.box("glow_cyan", (-X + 0.55 + k * 1.1, 3.05, Z1 + 0.03), (-X + 1.35 + k * 1.1, 3.35, Z1 + 0.07), tint=(0.6, 0.8, 0.9))
 # side and rear earth berms
-berm(-X - 3.4, -X + 0.4, -9.6, -1.2, 3.3)
-berm(X - 0.4, X + 3.4, -9.6, -1.2, 3.3)
-def rear(x, z):
-    u = x / (X + 3.0)
-    if abs(u) >= 1.0 or z < -9.8 or z > Z0 + 0.2:
-        return -0.03
-    return 3.4 * (1.0 - u * u) ** 0.5 * min(1.0, (z + 9.8) / 1.4 if z < -8.4 else 1.0) + 0.1 * noise(x * 2, z * 2)
-m.grid("turf", -X - 3.0, X + 3.0, -9.8, Z0 + 0.2, rear, int((2 * X + 6) * 3.5), 6, base=0.1, tint=GREEN)
-
+bank(m, -X - 3.6, -X + 0.1, -9.6, -1.6, 3.4, 1.0, '-x')
+bank(m, X - 0.1, X + 3.6, -9.6, -1.6, 3.4, 2.0, '+x')
+bank(m, -X - 2.2, X + 2.2, -10.6, Z0 + 0.1, 3.4, 3.0, '-z')
 # ------------------------------------------------------------------ the stepped blast-door entrance
 EX = 0.0
 m.box(CONC, (EX - 2.3, 0.1, Z1), (EX + 2.3, 3.4, Z1 + 1.2), bevel=0.05, seg=1, tint=(1.0, 1.0, 1.04))
@@ -105,7 +90,7 @@ for k in range(3):
 # ------------------------------------------------------------------ the roof: antennas, a dish, a radar mast, hoods
 RY = H + 0.74
 dish(m, (-3.4, RY, -5.5), 1.0, 0.6, 0.9)
-radome(m, (3.2, RY, -5.2), 1.0)
+radome(m, (4.2, RY, -4.4), 0.8)
 lattice(m, 0.0, -6.8, 9.0, 0.9, RY, 0.04)
 for y, w in ((RY + 3.0, 1.6), (RY + 5.0, 1.2), (RY + 7.0, 0.8)):
     m.pipe(METAL, (-w, y, -6.8), (w, y, -6.8), 0.03, 4)
@@ -120,40 +105,27 @@ for k in range(3):                                                              
     m.box("dark", (-4.3 + k * 1.2, RY + 0.2, -2.82), (-3.6 + k * 1.2, RY + 0.7, -2.78))
     m.box(DARK, (-4.5 + k * 1.2, RY + 0.9, -3.5), (-3.4 + k * 1.2, RY + 1.0, -2.7), bevel=0.02, seg=1)
 for k in range(2):
-    fan(m, (2.4 + k * 1.3, RY + 0.4, -3.2), 0.4)
-    m.box(DARK, (2.0 + k * 1.3, RY, -3.6), (2.8 + k * 1.3, RY + 0.4, -2.8), bevel=0.02, seg=1)
-
+    air_unit(m, 1.4 + k * 1.5, RY, -3.2, 1.2, 0.8, 0.8)
 # ------------------------------------------------------------------ behind a blast wall: generators and tanks (left), a vehicle shelter (right)
-m.box(CONC, (-9.0, 0.1, 3.8), (-3.4, 1.8, 4.1), bevel=0.04, seg=1)
-for k in range(6):
-    m.box(CONC, (-9.0 + k * 0.95, 1.8, 3.8), (-8.4 + k * 0.95, 2.0, 4.1), bevel=0.02, seg=1)
+hesco(m, -9.0, 3.9, 6, rng=rng)
 for i in range(2):
-    m.box(CLAD, (-8.8 + i * 2.7, 0.1, 4.6), (-6.6 + i * 2.7, 2.1, 6.4), bevel=0.04, seg=1, tint=OLIVE)
-    slats(m, -8.5 + i * 2.7, -6.9 + i * 2.7, 0.4, 1.7, 6.4, tint=hexc("dfe4e6"))
-    m.pipe(DARK, (-7.7 + i * 2.7, 2.1, 5.2), (-7.7 + i * 2.7, 3.4, 5.2), 0.1, 8)
-    m.cyl(DARK, (-7.7 + i * 2.7, 3.4, 5.2), 0.15, 0.07, 8)
+    container(m, -7.7 + i * 2.8, 5.6, 0.0, OLIVE, 2.4, 1.5, 1.9)
+    m.pipe(DARK, (-7.2 + i * 2.8, 2.0, 5.3), (-7.2 + i * 2.8, 3.2, 5.3), 0.09, 8)
+    m.cyl(DARK, (-7.2 + i * 2.8, 3.2, 5.3), 0.15, 0.07, 8)
 for i in range(2):
     m.pipe("paint", (-7.2, 0.65, 6.7 + i * 0.8), (-5.0, 0.65, 6.7 + i * 0.8), 0.45, 18, tint=OLIVE)
-m.box(CLAD, (4.0, 3.0, 4.6), (9.0, 3.2, 8.4), bevel=0.03, seg=1, tint=OLIVE)                    # a vehicle shelter, a roof on posts
-for px in (4.2, 8.8):
-    for pz in (4.8, 8.2):
-        m.pipe(METAL, (px, 0.13, pz), (px, 3.0, pz), 0.07, 8)
+netting(m, 4.8, 9.0, 4.4, 7.4, 3.2, 9.0)
+pallets(m, 5.6, 5.4, rng, 3)
+pallets(m, 6.2, 6.6, rng, 2)
 # ------------------------------------------------------------------ the guard bunker, sandbag posts, gate, razor wire, fence
-m.box(CONC, (2.6, 0.1, 7.0), (4.4, 2.0, 8.6), bevel=0.05, seg=1)
-m.box(CONC, (2.5, 2.0, 6.9), (4.5, 2.25, 8.7), bevel=0.04, seg=1)
-m.box("dark", (2.8, 1.1, 8.58), (4.2, 1.5, 8.64))
-m.box("glow_warm", (3.2, 1.9, 8.6), (3.8, 1.97, 8.7))
+gate_house(m, 3.4, 8.2)
 bag_row(-5.2, -1.4, 6.9)
-bag_row(1.4, 2.4, 6.9, 2)
-m.pipe(METAL, (2.4, 1.0, 7.8), (0.2, 1.0, 7.8), 0.05, 6)
-for k in range(4):
-    m.box("paint", (2.2 - k * 0.5, 0.95, 7.75), (1.95 - k * 0.5, 1.05, 7.85), tint=hexc("c83a2e") if k % 2 == 0 else hexc("f0eee4"))
+barriers(m, -5.6, 8.4, 2, 0.12)
+hesco(m, 5.6, 1.6, 4, rng=rng)
 watch_tower(m, 8.4, -6.0, 5.2)
 watch_tower(m, -8.4, -6.0, 5.2)
-for p in ((-9.0, 2.5), (9.0, 2.5), (-3.2, 8.8), (3.2, 8.8), (0.0, -9.6)):
-    m.pipe(METAL, (p[0], 0.1, p[1]), (p[0], 5.4, p[1]), 0.05, 8)
-    m.box(DARK, (p[0] - 0.45, 5.4, p[1] - 0.17), (p[0] + 0.45, 5.52, p[1] + 0.17), bevel=0.02, seg=1)
-    m.box("glow_warm", (p[0] - 0.4, 5.37, p[1] - 0.14), (p[0] + 0.4, 5.4, p[1] + 0.14))
+for p, a in (((-9.0, 2.5), 0.8), ((9.0, 2.5), -0.8), ((-3.2, 8.8), 3.1), ((0.0, -9.6), 0.0)):
+    floodlight(m, p[0], p[1], 5.4, a)
 fence_poly(m, 10.4, gate=(-2.4, 2.4), hazard_every=5, h=1.7)
 fence_poly(m, 11.5, gate=(-2.4, 2.4), hazard_every=0, h=2.0)
 flagpole(m, -2.0, 7.4, 8.0)

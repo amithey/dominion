@@ -14,6 +14,8 @@ from bl_kit import Model, P, hexc
 from bl_parts import truck, fan, dish, slats
 from bl_civic import *
 from bl_style import STYLE, apply_style, crown, forecourt
+from bl_dress import *
+from bl_plant import gate_house, shed, air_unit, vent, pallets, ladder, rail
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "police_station.glb"
 m = Model("police_station")
@@ -71,7 +73,10 @@ for z in (Z0 - 0.1,):
     m.box(STONE, (X0 - 0.2, 7.5, z), (X1 + 0.2, 8.1, z + 0.25), bevel=0.03, seg=1)
 for sx in (X0 - 0.1, X1 - 0.15):
     m.box(STONE, (sx, 7.5, Z0), (sx + 0.25, 8.1, Z1 + 0.35), bevel=0.03, seg=1)
-m.box("gravel", (X0, 7.5, Z0), (X1, 7.55, Z1), tint=(0.9, 0.9, 0.9))
+deck(m, X0, X1, Z0, Z1, 7.48, rng, units=0, vents=3, hatch=False, sky=1, par=0)
+quoins(m, X0, X1, Z0, Z1, 4.05, 6.9)
+cornice(m, X0, X1, Z0, Z1, 7.0)
+corners(m, X0, X1, Z0, Z1, 1.0, 6.9)
 for x in (-5.8, -4.2, -2.6, 2.0, 3.6):
     win(x, 1.5, Z1, 1.1, 1.7)
     win(x, 4.5, Z1, 1.1, 1.8)
@@ -97,12 +102,10 @@ m.box(CLAD, (CX - 2.0, 3.1, Z1 + 0.4), (CX + 2.0, 3.35, Z1 + 2.3), bevel=0.03, s
 m.box("paint", (CX - 2.0, 3.1, Z1 + 2.1), (CX + 2.0, 3.35, Z1 + 2.3), tint=BLUE)
 for sx in (-1, 1):
     m.pipe(METAL, (CX + sx * 1.9, 0.1, Z1 + 2.1), (CX + sx * 1.9, 3.1, Z1 + 2.1), 0.08, 8)
-m.box("glow_cyan", (CX - 1.8, 3.05, Z1 + 0.6), (CX + 1.8, 3.1, Z1 + 2.0), tint=(0.8, 0.9, 1.0))
-m.box("paint", (CX - 1.6, 5.4, Z1 + 0.5), (CX + 1.6, 6.6, Z1 + 0.58), bevel=0.02, seg=1, tint=BLUE)                        # the sign board
-for k, (a, b) in enumerate(((-1.35, -1.1), (-1.0, -0.78), (-0.68, -0.5), (-0.4, -0.2), (-0.1, 0.1), (0.2, 0.4), (0.5, 0.7), (0.8, 1.0), (1.1, 1.3))):
-    m.box("glow_warm", (CX + a, 5.7, Z1 + 0.58), (CX + b, 6.3, Z1 + 0.62), tint=(1.0, 1.0, 1.0))
-m.box("glow_warm", (CX - 1.45, 5.55, Z1 + 0.58), (CX + 1.45, 5.6, Z1 + 0.6))
-m.box("glow_warm", (CX - 1.45, 6.4, Z1 + 0.58), (CX + 1.45, 6.45, Z1 + 0.6))
+for k in range(3):
+    m.box("glow_warm", (CX - 1.3 + k * 1.15, 3.07, Z1 + 1.3), (CX - 1.0 + k * 1.15, 3.1, Z1 + 1.6))
+sign(m, CX - 1.5, CX + 1.5, 4.15, 4.85, Z1 + 0.12, BLUE, "POLICE")
+win(CX, 5.15, Z1, 1.4, 1.4)
 steps(m, CX - 1.4, CX + 1.4, Z1 + 0.5, 4, 0.2, 0.4, role=STONE)
 for sx in (-1, 1):
     m.pipe(METAL, (CX + sx * 1.7, 0.95, Z1 + 0.5), (CX + sx * 1.7, 0.95, Z1 + 2.0), 0.03, 6)
@@ -132,15 +135,23 @@ m.box(STONE, (GX0 - 0.1, 0.1, -8.3), (GX1 + 0.1, 0.9, -3.1), bevel=0.03, seg=1)
 for k in range(14):
     m.box("dark", (GX0, 1.0 + k * 0.22, -3.205), (GX1, 1.02 + k * 0.22, -3.185), tint=(0.35, 0.3, 0.28))
 m.box(STONE, (GX0 - 0.2, 4.2, -8.4), (GX1 + 0.2, 4.5, -3.0), bevel=0.03, seg=2)
-m.box("gravel", (GX0, 4.5, -8.2), (GX1, 4.55, -3.2), tint=(0.9, 0.9, 0.9))
+deck(m, GX0 - 0.1, GX1 + 0.1, -8.3, -3.1, 4.5, rng, units=2, vents=2, hatch=True, par=0.45, role=STONE)
+cornice(m, GX0, GX1, -8.2, -3.2, 4.2, step=0.36)
+corners(m, GX0, GX1, -8.2, -3.2, 0.9, 4.1)
+for z in (-7.2, -5.7, -4.2):
+    with m.frame((GX1, 0, z), yaw=math.pi / 2):
+        win(0.0, 1.8, 0.0, 1.0, 1.3)
 for k in range(2):
     x0 = GX0 + 0.4 + k * 2.2
     m.box("dark", (x0, 0.9, -3.22), (x0 + 1.9, 3.2, -3.16))
     for q in range(12):
         m.box(METAL, (x0 + 0.04, 0.95 + q * 0.19, -3.16), (x0 + 1.86, 0.95 + q * 0.19 + 0.1, -3.13))
     m.box(DARK, (x0 - 0.05, 3.2, -3.22), (x0 + 1.95, 3.35, -3.1), bevel=0.02, seg=1)
-    m.box("paint", (x0 + 0.3, 3.45, -3.1), (x0 + 1.6, 3.9, -3.07), tint=BLUE)
+    m.box("glow_warm", (x0 + 0.75, 3.5, -3.1), (x0 + 1.15, 3.6, -2.95))
 
+barriers(m, -8.2, 5.2, 2)
+gate_house(m, 4.6, 5.0)
+bed(m, -4.6, -3.4, 3.6, 0.8, rng)
 # ------------------------------------------------------------------ the forecourt
 patrol_car(-5.2, 3.0, math.pi)
 patrol_car(-2.6, 3.4, math.pi * 0.95)

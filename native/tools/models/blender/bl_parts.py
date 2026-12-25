@@ -160,16 +160,25 @@ def truck(m, x, z, yaw=0.0, canvas=True, bed=5.1, body=None):
 
 
 def watch_tower(m, x, z, h):
-    """A watch tower: a lattice, a glass cab under a deep roof, a searchlight and a ladder."""
-    lattice(m, x, z, h, 1.1, 0.1, 0.04)
-    m.box("cladding", (x - 0.9, 0.1 + h, z - 0.9), (x + 0.9, 0.1 + h + 1.3, z + 0.9), bevel=0.04, seg=1)
-    m.box("glass", (x - 0.85, h + 0.4, z + 0.88), (x + 0.85, h + 1.2, z + 0.94))
-    m.box("glass", (x + 0.88, h + 0.4, z - 0.85), (x + 0.94, h + 1.2, z + 0.85))
-    m.box("wall_concrete", (x - 1.2, h + 1.4, z - 1.2), (x + 1.2, h + 1.55, z + 1.2), bevel=0.03, seg=1)
-    m.box("glow_warm", (x - 0.2, h + 1.25, z + 1.2), (x + 0.2, h + 1.38, z + 1.4))
-    m.pipe(METAL, (x, h + 1.55, z), (x, h + 2.4, z), 0.03, 5)
-    for k in range(int(h / 0.9)):
-        m.pipe(METAL, (x + 0.35, 0.3 + k * 0.9, z + 0.55), (x + 0.35, 0.3 + k * 0.9, z + 0.95), 0.015, 4)
+    """A watch tower: braced steel legs, a deck with a rail, a cab glazed all round under a hipped sheet roof, a searchlight, a ladder."""
+    from bl_plant import steel_tower, ladder, rail
+    y = h + 0.1
+    steel_tower(m, x, z, h, 1.9, 1.4, hexc("7f8788"), leg=0.075)
+    m.box(METAL, (x - 1.15, y, z - 1.15), (x + 1.15, y + 0.08, z + 1.15))
+    rail(m, [(x - 1.12, z - 1.12), (x + 1.12, z - 1.12), (x + 1.12, z + 1.12), (x - 1.12, z + 1.12), (x - 1.12, z - 1.12)], y + 0.08, 0.85, 0.02, 0.75, tint=hexc("8f979b"))
+    m.box("cladding", (x - 0.8, y + 0.08, z - 0.8), (x + 0.8, y + 0.95, z + 0.8), bevel=0.02, seg=1, tint=hexc("8b9486"))
+    m.box("dark", (x - 0.74, y + 0.95, z - 0.74), (x + 0.74, y + 1.7, z + 0.74))
+    m.box("glass", (x - 0.77, y + 0.95, z - 0.77), (x + 0.77, y + 1.66, z + 0.77))
+    for sx in (-0.78, 0.0, 0.78):
+        for sz in (-0.78, 0.0, 0.78):
+            if sx or sz:
+                m.box(DARK, (x + sx - 0.035, y + 0.9, z + sz - 0.035), (x + sx + 0.035, y + 1.72, z + sz + 0.035))
+    m.hull("cladding", [(x + a * w, yy, z + b * w) for yy, w in ((y + 1.68, 1.15), (y + 1.74, 1.15), (y + 2.15, 0.12)) for a in (-1, 1) for b in (-1, 1)], tint=hexc("6f7a72"))
+    with m.frame((x + 0.45, y + 2.0, z + 0.75), pitch=0.35):
+        m.box(DARK, (-0.17, 0.0, -0.15), (0.17, 0.32, 0.12), bevel=0.03, seg=1)
+        m.box("glow_warm", (-0.13, 0.04, 0.12), (0.13, 0.28, 0.135))
+    m.pipe(METAL, (x - 0.4, y + 2.0, z), (x - 0.4, y + 3.2, z), 0.018, 4)
+    ladder(m, x, z + 0.95, 0.1, h)
 
 
 def trefoil(m, c, r):

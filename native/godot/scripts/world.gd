@@ -1029,6 +1029,8 @@ func footprint_of(key: String) -> float:
 # placement preview).
 func building_model(key: String, x: float, z: float) -> Node3D:
 	if key == "fishingPlatform":
+		if preload("res://scripts/building_models.gd").has_blender("fishingPlatform"):
+			return preload("res://scripts/building_models.gd").build_blender("fishingPlatform")
 		# A smaller platform with no flare: trawlers' deck, derrick and a net winch.
 		var art_f := preload("res://scripts/deposit_art.gd").new(self)
 		var raft := Node3D.new()

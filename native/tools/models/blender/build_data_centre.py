@@ -13,6 +13,8 @@ import random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
 from mathutils import Matrix
+from bl_dress import *
+from bl_plant import gate_house, storage_tank, bullet, shed, air_unit, vent, pallets, ladder, rail, stockpile, bund, steel_tower
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "data_centre.glb"
 m = Model("data_centre")
@@ -78,11 +80,8 @@ def car(x, z, tint):
 
 
 def tree(x, z, h=1.6):
-    m.cyl("wood", (x, 0.12, z), 0.18, h, 7, r2=0.11)
-    m.dome("leaf", (x, 0.12 + h - 0.3, z), 1.15, 1.1, 10, 4, tint=hexc("3f6e3c"))
-    m.dome("leaf", (x + 0.35, 0.12 + h + 0.5, z + 0.15), 0.8, 0.85, 8, 3, tint=hexc("4f8046"))
-
-
+    from bl_civic import tree as broadleaf
+    broadleaf(m, x, z, 2.0, 0.95)
 # ------------------------------------------------------------------ ground: hex slab, the site slab, forecourt, yard, asphalt
 slab = [(math.cos(math.radians(30 + 60 * k)) * 12.3, math.sin(math.radians(30 + 60 * k)) * 12.3) for k in range(6)]
 m.polygon(CONC, slab, -1.6, 1.7)
@@ -116,11 +115,11 @@ with m.frame((-0.4, 0, 0.6)):
             for side in (-1.0, 1.0):
                 xs = side * W / 2
                 m.box("dark", (min(xs, xs + side * 0.04), 3.55, z - 0.06), (max(xs, xs + side * 0.04), 4.45, z + 0.66))
-                m.box(GLOWC, (min(xs + side * 0.03, xs + side * 0.08), 3.65, z), (max(xs + side * 0.03, xs + side * 0.08), 4.35, z + 0.6))
+                m.box(GLASS, (min(xs + side * 0.03, xs + side * 0.08), 3.65, z), (max(xs + side * 0.03, xs + side * 0.08), 4.35, z + 0.6))
         for i in range(3):                                                                                              # and the front
             x = -4.5 + i * 1.5
             m.box("dark", (x - 0.06, 3.55, D / 2), (x + 1.26, 4.45, D / 2 + 0.04))
-            m.box(GLOWC, (x, 3.65, D / 2 + 0.03), (x + 1.2, 4.35, D / 2 + 0.08))
+            m.box(GLASS, (x, 3.65, D / 2 + 0.03), (x + 1.2, 4.35, D / 2 + 0.08))
         slats(-4.7, -2.6, 0.95, 3.2, D / 2, tint=hexc("dfe4e6"))
         slats(-2.3, -0.2, 0.95, 3.2, D / 2, tint=hexc("dfe4e6"))
         with m.frame((3.0, 4.35, D / 2 + 0.02), pitch=math.pi / 2):                                                      # the emblem
@@ -143,9 +142,11 @@ with m.frame((-0.4, 0, 0.6)):
         m.pipe("paint", (-4.8, roof + 0.55, 0.0), (4.8, roof + 0.55, 0.0), 0.07, 10, tint=TEAL)
         for i in range(8):
             m.box("dark", (-4.6 + i * 1.3, roof, -0.05), (-4.5 + i * 1.3, roof + 0.3, 0.05))
-        m.box(CLAD, (-4.9, roof, 1.4), (-3.3, roof + 2.2, 3.0), bevel=0.03, seg=1)                                       # stair bulkhead
-        m.box(CONC, (-5.0, roof + 2.2, 1.3), (-3.2, roof + 2.35, 3.1), bevel=0.03, seg=1)
-        m.box("dark", (-4.4, roof, 3.0), (-3.8, roof + 1.9, 3.04))
+        m.box(CLAD, (-4.9, roof, 1.4), (-3.3, roof + 2.0, 3.0), bevel=0.03, seg=1)                                       # stair bulkhead
+        m.hull(METAL, [(-4.1 + a, roof + 2.0 + b, 2.2 + c) for a in (-0.95, 0.95) for b, c in ((0, -0.95), (0, 0.95), (0.28, -0.95))])
+        m.box("dark", (-4.4, roof, 3.0), (-3.8, roof + 1.8, 3.04))
+        rail(m, [(-5.1, 3.3), (5.1, 3.3), (5.1, -3.3), (-5.1, -3.3), (-5.1, 3.3)], roof, 0.8, 0.02, 1.3, tint=hexc("8f979b"))
+        corners(m, -W / 2, W / 2, -D / 2, D / 2, 0.8, H - 0.7)
         m.pipe(DARK, (4.4, roof, -2.6), (4.4, roof + 2.6, -2.6), 0.04, 6)                                                # lightning mast
         m.cyl(METAL, (4.4, roof + 2.6, -2.6), 0.1, 0.1, 8)
         m.pipe(METAL, (3.6, roof, 2.7), (3.6, roof + 1.2, 2.7), 0.05, 6)                                                  # radome
@@ -183,7 +184,7 @@ with m.frame((-0.4, 0, 0.6)):
     for hx in (3.05, 3.45):
         m.pipe(METAL, (hx, 1.0, lz1 + 0.15), (hx, 1.5, lz1 + 0.15), 0.025, 6)
     m.box(CONC, (lx0 - 0.7, 4.4, lz0), (lx1 + 0.8, 4.78, lz1 + 1.1), bevel=0.05, seg=2)                                  # the canopy
-    m.box("hazard", (lx0 - 0.7, 4.4, lz1 + 1.02), (lx1 + 0.8, 4.78, lz1 + 1.12), tint=(0.95, 0.75, 0.5))
+    deck(m, lx0 - 0.6, lx1 + 0.7, lz0 + 0.1, lz1 + 1.0, 4.76, rng, units=1, vents=2, hatch=False, sky=2, par=0.25)
     m.box("paint", (lx0 - 0.7, 4.33, lz1 + 0.55), (lx1 + 0.8, 4.4, lz1 + 1.1), tint=TEAL)
     m.box(GLOWW, (lx0 - 0.5, 4.29, lz1 + 0.4), (lx1 + 0.6, 4.33, lz1 + 0.6))
     for cx in (lx0 - 0.5, 2.6, lx1 + 0.6):
@@ -264,13 +265,7 @@ with m.frame((-0.4, 0, 0.6)):
         car(x, 3.0, c)
 
     # ------------------------------------------------------------------ a gatehouse with a barrier, lamps, fence, trees, a hedge
-    m.box(CLAD, (7.6, 0.12, 4.0), (9.4, 2.6, 5.6), bevel=0.03, seg=1)
-    m.box(GLASS, (7.7, 1.0, 5.58), (9.3, 2.2, 5.64))
-    m.box(CONC, (7.4, 2.6, 3.8), (9.6, 2.78, 5.8), bevel=0.04, seg=1)
-    m.pipe(DARK, (6.9, 1.0, 5.0), (7.6, 1.0, 5.0), 0.05, 6)
-    for k in range(4):
-        m.box("paint", (5.2 + k * 0.425, 0.9, 4.94), (5.2 + k * 0.425 + 0.21, 1.05, 5.06), tint=hexc("c83a2e") if k % 2 == 0 else hexc("e8e8e0"))
-    m.box(DARK, (5.0, 0.12, 4.9), (5.2, 1.15, 5.1), bevel=0.02, seg=1)
+    gate_house(m, 7.2, 5.2)
     for p in [(-0.8, 6.0), (3.4, 6.0), (8.8, 2.4), (-9.0, -1.0), (-9.0, -6.0)]:
         m.pipe(METAL, (p[0], 0.15, p[1]), (p[0], 4.4, p[1]), 0.05, 8)
         m.pipe(METAL, (p[0], 4.4, p[1]), (p[0] + 0.45, 4.5, p[1]), 0.04, 6)
@@ -285,7 +280,6 @@ with m.frame((-0.4, 0, 0.6)):
             m.pipe(DARK, (a, y, 6.3), (b, y, 6.3), 0.025, 5)
     for t in ((-8.6, -6.0), (-8.2, 0.4), (9.2, 6.2)):
         tree(t[0], t[1])
-    for i in range(4):
-        m.dome("leaf", (0.6 + i * 1.4, 0.0, 6.9), 0.7, 0.6, 10, 3, tint=hexc("3f6e3c"))
-
+    hedge(m, (0.4, 6.7), (4.9, 6.7), 0.6, rng)
+    bed(m, -1.0, 6.9, 1.6, 0.8, rng)
 m.finish(out)

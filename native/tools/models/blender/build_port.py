@@ -13,6 +13,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
 from bl_parts import container
 from bl_harbour import quay, tower, mast_lights, tractor, beam, Q, CONC, CLAD, METAL, DARK, GLASS
+from bl_dress import *
+from bl_plant import gate_house, storage_tank, bullet, shed, air_unit, vent, pallets, ladder, rail, stockpile, bund, steel_tower
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "port.glb"
 m = Model("port")
@@ -43,9 +45,20 @@ def quay_crane(x, lifting):
         beam(m, (lx, 9.0, 3.0), (lx, 7.0, 3.2), 0.04, "paint", TEAL)
     for z in (6.0, 8.2, 13.6):
         beam(m, (lxs[0], 9.0 + (z - 3.0) * 0.047, z), (lxs[1], 9.0 + (z - 3.0) * 0.047, z), 0.07, "paint", TEAL)
-    m.box("paint", (x - 1.5, 9.1, 3.2), (x + 1.5, 10.5, 5.6), bevel=0.05, seg=1, tint=TEAL)             # the machinery house
-    m.box(GLASS, (x - 1.4, 9.5, 5.58), (x + 1.4, 10.3, 5.64))
-    m.box(CONC, (x - 1.6, 10.5, 3.1), (x + 1.6, 10.62, 5.7), bevel=0.02, seg=1)
+    m.box("paint", (x - 1.3, 9.1, 3.3), (x + 1.3, 10.4, 5.5), bevel=0.03, seg=1, tint=hexc("c3c7c2"))    # the machinery house
+    m.hull("paint", [(x + a, y, 4.4 + b) for a in (-1.42, 1.42) for y, b in ((10.4, -1.22), (10.4, 1.22), (10.75, 0.0))], tint=hexc("8d9694"))
+    for k in range(3):
+        m.box("dark", (x - 0.95 + k * 0.7, 9.7, 5.5), (x - 0.5 + k * 0.7, 10.1, 5.52))
+        m.box(GLASS, (x - 0.92 + k * 0.7, 9.73, 5.51), (x - 0.53 + k * 0.7, 10.07, 5.535))
+    rail(m, [(x - 1.75, 3.0), (x - 1.75, 5.9), (x + 1.75, 5.9), (x + 1.75, 3.0)], 9.05, 0.8, 0.02, 1.0)
+    for s_ in (-1, 1):                                                                                   # the apex frame and the stays that hold the boom
+        beam(m, (x + s_ * 1.7, 8.7, 6.0), (x + s_ * 0.4, 12.4, 6.6), 0.1, "paint", TEAL)
+        beam(m, (x + s_ * 1.7, 8.7, 8.2), (x + s_ * 0.4, 12.4, 6.6), 0.08, "paint", TEAL)
+        beam(m, (x + s_ * 0.4, 12.4, 6.6), (x + s_ * 1.7, 9.45, 12.6), 0.035, "paint", TEAL)
+        beam(m, (x + s_ * 0.4, 12.4, 6.6), (x + s_ * 1.7, 9.3, 10.0), 0.03, "paint", TEAL)
+        beam(m, (x + s_ * 0.4, 12.4, 6.6), (x + s_ * 1.7, 9.0, 3.0), 0.04, "paint", TEAL)
+    beam(m, (x - 0.4, 12.4, 6.6), (x + 0.4, 12.4, 6.6), 0.1, "paint", TEAL)
+    ladder(m, x - 1.7, 6.0 - 0.17, Q, 8.6, math.pi)
     m.box(DARK, (x - 1.2, 7.7, 10.5), (x + 1.2, 8.2, 11.7), bevel=0.03, seg=1)                          # the trolley
     m.box("paint", (x - 2.9, 6.7, 10.7), (x - 2.2, 7.6, 11.5), bevel=0.03, seg=1, tint=hexc("3a4a54"))   # the driver's cab
     m.box(GLASS, (x - 2.88, 6.9, 11.48), (x - 2.22, 7.5, 11.54))
@@ -74,29 +87,14 @@ quay_crane(-3.2, True)
 quay_crane(3.4, False)
 
 # the warehouse: corrugated cladding, a gable roof with seams, roller doors and vents
-m.box(CLAD, (2.4, Q, -8.0), (7.8, 4.2, -2.2), bevel=0.03, seg=1)
-for k in range(21):
-    m.box(CLAD, (2.45 + k * 0.255, Q + 0.2, -2.2), (2.5 + k * 0.255, 4.0, -2.17), tint=(0.88, 0.88, 0.9))
-for sgn in (-1, 1):                                                                           # the two roof planes
-    zr = -5.1
-    z_edge = -8.1 if sgn < 0 else -2.1
-    m.hull(CONC, [(2.3, 4.2, z_edge), (7.9, 4.2, z_edge), (2.3, 4.2, zr), (7.9, 4.2, zr), (2.3, 5.35, zr), (7.9, 5.35, zr),
-                  (2.3, 4.32, z_edge), (7.9, 4.32, z_edge)], tint=(0.9, 0.95, 1.0))
-for k in range(9):
-    for sgn in (-1, 1):
-        z_edge = -8.1 if sgn < 0 else -2.1
-        m.pipe(METAL, (2.4 + k * 0.62, 4.32, z_edge), (2.4 + k * 0.62, 5.38, -5.1), 0.025, 4)
-m.box(DARK, (2.3, 5.35, -5.2), (7.9, 5.45, -5.0), bevel=0.02, seg=1)
-for k in range(3):
-    m.cyl(METAL, (3.6 + k * 1.8, 5.3, -6.6), 0.3, 0.4, 10)
-    m.cyl(DARK, (3.6 + k * 1.8, 5.7, -6.6), 0.38, 0.06, 10)
-for k in range(3):                                                                            # roller doors
-    x0 = 2.8 + k * 1.7
-    m.box("dark", (x0, Q, -2.2), (x0 + 1.4, 3.0, -2.15))
-    for q in range(10):
-        m.box(METAL, (x0 + 0.03, Q + 0.2 + q * 0.25, -2.15), (x0 + 1.37, Q + 0.2 + q * 0.25 + 0.1, -2.12))
-    m.box(DARK, (x0, 3.0, -2.2), (x0 + 1.4, 3.15, -2.1), bevel=0.02, seg=1)
-m.box("glow_warm", (3.2, 3.5, -2.17), (7.4, 3.58, -2.1))
+with m.frame((0, Q - 0.1, 0)):
+    shed(m, 2.4, 7.8, -8.0, -2.2, 4.0, wall=hexc("9aa39c"), roof=hexc("8a5a44"), rise=1.3, door=5.1)
+    for dx in (3.3, 6.9):
+        m.box(DARK, (dx - 0.4, 0.1, -2.2), (dx + 0.4, 2.1, -2.12))
+    m.box(CLAD, (2.2, 2.95, -2.2), (8.0, 3.05, -1.0), tint=hexc("7c857e"))                       # a loading canopy
+    for px in (2.4, 5.1, 7.8):
+        m.pipe(METAL, (px, 3.0, -1.1), (px, 3.7, -2.2), 0.03, 4)
+    pallets(m, 2.8, -0.3, rng, 4)
 tower(m, -6.8, 2.6)
 mast_lights(m, [(-7.4, -1.0), (0.0, 2.6), (7.4, 2.6)])
 tractor(m, -0.8, 4.4, math.pi / 2)

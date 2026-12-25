@@ -13,6 +13,7 @@ import random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
 from bl_parts import truck, fan, fence_poly, lattice, slats, crate
+import bl_plant as pl
 from bl_civic import lamp, flagpole, tree
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "tank_factory.glb"
@@ -154,15 +155,13 @@ for k in range(6):                                                              
     m.box("metal", (5.6, 0.15 + k * 0.1, 6.0), (8.8, 0.25 + k * 0.1, 7.4), bevel=0.01, seg=1, tint=(0.9, 0.9, 0.95))
 for k in range(4):
     m.box("paint", (5.6, 0.15, 7.6 + k * 0.4), (8.8, 0.45, 7.8 + k * 0.4), bevel=0.02, seg=1, tint=ORANGE if k % 2 == 0 else hexc("8a949a"))
-for i in range(2):                                                                                          # fuel and coolant tanks on a bund
-    m.cyl("paint", (-8.6 + i * 1.9, 0.5, 8.2), 0.8, 2.4, 20, tint=hexc("e8ecee") if i == 0 else hexc("8aa0b0"))
-    m.dome("paint", (-8.6 + i * 1.9, 2.9, 8.2), 0.8, 0.35, 20, 4, tint=hexc("e8ecee") if i == 0 else hexc("8aa0b0"))
-m.box(CLAD, (-0.9, 0.1, 6.2), (0.9, 2.5, 7.4), bevel=0.04, seg=1, tint=hexc("d8d4c0"))                       # the gate house
-m.box(CONC, (-1.0, 2.5, 6.1), (1.0, 2.65, 7.5), bevel=0.03, seg=1)
-m.box(GLASS, (-0.8, 1.1, 7.38), (0.8, 2.3, 7.44), tint=(1.6, 1.8, 2.0))
-m.pipe(METAL, (1.0, 1.0, 6.8), (2.8, 1.0, 6.8), 0.05, 6)
-for k in range(4):
-    m.box("paint", (1.0 + k * 0.45, 0.95, 6.75), (1.25 + k * 0.45, 1.05, 6.85), tint=hexc("c83a2e") if k % 2 == 0 else hexc("f0eee4"))
+for i in range(2):                                                                                          # fuel and coolant tanks
+    pl.storage_tank(m, -8.3 + i * 2.6, 7.7, 0.95, 2.3, tint=hexc("d6d8d4") if i == 0 else hexc("8aa0b0"), stair=2.0)
+pl.parapet(m, BX0 - 0.2, BX1 + 0.2, -9.4, -2.2, 9.25, 0.4)
+pl.roof_gear(m, BX0 + 0.2, BX1 - 0.2, -9.0, -2.6, 9.25, rng if "rng" in globals() else random.Random(5), units=3, vents=3)
+pl.ladder(m, BX1 - 0.35, -2.4, 0.9, 9.2)
+pl.pallets(m, 2.6, 8.4, random.Random(8), 3)
+pl.gate_house(m, -2.3, 6.9)
 truck(m, 2.6, 6.2, yaw=0.0, canvas=False, bed=3.4, body=hexc("2f6f9e"))                                  # a low-loader that moves the tanks
 for p in ((-9.0, 3.0), (9.0, 3.0), (-9.0, -6.0), (9.0, -9.0), (0.0, 8.6)):
     m.pipe(METAL, (p[0], 0.1, p[1]), (p[0], 5.4, p[1]), 0.05, 8)

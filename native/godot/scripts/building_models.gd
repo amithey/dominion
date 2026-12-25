@@ -29,12 +29,12 @@ const BLEND_ROLES := {
 	"stone": ["stone_ashlar_beige", 2.5, 0.92, 0.0, Color(0.82, 0.78, 0.71), 0.0],
 	"plaster": ["plaster_cream", 3.0, 0.92, 0.0, Color(0.84, 0.80, 0.73), 0.0],
 	"brick": ["brick_red", 2.0, 0.92, 0.0, Color(0.88, 0.80, 0.76), 0.0],
-	"roof_slate": ["roof_slate", 2.0, 0.86, 0.0, Color(0.70, 0.74, 0.80), 0.0],
-	"roof_tile": ["roof_tile_clay", 2.0, 0.90, 0.0, Color(0.88, 0.76, 0.68), 0.0],
-	"copper": ["", 1.0, 0.52, 0.50, Color(0.28, 0.56, 0.48), 0.0],
+	"roof_slate": ["roof_slate", 2.0, 0.86, 0.0, Color(0.72, 0.73, 0.75), 0.0],
+	"roof_tile": ["roof_tile_clay", 2.0, 0.90, 0.0, Color(0.66, 0.66, 0.66), 0.0],
+	"copper": ["", 1.0, 0.80, 0.18, Color(0.30, 0.43, 0.37), 0.0],
 	"gold": ["", 1.0, 0.34, 0.85, Color(0.88, 0.68, 0.22), 0.0],
 	"cladding": ["concrete_smooth", 4.0, 0.68, 0.18, Color(0.76, 0.78, 0.81), 0.0],
-	"glass": ["", 1.0, 0.08, 0.12, Color(0.15, 0.24, 0.31), 0.0],
+	"glass": ["", 1.0, 0.07, 0.42, Color(0.30, 0.35, 0.38), 0.0],
 	"glow_window": ["", 1.0, 0.10, 0.12, Color(0.068, 0.086, 0.105), 0.0],   # glass by day, a lit room at night (set_window_glow_scale)
 	"glow_cyan": ["", 1.0, 1.0, 0.0, Color(0.75, 0.92, 1.0), 1.9],
 	"glow_dim": ["", 1.0, 1.0, 0.0, Color(0.45, 0.75, 1.0), 0.9],
@@ -44,6 +44,87 @@ const BLEND_ROLES := {
 	"solar": ["", 1.0, 0.22, 0.55, Color(0.07, 0.12, 0.20), 0.0],
 }
 static var _cache := {}
+
+const SHADER := preload("res://shaders/building.gdshader")
+## How each role ages (shaders/weathering.gdshaderinc). A role that is not here (glass, lamps, flags) stays as it is.
+const AGE := {
+	"wall_concrete": {"grime": 0.80, "roofing": 1.0},
+	"plaster": {"grime": 0.85, "roofing": 1.0},
+	"stone": {"grime": 0.70, "roofing": 0.9},
+	"brick": {"grime": 0.70},
+	"cladding": {"grime": 0.50, "rust": 0.14, "seams": 1.0, "bleach": 0.5},
+	"metal": {"grime": 0.50, "rust": 0.34},
+	"steel_dark": {"grime": 0.50, "rust": 0.34},
+	"paint": {"grime": 0.60, "rust": 0.34, "bleach": 1.0},
+	"hazard": {"grime": 0.60, "rust": 0.45, "bleach": 0.8},
+	"copper": {"grime": 0.85, "bleach": 0.8},
+	"gold": {"grime": 0.30},
+	"roof_slate": {"grime": 0.45, "moss": 0.55},
+	"roof_tile": {"grime": 0.55, "moss": 0.65},
+	"wood": {"grime": 0.65, "bleach": 0.5},
+	"camo": {"grime": 0.45, "bleach": 0.4},
+	"net": {"grime": 0.20},
+	"sandbag": {"grime": 0.45},
+	"earth": {"grime": 0.10},
+	"turf": {"grime": 0.0},
+	"leaf": {"grime": 0.0},
+	"gravel": {"grime": 0.25},
+	"asphalt": {"grime": 0.40},
+	"pavers": {"grime": 0.45},
+}
+static var _noise: NoiseTexture2D
+
+## The weathered version of a role's plain material; the plain one stays with it (plain) for whoever needs its colour and
+## textures: the wounds, the fires and the building sites.
+static func weathered(role: String, plain_material: Material) -> Material:
+	if not AGE.has(role) or not plain_material is BaseMaterial3D:
+		return plain_material
+	var key := "w:" + role
+	if _cache.has(key):
+		return _cache[key]
+	var m := ShaderMaterial.new()
+	m.shader = SHADER
+	copy_look(plain_material, m)
+	age(role, m)
+	m.set_meta("plain", plain_material)
+	_cache[key] = m
+	return m
+
+static func plain(m: Material) -> Material:
+	return m.get_meta("plain") if m is ShaderMaterial and m.has_meta("plain") else m
+
+## Colour, textures and finish of a standard material, handed to a shader that names them alike.
+static func copy_look(from: BaseMaterial3D, to: ShaderMaterial) -> void:
+	to.set_shader_parameter("albedo", from.albedo_color)
+	if from.albedo_texture != null:
+		to.set_shader_parameter("texture_albedo", from.albedo_texture)
+	if from.normal_enabled and from.normal_texture != null:
+		to.set_shader_parameter("texture_normal", from.normal_texture)
+		to.set_shader_parameter("normal_scale", from.normal_scale)
+	if from.roughness_texture != null:
+		to.set_shader_parameter("texture_roughness", from.roughness_texture)
+	to.set_shader_parameter("uv1_scale", from.uv1_scale)
+	to.set_shader_parameter("roughness", from.roughness)
+	to.set_shader_parameter("metallic", from.metallic)
+
+static func age(role: String, m: ShaderMaterial) -> void:
+	if not AGE.has(role):
+		return
+	if _noise == null:
+		_noise = NoiseTexture2D.new()
+		_noise.width = 512
+		_noise.height = 512
+		_noise.seamless = true
+		_noise.generate_mipmaps = true
+		var layers := FastNoiseLite.new()
+		layers.seed = 77
+		layers.frequency = 0.018
+		layers.fractal_octaves = 5
+		_noise.noise = layers
+	m.set_shader_parameter("aged", true)
+	m.set_shader_parameter("age_noise", _noise)
+	for what in AGE[role]:
+		m.set_shader_parameter(what, AGE[role][what])
 
 ## The material of a Blender-model role.
 static func blend_material(role: String, tint := Color.WHITE) -> Material:
@@ -73,6 +154,8 @@ static func blend_material(role: String, tint := Color.WHITE) -> Material:
 		m.emission_enabled = true
 		m.emission = def[4]
 		m.emission_energy_multiplier = float(def[5])
+	if role in ["glow_window", "glass"]:
+		m.set_meta("window", true)            # a building that is hit loses its power: its copies of these stay dark
 	if role == "glow_window":
 		m.emission_enabled = true
 		m.emission = Color(1.0, 0.72, 0.38)
@@ -139,7 +222,7 @@ static func build_blender(model: String, owner_colour := Color.WHITE) -> Node3D:
 			var rname := src.resource_name if src != null else ""
 			if primary_role == "":
 				primary_role = rname
-			mi.set_surface_override_material(s, blend_material(rname, owner_colour))
+			mi.set_surface_override_material(s, weathered(rname, blend_material(rname, owner_colour)))
 		var aabb: AABB = mi.get_aabb()
 		var max_dim: float = maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z))
 		if primary_role in PROP_NO_SHADOW_ROLES or aabb.size.y < 1.35 or max_dim < 2.6:

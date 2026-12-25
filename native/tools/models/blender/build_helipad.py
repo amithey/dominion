@@ -12,10 +12,16 @@ import random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
 from bl_parts import lattice, truck, fan, hazard_ring
+from bl_dress import *
+from bl_plant import gate_house, storage_tank, bullet, shed, air_unit, vent, pallets, ladder, rail
+import random
+from bl_plant import bund
+from bl_parts import container
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "helipad.glb"
 m = Model("helipad")
 CONC, CLAD, METAL, DARK, GLASS = "wall_concrete", "cladding", "metal", "steel_dark", "glass"
+rng = random.Random(41)
 TOP = 0.18
 WHITE = (1.7, 1.7, 1.6)
 
@@ -45,12 +51,15 @@ for px in (-3.5, 3.5):
 HZ0, HZ1, HW = -10.8, -3.2, 4.2
 m.cut_box(CLAD, (-HW, TOP, HZ0), (HW, 3.73, HZ1), [[(-3.0, TOP - 0.1, HZ1 + 0.2), (3.0, TOP - 0.1, HZ1 + 0.2), (-3.0, 3.4, HZ1 + 0.2), (3.0, 3.4, HZ1 + 0.2),
                                                        (-3.0, TOP - 0.1, HZ1 - 0.5), (3.0, TOP - 0.1, HZ1 - 0.5), (-3.0, 3.4, HZ1 - 0.5), (3.0, 3.4, HZ1 - 0.5)]], bevel=0.03, seg=1)
-m.vault(CLAD, 0.0, HZ0, HZ1, HW, 3.73, 1.7, 16, thick=0.14)
-for k in range(9):                                                                     # roof ribs
-    z = HZ0 + 0.4 + k * (HZ1 - HZ0 - 0.8) / 8
-    pts = [(math.sin(-math.pi / 2 + math.pi * j / 16) * (HW + 0.04), 3.73 + (1.7 + 0.04) * math.cos(-math.pi / 2 + math.pi * j / 16), z) for j in range(17)]
-    for a, b in zip(pts, pts[1:]):
-        m.pipe(METAL, a, b, 0.04, 4)
+seam_vault(m, 0.0, HZ0 - 0.2, HZ1 + 0.2, HW + 0.1, 3.73, 1.75, 0.55, tint=(0.92, 0.95, 0.92))
+vault_end(m, 0.0, HZ1 - 0.1, HW, 3.73, 1.68)
+vault_end(m, 0.0, HZ0 + 0.1, HW, 3.73, 1.68)
+for k in range(5):
+    for sx in (-1, 1):
+        z = HZ0 + 0.9 + k * 1.45
+        m.box("dark", (sx * HW - 0.02, 1.4, z - 0.45), (sx * HW + 0.02, 2.5, z + 0.45))
+        m.box(GLASS, (sx * HW - 0.035, 1.45, z - 0.41), (sx * HW + 0.035, 2.45, z + 0.41))
+        m.hull(CONC, [(sx * (HW + d), y, z + 0.72 + w) for w in (-0.13, 0.13) for d, y in ((0, 0.0), (0.5, 0.0), (0, 3.6), (0.12, 3.6))])
 m.box(CONC, (-HW - 0.06, TOP, HZ1 - 0.02), (HW + 0.06, 0.75, HZ1 + 0.07), bevel=0.03, seg=1)
 for sx in (-1, 1):                                                                     # the sliding doors stacked either side
     m.box(DARK, (sx * 3.0 - (0.0 if sx > 0 else 1.2), TOP + 0.05, HZ1 + 0.02), (sx * 3.0 + (1.2 if sx > 0 else 0.0), 3.4, HZ1 + 0.12), bevel=0.02, seg=1)
@@ -61,40 +70,23 @@ m.box("dark", (-3.0, TOP, HZ1 - 0.5), (3.0, 3.4, HZ1 - 0.45))
 m.box("glow_warm", (-2.7, 3.2, HZ1 - 0.6), (2.7, 3.28, HZ1 - 0.1))
 for k in range(3):
     m.box("glow_warm", (-2.0 + k * 2.0, 2.2, HZ1 + 0.0), (-1.6 + k * 2.0, 2.3, HZ1 + 0.04))
-m.box("glow_warm", (-3.5, 5.0, HZ0 + 1.0), (3.5, 5.06, HZ1 - 1.0))                    # the lit ridge strip inside
-for k in range(2):
-    fan(m, (-1.6 + k * 3.2, 5.43, -7.0), 0.5)
+for k in range(3):
+    vent(m, 0.0, 5.42, -9.2 + k * 2.2, 0.35, 0.18)
 m.box(CLAD, (HW, TOP, -8.4), (HW + 2.2, 2.7, -5.4), bevel=0.03, seg=1)                  # the office annex
-m.box(CONC, (HW - 0.1, 2.7, -8.5), (HW + 2.3, 2.85, -5.3), bevel=0.03, seg=1)
+deck(m, HW + 0.05, HW + 2.25, -8.45, -5.35, 2.7, rng, units=1, vents=1, hatch=False, par=0.3)
+split_ac(m, HW + 2.2, 1.6, -7.4, math.pi / 2)
 for k in range(2):
     m.box(GLASS, (HW + 0.2 + k * 1.0, 1.0, -5.42), (HW + 1.0 + k * 1.0, 2.1, -5.36))
 m.pipe(METAL, (-HW + 0.8, TOP, HZ1 + 0.4), (-HW + 0.8, 6.0, HZ1 + 0.4), 0.04, 6)         # the flag
 m.box("banner", (-HW + 0.82, 4.9, HZ1 + 0.4), (-HW + 0.84, 5.9, HZ1 + 1.4))
 
 # ------------------------------------------------------------------ the control cabin
-m.box(CONC, (6.4, TOP, -5.2), (7.6, 4.4, -4.0), bevel=0.05, seg=1)
-m.box(CONC, (6.1, 4.4, -5.5), (7.9, 4.55, -3.7), bevel=0.03, seg=1)
-m.hull(GLASS, [(6.2, 4.55, -5.4), (7.8, 4.55, -5.4), (6.2, 4.55, -3.8), (7.8, 4.55, -3.8), (6.0, 5.7, -5.6), (8.0, 5.7, -5.6), (6.0, 5.7, -3.6), (8.0, 5.7, -3.6)])
-for cx in (6.1, 6.7, 7.3, 7.9):
-    m.pipe(METAL, (cx, 4.55, -5.5), (cx - 0.05 * (cx < 7), 5.7, -5.6), 0.025, 4)
-m.box(CONC, (5.9, 5.7, -5.7), (8.1, 5.85, -3.5), bevel=0.03, seg=1)
-m.pipe(METAL, (7.0, 5.85, -4.6), (7.0, 6.9, -4.6), 0.04, 6)
-m.box(DARK, (6.2, 6.9, -4.65), (7.8, 6.97, -4.55), bevel=0.01, seg=1)                  # the radar bar
-m.box("glow_red", (6.9, 7.0, -4.7), (7.1, 7.2, -4.5))
-for k in range(4):
-    m.box("dark", (6.5 + k * 0.28, 1.0, -4.0), (6.58 + k * 0.28, 3.8, -3.98))          # cladding joints on the shaft
-
+control_cab(m, 7.4, -3.4, 5.0, 1.0, 0.66, TOP)
 # ------------------------------------------------------------------ fuel point: a tank on saddles in a bund, a dispenser
 m.box(CONC, (5.4, TOP, -0.9), (7.9, 0.55, 3.0), bevel=0.03, seg=1)                      # the bund
 m.box("asphalt", (5.55, 0.5, -0.75), (7.75, 0.52, 2.85))
-m.pipe("paint", (6.6, 1.05, -0.3), (6.6, 1.05, 2.4), 0.7, 20, tint=hexc("dfe4e6"))
-for zz, pit in ((-0.3, -math.pi / 2), (2.4, math.pi / 2)):
-    with m.frame((6.6, 1.05, zz), pitch=pit):
-        m.dome("paint", (0, 0, 0), 0.7, 0.25, 20, 4, tint=hexc("dfe4e6"))
-for z in (0.0, 2.0):
-    m.box(CONC, (5.9, 0.5, z - 0.15), (7.3, 0.82, z + 0.15), bevel=0.03, seg=1)
-m.pipe(METAL, (6.6, 1.75, 1.0), (6.6, 2.2, 1.0), 0.06, 6)
-m.cyl(DARK, (6.6, 2.2, 1.0), 0.14, 0.06, 8)
+bullet(m, 6.7, 1.05, 2.4, 0.62, math.pi / 2, y0=0.5)
+bund(m, 5.4, 7.9, -0.9, 3.0, 0.75)
 m.box("paint", (8.0, TOP, 0.6), (8.5, 1.6, 1.1), bevel=0.04, seg=1, tint=hexc("c83a2e"))   # the dispenser
 m.box("glow_green", (8.05, 1.2, 1.1), (8.45, 1.4, 1.14))
 m.wire("dark", [(8.5, 1.1, 0.85), (8.9, 0.8, 0.85), (8.9, 0.35, 1.2), (8.5, 0.3, 1.4)], 0.025, 6)
@@ -103,10 +95,10 @@ m.wire("dark", [(8.5, 1.1, 0.85), (8.9, 0.8, 0.85), (8.9, 0.35, 1.2), (8.5, 0.3,
 m.pipe(METAL, (-7.4, TOP, 3.6), (-7.4, 5.2, 3.6), 0.05, 8)
 for k in range(4):
     m.pipe("paint", (-7.4 + k * 0.62, 5.2 - k * 0.05, 3.6), (-7.4 + (k + 1) * 0.62, 5.15 - k * 0.07 - 0.05, 3.6), 0.34 - k * 0.06, 12, tint=hexc("f08030") if k % 2 == 0 else hexc("f0eee4"), r2=0.34 - (k + 1) * 0.06)
-for p in ((-8.0, 5.8), (8.0, 5.8), (8.0, -8.6), (-8.0, -8.6)):
-    m.pipe(METAL, (p[0], TOP, p[1]), (p[0], 5.2, p[1]), 0.05, 8)
-    m.box(DARK, (p[0] - 0.4, 5.2, p[1] - 0.17), (p[0] + 0.4, 5.3, p[1] + 0.17), bevel=0.02, seg=1)
-    m.box("glow_warm", (p[0] - 0.36, 5.17, p[1] - 0.14), (p[0] + 0.36, 5.2, p[1] + 0.14))
+for p, a in (((-8.0, 5.8), 2.4), ((8.0, 5.8), -2.4), ((-8.0, -5.6), 0.7)):
+    floodlight(m, p[0], p[1], 5.2, a)
+pallets(m, -7.4, -6.8, rng, 2)
+container(m, -6.6, -8.6, 0.0, hexc("5d6a4a"), 2.6, 1.3, 1.8, TOP)
 for i in range(14):
     fx = -8.1 + i * 1.25
     m.pipe(METAL, (fx, TOP, 6.2), (fx, 1.3, 6.2), 0.03, 6)

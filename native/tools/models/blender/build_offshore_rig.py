@@ -11,10 +11,15 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
 from bl_parts import fan
+import random
+from bl_dress import *
+from bl_plant import gate_house, storage_tank, bullet, shed, air_unit, vent, pallets, ladder, rail, stockpile, bund, steel_tower
+from bl_parts import container
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "offshore_rig.glb"
 m = Model("offshore_rig")
 CONC, CLAD, METAL, DARK, GLASS = "wall_concrete", "cladding", "metal", "steel_dark", "glass"
+rng = random.Random(77)
 ORANGE = hexc("c96a2b")
 STEEL = hexc("8a949a")
 DECK_Y = 4.2
@@ -49,13 +54,7 @@ m.box("metal", (-3.8, DECK_Y + 0.4, -3.8), (3.8, DECK_Y + 0.43, 3.8), tint=(0.9,
 for k in range(8):
     m.box("dark", (-3.8, DECK_Y + 0.43, -3.5 + k * 1.0), (3.8, DECK_Y + 0.44, -3.46 + k * 1.0))
 RY = DECK_Y + 0.43
-for k in range(17):                                                                                        # a railing round the deck
-    t = -3.8 + k * 0.475
-    for (x, z) in ((t, -3.8), (t, 3.8), (-3.8, t), (3.8, t)):
-        m.pipe(METAL, (x, RY, z), (x, RY + 0.95, z), 0.02, 4)
-for (a, b) in (((-3.8, -3.8), (3.8, -3.8)), ((-3.8, 3.8), (3.8, 3.8)), ((-3.8, -3.8), (-3.8, 3.8)), ((3.8, -3.8), (3.8, 3.8))):
-    for y in (0.5, 0.95):
-        m.pipe(METAL, (a[0], RY + y, a[1]), (b[0], RY + y, b[1]), 0.02, 4)
+rail(m, [(-3.8, -3.8), (3.8, -3.8), (3.8, 3.8), (-3.8, 3.8), (-3.8, -3.8)], RY, 0.95, 0.022, 0.63)
 # the derrick: a four-legged lattice mast over the drill floor
 DX, DZ = 1.6, -1.2
 m.box(DARK, (DX - 1.0, RY, DZ - 1.0), (DX + 1.0, RY + 0.5, DZ + 1.0), bevel=0.03, seg=1)
@@ -76,20 +75,32 @@ m.cyl("glow_red", (DX, RY + 9.5, DZ), 0.08, 0.2, 8)
 for k in range(4):
     m.pipe("paint", (-3.4, RY + 0.35 + (k % 2) * 0.3, 0.4 + k * 0.0 - 0.0 + k * 0.28), (0.0, RY + 0.35 + (k % 2) * 0.3, 0.4 + k * 0.28), 0.12, 10, tint=hexc("c9972a") if k % 2 == 0 else hexc("8e999e"))
 for k in range(2):
-    m.cyl("paint", (-0.4 + k * 1.2, RY, 2.8), 0.5, 1.2, 14, tint=hexc("e8ecee"))
-    m.dome("paint", (-0.4 + k * 1.2, RY + 1.2, 2.8), 0.5, 0.2, 14, 3, tint=hexc("e8ecee"))
-m.box(CLAD, (2.0, RY, 1.4), (3.5, RY + 1.2, 3.4), bevel=0.04, seg=1, tint=hexc("c8cdd0"))
-fan(m, (2.75, RY + 1.2, 2.4), 0.45)
+    bullet(m, 0.5, 2.5 + k * 0.95, 1.7, 0.36, 0.0, y=RY + 0.62, y0=RY)
+container(m, 2.8, 1.6, 0.0, hexc("6d8089"), 1.6, 1.0, 1.15, y0=RY)
+container(m, 2.8, 0.4, 0.0, hexc("8a4a38"), 1.6, 0.9, 1.05, y0=RY)
+air_unit(m, 2.8, RY + 1.2, 1.6, 0.9, 0.7, 0.55)
+for k in range(5):                                                                                          # the wellhead manifold, risers down to the sea bed
+    m.pipe("paint", (0.2 + k * 0.32, -4.0, -0.9 + k * 0.1), (0.2 + k * 0.32, DECK_Y - 0.1, -0.9 + k * 0.1), 0.07, 8, tint=hexc("a8402f") if k % 2 else hexc("8a949a"))
+m.box(METAL, (-3.6, DECK_Y - 1.5, -3.4), (3.6, DECK_Y - 1.42, 3.4))                                        # the cellar deck under the main one
+rail(m, [(-3.6, -3.4), (3.6, -3.4), (3.6, 3.4), (-3.6, 3.4), (-3.6, -3.4)], DECK_Y - 1.42, 0.75, 0.02, 1.2)
+for x, z, w in ((-2.0, 1.4, 1.6), (1.8, 1.8, 1.3), (2.0, -1.8, 1.5), (-1.6, -2.0, 1.2)):
+    m.box("paint", (x - w / 2, DECK_Y - 1.42, z - 0.6), (x + w / 2, DECK_Y - 0.5, z + 0.6), bevel=0.04, seg=1, tint=hexc("76828a"))
 m.box("glow_green", (3.5, RY + 0.7, 2.2), (3.54, RY + 0.9, 2.4))
-
 # ------------------------------------------------------------------ the accommodation block with a helideck on top
 AX, AZ = -2.0, 1.6
-m.box(CLAD, (AX - 1.5, RY, AZ - 1.3), (AX + 1.5, RY + 2.2, AZ + 1.3), bevel=0.04, seg=1, tint=hexc("d2c7a4"))
-m.box(CLAD, (AX - 1.4, RY + 2.2, AZ - 1.2), (AX + 1.4, RY + 3.4, AZ + 1.2), bevel=0.04, seg=1, tint=hexc("d8cfb0"))
-for k in range(4):
-    for lv in range(2):
-        m.box(GLASS, (AX - 1.2 + k * 0.65, RY + 0.8 + lv * 1.2, AZ + 1.28), (AX - 0.7 + k * 0.65, RY + 1.5 + lv * 1.2, AZ + 1.33), tint=(1.4, 1.7, 1.9))
-m.box("dark", (AX + 1.0, RY + 0.0, AZ + 1.28), (AX + 1.45, RY + 1.9, AZ + 1.32))
+for lv in range(3):                                                                                       # cabins stacked in modules, a gallery round each
+    y = RY + lv * 1.13
+    m.box(CLAD, (AX - 1.5, y, AZ - 1.3), (AX + 1.5, y + 1.07, AZ + 1.3), bevel=0.03, seg=1, tint=(hexc("c9bf9c"), hexc("bdb491"), hexc("c9bf9c"))[lv])
+    m.box(DARK, (AX - 1.55, y + 1.07, AZ - 1.35), (AX + 1.55, y + 1.13, AZ + 1.35))
+    for k in range(5):
+        for z, s in ((AZ + 1.3, 1), (AZ - 1.3, -1)):
+            x = AX - 1.2 + k * 0.6
+            m.box("dark", (x - 0.17, y + 0.4, z - 0.02), (x + 0.17, y + 0.82, z + 0.02))
+            m.box(GLASS, (x - 0.14, y + 0.43, z - 0.035), (x + 0.14, y + 0.79, z + 0.035))
+    if lv:
+        m.box(METAL, (AX + 1.5, y - 0.06, AZ - 1.3), (AX + 1.95, y, AZ + 1.3))
+        rail(m, [(AX + 1.95, AZ - 1.3), (AX + 1.95, AZ + 1.3)], y, 0.75, 0.018, 0.7)
+air_unit(m, AX - 1.0, RY + 3.39, AZ - 1.0, 0.7, 0.5, 0.5)
 HD = (AX, RY + 3.4, AZ)
 for sx in (-1, 1):                                                                                          # helideck on legs
     for sz in (-1, 1):
@@ -112,8 +123,18 @@ for k in range(2):                                                              
 CX, CZ = 3.2, 3.2
 m.cyl(DARK, (CX, RY, CZ), 0.4, 1.4, 12)
 m.box("paint", (CX - 0.3, RY + 1.4, CZ - 0.3), (CX + 0.3, RY + 2.0, CZ + 0.3), bevel=0.03, seg=1, tint=hexc("e0b020"))
-beam((CX, RY + 1.9, CZ), (CX - 3.4, RY + 5.0, CZ - 1.2), 0.08, hexc("e0b020"))
-beam((CX, RY + 1.9, CZ), (CX - 3.4, RY + 5.2, CZ - 1.2), 0.04, hexc("e0b020"))
+YEL = hexc("c79a2e")
+for s in (-0.2, 0.2):                                                                                      # a lattice jib
+    beam((CX, RY + 1.9, CZ + s), (CX - 3.4, RY + 5.0, CZ - 1.2 + s * 0.3), 0.045, YEL)
+beam((CX, RY + 2.5, CZ), (CX - 3.4, RY + 5.2, CZ - 1.2), 0.04, YEL)
+for k in range(8):
+    t0, t1 = k / 8, (k + 1) / 8
+    p = lambda t, s, up: (CX - 3.4 * t, RY + 1.9 + 3.1 * t + up * (0.6 - 0.4 * t), CZ - 1.2 * t + s * (1 - 0.7 * t))
+    beam(p(t0, -0.2, 0), p(t1, 0, 1), 0.022, YEL)
+    beam(p(t0, 0.2, 0), p(t1, 0, 1), 0.022, YEL)
+    beam(p(t0, -0.2, 0), p(t1, 0.2, 0), 0.018, YEL)
+beam((CX + 0.2, RY + 2.0, CZ), (CX + 0.5, RY + 3.4, CZ + 0.2), 0.05, YEL)
+m.wire(METAL, [(CX + 0.5, RY + 3.4, CZ + 0.2), (CX - 3.4, RY + 5.1, CZ - 1.2)], 0.014, 4)
 m.wire(METAL, [(CX - 3.4, RY + 5.0, CZ - 1.2), (CX - 3.4, RY + 2.4, CZ - 1.2)], 0.015, 4)
 m.box(DARK, (CX - 3.55, RY + 2.1, CZ - 1.35), (CX - 3.25, RY + 2.4, CZ - 1.05), bevel=0.02, seg=1)
 beam((-2.5, RY + 0.3, -3.6), (-2.6, RY + 3.4, -6.3), 0.1, STEEL)                                           # the flare boom
