@@ -57,7 +57,8 @@ func run() -> void:
 		var da: int = w.logistics.hex_distance(home, a)
 		var db: int = w.logistics.hex_distance(home, b)
 		return da < db if da != db else (a.x < b.x if a.x != b.x else a.y < b.y))
-	var plan: Array = TOWN + BASE
+	var plan := []
+	for i in TOWN.size(): plan.append_array([TOWN[i], BASE[i]])
 	var base_at := Vector3.ZERO
 	var k := 0
 	for h in spots:
@@ -77,7 +78,7 @@ func run() -> void:
 	w.order_move(ours, field + Vector3(10, 0, 0), true)
 	w.order_move(theirs, field + Vector3(-10, 0, 0), true)
 	print("SPEED stands: %d buildings, %d units" % [w.buildings.size(), w.units.size()])
-	var views := {"town": [c, 85.0, 0.8, 0.84], "street": [c + Vector3(20, 0, 6), 34.0, 0.45, 3.6], "base": [base_at, 95.0, 0.85, 0.5],
+	var views := {"town": [c, 85.0, 0.8, 0.84], "street": [c + Vector3(20, 0, 6), 34.0, 0.45, 3.6], "base": [base_at, 70.0, 0.75, 0.5],
 		"battle": [field, 60.0, 0.7, 0.6], "theatre": [c, 330.0, 1.05, 0.5]}
 	for i in 90: await physics_frame
 	if drawn:
@@ -94,12 +95,12 @@ func run() -> void:
 			for key in views:
 				if not only.is_empty() and key not in only: continue
 				look(views[key])
-				await measure(key, level, "", 10)
+				await measure(key, level, "", 3)
 				root.get_texture().get_image().save_jpg("%s/%s-%s.jpg" % [folder, key, level], 0.92)
 				if args.size() > 2 and args[2] == "1":
 					for part in parts():
 						part[1].call(false)
-						await measure(key, level, part[0], 5)
+						await measure(key, level, part[0], 2)
 						part[1].call(true)
 		w.set_physics_process(true)
 	look(views.battle)
@@ -119,7 +120,7 @@ func look(v: Array) -> void:
 func parts() -> Array:
 	return [["trees", func(on): for n in w.tree_nodes: n.visible = on],
 		["grass", func(on): for n in w.grass_nodes: n.visible = on],
-		["terrain", func(on): w.get_tree().call_group("terrain", "set_visible", on); w.terrain_node.visible = on],
+		["terrain", func(on): w.terrain_node.visible = on],
 		["sea", func(on): w.sea_node.visible = on],
 		["buildings", func(on): for b in w.buildings: b.root.visible = on],
 		["units", func(on): for u in w.units: u.node.visible = on],
@@ -128,7 +129,7 @@ func parts() -> Array:
 		["hud", func(on): w.hud.visible = on; w.info_layer.visible = on]]
 
 func measure(view: String, level: String, without: String, frames: int) -> void:
-	for i in 4: await process_frame
+	for i in 2: await process_frame
 	var rid := root.get_viewport_rid()
 	var info := func(type, what): return RenderingServer.viewport_get_render_info(rid, type, what)
 	var gpu := 0.0
@@ -161,7 +162,8 @@ func scripts() -> void:
 	w.prof.clear()
 	w.prof_frames = 0
 	var cost := {}
-	const STEPS := 90
+	var worst := {}
+	const STEPS := 300
 	for i in STEPS:
 		for e in nodes:
 			if not is_instance_valid(e[0]): continue
@@ -172,10 +174,14 @@ func scripts() -> void:
 				if pass_index == 0: e[0]._process(1.0 / 30.0)
 				else: e[0]._physics_process(1.0 / 30.0)
 				var key: String = name + ("  frame" if pass_index == 0 else "  step")
-				cost[key] = float(cost.get(key, 0.0)) + (Time.get_ticks_usec() - t0) / 1000.0 / STEPS
+				var took := (Time.get_ticks_usec() - t0) / 1000.0
+				cost[key] = float(cost.get(key, 0.0)) + took / STEPS
+				if i > 0: worst[key] = maxf(worst.get(key, 0.0), took)
 		if i % 10 == 9: await process_frame
 	var keys: Array = cost.keys()
 	keys.sort_custom(func(a, b): return cost[a] > cost[b])
 	for key in keys.slice(0, 24): print("SCRIPT %-36s %7.3f ms" % [key, cost[key]])
+	keys.sort_custom(func(a, b): return worst.get(a, 0.0) > worst.get(b, 0.0))
+	for key in keys.slice(0, 12): print("LONGEST %-36s %7.2f ms" % [key, worst.get(key, 0.0)])
 	print("PROFILE " + w.profile_report().replace(", ", "\n  "))
 	w.profiling = false
