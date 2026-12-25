@@ -19,6 +19,18 @@ instance uniform float ground_y = 0.0;  // terrain height under this vehicle, se
 uniform float metal = 0.0;              // 1 for tracks, wheels and fittings
 uniform bool cloth = false;             // a recognition panel or painted marking: faded, dusty, never glossy
 uniform float field_wear = 1.0;         // chipped edges, streaks and mud: 1 for ground vehicles, less for aircraft and ships
+// The metalwork the flat faces of the models leave out: seams, bolts, hatches, grilles or rivets (tools/textures/make_plate_detail.py).
+// RG slope, B grooves, A raised edges. `plates` 0 leaves it off; `plate_size` is how many metres of the unit one sheet covers.
+uniform sampler2D plate_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_black;
+uniform float plates = 0.0;
+uniform float plate_size = 2.4;
+uniform float plate_curve = 3.0;        // surfaces that bend tighter than this (1 / metres) stay plain: barrels, pipes, wheels
+uniform float camo_scale = 1.0;         // below 1: a broader pattern
+// Aircraft wear a paler coat underneath (`belly` 1) and dark streaks along the airflow; ships weep rust down their sides.
+uniform float belly = 0.0;
+uniform vec3 belly_color : source_color = vec3(0.5);
+uniform float airflow = 0.0;
+uniform float rust = 0.0;
 // Battle damage (field_finish.gd): 0 untouched, 1 about to be destroyed. Soot, scorched paint and bare-metal scars.
 instance uniform float battle_wear = 0.0;
 // Procedural vehicles (armor.gd) are one mesh per moving part, so each vertex
@@ -122,13 +134,27 @@ void fragment() {
 	vec2 dx = dFdx(local_pos.xy + local_pos.z);
 	vec2 dy = dFdy(local_pos.xy + local_pos.z);
 
+	// The sheet lies on the face as the paint does. Tight curves and small fittings stay plain.
+	vec4 plate = vec4(0.5, 0.5, 0.0, 0.0);
+	float plated = plates * painted * (glass || marking ? 0.0 : 1.0) * (1.0 - smoothstep(70.0, 130.0, dist));
+	if (plated > 0.0) {
+		float curve = length(fwidth(ln)) / max(length(fwidth(local_pos)), 0.0008);
+		plated *= 1.0 - smoothstep(plate_curve * 0.6, plate_curve, curve);
+		plate = textureGrad(plate_tex, fuv / plate_size, dFdx(local_pos.zx + local_pos.yy) / plate_size, dFdy(local_pos.zx + local_pos.yy) / plate_size);
+	}
+
 	vec3 ground_coat = paint;
 	if (camo_kind > 0 && painted > 0.5) {
-		vec2 cuv = camo_uv(fuv, 0.14);
+		vec2 cuv = camo_uv(fuv, 0.14) * camo_scale;
+		dx *= camo_scale;
+		dy *= camo_scale;
 		// Explicit gradients: neither the panel's edges nor the digital cells may upset the mip level.
 		float a = textureGrad(noise_tex, cuv * 0.115 + vec2(0.17, 0.43), dx * 0.115, dy * 0.115).r;
 		float b = textureGrad(noise_tex, cuv * 0.095 + vec2(0.61, 0.09), dx * 0.095, dy * 0.095).r;
 		ground_coat = camo_mix(paint, a, b, camo_kind == 3 ? 0.002 : 0.008);
+	}
+	if (belly > 0.0) {
+		ground_coat = mix(ground_coat, belly_color, belly * (1.0 - smoothstep(-0.45, -0.15, ln.y + (grime - 0.5) * 0.3)));
 	}
 	vec3 base = mix(ground_coat * s, vec3(0.13, 0.13, 0.12), m);
 	if (camo_kind == 0) {
@@ -161,6 +187,23 @@ void fragment() {
 		float chip = texture(noise_tex, fuv * 1.7 + 0.21).r;
 		bare = max(corner * smoothstep(0.46, 0.56, chip), smoothstep(0.80, 0.82, chip) * 0.6) * worn * near;
 		col = mix(col, mix(vec3(0.115, 0.085, 0.065), vec3(0.24, 0.23, 0.22), smoothstep(0.5, 0.7, speckle)), bare * 0.75);
+	}
+	if (airflow > 0.0 && near > 0.0) {
+		// Hydraulic fluid and soot, drawn back along the fuselage and across the chord of the wings.
+		float film_run = texture(noise_tex, vec2(fuv.x * 0.14, fuv.y * 0.9) + 0.37).r;
+		col *= 1.0 - smoothstep(0.50, 0.72, film_run) * 0.42 * airflow * painted * near;
+	}
+	if (rust > 0.0 && near > 0.0) {
+		float weep = texture(noise_tex, vec2(dot(fuv, vec2(1.0, 0.0)) * 1.9 + 0.53, local_pos.y * 0.22)).r;
+		float spots = smoothstep(0.55, 0.72, weep) * side + smoothstep(0.66, 0.78, speckle) * 0.4;
+		col = mix(col, vec3(0.20, 0.085, 0.035) * mix(0.7, 1.2, grime), clamp(spots, 0.0, 1.0) * 0.6 * rust * near * painted);
+	}
+	if (plated > 0.0) {
+		// Grooves hold dirt and shade; edges and bolt heads are rubbed bright.
+		col *= 1.0 - plate.b * 0.62 * plated;
+		col *= 1.0 + plate.a * 0.22 * plated;
+		bare = max(bare, plate.a * smoothstep(0.56, 0.70, speckle) * 0.7 * worn * near);
+		rough = mix(rough, 0.95, plate.b * plated);
 	}
 	// Mud and dust: caked on the running gear and the lower plates, thrown up behind, and a dry film on every flat top.
 	float splash = above_ground + (grime - 0.5) * 1.3 + (speckle - 0.5) * 0.5;
@@ -209,6 +252,15 @@ void fragment() {
 		vec3 view_x = normalize(dFdx(VERTEX));
 		vec3 view_y = normalize(dFdy(VERTEX));
 		float h = speckle * 0.6 + grime * 0.4;
+		if (plated > 0.0) {
+			// The sheet's own axes on this face (as face_uv lays it), in view space.
+			vec3 a = abs(ln);
+			bool flat_top = a.y >= max(a.x, a.z) * 0.9;
+			vec3 across = (flat_top || a.x > a.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+			vec3 along = flat_top ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+			vec3 tilt = across * (plate.r - 0.5) + along * (plate.g - 0.5);
+			NORMAL = normalize(NORMAL - mat3(VIEW_MATRIX) * normalize(mat3(MODEL_MATRIX) * (tilt + ln * 0.0001)) * length(tilt) * 1.5 * plated * (1.0 - dust * 0.6));
+		}
 		NORMAL = normalize(NORMAL - (view_x * dFdx(h) + view_y * dFdy(h)) / max(length(dFdx(VERTEX)), 0.004) * 0.0035 * near);
 	}
 }

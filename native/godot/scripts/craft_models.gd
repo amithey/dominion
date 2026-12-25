@@ -31,6 +31,7 @@ const RTS_AIR_LENGTH := {
 	"aewc": 10.6, "bomber": 11.6, "raider": 10.2,
 }
 
+const Finish := preload("res://scripts/field_finish.gd")
 const FINISH_COLOR := {
 	"ship": Color("5e676c"), "sub": Color("2b2f32"), "usv": Color("2e3336"),
 	"heli": Color("4d5641"), "gunship": Color("454c3c"), "naval_heli": Color("69737a"),
@@ -126,11 +127,11 @@ static func _shader_material(w: Node, owner: int, finish: String, role: String, 
 	var m: Material
 	if role == "glass":
 		var g := StandardMaterial3D.new()
-		g.albedo_color = Color(0.06, 0.14, 0.19)
+		g.albedo_color = Color(0.045, 0.075, 0.09)
 		g.vertex_color_use_as_albedo = true
 		g.vertex_color_is_srgb = false
 		g.roughness = 0.08
-		g.metallic = 0.55
+		g.metallic = 0.35
 		g.metallic_specular = 0.9
 		m = g
 	else:
@@ -149,8 +150,10 @@ static func _shader_material(w: Node, owner: int, finish: String, role: String, 
 			"deck":
 				s.set_shader_parameter("paint", Color(0.20, 0.22, 0.24))
 				s.set_shader_parameter("shade", 0.90)
+				Finish.metalwork(s, Finish.AIRCRAFT_SHEET, 3.0, 2.6, 0.7)
 			"radome":
-				s.set_shader_parameter("paint", Color(0.74, 0.75, 0.73))
+				# Naval domes are white; a combat aircraft's nose is a grey a little apart from its coat.
+				s.set_shader_parameter("paint", Color(0.74, 0.75, 0.73) if is_ship or finish == "patrol" else Color(0.27, 0.29, 0.30))
 				s.set_shader_parameter("shade", 0.96)
 			"white":
 				s.set_shader_parameter("paint", Color(0.88, 0.89, 0.88))
@@ -172,8 +175,15 @@ static func _shader_material(w: Node, owner: int, finish: String, role: String, 
 				s.set_shader_parameter("shade", 0.88)
 			_:
 				s.set_shader_parameter("paint", base_paint)
+				if is_ship:
+					Finish.metalwork(s, Finish.AIRCRAFT_SHEET, 3.0, 2.6, 0.8)
+					s.set_shader_parameter("rust", 0.0 if finish == "usv" else 1.0)
+				else:
+					Finish.airframe(s, 0.2 if finish == "stealth" else 0.45)
 				if finish in ["heli", "gunship"]:
-					preload("res://scripts/field_finish.gd").dress_helicopter(s, w, owner)
+					Finish.dress_helicopter(s, w, owner)
+				elif finish == "jet":
+					Finish.dress_jet(s, w, owner)
 		m = s
 	_materials[id] = m
 	return m

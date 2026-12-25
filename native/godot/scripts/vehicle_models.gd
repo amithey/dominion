@@ -159,4 +159,5 @@ static func build_file(w: Node, path: String, owner: int) -> Dictionary:
 	var muzzle: Node3D = base.find_child("Muzzle", true, false) as Node3D
 	if muzzle != null and gun != null:
 		muzzle_dist = (gun.transform * muzzle.transform).origin.length()   # from the turret's pivot to the gun's tip
-	return {"root": root, "turret": turret, "turret_lod1": turret_lod1, "radar": radar, "radar_lod1": radar_lod1, "axles": axles, "muzzle": muzzle_dist, "gun": gun, "tracks": tracks, "track_loop": track_loop, "wreck": wreck, "model_file": path}
+	var commander := preload("res://scripts/stowage.gd").add(w, path.get_file().get_basename(), base, turret)
+	return {"root": root, "commander": commander, "turret": turret, "turret_lod1": turret_lod1, "radar": radar, "radar_lod1": radar_lod1, "axles": axles, "muzzle": muzzle_dist, "gun": gun, "tracks": tracks, "track_loop": track_loop, "wreck": wreck, "model_file": path}
