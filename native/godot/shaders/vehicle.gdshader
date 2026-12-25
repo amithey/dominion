@@ -31,6 +31,7 @@ uniform float belly = 0.0;
 uniform vec3 belly_color : source_color = vec3(0.5);
 uniform float airflow = 0.0;
 uniform float rust = 0.0;
+uniform vec2 band = vec2(0.0);          // a ring of the nation's colour round a small drone: from and to, metres along the body
 // Battle damage (field_finish.gd): 0 untouched, 1 about to be destroyed. Soot, scorched paint and bare-metal scars.
 instance uniform float battle_wear = 0.0;
 // Procedural vehicles (armor.gd) are one mesh per moving part, so each vertex
@@ -162,6 +163,9 @@ void fragment() {
 		base = mix(base, base * vec3(0.72, 0.77, 0.70), smoothstep(0.51, 0.63, grime) * painted * 0.6);
 	}
 	base *= vcol;
+	if (band.x < band.y) {
+		base = mix(base, team * 0.85, step(band.x, local_pos.z) * step(local_pos.z, band.y));
+	}
 	if (marking) {
 		base = team * 0.8;
 	} else if (glass) {

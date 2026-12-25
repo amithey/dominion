@@ -23,6 +23,8 @@ static func slug(text: String) -> String:
 	return out.left(48).trim_suffix("_")
 
 static func path_for(w: Node, owner: int, key: String) -> String:
+	if key == "decoy":
+		key = "tank"         # a decoy is built to look exactly like the real tank: that is the point
 	var name: String = preload("res://scripts/national_variants.gd").name_for(w, owner, key)
 	var words := slug(name)
 	# A variant name ("Leclerc XLR") finds the model of the base vehicle ("leclerc") when it has no file of its own.
@@ -34,8 +36,9 @@ static func path_for(w: Node, owner: int, key: String) -> String:
 		words = "" if cut < 0 else words.left(cut)
 	return ""
 
-static func _shader_material(w: Node, owner: int, role: String) -> Material:
-	var id := "%d:%s" % [owner, role]
+## `low`: a robot no taller than its own dust cloud, muddy only round the running gear.
+static func _shader_material(w: Node, owner: int, role: String, low := false) -> Material:
+	var id := "%d:%s:%s" % [owner, role, low]
 	if _materials.has(id):
 		return _materials[id]
 	var m: Material
@@ -54,6 +57,8 @@ static func _shader_material(w: Node, owner: int, role: String) -> Material:
 		s.set_shader_parameter("noise_tex", w.noise_texture)
 		const Finish := preload("res://scripts/field_finish.gd")
 		Finish.dress(s, w, owner, not role in ["metal_dark", "metal", "rubber", "canvas", "wood", "dark", "markings"])
+		if low:
+			s.set_shader_parameter("dust_height", 0.45)
 		var team: Color = Color(w.map.nations[owner].color) if owner < w.map.nations.size() else Color.WHITE
 		match role:
 			"metal_dark":
@@ -96,13 +101,14 @@ static func build_file(w: Node, path: String, owner: int) -> Dictionary:
 	if scene == null:
 		return {}
 	var root: Node3D = scene.instantiate()
+	var low := path.contains("UGV__") or path.contains("robotDog__")
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = mi.mesh
 		if mesh == null:
 			continue
 		for s in range(mesh.get_surface_count()):
 			var src: Material = mesh.surface_get_material(s)
-			mi.set_surface_override_material(s, _shader_material(w, owner, src.resource_name if src != null else "paint"))
+			mi.set_surface_override_material(s, _shader_material(w, owner, src.resource_name if src != null else "paint", low))
 	# The collision box is the game's own business; the burnt-out copy stays hidden until the tank is destroyed (world.gd kill()).
 	var box: Node = root.get_node_or_null("Collision_Box")
 	if box != null:
@@ -160,4 +166,4 @@ static func build_file(w: Node, path: String, owner: int) -> Dictionary:
 	if muzzle != null and gun != null:
 		muzzle_dist = (gun.transform * muzzle.transform).origin.length()   # from the turret's pivot to the gun's tip
 	var commander := preload("res://scripts/stowage.gd").add(w, path.get_file().get_basename(), base, turret)
-	return {"root": root, "commander": commander, "turret": turret, "turret_lod1": turret_lod1, "radar": radar, "radar_lod1": radar_lod1, "axles": axles, "muzzle": muzzle_dist, "gun": gun, "tracks": tracks, "track_loop": track_loop, "wreck": wreck, "model_file": path}
+	return {"root": root, "commander": commander, "turret": turret, "turret_lod1": turret_lod1, "radar": radar, "radar_lod1": radar_lod1, "axles": axles, "muzzle": muzzle_dist, "gun": gun, "tracks": tracks, "track_loop": track_loop, "wreck": wreck, "limbs": preload("res://scripts/robot_legs.gd").find(root), "model_file": path}

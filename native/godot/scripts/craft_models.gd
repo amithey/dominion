@@ -92,6 +92,15 @@ static func _search_dir(dir: String, key: String, text: String) -> String:
 		words = "" if cut < 0 else words.left(cut)
 	return ""
 
+## Ships and aircraft without a model of their own that share one with their nearest relative.
+const RELATIVES := {
+	"ewJet": {"su_34ew": "jet__su_30mki", "g550_oron": "aewc__g550_oron"},
+	"heavyLift": {"ch_53k_king_stallion": "heavyLift__ch_53k_pereh"},
+	"carrier": {"nam_atlantico": "carrier__hyuga_class"},                            # a flat-decked helicopter carrier
+	"asFrigate": {"constellation_class": "asFrigate__fremm", "hetman_ivan_mazepa": "corvette__ada_class"},   # the designs they are built on
+	"missileBoat": {"buyan_m": "corvette__karakurt_class", "kilic_class": "kcr60__kcr_60"},
+}
+
 static func path_for(w: Node, owner: int, key: String) -> String:
 	var is_ship := key in SHIP_KEYS
 	var dir := SHIP_DIR if is_ship else AIR_DIR
@@ -99,6 +108,9 @@ static func path_for(w: Node, owner: int, key: String) -> String:
 	var found := _search_dir(dir, key, name)
 	if found != "":
 		return found
+	var relative: String = RELATIVES.get(key, {}).get(slug(name), "")
+	if relative != "":
+		return dir + relative + ".glb"
 	if not is_ship and key in ["carrierJet", "carrierDrone"]:
 		var id: String = preload("res://scripts/factions.gd").identity(w, owner)
 		var wing_name: String = str(preload("res://scripts/war_tools.gd").WING_AIRCRAFT.get(id, ""))
@@ -188,6 +200,29 @@ static func _shader_material(w: Node, owner: int, finish: String, role: String, 
 	_materials[id] = m
 	return m
 
+## Munitions and small drones too slim for a roundel: it stood out past the wing. They wear a band of the nation's colour round the
+## body instead, and the unmanned boats one across the stern. Key -> where along the length it lies, from the tail (0) to the nose (1).
+const BANDED := {"loiterer": [0.30, 0.44], "shahed": [0.24, 0.34], "harop": [0.36, 0.46], "seaDrone": [0.10, 0.20]}
+static var _hidden: ShaderMaterial
+
+static func _banded_material(w: Node, owner: int, finish: String, role: String, key: String, is_ship: bool) -> Material:
+	if role == "markings":
+		if _hidden == null:
+			_hidden = ShaderMaterial.new()
+			_hidden.shader = load("res://shaders/hidden.gdshader")
+		return _hidden
+	var plain := _shader_material(w, owner, finish, role, is_ship)
+	if not role in ["paint", "deck"]:
+		return plain
+	var id := "%d:%s:%s:band" % [owner, key, role]
+	if not _materials.has(id):
+		var m: ShaderMaterial = plain.duplicate()
+		var length: float = (RTS_SHIP_LENGTH if is_ship else RTS_AIR_LENGTH).get(key, 8.0)
+		m.set_shader_parameter("team", Color(w.map.nations[owner].color) if owner < w.map.nations.size() else Color.WHITE)
+		m.set_shader_parameter("band", Vector2(BANDED[key][0] - 0.5, BANDED[key][1] - 0.5) * length)
+		_materials[id] = m
+	return _materials[id]
+
 static func _local_bounds(node: Node3D) -> AABB:
 	var first := true
 	var out := AABB()
@@ -226,6 +261,7 @@ static func build_file(w: Node, path: String, owner: int, key_override := "") ->
 	var key: String = key_override if key_override != "" else file_key
 	var finish := _finish_for(key, is_ship)
 
+	var banded: bool = file_key in BANDED
 	for mi in raw.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = mi.mesh
 		if mesh == null:
@@ -233,7 +269,7 @@ static func build_file(w: Node, path: String, owner: int, key_override := "") ->
 		for s_idx in range(mesh.get_surface_count()):
 			var src: Material = mesh.surface_get_material(s_idx)
 			var rname: String = src.resource_name if src != null else "paint"
-			mi.set_surface_override_material(s_idx, _shader_material(w, owner, finish, rname, is_ship))
+			mi.set_surface_override_material(s_idx, _shader_material(w, owner, finish, rname, is_ship) if not banded else _banded_material(w, owner, finish, rname, file_key, is_ship))
 
 	var cbox: Node = raw.get_node_or_null("Collision_Box")
 	if cbox != null:

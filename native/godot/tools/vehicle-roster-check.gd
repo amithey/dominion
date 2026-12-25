@@ -14,6 +14,28 @@ func check(ok: bool, label: String) -> void:
 		errors.append(label)
 		print("FAIL " + label)
 
+## The robots are smaller than anything with a crew, and the dog walks.
+func robot(b: Dictionary, tag: String, wheeled: bool) -> void:
+	var dog: bool = tag.begins_with("robotDog")
+	check(b.limbs.size() == (8 if dog else 0), "%s: %d legs in both detail levels" % [tag, b.limbs.size()])
+	check(dog or b.axles.size() >= (6 if wheeled else 10), "%s: %d wheels" % [tag, b.axles.size()])
+	var lod0: Node3D = b.root.get_node_or_null("LOD0")
+	check(lod0 != null and b.root.get_node_or_null("LOD1") != null, "%s: both detail levels" % tag)
+	var box: AABB = w.model_bounds(lod0)
+	check(absf(box.position.y) < 0.06 and box.size.z > 1.0 and box.size.z < 6.5 and box.size.y < 5.0, "%s: %.1f x %.1f x %.1f m on the ground" % [tag, box.size.x, box.size.y, box.size.z])
+	check(b.wreck != null and not b.wreck.visible, "%s: a hidden burnt-out copy" % tag)
+	if dog:
+		var unit := {"limbs": b.limbs, "node": Node3D.new(), "dead": false}
+		var swung := 0.0
+		for i in 60:
+			unit.node.position.z += 0.05
+			preload("res://scripts/robot_legs.gd").walk(unit, 1.0 / 30.0)
+			swung = maxf(swung, absf(b.limbs[0].leg.rotation.x))
+		check(swung > 0.3, "%s: its legs swing as it walks (%.2f)" % [tag, swung])
+		for i in 60: preload("res://scripts/robot_legs.gd").walk(unit, 1.0 / 30.0)
+		check(absf(b.limbs[0].leg.rotation.x) < 0.01, "%s: and stand when it stops" % tag)
+		unit.node.free()
+
 func run() -> void:
 	set_meta("match_config", {"map": "island", "players": 3, "nation": 0})
 	change_scene_to_file("res://world.tscn")
@@ -39,8 +61,12 @@ func run() -> void:
 		var is_tank: bool = tag.begins_with("tank__")
 		check(b.turret == null or b.turret.get_meta("axis") == Vector3.UP, "%s: a turret, if any, turns about the vertical" % tag)
 		check((b.turret != null) == (b.gun != null) or tag.begins_with("mine") or tag.begins_with("ewV"), "%s: a turret comes with a gun that can lift" % tag)
-		check(float(b.muzzle) > (3.5 if is_tank else 0.7) and float(b.muzzle) < 8.5, "%s: muzzle %.1f m from the pivot" % [tag, float(b.muzzle)])
+		check(float(b.muzzle) > (3.5 if is_tank else 0.3 if tag.begins_with("robotDog") else 0.7) and float(b.muzzle) < 8.5, "%s: muzzle %.1f m from the pivot" % [tag, float(b.muzzle)])
 		var wheeled: bool = b.tracks.is_empty()
+		if tag.begins_with("combatUGV") or tag.begins_with("logisticsUGV") or tag.begins_with("robotDog"):
+			robot(b, tag, wheeled)
+			b.root.free()
+			continue
 		check(b.axles.size() >= (14 if not wheeled else 4) and b.axles.size() <= 40, "%s: %d wheels, sprockets, idlers and rollers" % [tag, b.axles.size()])
 		check(b.axles.all(func(a): return a.radius > 0.08 and a.radius < 0.8), "%s: every wheel has a believable radius (%.2f to %.2f m)" % [tag, b.axles.map(func(a): return a.radius).min(), b.axles.map(func(a): return a.radius).max()])
 		check(wheeled or (b.tracks.size() >= 4 and float(b.track_loop) > 10.0 and float(b.track_loop) < 18.0), "%s: %s" % [tag, "wheeled, no tracks" if wheeled else "track pads on a %.1f m loop (%d meshes)" % [float(b.track_loop), b.tracks.size()]])
@@ -65,7 +91,7 @@ func run() -> void:
 	check(with_model >= 27, "%d nations field a tank that has a model" % with_model)
 	# every unit key of the roster: which nations have a model
 	var covered := {}
-	for key in ["apc", "ifv", "heavyAPC", "bushmaster", "reconVehicle", "recoveryVehicle", "mineClearer", "mineLayer", "ewVehicle"]:
+	for key in ["apc", "ifv", "heavyAPC", "bushmaster", "reconVehicle", "recoveryVehicle", "mineClearer", "mineLayer", "ewVehicle", "decoy", "combatUGV", "logisticsUGV", "robotDog"]:
 		var have := 0
 		var total := 0
 		for id in Factions.IDS:
@@ -75,6 +101,14 @@ func run() -> void:
 			if VM.path_for(w, 0, key) != "": have += 1
 		covered[key] = "%d of %d" % [have, total]
 		check(total == 0 or have * 10 >= total * 7, "%s: %d of %d nations that field it have a model" % [key, have, total])
+	# and no unit that a nation fields is left without a model of its own, on land, at sea or in the air
+	var bare := []
+	for key in w.unit_defs:
+		for id in Factions.IDS:
+			w.map.nations[0]["id"] = id
+			if w.unit_allowed(0, key) and VM.path_for(w, 0, key) == "" and preload("res://scripts/craft_models.gd").path_for(w, 0, key) == "" and not preload("res://scripts/people.gd").has(preload("res://scripts/additional_factions.gd").BASE.get(key, key)):
+				bare.append("%s of %s" % [key, id])
+	check(bare.is_empty(), "every unit of every nation has a detailed model; without: %s" % [bare])
 	print("COVERAGE ", covered)
 	print("TANKS %d files, %d nations with a model, without: %s" % [files.size(), with_model, str(without)])
 	print("VEHICLE_ROSTER %d passed, %d failed" % [passed, errors.size()])

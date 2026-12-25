@@ -224,4 +224,71 @@ p.box((0.165, 0.05, 0.055), DARK, (0, -0.115, 0.80), bevel=0.018)               
 p.limb((0.095, -0.03, 0.70), (0.03, -0.115, 0.68), 0.008, 0.010, DARK, 6)                     # boom microphone
 p.save()
 
+# What a lorry's bare cab lacks. The front: brush guard, grille, lamps in their cages, bumper and tow hooks; its back lies on z = 0.
+def front(name, width):
+    p = Piece(name)
+    half = width / 2
+    p.box((width * 0.52, 0.03, 0.30), DARK, (0, -0.012, 0.22), bevel=0.01, segments=1)
+    for i in range(6):
+        p.box((width * 0.50, 0.03, 0.018), OLIVE, (0, -0.035, 0.095 + i * 0.05), bevel=0.004, segments=1)
+    for s in (-1, 1):
+        x = s * (half - 0.16)
+        p.box((0.28, 0.07, 0.24), OLIVE, (x, -0.03, 0.24), bevel=0.02)
+        p.tube(0.085, 0.03, STEEL, (x, -0.075, 0.24), (math.pi / 2, 0, 0), 16)
+        p.tube(0.070, 0.02, (0.75, 0.73, 0.62), (x, -0.092, 0.24), (math.pi / 2, 0, 0), 16)
+        p.box((0.06, 0.02, 0.05), (0.55, 0.20, 0.02), (x + s * 0.10, -0.07, 0.24), bevel=0.006, segments=1)
+        for dx in (-0.09, 0.0, 0.09):
+            p.box((0.012, 0.012, 0.24), STEEL, (x + dx, -0.125, 0.24), bevel=0)
+        p.box((0.05, 0.11, 0.10), STEEL, (s * half * 0.45, -0.17, 0.0), bevel=0.012)
+    p.box((width, 0.14, 0.14), STEEL, (0, -0.07, 0.0), bevel=0.025)
+    for z in (0.12, 0.40):
+        p.box((width * 0.62, 0.025, 0.025), STEEL, (0, -0.145, z), bevel=0.005, segments=1)
+    for x in (-0.3, 0.0, 0.3):
+        p.box((0.025, 0.025, 0.36), STEEL, (x * width, -0.145, 0.24), bevel=0.005, segments=1)
+    p.save()
+
+
+front("Front", 1.9)
+front("FrontNarrow", 1.35)
+
+# A wing mirror, its arm reaching out along +x from the cab's side; the other side turns it half round.
+p = Piece("Mirror")
+for z in (0.10, 0.42):
+    p.box((0.30, 0.02, 0.02), STEEL, (0.13, 0, z), bevel=0.004, segments=1)
+p.box((0.20, 0.06, 0.40), OLIVE, (0.30, 0, 0.26), bevel=0.02)
+for y in (-0.034, 0.034):
+    p.box((0.16, 0.008, 0.34), (0.10, 0.13, 0.15), (0.30, y, 0.26), bevel=0.003, segments=1)
+p.save()
+
+# A cab door on the +x side: the gap round it, its window, handle, hinges and step.
+p = Piece("Door")
+for z in (0.0, 1.16):
+    p.box((0.03, 0.86, 0.03), DARK, (0, 0, z), bevel=0)
+for y in (-0.43, 0.43):
+    p.box((0.03, 0.03, 1.19), DARK, (0, y, 0.58), bevel=0)
+p.box((0.03, 0.66, 0.48), OLIVE, (0.005, 0, 0.84), bevel=0.012)
+p.box((0.02, 0.56, 0.38), (0.025, 0.045, 0.05), (0.018, 0, 0.84), bevel=0.012)
+p.box((0.05, 0.16, 0.035), STEEL, (0.02, 0.27, 0.48), bevel=0.01, segments=1)
+for z in (0.2, 0.95):
+    p.box((0.05, 0.05, 0.10), STEEL, (0.01, -0.43, z), bevel=0.01, segments=1)
+p.box((0.14, 0.55, 0.035), STEEL, (0.06, 0, -0.16), bevel=0.008, segments=1)
+p.save()
+
+# Marker lamps, a beacon and a horn across the cab roof.
+p = Piece("Beacon")
+p.box((0.75, 0.05, 0.05), OLIVE, (0, 0, 0.03), bevel=0.01)
+p.tube(0.06, 0.12, (0.55, 0.20, 0.02), (0.27, 0, 0.11), sides=14, bevel=0.012)
+for x in (-0.30, -0.15, 0.0):
+    p.box((0.07, 0.06, 0.05), (0.55, 0.24, 0.03), (x, -0.01, 0.07), bevel=0.01, segments=1)
+p.save()
+
+p = Piece("Spare")
+p.tube(0.46, 0.30, DARK, (0, 0, 0.15), sides=26, bevel=0.05)
+p.tube(0.25, 0.31, OLIVE, (0, 0, 0.155), sides=20, bevel=0.01)
+p.tube(0.10, 0.34, STEEL, (0, 0, 0.17), sides=12, bevel=0.01)
+for i in range(8):
+    a = i / 8 * math.tau
+    p.tube(0.018, 0.33, STEEL, (math.cos(a) * 0.18, math.sin(a) * 0.18, 0.165), sides=6)
+p.save()
+
 bpy.ops.export_scene.gltf(filepath=sys.argv[1], export_format="GLB", export_yup=True, export_apply=True, export_vertex_color="ACTIVE", export_tangents=False)

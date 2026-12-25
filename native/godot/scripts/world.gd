@@ -23,6 +23,7 @@ const RUN_CLIP_SPEED := 4.6        # speed the run clip was authored for (no foo
 const People := preload("res://scripts/people.gd")
 const FieldFinish := preload("res://scripts/field_finish.gd")
 const Stowage := preload("res://scripts/stowage.gd")
+const RobotLegs := preload("res://scripts/robot_legs.gd")
 const PEOPLE_RUN_CLIP_SPEED := People.RUN_SPEED * (SOLDIER_HEIGHT / 2.03) # and for the Blender-made people (people.gd)
 const Flight := preload("res://scripts/flight.gd")
 const Firepower := preload("res://scripts/firepower.gd")
@@ -1415,7 +1416,7 @@ func spawn_unit(key: String, at: Vector3, owner: int) -> Dictionary:
 		"axles": built.get("axles", []), "radar": built.get("radar"), "radar_lod1": built.get("radar_lod1"), "muzzle": built.get("muzzle", 4.2),
 		"gun": built.get("gun"), "gun_base": built.gun.position if built.get("gun") != null else Vector3.ZERO,
 		"gun_base_rot": built.gun.rotation if built.get("gun") != null else Vector3.ZERO,
-		"commander": built.get("commander"), "tracks": built.get("tracks", []), "track_loop": built.get("track_loop", 16.5), "wreck": built.get("wreck"),
+		"commander": built.get("commander"), "limbs": built.get("limbs", []), "tracks": built.get("tracks", []), "track_loop": built.get("track_loop", 16.5), "wreck": built.get("wreck"),
 	}
 	# Combat stats come from the browser's config.js via the map export.
 	var def: Dictionary = unit_defs.get(key, {"hp": 100, "dmg": 10, "range": 13, "cooldown": 1.0, "aggro": 24})
@@ -2196,6 +2197,7 @@ func _physics_process(delta: float) -> void:
 		if unit.vehicle:
 			FieldFinish.show_wear(unit)
 			Stowage.watch(unit, game_time)
+			RobotLegs.walk(unit, delta)
 		spent("  targeting and firing", t_fight)
 		var t_parts := clock()
 		if camera != null:
