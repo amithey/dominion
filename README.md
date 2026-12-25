@@ -42,6 +42,8 @@ From a source checkout on Windows, double-click `Start-Game.bat`, or run `dist/D
 - **Every unit detailed:** plates, crew kit, commanders in their hatches, painted jets, weathered ships, and new
   robots.
 - **Every building remade:** roofs, windows, signs and yards, with rain streaks, rust, moss and snow.
+- **Steadier and lighter:** a damaged save is refused before the running match is touched, and the fog, terrain,
+  models and rivals' building work take less processor time.
 - **Fixes:** rivals no longer stop short of a landing at sea, soldiers no longer give up a march at the corner of a
   lake, and tanks no longer circle in a street.
 

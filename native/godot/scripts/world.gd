@@ -2731,6 +2731,10 @@ func _exit_tree() -> void:
 	if walk_map.is_valid():
 		NavigationServer3D.free_rid(walk_map)
 		walk_map = RID()
+	for path in _terrain_requests:
+		ResourceLoader.load_threaded_get(path)
+	_terrain_requests.clear()
+	_release_targets()
 
 func _make_walk_map() -> void:
 	var shared := get_world_3d().navigation_map   # (its cell size and margins come from the project settings)
@@ -3003,7 +3007,6 @@ func capture_menu() -> void:
 		get_viewport().get_texture().get_image().save_png("res://build/menu-%s.png" % page)
 	get_tree().quit()
 
-## Removes every building, unit and road, before a saved game is restored.
 # Entity dictionaries use reference counting. Mutual targets otherwise survive
 # both in-place reloads and transitions to a different scene.
 func _release_targets() -> void:
@@ -3018,12 +3021,7 @@ func _release_targets() -> void:
 	for deposit in deposits:
 		deposit.extractor = null
 
-func _exit_tree() -> void:
-	for path in _terrain_requests:
-		ResourceLoader.load_threaded_get(path)
-	_terrain_requests.clear()
-	_release_targets()
-
+## Removes every building, unit and road, before a saved game is restored.
 func clear_match() -> void:
 	_release_targets()
 	audio.reset_match()
