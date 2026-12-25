@@ -185,7 +185,7 @@ func run() -> void:
 	for bus in ["Master", "SFX", "Music", "Interface"]: w.menu._set_bus_volume(bus, 0)
 	w.menu._reset_settings()
 	check(is_equal_approx(w.ui_scale, 1.0) and is_equal_approx(root.content_scale_factor, 1.0), "Defaults restores the interface size immediately", "Defaults")   # 100% since the readability pass (native/UI-READABILITY-2026-10-11.md)
-	check(w.quality == "balanced", "Defaults restores Balanced quality", "Defaults")
+	check(w.auto_graphics.on and w.quality == w.auto_graphics.pick(), "Defaults lets the quality follow the computer", "Defaults")
 	check(w.edge_scroll and is_equal_approx(w.pan_speed, 1), "Defaults restores camera controls", "Defaults")
 	check(not w.show_fps and Engine.max_fps == 0, "Defaults restores frame counter and limit", "Defaults")
 	check(w.saves.autosave_every == 180, "Defaults restores the disclosed autosave interval", "Defaults")

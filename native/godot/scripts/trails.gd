@@ -49,7 +49,7 @@ func _hide() -> void:
 
 func _process(_dt: float) -> void:
 	var now: float = w.game_time
-	if w.quality == "low" or now < tick:
+	if preload("res://scripts/graphics_levels.gd").sparse(w) or now < tick:
 		if tick >= 0.0:
 			clear()
 		return

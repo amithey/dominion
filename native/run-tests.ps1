@@ -163,6 +163,8 @@ $tests = @(
     @('the New Game sheet offers every map its full count of rivals', @('--', '--setup-test'), 'SETUP_TEST PASS', 240),
     @('thirty bug hunts: twice, dead, out of bounds, no money, nonsense input, old saves', @('--script', 'res://tools/bugs-30.gd'), 'BUGS_30 PASS', 300),
     @('exact production refunds and saved live missiles, sanctions, EMP and defence cooldowns', @('--script', 'res://tools/gameplay-state-audit.gd'), 'GAMEPLAY_STATE_AUDIT PASS', 300),
+    @('graphics levels: complete, reversible, chosen for the computer and lowered when it is slow', @('--script', 'res://tools/graphics-levels-check.gd'), 'GRAPHICS LEVELS PASS', 180),
+    @('every unit model is drawn in few pieces (import/weld_unit.gd)', @('--script', 'res://tools/weld-check.gd'), 'WELD PASS', 300),
     @('settings are saved and restored', @('--script', 'res://tools/settings-check.gd'), 'SETTINGS_TEST PASS', 180),
     @('edge, coastal and hemmed-in sites get built; shipyard counts for research', @('--script', 'res://tools/edge-build-check.gd'), 'EDGE_BUILD PASS', 400),
     @('town streets: joined between blocks, furnished, kept by units, nothing rolled on the war''s dice', @('--script', 'res://tools/town-streets-check.gd'), 'TOWN_STREETS PASS', 400),

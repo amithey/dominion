@@ -140,6 +140,8 @@ var cloud_sky_material: ShaderMaterial
 var sky_drift := Vector2.ZERO
 var sky_pushed := 0.0
 var terrain_node: MeshInstance3D
+var terrain_tiles: Array = []
+const Tiles := preload("res://scripts/tiles.gd")
 var sea_node: MeshInstance3D
 var fog: RefCounted = null   # fog_of_war.gd: what the player's side sees
 var support: RefCounted = null   # war_support.gd: how far each people backs its wars
@@ -185,7 +187,10 @@ var tree_nodes: Array[Node3D] = []
 var grass_nodes: Array[Node3D] = []
 var grass_cells := {}
 var noise_texture: NoiseTexture2D
+const GraphicsLevels := preload("res://scripts/graphics_levels.gd")
+const GraphicsAuto := preload("res://scripts/graphics_auto.gd")
 var quality := "high"
+var auto_graphics: Node   # graphics_auto.gd: lets the level follow the computer
 var fps_time := 0.0
 var effects: Node3D
 var audio: Node3D
@@ -423,6 +428,9 @@ func _ready() -> void:
 	noise_texture.noise = fbm
 	await noise_texture.changed
 
+	auto_graphics = GraphicsAuto.new()
+	add_child(auto_graphics)
+	auto_graphics.setup(self)
 	quality = pick_quality()
 	preload("res://scripts/ui_theme.gd").install()  # the look of every panel, button and menu
 	effects = preload("res://scripts/effects.gd").new()
@@ -441,7 +449,7 @@ func _ready() -> void:
 	buildable.setup(self)  # steep ground shows as rock; placing shows every hex's verdict
 	build_sea()
 	build_trees()
-	if quality != "low":
+	if GraphicsLevels.of(quality).grass > 0.0:
 		build_grass()
 	logistics = preload("res://scripts/logistics.gd").new()
 	add_child(logistics)
@@ -591,7 +599,7 @@ func _ready() -> void:
 	profiling = "--profile" in args
 	perf_opts = not "--no-perf" in args
 	if not perf_opts:
-		sun.directional_shadow_max_distance = 320 if quality == "high" else (230 if quality == "balanced" else 150)
+		sun.directional_shadow_max_distance = GraphicsLevels.of(quality).shadow_reach * 1.45
 	if bench_units > 0:
 		start_benchmark()
 	elif "--capture-views" in args:
@@ -714,65 +722,21 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- quality
 
-# Integrated GPUs (Intel UHD/Iris, AMD APUs) start on "balanced"; dedicated
-# cards get everything. --quality=high|balanced|low overrides the guess.
+# What each level draws: graphics_levels.gd. Which one a computer gets: graphics_auto.gd.
+# --quality=ultra|high|balanced|low|minimum overrides both.
 func pick_quality() -> String:
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--quality="):
-			return arg.get_slice("=", 1)
-	var adapter := RenderingServer.get_video_adapter_name().to_lower()
-	if adapter.contains("intel") or adapter.contains("radeon(tm) graphics") or adapter.contains("vega"):
-		return "balanced"
-	return "high"
+	var asked := GraphicsAuto.asked()
+	if asked != "": return asked
+	return auto_graphics.pick() if GraphicsAuto.allowed() else "high"
 
 func apply_quality() -> void:
-	var viewport := get_viewport()
-	# Every preset is complete: changing back from Low must restore clarity.
-	viewport.msaa_3d = Viewport.MSAA_DISABLED
-	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
-	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	viewport.scaling_3d_scale = 1.0
-	env.glow_enabled = quality != "low"
-	env.ssil_enabled = false
-	env.sky = sky_plain if quality == "low" else sky_cloud
-	match quality:
-		"high":
-			env.ssao_enabled = true
-			env.ssil_enabled = true   # light bouncing between ground, walls and vehicles
-			env.ssil_radius = 3.0
-			env.ssil_intensity = 0.8
-			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-			sun.directional_shadow_max_distance = 220
-			sun.directional_shadow_fade_start = 0.85
-			viewport.msaa_3d = Viewport.MSAA_2X
-		"balanced":
-			env.ssao_enabled = false
-			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-			sun.directional_shadow_max_distance = 140
-			sun.directional_shadow_fade_start = 0.8
-			# Integrated GPUs are fill-rate bound: render 3D at 77% and upscale with FSR.
-			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
-			viewport.scaling_3d_scale = 0.77
-		_:
-			env.ssao_enabled = false
-			env.glow_enabled = false
-			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-			sun.directional_shadow_max_distance = 95
-			sun.directional_shadow_fade_start = 0.75
-			viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
-			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
-			viewport.scaling_3d_scale = 0.6
-	if quality != "low" and terrain_node != null and grass_nodes.is_empty():
+	if GraphicsLevels.of(quality).grass > 0.0 and terrain_node != null and grass_nodes.is_empty():
 		build_grass()
 		for b in buildings:
 			if not b.dead: clear_site_grass(b.root.position, logistics.radius if is_district(b.key) else b.footprint)
+	GraphicsLevels.apply(self)
 	if effects != null:
 		effects.warm()
-	for node in tree_nodes:
-		if node.has_meta("tree_lod"):
-			preload("res://scripts/env_trees.gd").configure_lod(node,quality)
-	for patch in grass_nodes:
-		patch.visible = quality != "low"
 
 # ---------------------------------------------------------------- terrain
 
@@ -842,23 +806,11 @@ func build_terrain() -> void:
 			var hd := heights[maxi(r - 1, 0) * n + c]
 			var hu := heights[mini(r + 1, n - 1) * n + c]
 			normals[i] = Vector3(hl - hr, 2.0 * grid_step, hd - hu).normalized()
-	var indices := PackedInt32Array()
-	indices.resize((n - 1) * (n - 1) * 6)
-	var k := 0
-	for r in range(n - 1):
-		for c in range(n - 1):
-			var a := r * n + c
-			indices[k] = a; indices[k + 1] = a + 1; indices[k + 2] = a + n
-			indices[k + 3] = a + 1; indices[k + 4] = a + n + 1; indices[k + 5] = a + n
-			k += 6
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = terrain_field
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var material := ShaderMaterial.new()
 	material.shader = load("res://shaders/terrain.gdshader")
 	for layer in TERRAIN_LAYERS:
@@ -870,21 +822,21 @@ func build_terrain() -> void:
 	material.set_shader_parameter("tracks_tex", ImageTexture.create_from_image(preload("res://scripts/tracks.gd").lines(self)))
 	material.set_shader_parameter("tracks_rect", Vector4(grid_origin.x, grid_origin.y, grid_size * grid_step, grid_size * grid_step))
 	terrain_node = MeshInstance3D.new()
-	terrain_node.mesh = mesh
 	terrain_node.material_override = material
 	terrain_node.name = "Terrain"
 	add_child(terrain_node)
+	terrain_tiles = Tiles.lay(terrain_node, arrays, n, n)   # the node itself carries only the material they share
+	GraphicsLevels.dress_ground(self)
 
 func build_sea() -> void:
 	# Large enough to reach the horizon from any RTS camera angle; fine over the map, wide toward the horizon (sea_mesh.gd).
-	var plane: ArrayMesh = preload("res://scripts/sea_mesh.gd").build(float(map.mapSize) * 0.5, maxf(2100.0, float(map.mapSize) * 1.6))
+	var plane: Dictionary = preload("res://scripts/sea_mesh.gd").build(float(map.mapSize) * 0.5, maxf(2100.0, float(map.mapSize) * 1.6))
 	var material := ShaderMaterial.new()
 	material.shader = load("res://shaders/water.gdshader")
 	material.set_shader_parameter("tropical",climate.z)
 	material.set_shader_parameter("river_half",float(map.mapSize)*.5 if match_config.get("map")=="rivers" else 0.0)
 	material.set_shader_parameter("noise_tex", noise_texture)
 	sea_node = MeshInstance3D.new()
-	sea_node.mesh = plane
 	sea_node.material_override = material
 	sea_node.position.y = float(map.seaLevel)
 	# Lakes are still water: the shader draws them calm, without surf.
@@ -902,6 +854,18 @@ func build_sea() -> void:
 	sea_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sea_node.name = "Sea"
 	add_child(sea_node)
+	Tiles.lay(sea_node, plane.arrays, plane.line.size(), plane.line.size(), func(r: Rect2i) -> bool:
+		return _any_water(plane.line[r.position.x], plane.line[r.end.x], plane.line[r.position.y], plane.line[r.end.y]))
+
+## Whether any ground between these lines lies low enough for the sea to show, even at the crest of a wave.
+func _any_water(x0: float, x1: float, z0: float, z1: float) -> bool:
+	var half := float(map.mapSize) * 0.5
+	if x0 < -half or x1 > half or z0 < -half or z1 > half: return true
+	var top := float(map.seaLevel) + 2.5
+	for r in range(maxi(floori((z0 - grid_origin.y) / grid_step), 0), mini(ceili((z1 - grid_origin.y) / grid_step), grid_size - 1) + 1):
+		for c in range(maxi(floori((x0 - grid_origin.x) / grid_step), 0), mini(ceili((x1 - grid_origin.x) / grid_step), grid_size - 1) + 1):
+			if heights[r * grid_size + c] < top: return true
+	return false
 
 func _lake_bytes() -> PackedByteArray:
 	var out := PackedByteArray()
@@ -996,9 +960,8 @@ func mesh_transform(root: Node3D, node: Node3D) -> Transform3D:
 func build_grass() -> void:
 	var Cards := preload("res://scripts/foliage_cards.gd")
 	Cards.material("grass").set_shader_parameter("weather",noise_texture)
-	var high: bool = quality == "high"
-	var density := 0.5 if high else 0.34
-	var reach := 110.0 if high else 75.0
+	var level := GraphicsLevels.of(quality)
+	var density: float = 0.5 * level.grass_share
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	var half := float(map.mapSize) * 0.5
@@ -1036,9 +999,9 @@ func build_grass() -> void:
 					continue
 				var node: MultiMeshInstance3D = Cards.patch(kind, list)
 				node.set_meta("cell_center", Vector2(cx + cell * 0.5, cz + cell * 0.5))
-				node.visibility_range_end = reach * (0.8 if kind == "flowers" else 1.0)
+				node.set_meta("reach", 0.8 if kind == "flowers" else 1.0)
+				node.set_meta("sown", level.grass_share)
 				node.visibility_range_end_margin = 12.0
-				node.material_override.set_shader_parameter("far_fade_start",node.visibility_range_end)
 				add_child(node)
 				grass_nodes.append(node)
 				var gk := Vector2i(floori((cx + cell * 0.5) / 32.0), floori((cz + cell * 0.5) / 32.0))
@@ -1047,6 +1010,7 @@ func build_grass() -> void:
 				grass_cells[gk].append(node)
 			cz += cell
 		cx += cell
+	GraphicsLevels.dress_grass(self)
 
 # ---------------------------------------------------------------- buildings
 
@@ -2142,6 +2106,9 @@ func update_detail_level() -> void:
 	if units.is_empty() or camera == null or not perf_opts:
 		return
 	lod_turn = (lod_turn + 1) % 12
+	var level := GraphicsLevels.of(quality)
+	var shadow_reach: float = level.unit_shadow
+	var motion_reach: float = level.unit_motion
 	var eye := camera.global_position
 	var i := lod_turn
 	while i < units.size():
@@ -2152,11 +2119,11 @@ func update_detail_level() -> void:
 		var d: float = eye.distance_to(u.node.position)
 		# Figures the camera cannot make out hold their pose: the animation
 		# player is the single most expensive thing per unit.
-		var animating: bool = d < 110.0 or not perf_opts
+		var animating: bool = d < motion_reach or not perf_opts
 		if u.player != null and u.get("animating", true) != animating:
 			u.animating = animating
 			u.player.active = animating
-		var shadow_near: bool = d < 75.0 or not perf_opts
+		var shadow_near: bool = d < shadow_reach or not perf_opts
 		if u.get("shadowing", true) != shadow_near:
 			u.shadowing = shadow_near
 			var mode := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow_near else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -7960,7 +7927,7 @@ func feature_probe() -> void:
 		["no fog/glow", func(on):
 			env.fog_enabled = on
 			env.glow_enabled = on],
-		["plain terrain", func(on): terrain_node.material_override = terrain_material if on else plain],
+		["plain terrain", func(on): for t in terrain_tiles: t.material_override = terrain_material if on else plain],
 		["no sea", func(on): sea_node.visible = on],
 		["no trees", func(on):
 			for t in tree_nodes: t.visible = on],

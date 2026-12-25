@@ -2321,8 +2321,9 @@ It uses the Forward+ renderer:
 - Camera: WASD or the arrow keys (by key position, so any keyboard layout), the screen
   edge, a middle-button drag, Q/E to turn, R/F or PageUp/PageDown to tilt, and the wheel,
   which zooms toward the cursor. The view stays over the island. `-- --camera-test`.
-- Quality: integrated GPUs start on `balanced` (no SSAO, two shadow cascades, FSR
-  at 77%); dedicated GPUs on `high`. Override with `-- --quality=high|balanced|low`.
+- Quality: five levels, ultra to minimum (scripts/graphics_levels.gd). The graphics chip decides the first one and
+  measured frame time corrects it (scripts/graphics_auto.gd, PERFORMANCE-2026-12-25.md). Override with
+  `-- --quality=ultra|high|balanced|low|minimum`.
 
 Options: `-- --difficulty=easy|normal|hard` (default easy), `-- --ai-speed=N`.
 Controls (F1 in game): click/drag select units, click a building to open its training list,

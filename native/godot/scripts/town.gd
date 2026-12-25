@@ -23,7 +23,7 @@ const NO_RING := ["airfield", "helipad", "port", "shipyard", "fishingWharf", "li
 const PLANTED := [0, 1]      # district styles with trees along the pavement (districts.STYLE)
 const PAINT := ["e8e6df", "b9bcc0", "2b2d31", "8c1c1c", "1f3f73", "35523a", "c9b27c", "5d6770", "d8d4c8", "46505a"]
 const SEEN := 210.0          # cars drive within this distance of the point the camera looks at
-const TRAFFIC := {"high": 34, "balanced": 20, "low": 8}
+const TRAFFIC := {"ultra": 34, "high": 34, "balanced": 20, "low": 8, "minimum": 4}
 
 var world: Node
 var _clock := 0.0

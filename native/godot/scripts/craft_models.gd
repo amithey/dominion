@@ -39,6 +39,7 @@ const FINISH_COLOR := {
 	"patrol": Color("7c858c"), "drone": Color("8a9297"), "shahed": Color("9a9b8f"),
 }
 
+const Welded := preload("res://scripts/welded.gd")
 static var _materials := {}
 
 static func slug(text: String) -> String:
@@ -200,6 +201,13 @@ static func _shader_material(w: Node, owner: int, finish: String, role: String, 
 	_materials[id] = m
 	return m
 
+## The one material of a craft whose parts were welded on import (welded.gd).
+static func _whole(w: Node, owner: int, finish: String, is_ship: bool) -> Material:
+	var id := "%d:%s:whole:%d" % [owner, finish, 1 if is_ship else 0]
+	if not _materials.has(id):
+		_materials[id] = Welded.unit_material(func(role): return _shader_material(w, owner, finish, role, is_ship))
+	return _materials[id]
+
 ## Munitions and small drones too slim for a roundel: it stood out past the wing. They wear a band of the nation's colour round the
 ## body instead, and the unmanned boats one across the stern. Key -> where along the length it lies, from the tail (0) to the nose (1).
 const BANDED := {"loiterer": [0.30, 0.44], "shahed": [0.24, 0.34], "harop": [0.36, 0.46], "seaDrone": [0.10, 0.20]}
@@ -269,6 +277,9 @@ static func build_file(w: Node, path: String, owner: int, key_override := "") ->
 		for s_idx in range(mesh.get_surface_count()):
 			var src: Material = mesh.surface_get_material(s_idx)
 			var rname: String = src.resource_name if src != null else "paint"
+			if rname == Welded.NAME:
+				mi.set_surface_override_material(s_idx, _whole(w, owner, finish, is_ship))
+				continue
 			mi.set_surface_override_material(s_idx, _shader_material(w, owner, finish, rname, is_ship) if not banded else _banded_material(w, owner, finish, rname, file_key, is_ship))
 
 	var cbox: Node = raw.get_node_or_null("Collision_Box")
