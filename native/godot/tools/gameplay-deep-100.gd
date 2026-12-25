@@ -527,8 +527,8 @@ func run() -> void:
 	var border := -1
 	var home1: Vector3 = hq(1).root.position
 	for i in range(t.owner_of.size()):
-		# (land out of town: inside it, the nation's buildings rightly outweigh eight tanks)
-		if t.owner_of[i] == 1 and t.center(i).distance_to(home1) > 35.0 and t.center(i).distance_to(home1) < 160.0 and not w.buildings.any(func(b): return b.owner == 1 and not b.dead and b.root.position.distance_to(t.center(i)) < 25.0) and w.height_at(t.center(i).x, t.center(i).z) > 1.5 and w.normal_at(t.center(i).x, t.center(i).z).y > 0.9:
+		# (land out of town and not bought: a nation's buildings, and land it paid for, rightly outweigh eight tanks)
+		if t.owner_of[i] == 1 and not t.purchased.has(i) and not t.purchased.has(str(i)) and t.center(i).distance_to(home1) > 35.0 and t.center(i).distance_to(home1) < 160.0 and not w.buildings.any(func(b): return b.owner == 1 and not b.dead and b.root.position.distance_to(t.center(i)) < 25.0) and w.height_at(t.center(i).x, t.center(i).z) > 1.5 and w.normal_at(t.center(i).x, t.center(i).z).y > 0.9:
 			border = i
 			break
 	check(border >= 0, "the rival holds open land to contest (cell %d)" % border)

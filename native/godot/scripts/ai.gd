@@ -12,6 +12,8 @@ extends Node
 
 const ForceCatalog := preload("res://scripts/force_catalog.gd")
 const ArsenalCatalog := preload("res://scripts/arsenal_catalog.gd")
+const Command := preload("res://scripts/ai_command.gd")          # its wars on land
+const Statecraft := preload("res://scripts/ai_statecraft.gd")    # its influence, its word, its occupied towns
 var world: Node
 var _hq_cache := {}
 var cfg: Dictionary      # the match's difficulty row
@@ -130,7 +132,7 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 		n.next_attack = maxf(n.next_attack,99999.0)
 	var s: float = n.speed
 	n.payload_think = float(n.get("payload_think", 0.0)) - delta
-	if n.payload_think <= 0.0 and world.missiles != null and world.diplomacy.at_war(0, n.id) and not world.MatchSetup.passive(world.match_config):
+	if n.payload_think <= 0.0 and world.missiles != null and not world.diplomacy.enemies_of(n.id).is_empty() and not world.MatchSetup.passive(world.match_config):
 		n.payload_think = 14.0
 		var tech: float = n.get("tech", 0.0)
 		if tech >= 2.0:
@@ -237,7 +239,7 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 					next_key = build_order[n.build_idx] if n.build_idx < build_order.size() else pick_building(n)
 				var next_def: Dictionary = world.building_defs.get(next_key, {"cost": {}})
 				var reserve: float = 0.0 if army.size() < (6 if at_war else 4) else weighted_cost(preload("res://scripts/additional_factions.gd").building_cost(world, n.id, next_key, next_def.get("base_cost", next_def.cost)))
-				if n.money - cost >= reserve:
+				if n.money - cost >= reserve or (n.money >= cost and not world.unit_defs[key].get("naval", false) and Command.arms_first(world, self, n, army_size)):
 					if deploy(n.id,key):
 						n.money -= cost
 						n.train_mult = preload("res://scripts/additional_factions.gd").train_mult(world, n.id, key)
@@ -253,6 +255,9 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 				continue
 			if u.node.position.distance_to(centre) < 70.0:
 				var defenders: Array = world.units.filter(func(d): return d.owner == n.id and available(d) and world.effectiveness(d,u)>0)
+				# Those near home are enough against a patrol: an attack abroad is not called off for one scout car.
+				var near: Array = defenders.filter(func(d): return d.node.position.distance_to(centre) < 200.0)
+				if world.divisions != null and near.size() < defenders.size() and world.divisions.power(near) > world.divisions.power(Command.defenders(world, n.id, centre, 100.0)) * 1.3: defenders = near
 				if defenders.is_empty():
 					# Nothing at home can hurt it (riflemen against a tank): it raises
 					# what can, at once, rather than watching the enemy at its gates.
@@ -293,9 +298,9 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 				else:
 					declare_war(n.id, false)
 			elif worst > 0:
-				d.declare_war(n.id, worst)
+				Statecraft.ultimatum(world, n.id, worst)
 		var enemies: Array = d.enemies_of(n.id)
-		if not enemies.is_empty():
+		if not enemies.is_empty() and not Command.wave(world, self, n, home):
 			var army: Array = world.units.filter(func(u): return u.owner == n.id and available(u) and not u.get("naval",false))
 			var guard: int = mini(3, army.size() / 4)
 			var squad: Array = army.slice(guard, guard + maxi(int(row(n).squad), int(army.size() * 0.6)))
@@ -303,12 +308,14 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 			if squad.size() >= maxi(3, int(row(n).squad) - 2) and target != null:
 				if world.divisions == null or not world.divisions.ai_attack(n.id, squad, target):
 					world.order_move(squad, target.root.position, true)
+		if not enemies.is_empty():
 			n.next_attack = minf(n.next_attack, float(row(n).firstAttack) * 0.35 / s)
+	Statecraft.update(world, self, n, delta)
 
-	# Missile strikes: a nation at full war with the player, with the
-	# technology for it, fires at the player's towns and bases now and then.
+	# Missile strikes: a nation at full war, with the technology for it, fires
+	# at its enemies' towns and bases now and then: yours, or another rival's.
 	# Air defence may intercept them (modern_warfare.gd).
-	if world.diplomacy.at_war(0, n.id) and world.missiles != null and not world.MatchSetup.passive(world.match_config):
+	if not world.diplomacy.enemies_of(n.id).is_empty() and world.missiles != null and not world.MatchSetup.passive(world.match_config):
 		var tech: float = float(n.get("tech", 0.0))
 		if tech >= 2.0:
 			n.next_missile = float(n.get("next_missile", 240.0 / s)) - delta
@@ -316,7 +323,8 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 				n.next_missile = randf_range(200.0, 320.0) / s
 				missile_strike(n, home, tech)
 
-## Fires one missile at one of the player's important buildings.
+## Fires one missile at one of an enemy's important buildings: the player's, or another rival's (whose capital it spares:
+## a war between rivals is decided on the ground, not by two lucky missiles).
 func missile_strike(n: Dictionary, home: Dictionary, tech: float) -> Dictionary:
 	var kinds: Array = []
 	for row in STRIKE_TYPES:
@@ -327,8 +335,13 @@ func missile_strike(n: Dictionary, home: Dictionary, tech: float) -> Dictionary:
 	kinds = kinds.filter(func(k): return world.missiles.available_to(n.id, k) and not world.missiles.ready_platforms(k, n.id).is_empty())
 	if kinds.is_empty():
 		return {}
+	var foes: Array = world.diplomacy.enemies_of(n.id)
+	if foes.is_empty(): return {}
+	var foe: int = foes[randi() % foes.size()]
+	if foe != 0: kinds = kinds.filter(func(k): return not world.missiles.local_weapon(k))   # (battlefield missiles are few: they are kept for you)
+	if kinds.is_empty(): return {}
 	# Only what it has found of the player's (fog_of_war.gd: its capital is known to all).
-	var targets: Array = world.buildings.filter(func(b): return b.owner == 0 and not b.dead and b.built and b.key in STRIKE_TARGETS and (world.fog == null or world.fog.rival_knows(n.id, b)))
+	var targets: Array = world.buildings.filter(func(b): return b.owner == foe and (foe == 0 or b.key != "hq") and not b.dead and b.built and b.key in STRIKE_TARGETS and (world.fog == null or world.fog.rival_knows(n.id, b)))
 	if targets.is_empty():
 		return {}
 	var target: Dictionary = targets[randi() % targets.size()]
@@ -355,7 +368,7 @@ func missile_strike(n: Dictionary, home: Dictionary, tech: float) -> Dictionary:
 	# Announced only by early warning (sitrep.gd): without intelligence you learn of it when it lands.
 	var def: Dictionary = world.missiles.def_of(key)
 	var eta: float = source.node.position.distance_to(target.root.position) / maxf(float(def.get("speed", 60.0)), 1.0)
-	world.sitrep.missile_launched(n.id, ArsenalCatalog.missile_name(world, n.id, key), target, eta)
+	if foe == 0: world.sitrep.missile_launched(n.id, ArsenalCatalog.missile_name(world, n.id, key), target, eta)
 	return m
 
 # Money-equivalent price (ai.js weights materials the AI does not stockpile).
