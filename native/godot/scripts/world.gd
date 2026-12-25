@@ -140,6 +140,8 @@ var cloud_sky_material: ShaderMaterial
 var sky_drift := Vector2.ZERO
 var sky_pushed := 0.0
 var terrain_node: MeshInstance3D
+var terrain_tiles: Array = []
+const Tiles := preload("res://scripts/tiles.gd")
 var sea_node: MeshInstance3D
 var fog: RefCounted = null   # fog_of_war.gd: what the player's side sees
 var support: RefCounted = null   # war_support.gd: how far each people backs its wars
@@ -842,23 +844,11 @@ func build_terrain() -> void:
 			var hd := heights[maxi(r - 1, 0) * n + c]
 			var hu := heights[mini(r + 1, n - 1) * n + c]
 			normals[i] = Vector3(hl - hr, 2.0 * grid_step, hd - hu).normalized()
-	var indices := PackedInt32Array()
-	indices.resize((n - 1) * (n - 1) * 6)
-	var k := 0
-	for r in range(n - 1):
-		for c in range(n - 1):
-			var a := r * n + c
-			indices[k] = a; indices[k + 1] = a + 1; indices[k + 2] = a + n
-			indices[k + 3] = a + 1; indices[k + 4] = a + n + 1; indices[k + 5] = a + n
-			k += 6
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = terrain_field
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var material := ShaderMaterial.new()
 	material.shader = load("res://shaders/terrain.gdshader")
 	for layer in TERRAIN_LAYERS:
@@ -870,21 +860,20 @@ func build_terrain() -> void:
 	material.set_shader_parameter("tracks_tex", ImageTexture.create_from_image(preload("res://scripts/tracks.gd").lines(self)))
 	material.set_shader_parameter("tracks_rect", Vector4(grid_origin.x, grid_origin.y, grid_size * grid_step, grid_size * grid_step))
 	terrain_node = MeshInstance3D.new()
-	terrain_node.mesh = mesh
 	terrain_node.material_override = material
 	terrain_node.name = "Terrain"
 	add_child(terrain_node)
+	terrain_tiles = Tiles.lay(terrain_node, arrays, n, n)   # the node itself carries only the material they share
 
 func build_sea() -> void:
 	# Large enough to reach the horizon from any RTS camera angle; fine over the map, wide toward the horizon (sea_mesh.gd).
-	var plane: ArrayMesh = preload("res://scripts/sea_mesh.gd").build(float(map.mapSize) * 0.5, maxf(2100.0, float(map.mapSize) * 1.6))
+	var plane: Dictionary = preload("res://scripts/sea_mesh.gd").build(float(map.mapSize) * 0.5, maxf(2100.0, float(map.mapSize) * 1.6))
 	var material := ShaderMaterial.new()
 	material.shader = load("res://shaders/water.gdshader")
 	material.set_shader_parameter("tropical",climate.z)
 	material.set_shader_parameter("river_half",float(map.mapSize)*.5 if match_config.get("map")=="rivers" else 0.0)
 	material.set_shader_parameter("noise_tex", noise_texture)
 	sea_node = MeshInstance3D.new()
-	sea_node.mesh = plane
 	sea_node.material_override = material
 	sea_node.position.y = float(map.seaLevel)
 	# Lakes are still water: the shader draws them calm, without surf.
@@ -902,6 +891,18 @@ func build_sea() -> void:
 	sea_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sea_node.name = "Sea"
 	add_child(sea_node)
+	Tiles.lay(sea_node, plane.arrays, plane.line.size(), plane.line.size(), func(r: Rect2i) -> bool:
+		return _any_water(plane.line[r.position.x], plane.line[r.end.x], plane.line[r.position.y], plane.line[r.end.y]))
+
+## Whether any ground between these lines lies low enough for the sea to show, even at the crest of a wave.
+func _any_water(x0: float, x1: float, z0: float, z1: float) -> bool:
+	var half := float(map.mapSize) * 0.5
+	if x0 < -half or x1 > half or z0 < -half or z1 > half: return true
+	var top := float(map.seaLevel) + 2.5
+	for r in range(maxi(floori((z0 - grid_origin.y) / grid_step), 0), mini(ceili((z1 - grid_origin.y) / grid_step), grid_size - 1) + 1):
+		for c in range(maxi(floori((x0 - grid_origin.x) / grid_step), 0), mini(ceili((x1 - grid_origin.x) / grid_step), grid_size - 1) + 1):
+			if heights[r * grid_size + c] < top: return true
+	return false
 
 func _lake_bytes() -> PackedByteArray:
 	var out := PackedByteArray()
@@ -7960,7 +7961,7 @@ func feature_probe() -> void:
 		["no fog/glow", func(on):
 			env.fog_enabled = on
 			env.glow_enabled = on],
-		["plain terrain", func(on): terrain_node.material_override = terrain_material if on else plain],
+		["plain terrain", func(on): for t in terrain_tiles: t.material_override = terrain_material if on else plain],
 		["no sea", func(on): sea_node.visible = on],
 		["no trees", func(on):
 			for t in tree_nodes: t.visible = on],
