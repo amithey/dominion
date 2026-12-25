@@ -1112,11 +1112,11 @@ func position_at(m: Dictionary, f: float) -> Vector3:
 	var from: Vector3 = m.from
 	var to: Vector3 = m.to
 	var flat := from.lerp(to, f)
-	if category(m.type) == "nuclear":
+	if category(str(m.get("type", ""))) == "nuclear":
 		if m.arc:
 			# It goes straight up out of its silo, leans over, and comes down steeply.
 			flat = from.lerp(to, f * f * (3.0 - 2.0 * f))
-		elif m.type == "poseidon":
+		elif m.get("type", "") == "poseidon":
 			flat.y = maxf(world.height_at(flat.x, flat.z), float(world.map.seaLevel)) + 0.15   # it swims
 			return flat
 	if m.arc:
