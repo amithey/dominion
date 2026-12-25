@@ -547,6 +547,13 @@ func _check_era() -> void:
 
 ## Rival nations gain a tech level every few minutes (faster on harder
 ## difficulties); each level adds 5% income and 3% damage and armour.
+## The summit is slow to climb: from level 3 each level takes longer than the one before, so a rival's technology victory
+## (victory.gd) comes at about 45 minutes on hard, 55 on normal and an hour on easy, not at 37 on all three.
+const RIVAL_LEVEL_CALM := 300.0    # seconds for a level at no aggression, and at full
+const RIVAL_LEVEL_KEEN := 180.0
+const RIVAL_CLIMB_FROM := 3.0
+const RIVAL_CLIMB := 0.12
+
 func ai_tick() -> void:
 	if world.ai == null:
 		return
@@ -554,7 +561,8 @@ func ai_tick() -> void:
 		if n.defeated:
 			continue
 		var aggression := float(world.ai.row(n).get("aggression", 0.35))   # its own difficulty
-		n.tech = float(n.get("tech", 0.0)) + 10.0 / lerpf(260.0, 150.0, aggression) * preload("res://scripts/national_profile.gd").ai_research(world, n.id)
+		var climb := 1.0 + RIVAL_CLIMB * maxf(0.0, float(n.get("tech", 0.0)) - RIVAL_CLIMB_FROM)
+		n.tech = float(n.get("tech", 0.0)) + 10.0 / (lerpf(RIVAL_LEVEL_CALM, RIVAL_LEVEL_KEEN, aggression) * climb) * preload("res://scripts/national_profile.gd").ai_research(world, n.id)
 		n.tech += 0.01 * world.economy.civil.partnerships(n.id, "University")
 		n.tech = minf(n.tech, 10.0)
 

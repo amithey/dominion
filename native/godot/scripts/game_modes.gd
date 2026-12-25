@@ -11,13 +11,16 @@ extends RefCounted
 
 const TICK := 0.5
 const MODES := ["defence", "frontline"]
-const ENEMY_STRENGTH := {"easy": 0.7, "normal": 1.0, "hard": 1.35}
+# Tuned from whole matches: native/BALANCE-2026-12-25.md.
+const ENEMY_STRENGTH := {"easy": 0.65, "normal": 1.0, "hard": 1.3}
 
 # Defence.
 const WAVES := 10
 const PREPARE := 150.0
-const REST := 50.0           # after a wave is beaten
-const WAVE_LIMIT := 150.0    # the next one comes anyway
+const REST := 60.0           # after a wave is beaten
+const WAVE_LIMIT := 180.0    # the next one comes anyway
+const WAVE_POINTS := [4.0, 3.3]    # the price of a wave: so much, and so much more for each one (FORCES)
+const WAVE_PAY := [700, 180]       # dollars for beating a wave, on the same plan
 const LAST_LIMIT := 300.0
 const WAVE_CAP := 36
 const SPAWN_AT := [105.0, 90.0, 125.0, 75.0, 150.0]
@@ -28,8 +31,19 @@ const FORCES := [["soldier", 1.0, 1, 6], ["rocketSoldier", 1.5, 2, 3], ["machine
 # Front line.
 const SECTORS := 7
 const HOLD_RADIUS := 26.0
-const TAKE := 20.0           # seconds for a lone squad to take a sector
+const TAKE := 40.0           # seconds for a lone squad to take a sector
+# You start with tanks, guns and bombers. The enemy starts dug in on its own sectors, with something against each of
+# them: without this the line fell in three minutes on every level.
+const GARRISON := [
+	["soldier", "rocketSoldier", "tank", "machineGunTeam", "aaVehicle", "soldier", "rocketSoldier", "soldier", "ifv", "mortarTeam"],
+	["soldier", "tank", "rocketSoldier", "samLauncher", "machineGunTeam", "ifv", "soldier", "rocketSoldier", "tank", "soldier"],
+	["rocketSoldier", "tank", "samLauncher", "artillery", "soldier", "tank", "aaVehicle", "machineGunTeam", "soldier", "rocketSoldier"]]
+const GARRISON_SIZE := 5     # of those, times the enemy's strength
+const RESERVES := 5          # soldiers who come up at once, with a tank, for a side that has lost a sector
+const LULL := 90.0           # after a sector has changed hands both sides dig in: no other can be taken so long
 const PUSH_EVERY := 80.0
+const PUSH_SIZE := 4.0        # who goes with the first push, times the enemy's strength
+const PUSH_GROWS := 0.8      # and how many more with each minute played
 const RELIEF_EVERY := 90.0
 const RELIEF_CAP := 45       # no more reinforcements for a side with this many units
 const HOME_GUARD := 3
@@ -51,6 +65,7 @@ var origins: Array = []      # where they come from
 # Front line.
 var sectors: Array = []      # {"at": Vector3, "side": Vector3, "owner": 0 / enemy / -1, "progress": 0..1, "by": owner, "contested": bool}
 var push_in := PUSH_EVERY
+var lull := 0.0
 var relief_in := RELIEF_EVERY
 # What is shown.
 var _panel: PanelContainer
@@ -87,6 +102,7 @@ func begin(fresh := true) -> void:
 		w.economy.refund({"money": 3000, "iron": 300})
 	else:
 		_lay_sectors()
+		_man_sectors()
 	if (style == "defence" and origins.is_empty()) or (style == "frontline" and sectors.is_empty()):
 		var why := "No land route reaches your capital here" if style == "defence" else "No land route joins you to a rival here"
 		w.hud.notice("%s: this match follows the standard rules." % why)
@@ -110,6 +126,7 @@ func clear() -> void:
 	origins = []
 	sectors = []
 	push_in = PUSH_EVERY
+	lull = 0.0
 	relief_in = RELIEF_EVERY
 	_pips = []
 	_labels = []
@@ -204,7 +221,7 @@ func _defence(dt: float) -> void:
 		if left.is_empty():
 			fighting = 0.0
 			countdown = REST
-			var pay := {"money": 500 + 120 * wave, "iron": 40 + 10 * wave}
+			var pay := {"money": WAVE_PAY[0] + WAVE_PAY[1] * wave, "iron": 40 + 10 * wave}
 			w.economy.refund(pay)
 			if wave >= WAVES:
 				_win("VICTORY", "Your capital stood through every wave.")
@@ -235,7 +252,7 @@ func _from(number: int) -> String:
 
 ## What wave `number` holds, as unit keys.
 func force(number: int) -> Array:
-	var points := (5.0 + 4.5 * number) * strength()
+	var points := (WAVE_POINTS[0] + WAVE_POINTS[1] * number) * strength()
 	var pool: Array = []
 	for f in FORCES:
 		if number >= int(f[2]) and w.unit_defs.has(f[0]) and w.unit_allowed(enemy, f[0]):
@@ -304,6 +321,15 @@ func _lay_sectors() -> void:
 		var half := SECTORS / 2
 		sectors.append({"at": a, "side": Vector3(-ahead.z, 0, ahead.x), "owner": 0 if i < half else (enemy if i > half else -1), "progress": 0.0, "by": -1, "contested": false})
 
+func _man_sectors() -> void:
+	var line := 0
+	for s in sectors:
+		if int(s.owner) != enemy: continue
+		var keys: Array = GARRISON[line % GARRISON.size()].slice(0, clampi(roundi(GARRISON_SIZE * strength()), 3, 10))
+		for i in range(keys.size()):
+			w.spawn_unit(keys[i] if w.unit_defs.has(keys[i]) and w.unit_allowed(enemy, keys[i]) else "soldier", _free_spot(s.at, i), enemy)
+		line += 1
+
 static func _length(path: PackedVector3Array) -> float:
 	var sum := 0.0
 	for i in range(path.size() - 1):
@@ -339,6 +365,7 @@ func _front(dt: float) -> void:
 	var theirs := _ground(enemy)
 	var ours_next := next_for(0)
 	var theirs_next := next_for(enemy)
+	lull = maxf(0.0, lull - dt)
 	for i in range(sectors.size()):
 		var s: Dictionary = sectors[i]
 		s.contested = false
@@ -348,7 +375,7 @@ func _front(dt: float) -> void:
 		var a: int = mine.filter(func(u): return _flat(u.node.position, s.at) < HOLD_RADIUS).size()
 		var b: int = theirs.filter(func(u): return _flat(u.node.position, s.at) < HOLD_RADIUS).size()
 		s.contested = a > 0 and b > 0
-		if s.contested:
+		if s.contested or lull > 0.0:
 			continue   # both are there: it is settled by fighting
 		var by := 0 if a > 0 else (enemy if b > 0 else -1)
 		if by < 0 or by == int(s.owner) or (by == 0 and i != ours_next) or (by == enemy and i != theirs_next):
@@ -387,9 +414,11 @@ func _nation() -> Dictionary:
 func _take(i: int, by: int) -> void:
 	var s: Dictionary = sectors[i]
 	var lost := by != 0 and int(s.owner) == 0
+	var loser := int(s.owner)
 	s.owner = by
 	s.progress = 0.0
 	s.by = -1
+	lull = LULL
 	if held(0) == sectors.size():
 		_win("VICTORY", "Your line reached %s: every sector is yours." % w.diplomacy.name_of(enemy))
 	elif held(enemy) == sectors.size():
@@ -399,6 +428,10 @@ func _take(i: int, by: int) -> void:
 		w.hud.notice("Sector %d taken: the line moves forward. $250 found there." % (i + 1), s.at)
 	else:
 		w.hud.notice("%s took sector %d%s" % [w.diplomacy.name_of(enemy), i + 1, " from you: the line falls back." if lost else "."], s.at)
+	if w.game_over == "" and loser >= 0:
+		_send_up(loser, RESERVES if loser == 0 else roundi(RESERVES * strength()))
+		var post := next_for(enemy if loser == 0 else 0)   # the loser's sector nearest the front
+		if post >= 0 and int(sectors[post].owner) == loser and w.unit_allowed(loser, "tank"): w.spawn_unit("tank", _free_spot(sectors[post].at, 8), loser)
 
 ## The enemy goes for its next sector with all it can spare. Returns who went.
 func push() -> Array:
@@ -408,7 +441,7 @@ func push() -> Array:
 	var home := _hq(enemy)
 	var army := _ground(enemy).filter(func(u): return w.ai.available(u) and u.enemy == null and u.get("garrison_building") == null)
 	army.sort_custom(func(a, b): return _flat(a.node.position, home) > _flat(b.node.position, home))
-	army = army.slice(0, maxi(0, army.size() - HOME_GUARD))
+	army = army.slice(0, mini(maxi(0, army.size() - HOME_GUARD), roundi((PUSH_SIZE + PUSH_GROWS * w.game_time / 60.0) * strength())))
 	if army.size() >= 2:
 		w.order_move(army, sectors[goal].at, true)
 	return army
@@ -417,12 +450,17 @@ func push() -> Array:
 func relieve(owner: int) -> void:
 	if w.units.filter(func(u): return not u.dead and int(u.owner) == owner).size() >= RELIEF_CAP:
 		return
+	var squad := 3 + (2 if held(owner) < sectors.size() / 2 else 0)
+	if owner == enemy: squad = roundi(squad * strength())
+	_send_up(owner, squad)
+
+## `squad` soldiers appear at the sector of `owner` nearest the front.
+func _send_up(owner: int, squad: int) -> void:
 	var last := -1
 	for i in range(sectors.size()):
 		if int(sectors[i].owner) == owner and (owner == 0 or last < 0):
 			last = i
 	var at: Vector3 = sectors[last].at if last >= 0 else _hq(owner) + Vector3(14, 0, 14)
-	var squad := 2 + (2 if held(owner) < sectors.size() / 2 else 0)
 	for i in range(squad):
 		w.spawn_unit("rocketSoldier" if i % 3 == 2 and w.unit_allowed(owner, "rocketSoldier") else "soldier", _free_spot(at, i), owner)
 	if owner == 0:
@@ -443,6 +481,7 @@ func detail() -> String:
 			var n := alive().size()
 			return "%d attacker%s left" % [n, "" if n == 1 else "s"]
 		return "They come from the %s" % _from(wave + 1)
+	if lull > 0.0: return "The line is settling: %d s" % ceili(lull)
 	for i in [next_for(0), next_for(enemy)]:
 		if i >= 0:
 			var s: Dictionary = sectors[i]
@@ -608,7 +647,7 @@ func _ring(at: Vector3, radius: float, width: float, tint: Color, share: float) 
 func capture() -> Dictionary:
 	if not active():
 		return {}
-	return {"enemy": enemy, "wave": wave, "countdown": countdown, "fighting": fighting, "push_in": push_in, "relief_in": relief_in,
+	return {"enemy": enemy, "wave": wave, "countdown": countdown, "fighting": fighting, "push_in": push_in, "lull": lull, "relief_in": relief_in,
 		"origins": origins.map(func(o): return [o.x, o.y, o.z]),
 		"sectors": sectors.map(func(s): return {"at": [s.at.x, s.at.y, s.at.z], "side": [s.side.x, s.side.z], "owner": s.owner, "progress": s.progress, "by": s.by})}
 
@@ -621,6 +660,7 @@ func restore(data: Dictionary) -> void:
 	countdown = float(data.get("countdown", PREPARE))
 	fighting = float(data.get("fighting", 0.0))
 	push_in = float(data.get("push_in", PUSH_EVERY))
+	lull = float(data.get("lull", 0.0))
 	relief_in = float(data.get("relief_in", RELIEF_EVERY))
 	origins = data.get("origins", []).map(func(o): return Vector3(o[0], o[1], o[2]))
 	sectors = data.get("sectors", []).map(func(s): return {"at": Vector3(s.at[0], s.at[1], s.at[2]), "side": Vector3(s.side[0], 0, s.side[1]),

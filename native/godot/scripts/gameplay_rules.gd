@@ -70,6 +70,6 @@ static func apply(w: Node) -> void:
 		["bank", "+15% national income; banks add up to +60% together."]]:
 		if w.building_defs.has(entry[0]):
 			w.building_defs[entry[0]].desc = entry[1]
-	w.map.economy.startResources["gas"] = 100.0
+	w.map.economy.startResources["gas"] = 180.0   # (heats the first winter of a young nation; the second is yours to provide for)
 	w.map.economy.baseCap["gas"] = 400.0
 	w.map.trade.price["gas"] = 3.0

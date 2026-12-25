@@ -114,6 +114,18 @@ func run() -> void:
 		ok(is_equal_approx(FP.production_mult(w, 1), row[2]) and is_equal_approx(FP.income_mult(w, 1), row[3]), "%s: for as long as it is in force" % row[0])
 		Policies.lift(w, row[0], 0, 1)
 		ok(FP.production_mult(w, 1) == 1.0 and FP.income_mult(w, 1) == 1.0, "%s: lifted, all of it goes" % row[0])
+	reset("red")
+	FP.use(w, 0, 1)
+	pass_time(91.0)
+	w.power_ready.clear()
+	play_as(2, "netherlands")
+	FP.use(w, 2, 1)
+	ok(Policies.on(w, "netherlands", 2, 1) and not FP.production_blocked(w, 1), "a second nation's export controls find it prepared: no second full stop")
+	pass_time(Policies.HARDENED)
+	for p in ["red", "netherlands"]: Policies.lift(w, p, 0 if p == "red" else 2, 1)
+	w.power_ready.clear()
+	FP.use(w, 0, 1)
+	ok(FP.production_blocked(w, 1), "a quarter of an hour later it is caught again")
 	reset("uk")
 	FP.use(w, 0, 1)
 	pass_time(LONG)
@@ -228,7 +240,7 @@ func run() -> void:
 	for id in range(1, d.n):
 		play_as(id, ["blue", "green", "uk"][id - 1])
 		FP.use(w, id, 0)
-	ok(is_equal_approx(FP.income_mult(w, 0), Policies.FLOOR), "sanctioned by all, half your income remains")
+	ok(is_equal_approx(FP.income_mult(w, 0), Policies.FLOOR), "sanctioned by all, three fifths of your income remain")
 
 	# ---- the world level's own tools
 	reset("japan")

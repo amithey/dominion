@@ -43,6 +43,7 @@ const RECOVERY := 0.03        # back toward its level in peace, per second
 const RALLY := 12.0
 const AGGRESSOR := 6.0        # a democracy that starts a war unprovoked
 const CEASEFIRE_AFTER := 120.0
+const BESIEGED := 50.0        # in Defence and Front line there is no peace to ask for: support does not fall below this
 
 var w: Node
 var support := {}             # owner -> 0..100
@@ -85,7 +86,7 @@ func ai_income_mult(owner: int) -> float:
 func change(owner: int, amount: float) -> void:
 	if not support.has(owner):
 		return
-	support[owner] = clampf(value(owner) + amount, 0.0, 100.0)
+	support[owner] = clampf(value(owner) + amount, BESIEGED if w.get("modes") != null and w.modes.active() else 0.0, 100.0)
 
 func _surveillance(owner: int) -> float:
 	var dr = w.get("directorate")

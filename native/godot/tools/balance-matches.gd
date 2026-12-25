@@ -54,10 +54,18 @@ func next_building() -> String:
 	# The market sells what the mines dig: that is a young nation's income.
 	for key in ["market", "extractor", "barracks", "school", "housing", "bank"]:
 		if mine(key).is_empty() and open.call(key): return key
+	if w.modes.active():   # dug in, and more than one place to train
+		if mine("barracks").size() < 2 and open.call("barracks"): return "barracks"
+		if mine("tankFactory").is_empty() and open.call("tankFactory"): return "tankFactory"
+		if w.modes.style == "defence" and mine("bunker").size() < mini(2 + w.modes.wave / 2, 5) and open.call("bunker"): return "bunker"
 	if eco.rates.get("food", 0.0) < 0.0 and open.call("farm"): return "farm"
 	if eco.pop_used >= eco.pop_cap - 2 and open.call("housing"): return "housing"
 	if eco.civilians > eco.civ_cap * 0.93 and open.call("cottage"): return "cottage"
 	if mine("extractor").size() < 2 + w.research.era * 2 and open.call("extractor"): return "extractor"
+	var learning: float = eco.provided("researchRate")
+	if learning < 0.4 * float(w.towns.halls(0).size()):   # a state that wants the next era pays for its schools
+		for key in ["university", "techPark", "library", "school"]:
+			if open.call(key) and mine(key).size() < w.towns.halls(0).size(): return key
 	for r in w.research.era_requirements(w.research.era + 1):
 		if float(r[1]) >= float(r[2]): continue
 		var want: String = {"Village Centres": "villageCenter", "City Centres": "cityCenter", "Chip Fabs": "chipFab", "Universities": "university"}.get(str(r[0]), "")
@@ -78,7 +86,10 @@ func build() -> void:
 		if res != "money" and w.economy.res.get(res, 0.0) < float(cost[res]) and w.economy.res.money > float(cost.get("money", 0.0)) * 0.6 + 150.0: w.market.buy(res, 25)
 	if not w.economy.can_afford(cost): return
 	var home = w.ai.hq(0)
-	var spot = w.ai.find_spot(me, home, planned) if home != null else null
+	var spot = null
+	for hall in ([home] if home != null else []) + w.towns.halls(0).filter(func(h): return h.built and not is_same(h, home)):   # a full capital: the next town
+		spot = w.ai.find_spot(me, hall, planned)
+		if spot != null: break
 	if spot == null or not w.build_site(planned, spot):
 		if not me.has("no_room"): me.no_room = {}
 		me.no_room[planned] = w.game_time + 90.0
@@ -88,8 +99,14 @@ func build() -> void:
 func trade() -> void:
 	var eco: Node = w.economy
 	for res in w.market.resources():
-		var over: float = eco.res.get(res, 0.0) - {"food": 220.0, "iron": 150.0, "oil": 120.0}.get(res, 80.0)
+		var over: float = eco.res.get(res, 0.0) - {"food": 220.0, "iron": 150.0, "oil": 120.0, "gas": 400.0}.get(res, 80.0)
 		if over >= 25.0: w.market.sell(res, 25)
+	for res in ["iron", "oil", "silicon"]:   # a full purse and empty stores: nothing can be built or crewed
+		if eco.res.money > 1500.0 and eco.res.get(res, 0.0) < 100.0 and res in w.market.resources(): w.market.buy(res, 50)
+	# Gas for the winter, bought through the autumn (540 to 720 of every 720 seconds are winter).
+	var year := fmod(w.game_time, 720.0)
+	var left := 180.0 if year < 540.0 else 720.0 - year
+	if year > 300.0 and eco.res.gas < minf(eco.caps.gas, eco.civilians * 0.006 * left * 1.1) and eco.res.money > 160.0: w.market.buy("gas", 50)
 	for i in range(1, w.diplomacy.n):
 		if w.diplomacy.defeated(i) or w.diplomacy.at_war(0, i): continue
 		var r: float = w.diplomacy.rel(0, i)
@@ -119,6 +136,7 @@ func train() -> void:
 	var men := army().size()
 	var war: bool = not w.diplomacy.enemies_of(0).is_empty()
 	var keep: float = 0.0 if men < (8 if war else 5) else float(w.building_defs.get(planned, {"cost": {}}).cost.get("money", 0.0))
+	if w.modes.active(): keep = minf(keep, 200.0)
 	if eco.pop_used >= eco.pop_cap: return
 	for b in mine():
 		if not b.built or b.queue.size() > 0 or is_same(b, home) or not b.get("supplied", true): continue
@@ -211,7 +229,7 @@ func answer() -> void:
 
 func study() -> void:
 	var r: Node = w.research
-	if r.queue.size() >= 2: return
+	if r.queue.size() >= 3: return
 	var open: Array = r.discoveries.keys().filter(func(k): return not k in r.queue and not r.done(k) and r.blocker(k) == "")
 	open.sort_custom(func(a, b): return r.stage_points(a, 0) < r.stage_points(b, 0))
 	if not open.is_empty(): r.enqueue(open[0])
@@ -256,7 +274,7 @@ func row() -> Dictionary:
 			r.merge({"approval": snappedf(w.politics.approval(id), 0.1), "mood": s.mood.values().map(func(v): return int(v)), "politics_income": snappedf(w.politics.income_mult(id), 0.01),
 				"won": s.won, "fell": s.lost, "plot": int(s.plot), "laws": s.laws.values(), "capital": int(s.capital), "debt": int(s.debt)})
 		if w.standoffs != null: r.merge({"credibility": int(w.standoffs.credibility_of(id)), "influence": int(w.standoffs.influence[id])})
-		if id == 0: r.merge({"rate": snappedf(w.economy.rates.money, 0.01), "food": snappedf(w.economy.rates.food, 0.01), "citizens": int(w.economy.civilians), "happiness": int(w.economy.happiness), "pop": [w.economy.pop_used, w.economy.pop_cap], "res": w.economy.res.duplicate()})
+		if id == 0: r.merge({"rate": snappedf(w.economy.rates.money, 0.01), "food": snappedf(w.economy.rates.food, 0.01), "citizens": int(w.economy.civilians), "happiness": int(w.economy.happiness), "discoveries": w.research.completed_count(), "research": snappedf(w.research.rate, 0.01), "pop": [w.economy.pop_used, w.economy.pop_cap], "res": w.economy.res.duplicate()})
 		out.nations.append(r)
 	if w.modes.active(): out.mode = {"wave": w.modes.wave, "attackers": w.modes.alive().size() if w.modes.style == "defence" else 0, "held": w.modes.held(0), "theirs": w.modes.held(w.modes.enemy)}
 	return out
