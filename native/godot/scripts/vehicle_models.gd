@@ -7,6 +7,7 @@ extends RefCounted
 
 const DIR := "res://assets/art/vehicles/"
 static var _materials := {}
+const Welded := preload("res://scripts/welded.gd")
 
 static func slug(text: String) -> String:
 	var out := ""
@@ -88,6 +89,13 @@ static func _shader_material(w: Node, owner: int, role: String, low := false) ->
 	_materials[id] = m
 	return m
 
+## The one material of a vehicle whose parts were welded on import (welded.gd); the track pads need the shader that moves them.
+static func _whole(w: Node, owner: int, low: bool, tracks: bool) -> Material:
+	var id := "%d:whole:%s:%s" % [owner, low, tracks]
+	if not _materials.has(id):
+		_materials[id] = Welded.unit_material(func(role): return _shader_material(w, owner, role, low), tracks)
+	return _materials[id]
+
 ## The model dressed for nation `owner`, or {} when there is no model file for this unit.
 static func build(w: Node, key: String, owner: int) -> Dictionary:
 	var path := path_for(w, owner, key)
@@ -110,7 +118,8 @@ static func build_file(w: Node, path: String, owner: int) -> Dictionary:
 			continue
 		for s in range(mesh.get_surface_count()):
 			var src: Material = mesh.surface_get_material(s)
-			mi.set_surface_override_material(s, _shader_material(w, owner, src.resource_name if src != null else "paint", low))
+			var role := src.resource_name if src != null else "paint"
+			mi.set_surface_override_material(s, _whole(w, owner, low, str(mi.name).begins_with("Track_")) if role == Welded.NAME else _shader_material(w, owner, role, low))
 	# The collision box is the game's own business; the burnt-out copy stays hidden until the tank is destroyed (world.gd kill()).
 	var box: Node = root.get_node_or_null("Collision_Box")
 	if box != null:
