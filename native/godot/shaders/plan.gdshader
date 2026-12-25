@@ -6,13 +6,21 @@ render_mode unshaded, cull_back, depth_draw_never, shadows_disabled, fog_disable
 uniform vec4 ink : source_color = vec4(0.45, 0.85, 1.0, 1.0);
 uniform float strength = 1.0;
 uniform float cut_y = -10000.0;
+uniform bool by_house = false;
+uniform float house_cut[32];
+#include "res://shaders/house.gdshaderinc"
+varying flat float cut_here;
 
 varying vec3 at;
 
-void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void vertex() {
+	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	int h = by_house ? house_of(COLOR.a) : 0;
+	cut_here = h > 0 ? house_cut[h] : cut_y;
+}
 
 void fragment() {
-	if (at.y < cut_y) discard;
+	if (at.y < cut_here) discard;
 	float rim = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 2.0);
 	float level = abs(fract(at.y) - 0.5) * 2.0;
 	float line = smoothstep(1.0 - clamp(fwidth(at.y) * 3.0, 0.06, 0.6), 1.0, level) * (1.0 - smoothstep(0.25, 0.7, fwidth(at.y)));

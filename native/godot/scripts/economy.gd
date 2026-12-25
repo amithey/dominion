@@ -8,6 +8,8 @@ extends Node
 
 signal changed
 
+const Houses := preload("res://scripts/houses.gd")
+
 const RESOURCES := ["money", "food", "oil", "iron", "silicon", "uranium", "gas"]
 
 var civil: RefCounted
@@ -107,8 +109,8 @@ func standing(key: String) -> int:
 func provided(stat: String) -> float:
 	var total := 0.0
 	for b in world.buildings:
-		if b.owner == 0 and b.built and not b.dead and b.get("supplied", true):
-			total += float(b.def.provides.get(stat, 0.0))
+		if b.owner == 0 and b.built and not b.dead and b.get("supplied", true) and not b.has("holder"):
+			total += float(b.def.provides.get(stat, 0.0)) * (Houses.share(b) if stat == "civCap" else 1.0)
 	return total
 
 ## Income share from buildings, with the ceilings their cards state: banks
@@ -364,7 +366,7 @@ func city_report(s: Dictionary) -> Dictionary:
 	var homes := 0
 	for b in own:
 		var p: Dictionary = b.def.provides
-		capacity += float(p.get("civCap", 0.0))
+		capacity += float(p.get("civCap", 0.0)) * Houses.share(b)
 		if float(p.get("civCap", 0.0)) > 0.0 and not is_same(b, s):
 			homes += 1
 		amenities += float(p.get("happiness", 0.0))
@@ -381,7 +383,7 @@ func city_report(s: Dictionary) -> Dictionary:
 	var all_capacity := float(cfg.baseCivCap)
 	for b in world.buildings:
 		if b.owner == s.owner and b.built and not b.dead:
-			all_capacity += float(b.def.provides.get("civCap", 0.0))
+			all_capacity += float(b.def.provides.get("civCap", 0.0)) * Houses.share(b)
 			total_weight += float(POPULATION_WEIGHTS.get(b.key, 0.0))
 	var people := 0.0
 	if s.owner == 0:

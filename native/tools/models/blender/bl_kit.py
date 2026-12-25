@@ -59,6 +59,7 @@ class Model:
         self.markers = []
         self.role_map = {}      # a role drawn as another (a regional style swaps slate for tile, say)
         self.role_tint = {}     # a colour multiplied into every part of a role
+        self.part = 1.0         # goes into the colours' alpha: which house of a block this belongs to (build_homes.py)
 
     # ------------------------------------------------------------ accumulation
     def _acc(self, role):
@@ -100,7 +101,7 @@ class Model:
         for f in acc.faces[n0:]:
             k = 1.0 + self.rng.uniform(-jitter, jitter) if jitter else 1.0
             for l in f.loops:
-                l[layer] = (tint[0] * k, tint[1] * k, tint[2] * k, 1.0)
+                l[layer] = (tint[0] * k, tint[1] * k, tint[2] * k, self.part)
 
     def add_object(self, role, obj, tint=(1, 1, 1)):
         """A Blender object with modifiers: evaluate them, bring the result in world space, append."""

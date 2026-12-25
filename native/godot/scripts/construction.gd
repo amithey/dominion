@@ -7,11 +7,15 @@ extends Node3D
 ##   the shell    bare concrete rises course by course inside scaffolding that keeps one lift ahead; a crane feeds it
 ##   finishing    the facade is finished from the roof down, the scaffolding struck behind it, the yard cleaned
 ##
+## A block of homes (houses.gd) goes up house by house, round the block: people could move into the first while the last is
+## still being dug.
+##
 ## All of it follows b.progress alone, so workers, rivals' own building, loaded games and test tools need nothing else.
 ## The building's materials belong to this file only while it is unbuilt: finish() hands every one back.
 ## Also here: turning a building as it is placed, the preview of a defence line, and workers mending a damaged building.
 
 const BModels := preload("res://scripts/building_models.gd")
+const Houses := preload("res://scripts/houses.gd")
 const PLAN := Color(0.45, 0.85, 1.0)
 const GOOD := Color(0.16, 0.62, 1.0)      # (light blue: the hexes under it are already green)
 const SWAP := Color(1.0, 0.75, 0.25)
@@ -19,6 +23,8 @@ const BAD := Color(1.0, 0.33, 0.26)
 const DIG_END := 0.30          # share of the work after which the digger leaves
 const SHELL := Vector2(0.08, 0.70)      # the walls rise over this share of the work
 const FINISH := Vector2(0.72, 0.97)     # the facade is finished, roof first, over this one
+const ONE_SHELL := 0.20        # and of a single house of a block: its walls rise over this share of the work,
+const ONE_FINISH := 0.10       # and it is finished over this one
 const LIFT := 2.0              # metres between two decks of scaffolding
 const CELL := 1.5              # metres: the grid the building's outline is measured on
 const SEEN := 330.0            # beyond this distance from the camera a site has no moving parts
@@ -216,6 +222,9 @@ func _level(s: Dictionary, p: float) -> void:
 	if p > FINISH.x:
 		finish_line = base + lerpf(shape.peak + 1.0, -1.5, clampf(inverse_lerp(FINISH.x, FINISH.y, p), 0.0, 1.0))
 	s.cut = cut
+	var houses: Array = shape.get("houses", [])
+	if houses.size() > 1:
+		_level_houses(s, p, base, houses)
 	for m in s.mats.values():
 		m.set_shader_parameter("cut_y", cut)
 		m.set_shader_parameter("finish_y", finish_line)
@@ -239,12 +248,50 @@ func _level(s: Dictionary, p: float) -> void:
 	if kit.yard != null: kit.yard.visible = p > 0.015 and p < 0.94
 	if kit.digger != null: kit.digger.visible = p > 0.0 and p < DIG_END + 0.05
 
+## Each house of a block has its own turn: they are begun one after another round the block.
+func _level_houses(s: Dictionary, p: float, base: float, houses: Array) -> void:
+	var b: Dictionary = s.b
+	if not s.has("turns"):
+		var first := fposmod(b.root.position.x * 0.31 + b.root.position.z * 0.17, TAU)
+		var ring := houses.duplicate()
+		ring.sort_custom(func(x, y): return fposmod(atan2(x.at.x, x.at.z) - first, TAU) < fposmod(atan2(y.at.x, y.at.z) - first, TAU))
+		s.turns = ring
+	var cuts := PackedFloat32Array()
+	var finishes := PackedFloat32Array()
+	var lifts := PackedFloat32Array()
+	for row in [cuts, finishes, lifts]: row.resize(Houses.COUNT)
+	var last := FINISH.y - ONE_SHELL - ONE_FINISH
+	s.cut = -10000.0
+	for i in range(s.turns.size()):
+		var h: Dictionary = s.turns[i]
+		var tall: float = float(h.h) * b.model.scale.y + 1.4
+		var start := lerpf(SHELL.x, last, float(i) / float(s.turns.size() - 1))
+		var up := clampf((p - start) / ONE_SHELL, 0.0, 1.0)
+		var made := clampf((p - start - ONE_SHELL) / ONE_FINISH, 0.0, 1.0)
+		cuts[h.id] = base + 0.25 + tall * up if up > 0.0 else -10000.0
+		if up >= 1.0: cuts[h.id] = 10000.0
+		finishes[h.id] = base + lerpf(tall + 0.5, -1.5, made) if made > 0.0 else 10000.0
+		lifts[h.id] = -10000.0
+		if p > start and made < 1.0:
+			lifts[h.id] = base + minf(floorf(tall * up / LIFT + 1.6) * LIFT + 0.6, tall + 1.5 if made <= 0.0 else lerpf(tall + 1.0, 0.0, made))
+		if up > 0.0 and up < 1.0: s.cut = maxf(s.cut, cuts[h.id])
+	for m in s.mats.values():
+		m.set_shader_parameter("by_house", true)
+		m.set_shader_parameter("house_cut", cuts)
+		m.set_shader_parameter("house_finish", finishes)
+	if s.kit != null:
+		s.kit.ink.set_shader_parameter("by_house", true)
+		s.kit.ink.set_shader_parameter("house_cut", cuts)
+		if s.kit.scaffold != null:
+			s.kit.scaffold.material_override.set_shader_parameter("by_house", true)
+			s.kit.scaffold.material_override.set_shader_parameter("house_cut", lifts)
+
 # ---------------------------------------------------------------- the outline of a building
 
 func _shape(b: Dictionary) -> Dictionary:
 	if b.has("_outline"):
 		return b._outline
-	var id := "%s:%d:%s" % [b.key, int(b.owner), b.get("block", false)]
+	var id := "%s:%d:%s:%s" % [b.key, int(b.owner), b.get("block", false), preload("res://scripts/districts.gd").second_block(str(b.key), b.root.position)]
 	if not _shape_cache.has(id):
 		_shape_cache[id] = outline_of(b.model, str(b.key))
 	b._outline = _shape_cache[id]
@@ -296,18 +343,18 @@ func outline_of(model: Node3D, _key := "") -> Dictionary:
 	heights.sort()
 	if not heights.is_empty(): top = heights[int((heights.size() - 1) * 0.94)]
 	if top < 1.0: top = minf(peak, 6.0)
-	return {"cells": cells, "top": top, "peak": maxf(peak, top)}
+	var houses := Houses.read(model, model)
+	return {"cells": cells, "top": top, "peak": maxf(peak, top), "houses": houses}
 
 ## Tube scaffolding round an outline: standards, ledgers, plank decks every LIFT, braces, a guard rail and netting on some
 ## bays. One vertex-coloured mesh; the shader shows it up to the lift the work has reached.
 ## `sparse` leaves gaps, for a building that is only being mended.
 func scaffold_mesh(shape: Dictionary, sparse := false) -> ArrayMesh:
+	var houses: Array = shape.get("houses", [])
+	if houses.size() > 1:
+		return houses_scaffold(houses, sparse)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var tube := Color(0.74, 0.75, 0.74)
-	var clamp_tint := Color(0.86, 0.62, 0.22)
-	var out := 0.42
-	var wide := 0.85
 	var bays := 0
 	var cells: Dictionary = shape.cells
 	var large := _large_blocks(cells)
@@ -322,25 +369,52 @@ func scaffold_mesh(shape: Dictionary, sparse := false) -> ArrayMesh:
 			var n := Vector3(d.x, 0, d.y)
 			var along := Vector3(-n.z, 0, n.x)
 			var middle := Vector3((k.x + 0.5) * CELL, 0, (k.y + 0.5) * CELL) + n * CELL * 0.5
-			var a := middle - along * CELL * 0.5
-			var c := middle + along * CELL * 0.5
-			var lifts := ceili(height / LIFT)
-			var tall := lifts * LIFT + 1.0
-			for p in [a, c]:
-				_bar(st, p + n * (out + wide), p + n * (out + wide) + Vector3.UP * tall, 0.045, tube)
-				_bar(st, p + n * out, p + n * out + Vector3.UP * (tall - 1.0), 0.04, tube)
-			for l in range(1, lifts + 1):
-				var y := Vector3.UP * l * LIFT
-				_bar(st, a + n * (out + wide) + y, c + n * (out + wide) + y, 0.035, tube)
-				_bar(st, a + n * (out + wide) + y + Vector3.UP * 0.95, c + n * (out + wide) + y + Vector3.UP * 0.95, 0.03, clamp_tint)
-				_bar(st, a + n * out + y, a + n * (out + wide) + y, 0.035, tube)
-				var wood := Color(0.80, 0.68, 0.50).darkened(fmod(absf(k.x * 3.7 + k.y * 1.9 + l), 1.0) * 0.28)
-				_slab(st, middle + n * (out + wide * 0.5) + y + Vector3.UP * 0.05, along * CELL * 0.5, n * wide * 0.46, 0.05, wood)
-				if posmod(k.x + k.y + l, 3) == 0:
-					_bar(st, a + n * (out + wide) + y - Vector3.UP * LIFT, c + n * (out + wide) + y, 0.03, tube)
-				if posmod(k.x * 5 + k.y * 3 + l * 7, 13) < 2:   # debris netting
-					_slab(st, middle + n * (out + wide + 0.05) + y - Vector3.UP * LIFT * 0.5, along * CELL * 0.49, Vector3.UP * LIFT * 0.48, 0.02, Color(0.36, 0.60, 0.52))
+			_bay(st, middle, along, n, CELL, height, k)
 	return st.commit() if bays > 0 else null
+
+## The same along the street and yard fronts of a block's houses, each in its own (its alpha says whose it is:
+## shaders/house.gdshaderinc).
+func houses_scaffold(houses: Array, sparse := false) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bays := 0
+	for h in houses:
+		if float(h.h) < 2.4 or (sparse and posmod(int(h.id), 3) != 0): continue
+		var count := maxi(1, roundi(float(h.w) / 1.7))
+		var wide: float = float(h.w) / count
+		for side in [1.0, -1.0]:
+			var n := Vector3(0, 0, side).rotated(Vector3.UP, float(h.yaw))
+			var along := Vector3(-n.z, 0, n.x)
+			for i in range(count):
+				bays += 1
+				_bay(st, Vector3(h.at.x, 0, h.at.z) + n * float(h.d) * 0.5 + along * (i + 0.5 - count * 0.5) * wide, along, n, wide, float(h.h), Vector2i(int(h.id) * 3 + i, int(side)), 1.0 - int(h.id) * 8.0 / 255.0)
+	return st.commit() if bays > 0 else null
+
+## One bay of scaffolding, `width` along the wall from `middle`, `n` out of it.
+func _bay(st: SurfaceTool, middle: Vector3, along: Vector3, n: Vector3, width: float, height: float, k: Vector2i, whose := 1.0) -> void:
+	var tube := Color(0.74, 0.75, 0.74, whose)
+	var clamp_tint := Color(0.86, 0.62, 0.22, whose)
+	var out := 0.42
+	var wide := 0.85
+	var a := middle - along * width * 0.5
+	var c := middle + along * width * 0.5
+	var lifts := ceili(height / LIFT)
+	var tall := lifts * LIFT + 1.0
+	for p in [a, c]:
+		_bar(st, p + n * (out + wide), p + n * (out + wide) + Vector3.UP * tall, 0.045, tube)
+		_bar(st, p + n * out, p + n * out + Vector3.UP * (tall - 1.0), 0.04, tube)
+	for l in range(1, lifts + 1):
+		var y := Vector3.UP * l * LIFT
+		_bar(st, a + n * (out + wide) + y, c + n * (out + wide) + y, 0.035, tube)
+		_bar(st, a + n * (out + wide) + y + Vector3.UP * 0.95, c + n * (out + wide) + y + Vector3.UP * 0.95, 0.03, clamp_tint)
+		_bar(st, a + n * out + y, a + n * (out + wide) + y, 0.035, tube)
+		var wood := Color(0.80, 0.68, 0.50).darkened(fmod(absf(k.x * 3.7 + k.y * 1.9 + l), 1.0) * 0.28)
+		wood.a = whose
+		_slab(st, middle + n * (out + wide * 0.5) + y + Vector3.UP * 0.05, along * width * 0.5, n * wide * 0.46, 0.05, wood)
+		if posmod(k.x + k.y + l, 3) == 0:
+			_bar(st, a + n * (out + wide) + y - Vector3.UP * LIFT, c + n * (out + wide) + y, 0.03, tube)
+		if posmod(k.x * 5 + k.y * 3 + l * 7, 13) < 2:   # debris netting
+			_slab(st, middle + n * (out + wide + 0.05) + y - Vector3.UP * LIFT * 0.5, along * width * 0.49, Vector3.UP * LIFT * 0.48, 0.02, Color(0.36, 0.60, 0.52, whose))
 
 ## The cells that belong to a block of at least 40% the size of the largest one.
 func _large_blocks(cells: Dictionary) -> Dictionary:
@@ -926,6 +1000,20 @@ func _next_damaged(u: Dictionary):
 			best_d = d
 			best = b
 	return best
+
+## Scaffolding round one house of a block that is being raised again (houses.gd), and how high it has been put up.
+func house_scaffold(b: Dictionary, id: int) -> Node3D:
+	var mesh := houses_scaffold(_shape(b).get("houses", []).filter(func(h): return int(h.id) == id))
+	if mesh == null: return null
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = _pole_material.duplicate()
+	node.rotation.y = b.model.rotation.y
+	b.root.add_child(node)
+	return node
+
+func raise_scaffold(node: MeshInstance3D, b: Dictionary, level: float) -> void:
+	node.material_override.set_shader_parameter("cut_y", b.root.global_position.y + floorf(level / LIFT + 1.6) * LIFT + 0.6)
 
 func _repair_scaffold(b: Dictionary) -> Node3D:
 	var node := MeshInstance3D.new()

@@ -160,6 +160,7 @@ $tests = @(
     @('settings are saved and restored', @('--script', 'res://tools/settings-check.gd'), 'SETTINGS_TEST PASS', 180),
     @('edge, coastal and hemmed-in sites get built; shipyard counts for research', @('--script', 'res://tools/edge-build-check.gd'), 'EDGE_BUILD PASS', 400),
     @('town streets: joined between blocks, furnished, kept by units, nothing rolled on the war''s dice', @('--script', 'res://tools/town-streets-check.gd'), 'TOWN_STREETS PASS', 400),
+    @('town in war: houses fall, rise and are mended one by one, blocks change hands', @('--script', 'res://tools/town-war-check.gd'), 'TOWN_WAR PASS', 400),
     @('towns: land from residents, city accounts, roads between town halls, overland trade', @('--script', 'res://tools/towns-check.gd'), 'TOWNS_TEST PASS', 400),
     @('borders, passage and operational zones', @('--', '--border-test'), 'BORDER_TEST PASS', 400),
     @('clearing trees and resources for a building', @('--', '--site-test'), 'SITE_TEST PASS', 200),

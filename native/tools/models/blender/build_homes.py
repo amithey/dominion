@@ -14,6 +14,10 @@ yards and gardens behind them.   blender -b -P build_homes.py -- <out.glb> <vari
 Every wall has its windows: the player looks at a town from all sides. Trees and parked cars are not modelled here: empty nodes
 (Tree_n, Car_n) say where they stand, and the game puts its own there (scripts/town.gd). One window in four has the role
 glow_window: glass by day, lit at night. The block's street front is FRONT metres from its centre; districts.gd draws it at 0.76.
+
+Every house is a house of its own: the alpha of its vertex colours says which one (1 - 8k / 255 for the k-th, 1 for the ground
+they share), and an empty node House_k_height_width_depth_facing (centimetres, degrees) stands at its foot. By them the game lets
+the houses of a block fall, rise and be mended one at a time (scripts/houses.gd).
 """
 import math
 import os
@@ -37,17 +41,17 @@ FRONT = 9.6
 T30 = math.tan(math.radians(30))
 WH = (0.92, 0.91, 0.87)
 PALETTES = {
-    "euro": ["e8dcc0", "e2cba6", "d6b294", "efe6d4", "ccd0bc", "d8c0b0", "c69e80", "dcddd6"],
+    "euro": ["e8dcc0", "e4c89c", "d8ae94", "f2ecdf", "c0cab4", "dcbcae", "c8a48c", "c0cacf", "e8dba0", "b8806e", "d8d4c8"],
     "med": ["f4ecdc", "f0dcb4", "e8c08a", "f3e6cf", "e2a87c", "f6f0e4"],                    # whitewash, lime and terracotta
-    "asia": ["f0ece0", "e4dccb", "eee8dc", "d8d0c0", "e8dcc4", "dcd8d0"],                   # pale plaster between dark timber
+    "asia": ["f0ece0", "dccdb0", "eee8dc", "c8c4b8", "e4cfa8", "b8a48c", "d8dcd8"],                   # pale plaster between dark timber
     "arab": ["e6d0a2", "dabf8c", "e2ca98", "cfae7c", "ead8ae", "d3bb8f"],                   # sand and ochre
-    "us": ["e8e4d8", "b9cbd6", "e2cfb4", "bccbb2", "d8b4a8", "f0eee4"],                     # painted siding
-    "india": ["e8b0bc", "ecd07c", "92c4c4", "e8a678", "c2d08c", "f0e4cc"],                  # bright limewash
+    "us": ["e8e4d8", "a9c0ce", "e2cfa4", "a9bd9c", "cf9c8c", "f0eee4", "8c9aa4", "d8c06c"],                     # painted siding
+    "india": ["e8a4b4", "ecca64", "7cbcc0", "e8986a", "b4ca7c", "f0e4cc", "a8a0d0"],                  # bright limewash
     "africa": ["c8845a", "d49a68", "b87850", "dcb078", "e4d0ac", "d8a070"],                 # rammed earth
 }
 WALLS = [hexc(c) for c in PALETTES[STYLE]]
 ROOF = {"euro": "roof_tile", "med": "roof_tile", "asia": "roof_slate", "arab": "plaster", "us": "roof_slate", "india": "plaster", "africa": "wood"}[STYLE]
-ROOF_TINTS = {"euro": [(1.0, 0.95, 0.9), (0.86, 0.72, 0.66), (0.74, 0.62, 0.58)], "med": [(1.0, 0.98, 0.92), (0.95, 0.84, 0.74)], "asia": [(0.8, 0.84, 0.9), (0.62, 0.68, 0.74)],
+ROOF_TINTS = {"euro": [(1.0, 0.95, 0.9), (0.86, 0.72, 0.66), (0.66, 0.54, 0.5), (1.04, 0.84, 0.7)], "med": [(1.0, 0.98, 0.92), (0.95, 0.84, 0.74)], "asia": [(0.8, 0.84, 0.9), (0.62, 0.68, 0.74)],
               "us": [(0.95, 0.9, 0.86), (0.7, 0.68, 0.7), (0.6, 0.72, 0.66)], "africa": [(0.9, 0.8, 0.6)]}.get(STYLE, [(1, 1, 1)])
 SHUTTER = {"euro": (0.30, 0.42, 0.32), "med": (0.16, 0.34, 0.5), "asia": (0.3, 0.2, 0.15), "arab": (0.35, 0.25, 0.18), "us": (0.16, 0.2, 0.24), "india": (0.1, 0.38, 0.42), "africa": (0.3, 0.2, 0.14)}[STYLE]
 FLAT = STYLE in ("arab", "india")
@@ -76,7 +80,65 @@ def quads(role, faces, tint=(1, 1, 1)):
         face = acc.faces.new(vs)
         face.normal_update()
         for l in face.loops:
-            l[layer] = (tint[0], tint[1], tint[2], 1.0)
+            l[layer] = (tint[0], tint[1], tint[2], m.part)
+
+
+HOUSES = []
+
+
+class dwelling:
+    """`with dwelling(x, z, w, d, h):` what is drawn inside is one house, `w` wide and `d` deep about (x, z), its front on +z.
+    (A house inside a house is part of it.)"""
+
+    def __init__(self, x, z, w, d, h):
+        self.size = (x, z, w, d, h)
+
+    def __enter__(self):
+        self.outer = m.part
+        if self.outer < 1.0:
+            return
+        x, z, w, d, h = self.size
+        k = len(HOUSES) + 1
+        assert k < 32, "too many houses in a block"
+        a, b = P(x, 0, z), P(x, 0, z + 1)
+        for f in reversed(m.stack):
+            a, b = f @ a, f @ b
+        facing = round(math.degrees(math.atan2(b.x - a.x, -(b.y - a.y)))) % 360
+        HOUSES.append(k)
+        m.markers.append(("House_%d_%d_%d_%d_%d" % (k, round(h * 100), round(w * 100), round(d * 100), facing), Vector((a.x, a.y, 0.0))))
+        m.part = 1.0 - k * 8.0 / 255.0
+        manner()
+
+    def __exit__(self, *a):
+        m.part = self.outer
+
+
+LOOK = {}
+_last = []
+
+
+def pick(row):
+    """One of a row, not one of the last two: neighbours are not twins."""
+    left = [c for c in row if c not in _last] or row
+    c = rng.choice(left)
+    _last.append(c)
+    del _last[:-2]
+    return c
+
+
+def manner():
+    """The hand of the man who built this house: what its windows, its walls and its edges are like."""
+    LOOK.clear()
+    LOOK["head"] = rng.choice({"euro": ["flat", "hood", "hood", "arch", "flat"], "med": ["flat", "arch", "flat"], "arab": ["arch", "arch", "flat"], "us": ["flat", "hood", "flat"],
+                               "india": ["arch", "hood", "flat"], "asia": ["flat"], "africa": ["flat", "flat", "arch"]}[STYLE])
+    LOOK["trim"] = rng.choice([WH, WH, (0.80, 0.74, 0.64), (0.62, 0.60, 0.57)] if STYLE != "india" else [WH, hexc("3f7f8c"), hexc("b8583c")])
+    LOOK["shutter"] = tuple(c * rng.uniform(0.7, 1.3) for c in rng.choice([SHUTTER, SHUTTER, (0.34, 0.12, 0.10), (0.18, 0.24, 0.34), (0.55, 0.52, 0.46)]))
+    LOOK["tall"] = rng.uniform(0.92, 1.14)
+    LOOK["boxes"] = 0.4 if STYLE in ("euro", "med", "us") and rng.random() < 0.5 else 0.0
+    LOOK["ac"] = {"euro": 0.0, "med": 0.10, "asia": 0.16, "arab": 0.20, "us": 0.06, "india": 0.16, "africa": 0.05}[STYLE]
+    LOOK["quoins"] = STYLE in ("euro", "med", "us") and rng.random() < 0.3
+    LOOK["timber"] = STYLE == "euro" and rng.random() < 0.24
+    LOOK["base"] = rng.choice([None, "stone", "tone", "tone"])
 
 
 def panel(role, x0, y0, x1, y1, z, tint=(1, 1, 1)):
@@ -97,10 +159,21 @@ def slab(role, lo, hi, tint=(1, 1, 1), back=False, top=True, bottom=False):
 
 
 def win(x, y, z=0.0, w=0.8, h=1.25, shutters=False, balcony=False):
-    """A window on a wall facing +z."""
-    slab("wall_concrete", (x - w / 2 - 0.08, y - 0.08, z), (x + w / 2 + 0.08, y + h + 0.1, z + 0.05), WH)
+    """A window on a wall facing +z, in the manner of the house."""
+    trim, head = LOOK.get("trim", WH), LOOK.get("head", "flat")
+    h *= LOOK.get("tall", 1.0)
     lit = rng.random() < 0.26
-    panel("glow_window" if lit else GLASS, x - w / 2, y, x + w / 2, y + h, z + 0.056, (1, 1, 1) if lit else DARK_GLASS)
+    pane, tone = ("glow_window" if lit else GLASS), ((1, 1, 1) if lit else DARK_GLASS)
+    if head == "arch" and not shutters:
+        r, y1 = w / 2, y + h - w / 2
+        bow = lambda q, zz: [(x + math.cos(a) * q, y1 + math.sin(a) * q, zz) for a in [math.pi * k / 6 for k in range(7)]]
+        quads("wall_concrete", [[(x - r - 0.1, y - 0.08, z + 0.05), (x + r + 0.1, y - 0.08, z + 0.05)] + bow(r + 0.1, z + 0.05)], trim)
+        quads(pane, [[(x - r, y, z + 0.056), (x + r, y, z + 0.056)] + bow(r, z + 0.056)], tone)
+    else:
+        slab("wall_concrete", (x - w / 2 - 0.08, y - 0.08, z), (x + w / 2 + 0.08, y + h + 0.1, z + 0.05), trim)
+        panel(pane, x - w / 2, y, x + w / 2, y + h, z + 0.056, tone)
+        if head == "hood":
+            slab("wall_concrete", (x - w / 2 - 0.2, y + h + 0.12, z), (x + w / 2 + 0.2, y + h + 0.24, z + 0.17), trim, bottom=True)
     panel("wall_concrete", x - 0.03, y, x + 0.03, y + h, z + 0.066, WH)
     panel("wall_concrete", x - w / 2, y + h * 0.62, x + w / 2, y + h * 0.62 + 0.05, z + 0.064, WH)
     if balcony:
@@ -112,12 +185,26 @@ def win(x, y, z=0.0, w=0.8, h=1.25, shutters=False, balcony=False):
                 xx = x - w / 2 - 0.33 + k * (w + 0.66) / 5
                 slab("steel_dark", (xx - 0.02, y - 0.22, z + 0.88), (xx + 0.02, y + 0.55, z + 0.92), back=True, top=False)
             slab("steel_dark", (x - w / 2 - 0.35, y + 0.55, z + 0.86), (x + w / 2 + 0.35, y + 0.61, z + 0.94), back=True)
-    elif shutters:
+        what = rng.random()
+        if what < 0.3:                                                                     # washing over the rail
+            for k in range(2):
+                a = x - w / 2 - 0.2 + k * 0.6
+                panel("paint", a, y - 0.1, a + 0.45, y + 0.6, z + 0.97, hexc(rng.choice(["f0eee4", "a8483c", "3a688c", "d8b048", "e8e4dc"])))
+        elif what < 0.55:
+            slab("leaf", (x - w / 2 - 0.3, y - 0.2, z + 0.55), (x - w / 2 + 0.1, y + 0.45, z + 0.84), hexc("5a8a46"))
+        return
+    if shutters:
         for sx in (-1, 1):
             c = x + sx * (w / 2 + 0.27)
-            slab("wood", (c - 0.17, y - 0.04, z), (c + 0.17, y + h + 0.04, z + 0.07), SHUTTER, top=False)
-    else:
-        slab("wall_concrete", (x - w / 2 - 0.14, y - 0.16, z), (x + w / 2 + 0.14, y - 0.06, z + 0.16), WH)
+            slab("wood", (c - 0.17, y - 0.04, z), (c + 0.17, y + h + 0.04, z + 0.07), LOOK.get("shutter", SHUTTER), top=False)
+    elif head != "arch":
+        slab("wall_concrete", (x - w / 2 - 0.14, y - 0.16, z), (x + w / 2 + 0.14, y - 0.06, z + 0.16), trim)
+    if y > 1.6 and rng.random() < LOOK.get("boxes", 0.0):                                   # flowers on the sill
+        slab("wood", (x - w / 2, y - 0.24, z + 0.02), (x + w / 2, y - 0.02, z + 0.26), (0.36, 0.24, 0.18), bottom=True)
+        slab("leaf", (x - w / 2 + 0.03, y - 0.04, z + 0.04), (x + w / 2 - 0.03, y + 0.14, z + 0.3), hexc(rng.choice(["5a8a46", "c8485a", "d8a040", "b05a90"])))
+    elif rng.random() < LOOK.get("ac", 0.0):
+        slab("metal", (x - 0.36, y - 0.66, z + 0.02), (x + 0.36, y - 0.18, z + 0.34), (1.0, 1.0, 0.98), bottom=True)
+        panel("dark", x - 0.26, y - 0.6, x + 0.12, y - 0.24, z + 0.345, (1.6, 1.6, 1.6))
 
 
 def door(x, z=0.0, w=0.95, h=2.05, tint=None):
@@ -144,6 +231,23 @@ def shop(x0, x1, z=0.0, h=2.5):
             t = paint if k % 2 == 0 else WH
             quads("paint", [[(a, h - 0.42, z + 1.05), (b, h - 0.42, z + 1.05), (b, h + 0.02, z + 0.08), (a, h + 0.02, z + 0.08)],
                             [(b, h - 0.42, z + 1.05), (a, h - 0.42, z + 1.05), (a, h + 0.02, z + 0.08), (b, h + 0.02, z + 0.08)]], t)
+    side = rng.choice((-1, 1))
+    xx = x1 - 0.25 if side > 0 else x0 + 0.25
+    slab("paint", (xx - 0.04, h + 0.6, z + 0.1), (xx + 0.04, h + 1.3, z + 0.85), rng.choice(AWNINGS), back=True, bottom=True)      # a sign across the pavement
+    what = rng.random()
+    if what < 0.38 and x1 - x0 > 2.0:                                                       # tables on the pavement
+        for k in range(2 if x1 - x0 > 3.2 else 1):
+            cx = x0 + 0.8 + k * 1.7
+            m.cyl("metal", (cx, 0.1, z + 0.95), 0.28, 0.72, 7, tint=WH)
+            for sx in (-0.5, 0.5):
+                slab("wood", (cx + sx - 0.14, 0.1, z + 0.8), (cx + sx + 0.14, 0.52, z + 1.1), (0.4, 0.28, 0.2), back=True)
+            m.cyl("paint", (cx, 2.0, z + 0.95), 0.66, 0.36, 8, r2=0.05, tint=paint)
+            m.pipe("steel_dark", (cx, 0.7, z + 0.95), (cx, 2.1, z + 0.95), 0.03, 4)
+    elif what < 0.68 and x1 - x0 > 2.0:                                                     # crates of fruit
+        for k in range(3):
+            cx = x0 + 0.55 + k * 0.62
+            slab("wood", (cx - 0.27, 0.1, z + 0.3), (cx + 0.27, 0.62, z + 0.8), (0.62, 0.48, 0.32))
+            slab("leaf", (cx - 0.23, 0.6, z + 0.34), (cx + 0.23, 0.7, z + 0.76), hexc(rng.choice(["d86a28", "c83a2c", "7aa840", "e0b83c"])))
 
 
 def chimney(x, y, z, h=1.4):
@@ -175,13 +279,72 @@ def park(x, z, yaw=0.0):
 
 
 # ------------------------------------------------------------------ walls and roofs
-def facade(length, floors, flh=FLH, ground="door", base=0.0, w=0.8, h=1.25, balconies=0.0, shutters=None, pitch=1.55, wall=None):
-    """The openings of one wall, `length` wide about x = 0 on the plane z = 0, and its string courses."""
+def bay(x, floors, flh, base, role, wall):
+    """A bay hung on the wall above the street: of the wall's own stuff, or in the south and east a latticed wooden one."""
+    y0, y1 = base + 0.12 + flh + 0.12, base + 0.12 + floors * flh - 0.15
+    lattice = STYLE in ("arab", "asia", "india")
+    if lattice:
+        role, wall = "wood", {"arab": (0.42, 0.27, 0.18), "asia": (0.30, 0.19, 0.13), "india": (0.30, 0.50, 0.50)}[STYLE]
+    slab(role, (x - 0.72, y0, 0.0), (x + 0.72, y1, 0.6), wall, bottom=True)
+    slab("wall_concrete", (x - 0.8, y0 - 0.12, 0.0), (x + 0.8, y0 + 0.02, 0.68), LOOK.get("trim", WH), bottom=True)
+    m.hull("copper" if not lattice else "wood", [(x - 0.84, y1, 0.0), (x + 0.84, y1, 0.0), (x - 0.84, y1, 0.74), (x + 0.84, y1, 0.74), (x - 0.5, y1 + 0.5, 0.0), (x + 0.5, y1 + 0.5, 0.0)], tint=(1, 1, 1) if not lattice else wall)
+    for fl in range(1, floors):
+        y = base + 0.12 + fl * flh + 0.8
+        win(x, y, 0.6, 0.95, 1.2)
+        if lattice:
+            for k in range(5):
+                slab("wood", (x - 0.5 + k * 0.25 - 0.025, y - 0.1, 0.62), (x - 0.5 + k * 0.25 + 0.025, y + 1.3, 0.7), tuple(c * 0.8 for c in wall), top=False)
+        for s_ in (-1, 1):
+            with m.frame((x + s_ * 0.72, 0, 0.3), yaw=s_ * math.pi / 2):
+                panel(GLASS, -0.2, y, 0.2, y + 1.15, 0.01, DARK_GLASS)
+
+
+def timbering(length, floors, flh, base, n):
+    """The oak frame of an old house, shown between its plaster."""
+    oak = (0.24, 0.16, 0.11)
+    top = base + 0.12 + floors * flh + 0.2
+    for fl in range(1, floors + 1):
+        y = base + 0.12 + fl * flh
+        slab("wood", (-length / 2, y - 0.13, 0.0), (length / 2, y + 0.13, 0.05), oak, bottom=True)
+        if fl < floors:
+            slab("wood", (-length / 2, y + 0.62, 0.0), (length / 2, y + 0.72, 0.04), oak, bottom=True)
+    y0 = base + 0.12 + flh
+    for i in range(n + 1):
+        x = max(-length / 2 + 0.09, min(length / 2 - 0.09, -length / 2 + i * length / n))
+        slab("wood", (x - 0.09, y0, 0.0), (x + 0.09, top, 0.05), oak, top=False)
+    for fl in range(1, floors):
+        y = base + 0.12 + fl * flh + 0.1
+        for s_ in (-1, 1):
+            a, b = s_ * (length / 2 - 0.05), s_ * (length / 2 - length / n * 0.42)
+            f = [(a, y + 0.02, 0.045), (a - s_ * 0.16, y + 0.02, 0.045), (b, y + flh - 0.25, 0.045), (b + s_ * 0.16, y + flh - 0.25, 0.045)]
+            quads("wood", [f if s_ < 0 else f[::-1]], oak)
+
+
+def facade(length, floors, flh=FLH, ground="door", base=0.0, w=0.8, h=1.25, balconies=0.0, shutters=None, pitch=1.55, wall=None, front=False, role="plaster"):
+    """The openings of one wall, `length` wide about x = 0 on the plane z = 0, and its string courses. `front`: the show side."""
     n = max(1, int(length / pitch))
     shutters = SHUTTERED if shutters is None else shutters
-    shutters = shutters and length / n > w + 0.72
+    shutters = shutters and length / n > w + 0.72 and LOOK.get("head") != "arch"
     way = rng.randrange(n)
     col = rng.randrange(n) if rng.random() < balconies else -1
+    top = base + 0.12 + floors * flh + 0.2
+    hung = -1
+    if front and wall is not None:
+        dark = tuple(c * 0.78 for c in wall)
+        if LOOK.get("base") and ground != "shop" and floors > 1:
+            slab(STONE if LOOK["base"] == "stone" else role, (-length / 2, 0.1, 0.0), (length / 2, base + 0.12 + flh, 0.03), (0.86, 0.84, 0.8) if LOOK["base"] == "stone" else dark)
+        if LOOK.get("timber") and floors > 1 and role == "plaster":
+            shutters = False
+            timbering(length, floors, flh, base, n)
+        elif LOOK.get("quoins"):
+            for k in range(int(top / 0.5)):
+                q = 0.34 if k % 2 else 0.22
+                for a, b in ((-length / 2, -length / 2 + q), (length / 2 - q, length / 2)):
+                    slab(STONE, (a, 0.15 + k * 0.5, 0.0), (b, 0.56 + k * 0.5, 0.045), (0.9, 0.88, 0.84), bottom=True)
+        if floors > 1 and n > 1 and balconies < 1.0 and rng.random() < {"euro": 0.3, "us": 0.4, "arab": 0.55, "india": 0.35, "asia": 0.3}.get(STYLE, 0.12):
+            hung = rng.randrange(n)
+            bay(-length / 2 + (hung + 0.5) * length / n, floors, flh, base, role, wall)
+        slab("steel_dark", (length / 2 - 0.13, 0.1, 0.0), (length / 2 - 0.03, top, 0.12), (0.8, 0.8, 0.78), top=False)          # the rainwater
     for fl in range(floors):
         y = base + 0.12 + fl * flh + 0.85
         if fl == 0 and ground == "shop":
@@ -189,6 +352,8 @@ def facade(length, floors, flh=FLH, ground="door", base=0.0, w=0.8, h=1.25, balc
             continue
         for i in range(n):
             x = -length / 2 + (i + 0.5) * length / n
+            if fl > 0 and i == hung:
+                continue
             if fl == 0 and ground == "door" and i == way:
                 door(x)
             elif fl == 0 and ground == "blank":
@@ -217,8 +382,46 @@ def roof_gable(x0, x1, z0, z1, y, rise, role, tint, wall_role, wall_tint, over=0
                       (a, y - over * k + 0.18, e), (b, y - over * k + 0.18, e), (a, y + rise + 0.2, zm), (b, y + rise + 0.2, zm)], tint=tint)
 
 
+def dish(x, y, z, yaw=0.6):
+    """A satellite dish on its foot."""
+    with m.frame((x, y, z), yaw=yaw):
+        m.pipe("steel_dark", (0, -0.2, -0.05), (0, 0.35, -0.05), 0.03, 4)
+        ring = [(math.cos(math.tau * k / 8) * 0.34, 0.45 + math.sin(math.tau * k / 8) * 0.34, -0.12 * math.sin(math.tau * k / 8)) for k in range(8)]
+        quads("metal", [ring, ring[::-1]], WH)
+
+
+def aerial(x, y, z):
+    m.pipe("steel_dark", (x, y - 0.3, z), (x, y + 1.3, z), 0.025, 4)
+    for k, w in enumerate((0.5, 0.36, 0.24)):
+        slab("steel_dark", (x - w, y + 0.8 + k * 0.2, z - 0.015), (x + w, y + 0.83 + k * 0.2, z + 0.015), back=True)
+
+
+def terrace(x, z, y):
+    """How a flat roof is lived on: washing, a pergola, pots, an umbrella, a dish."""
+    what = rng.random()
+    if what < 0.32:
+        with m.frame((x, y, z), yaw=rng.uniform(-0.5, 0.5)):
+            for xx in (-0.95, 0.95):
+                slab("steel_dark", (xx - 0.03, 0, -0.03), (xx + 0.03, 1.5, 0.03), back=True)
+            for k in range(3):
+                slab("paint", (-0.85 + k * 0.6, 0.55, -0.015), (-0.4 + k * 0.6, 1.42, 0.015), hexc(rng.choice(["f0eee4", "a8483c", "3a688c", "d8b048"])), back=True)
+    elif what < 0.6:
+        for sx in (-0.8, 0.8):
+            for sz in (-0.7, 0.7):
+                slab("wood", (x + sx - 0.05, y, z + sz - 0.05), (x + sx + 0.05, y + 1.8, z + sz + 0.05), (0.6, 0.48, 0.36), back=True)
+        for k in range(6):
+            slab("wood", (x - 0.95, y + 1.8, z - 0.8 + k * 0.32 - 0.04), (x + 0.95, y + 1.88, z - 0.8 + k * 0.32 + 0.04), (0.6, 0.48, 0.36), back=True, bottom=True)
+        slab("leaf", (x - 0.7, y + 1.86, z - 0.6), (x + 0.3, y + 2.02, z + 0.5), hexc("5a8a46"), back=True)
+    elif what < 0.8:
+        m.cyl("paint", (x, y + 1.6, z), 0.85, 0.4, 8, r2=0.05, tint=rng.choice(AWNINGS))
+        m.pipe("steel_dark", (x, y, z), (x, y + 1.7, z), 0.03, 4)
+        slab("wood", (x - 0.35, y, z - 0.35), (x + 0.35, y + 0.55, z + 0.35), (0.6, 0.48, 0.36), back=True)
+    dish(x + rng.uniform(-0.5, 0.5), y + 0.3, z - 0.95, rng.uniform(-0.6, 0.6))
+
+
 def flat_top(poly, y, wall, clutter=True, high=0.55, role="plaster"):
     """A flat roof behind a parapet with what stands on one: tanks, a stair head, dishes, air conditioners."""
+    high += rng.uniform(0.0, 0.16)                                                         # (no two neighbours' parapets level: their tops would flicker)
     cx, cz = sum(p[0] for p in poly) / len(poly), sum(p[1] for p in poly) / len(poly)
     r = min(math.hypot(p[0] - cx, p[1] - cz) for p in poly)
     for i, a in enumerate(poly):
@@ -231,6 +434,8 @@ def flat_top(poly, y, wall, clutter=True, high=0.55, role="plaster"):
         return
     kind = rng.random()
     x, z = cx + rng.uniform(-0.25, 0.25) * r, cz + rng.uniform(-0.25, 0.25) * r
+    if r > 1.7 and STYLE != "us" or rng.random() < 0.3:
+        terrace(cx + r * 0.32, cz, y)
     if STYLE in ("arab", "india", "africa", "med") and kind < 0.75:
         m.cyl("paint", (x, y + 0.45, z), 0.42, 0.75, 10, tint=hexc("2a2f33") if STYLE != "med" else WH)
         slab("steel_dark", (x - 0.35, y, z - 0.35), (x + 0.35, y + 0.45, z + 0.35), back=True)
@@ -271,54 +476,154 @@ def upper_windows(length, floors, flh=FLH):
             win((i - (n - 1) / 2) * length * 0.45, 0.12 + f * flh + 0.75, w=0.65, h=1.05)
 
 
-def row_house(x, w, d, floors, wall=None, ground="door", role=None, z=0.0, ends=(False, False), rise=None, chim=True, balconies=0.25, dormer=0.35, flh=FLH):
-    """A house in a row, front on z, `w` wide and `d` deep behind it."""
+def slope(xa, xb, ta, tb, H, rise, z, d, lift):
+    """A rectangle lying on the front slope of a gable roof: x from xa to xb, ta and tb from the eaves (0) to the ridge (1)."""
+    at = lambda xx, t: (xx, H + rise * t + lift, z - d / 2 * t)
+    return [[at(xa, ta), at(xb, ta), at(xb, tb), at(xa, tb)]]
+
+
+def dormers(x, w, z, H, rise, role, wall, cover, tint, setback=0.35):
+    n = max(1, int(w / 1.9))
+    with m.frame((x, 0, z)):
+        for i in range(n):
+            c = -w / 2 + (i + 0.5) * w / n
+            y = H + rise * 0.18
+            slab(role, (c - 0.5, y, -1.3), (c + 0.5, y + 1.05, -setback), wall)
+            win(c, y + 0.15, -setback, 0.56, 0.72)
+            m.hull(cover, [(c - 0.66, y + 1.03, 0.15 - setback), (c + 0.66, y + 1.03, 0.15 - setback), (c, y + 1.45, 0.15 - setback), (c - 0.66, y + 1.03, -1.9), (c + 0.66, y + 1.03, -1.9), (c, y + 1.45, -1.9)], tint=tint)
+
+
+def mansard(x0, x1, zb, z, H, role, wall, tint):
+    """The steep slate roof of a town house with a whole storey of rooms in it."""
+    m.hull("roof_slate", [(xx, H, zz) for xx in (x0, x1) for zz in (z + 0.12, zb - 0.12)] + [(xx, H + 1.95, zz) for xx in (x0, x1) for zz in (z - 0.75, zb + 0.75)], tint=tint)
+    m.hull("metal", [(xx, H + 1.95, zz) for xx in (x0, x1) for zz in (z - 0.7, zb + 0.7)] + [(xx, H + 2.5, (z + zb) / 2) for xx in (x0, x1)], tint=(0.7, 0.74, 0.76))
+    w = x1 - x0
+    n = max(1, int(w / 1.55))
+    for zz, yaw in ((z, 0.0), (zb, math.pi)):
+        with m.frame(((x0 + x1) / 2, 0, zz), yaw=yaw):
+            for i in range(n):
+                c = -w / 2 + (i + 0.5) * w / n
+                slab(role, (c - 0.48, H + 0.1, -0.9), (c + 0.48, H + 1.5, -0.12), wall)
+                win(c, H + 0.35, -0.12, 0.6, 0.85)
+                slab("metal", (c - 0.58, H + 1.48, -0.95), (c + 0.58, H + 1.6, 0.02), (0.7, 0.74, 0.76), bottom=True)
+    for xx in (x0 + 0.12, x1 - 0.12):                                                       # the fire walls, and their row of pots
+        slab(role, (xx - 0.14, H, (z + zb) / 2 - 0.9), (xx + 0.14, H + 3.0, (z + zb) / 2 + 0.9), wall, back=True)
+        for k in range(3):
+            m.cyl("roof_tile", (xx, H + 3.0, (z + zb) / 2 - 0.55 + k * 0.5), 0.08, 0.26, 5)
+    m.marker("Smoke_Home_%d" % len(m.markers), (x0 + 0.12, H + 3.4, (z + zb) / 2))
+
+
+def front_gable(x, w, d, z, H, role, wall, cover, tint):
+    """A roof with its gable to the street, sometimes behind a stepped or a curved front."""
+    rise = w * rng.uniform(0.46, 0.6)
+    with m.frame((x, 0, z - d / 2), yaw=math.pi / 2):
+        roof_gable(-d / 2, d / 2, -w / 2, w / 2, H, rise, cover, tint, role, wall, over=0.0, ends=(0.2, 0.2))
+    with m.frame((x, 0, z)):
+        if STYLE == "euro" and rng.random() < 0.6:
+            steps_ = 5
+            for k in range(steps_):
+                hw = w / 2 * (1 - k / steps_) + 0.05
+                slab(role, (-hw, H + rise * k / steps_ - 0.05, -0.22), (hw, H + rise * (k + 1) / steps_ + 0.28, 0.06), wall, back=True)
+                for s_ in (-1, 1):
+                    a, b = sorted((s_ * hw, s_ * (hw - w / 2 / steps_ - 0.05)))
+                    slab("wall_concrete", (a - 0.03, H + rise * (k + 1) / steps_ + 0.26, -0.26), (b + 0.03, H + rise * (k + 1) / steps_ + 0.36, 0.11), WH, back=True, bottom=True)
+            off = 0.06
+        else:
+            off = 0.0
+        win(0.0, H + rise * 0.22, off, 0.62, 0.95)
+    return rise
+
+
+def firewall(d, floors, flh, wall):
+    """The bare side of a house that looks over a lower neighbour: a few windows, or an old painted advertisement."""
+    if rng.random() < 0.3 and floors > 2:
+        y0, y1 = 0.12 + (floors - 1) * flh + 0.2, 0.12 + floors * flh - 0.1
+        c, a = rng.choice(AWNINGS), rng.choice(AWNINGS)
+        fade = lambda t: tuple(0.45 * q + 0.42 for q in t)
+        panel("plaster", -d * 0.36, y0, d * 0.36, y1, 0.02, fade(c))
+        panel("plaster", -d * 0.3, y0 + 0.9, d * 0.3, y1 - 0.35, 0.03, (0.92, 0.88, 0.78))
+        for k in range(4):
+            panel("plaster", -d * 0.24 + k * d * 0.125, y0 + 1.05, -d * 0.24 + k * d * 0.125 + d * 0.08, y1 - 0.5, 0.04, fade(a))
+        panel("plaster", -d * 0.26, y0 + 0.3, d * 0.26, y0 + 0.55, 0.03, (0.92, 0.88, 0.78))
+    else:
+        upper_windows(d, floors, flh)
+
+
+def row_house(x, w, d, floors, wall=None, ground="door", role=None, z=0.0, ends=(False, False), rise=None, chim=True, balconies=0.25, dormer=0.35, flh=FLH, top=None):
+    """A house in a row, front on z, `w` wide and `d` deep behind it. top: "mansard", "front" (its gable to the street), "flat"."""
     role = role or wall_role()
-    wall = wall or rng.choice(BRICKS if role == "brick" else WALLS)
+    wall = wall or (rng.choice(BRICKS) if role == "brick" else pick(WALLS))
     H = 0.12 + floors * flh + 0.25
+    with dwelling(x, z - d / 2, w, d, H + 1.5):
+        _row_house(x, w, d, floors, wall, ground, role, z, ends, rise, chim, balconies, dormer, flh, top, H)
+
+
+def _row_house(x, w, d, floors, wall, ground, role, z, ends, rise, chim, balconies, dormer, flh, top, H):
     x0, x1, zb = x - w / 2, x + w / 2, z - d
     poly = [(x0, z), (x1, z), (x1, zb), (x0, zb)][::-1]
-    body(poly, H, wall, role, trims=(0.12 + flh,) if floors > 1 else ())
+    body(poly, H, wall, role, trims=(0.12 + flh,) if floors > 1 and not LOOK.get("timber") else ())
     with m.frame((x, 0, z)):
-        facade(w, floors, flh, ground, balconies=balconies)
+        facade(w, floors, flh, ground, balconies=balconies, wall=wall, front=True, role=role)
     with m.frame((x, 0, zb), yaw=math.pi):
         facade(w, floors, flh, "door", shutters=False, w=0.7, h=1.1)
+        if floors > 1 and rng.random() < 0.3:                                              # an iron stair or a back porch
+            slab("wood", (-w / 2 + 0.2, flh - 0.1, 0.0), (w / 2 - 0.3, flh + 0.05, 0.95), (0.6, 0.5, 0.4), bottom=True)
+            for k in range(3):
+                xx = -w / 2 + 0.25 + k * (w - 0.6) / 2
+                slab("wood", (xx - 0.05, 0.0, 0.85), (xx + 0.05, flh + 0.9, 0.95), (0.6, 0.5, 0.4), back=True)
+            slab("wood", (-w / 2 + 0.2, flh + 0.82, 0.87), (w / 2 - 0.3, flh + 0.92, 0.95), (0.6, 0.5, 0.4), back=True)
     for side, on in zip((-1, 1), ends):
-        if on:
-            with m.frame((x + side * w / 2, 0, z - d / 2), yaw=side * math.pi / 2):
+        with m.frame((x + side * w / 2, 0, z - d / 2), yaw=side * math.pi / 2):
+            if on:
                 facade(d, floors, flh, "none", shutters=False, w=0.7, h=1.1, pitch=1.9)
-        elif floors > 2:
-            with m.frame((x + side * w / 2, 0, z - d / 2), yaw=side * math.pi / 2):
-                upper_windows(d, floors, flh)
+            elif floors > 2:
+                firewall(d, floors, flh, wall)
     if STYLE == "asia":
         for zz, yaw in ((z, 0.0), (zb, math.pi)):
             with m.frame((x, 0, zz), yaw=yaw):
                 for k in range(int(w / 1.6) + 1):
                     xx = -w / 2 + k * w / max(1, int(w / 1.6))
                     slab("wood", (xx - 0.07, 0.4, 0.0), (xx + 0.07, H - 0.1, 0.05), (0.26, 0.17, 0.12), top=False)
-    if FLAT or rng.random() < {"africa": 0.6, "us": 0.7 if role == "brick" else 0.0}.get(STYLE, 0.0):
+    if FLAT or top == "flat" or rng.random() < {"africa": 0.6, "us": 0.7 if role == "brick" else 0.0, "med": 0.22}.get(STYLE, 0.0):
         flat_top(poly, H, wall, role=role)
         return
     rise = rise if rise is not None else d * {"med": 0.2, "asia": 0.3, "us": 0.34, "africa": 0.24}.get(STYLE, 0.42)
-    tint = rng.choice(ROOF_TINTS)
+    tint = pick(ROOF_TINTS)
     cover = ROOF
     if STYLE == "euro" and rng.random() < 0.22:                                             # a slate roof among the tiles
         cover, tint = "roof_slate", (0.9, 0.9, 0.92)
+    if top == "mansard" and STYLE in ("euro", "us"):
+        mansard(x0, x1, zb, z, H, role, wall, rng.choice([(0.8, 0.84, 0.9), (0.6, 0.64, 0.7)]))
+        return
+    if top == "front" and w < 5.2:
+        rise = front_gable(x, w, d, z, H, role, wall, cover, tint)
+        if chim and STYLE in ("euro", "us", "med"):
+            chimney(x0 + 0.35, H + rise * 0.1, z - d * 0.6, rise * 0.9 + 0.5)
+        return
     roof_gable(x0, x1, zb, z, H, rise, cover, tint, role, wall, over=0.7 if STYLE == "asia" else 0.32, ends=tuple(0.3 if e else -0.01 for e in ends))
     if dormer and STYLE in ("euro", "us") and rng.random() < dormer:
-        for zz, yaw in ((z, 0.0),):
-            with m.frame((x, 0, zz), yaw=yaw):
-                y = H + rise * 0.18
-                slab(role, (-0.55, y, -1.3), (0.55, y + 1.05, -0.35), wall)
-                win(0.0, y + 0.15, -0.35, 0.6, 0.75)
-                m.hull(cover, [(-0.72, y + 1.03, -0.2), (0.72, y + 1.03, -0.2), (0.0, y + 1.5, -0.2), (-0.72, y + 1.03, -1.9), (0.72, y + 1.03, -1.9), (0.0, y + 1.5, -1.9)], tint=tint)
+        dormers(x, w, z, H, rise, role, wall, cover, tint)
+    elif rng.random() < 0.4 and STYLE != "africa":
+        what = "solar" if rng.random() < 0.45 else GLASS                                    # skylights, or panels in the sun
+        n = 2 if w > 3 else 1
+        for i in range(n):
+            c = x - w / 2 + (i + 0.5) * w / n
+            hw, ta, tb = (0.62, 0.3, 0.78) if what == "solar" else (0.3, 0.42, 0.68)
+            quads("metal", slope(c - hw - 0.06, c + hw + 0.06, ta - 0.03, tb + 0.03, H, rise, z, d, 0.25), (0.8, 0.8, 0.8))
+            quads(what, slope(c - hw, c + hw, ta, tb, H, rise, z, d, 0.27), (1, 1, 1) if what == "solar" else (0.8, 0.85, 0.9))
     if chim and STYLE in ("euro", "us", "med"):
-        chimney(x0 + 0.4 + rng.random() * (w - 0.8), H + rise * 0.5, z - d * rng.choice((0.36, 0.64)), rise * 0.5 + 0.8)
+        cx = x0 + 0.4 + rng.random() * (w - 0.8)
+        chimney(cx, H + rise * 0.5, z - d * rng.choice((0.36, 0.64)), rise * 0.5 + 0.8)
+    what = rng.random()
+    if what < 0.3:
+        aerial(x + rng.uniform(-0.3, 0.3) * w, H + rise + 0.2, z - d / 2)
+    elif what < 0.55:
+        dish(x + rng.uniform(-0.3, 0.3) * w, H + rise * 0.6 + 0.2, z - d * 0.3 + 0.1, rng.uniform(-0.6, 0.6))
 
 
 def villa(x, z, yaw, w, d, floors, wall=None, chim=True, flh=FLH, ridge_across=False):
     """A house standing alone, windows on all four sides; (x, z) is its middle, its front looks along yaw."""
-    with m.frame((x, 0, z), yaw=yaw):
+    with m.frame((x, 0, z), yaw=yaw), dwelling(0, 0, w, d, floors * flh + 1.9):
         if ridge_across:
             with m.frame((0, 0, 0), yaw=math.pi / 2):
                 row_house(0, d, w, floors, wall, "none", z=w / 2, ends=(True, True), chim=chim, dormer=0, flh=flh, balconies=0)
@@ -352,7 +657,7 @@ def room(depth):
 def corner_house(k, d, floors, wall=None, ground="shop", cut=1.15, role=None):
     """The house between sides k and k + 1: its corner is cut off, and that is where its door is."""
     role = role or wall_role()
-    wall = wall or rng.choice(BRICKS if role == "brick" else WALLS)
+    wall = wall or (rng.choice(BRICKS) if role == "brick" else pick(WALLS))
     a0, a1 = math.radians(60 * k), math.radians(60 * k + 60)
     n0, n1 = (math.cos(a0), math.sin(a0)), (math.cos(a1), math.sin(a1))
     t0, t1 = (-n0[1], n0[0]), (-n1[1], n1[0])
@@ -362,6 +667,18 @@ def corner_house(k, d, floors, wall=None, ground="shop", cut=1.15, role=None):
     poly = [at(n0, t0, FRONT - d, s), at(n0, t0, FRONT, s), at(n0, t0, FRONT, L), at(n1, t1, FRONT, -L), at(n1, t1, FRONT, -s)]
     poly = poly[::-1]                                                                       # outside on the right hand
     H = 0.12 + floors * FLH + 0.25
+    am = math.radians(60 * k + 30)
+    rm = (FRONT - d / 2) / math.cos(math.radians(30)) - 0.25
+    with m.frame((math.cos(am) * rm, 0, math.sin(am) * rm), yaw=math.pi / 2 - am):
+        home = dwelling(0, 0, 3.6, d, H + 2.0)
+        home.__enter__()
+    try:
+        _corner_house(poly, floors, wall, ground, role, H)
+    finally:
+        home.__exit__()
+
+
+def _corner_house(poly, floors, wall, ground, role, H):
     body(poly, H, wall, role, trims=(0.12 + FLH,))
     for i, a in enumerate(poly):
         b = poly[(i + 1) % len(poly)]
@@ -370,10 +687,10 @@ def corner_house(k, d, floors, wall=None, ground="shop", cut=1.15, role=None):
             continue
         if length > 3.5:                                                                    # the party walls against its neighbours
             with fr:
-                upper_windows(length, floors)
+                firewall(length, floors, FLH, wall)
             continue
         with fr:
-            facade(length, floors, FLH, "shop" if ground == "shop" and length < 2.3 else "door", shutters=False, w=min(0.8, length - 0.5), balconies=0.0)
+            facade(length, floors, FLH, "shop" if ground == "shop" and length < 2.3 else "door", shutters=False, w=min(0.8, length - 0.5), balconies=0.0, wall=wall, front=True, role=role)
     cx, cz = sum(p[0] for p in poly) / 5, sum(p[1] for p in poly) / 5
     if FLAT or (STYLE == "us" and role == "brick"):
         flat_top(poly, H, wall, clutter=False, role=role)
@@ -383,7 +700,17 @@ def corner_house(k, d, floors, wall=None, ground="shop", cut=1.15, role=None):
     over = 0.65 if STYLE == "asia" else 0.3
     eaves = [(cx + (p[0] - cx) * (1 + over / math.hypot(p[0] - cx, p[1] - cz)), cz + (p[1] - cz) * (1 + over / math.hypot(p[0] - cx, p[1] - cz))) for p in poly]
     rise = {"med": 1.0, "asia": 1.5, "us": 1.5, "africa": 1.1}.get(STYLE, 2.1)
-    tint = rng.choice(ROOF_TINTS)
+    tint = pick(ROOF_TINTS)
+    if STYLE == "euro" and rng.random() < 0.16:                                             # a corner turret under a copper cap
+        fx, fz = (poly[2][0] + poly[1][0]) / 2 * 0.98, (poly[2][1] + poly[1][1]) / 2 * 0.98
+        m.cyl(role, (fx, 0.12 + FLH, fz), 0.95, H - FLH + 1.3, 10, tint=wall)
+        m.lathe("copper", (fx, H + 1.4, fz), [(0.0, 0.0), (1.12, 0.0), (0.95, 0.4), (0.7, 1.1), (0.3, 1.6), (0.08, 2.1), (0.0, 2.6)], 10)
+        ang = math.atan2(fx, fz)
+        for q in (-0.75, 0.0, 0.75):
+            with m.frame((fx, 0, fz), yaw=ang + q):
+                for f in range(1, floors + 1):
+                    if 0.12 + f * FLH + 2.0 < H + 1.4:
+                        win(0.0, 0.12 + f * FLH + 0.6, 0.93, 0.5, 1.15)
     m.hull(ROOF, [(p[0], H - 0.02, p[1]) for p in eaves] + [(p[0], H + 0.14, p[1]) for p in eaves] + [(cx, H + rise, cz)], tint=tint)
     if STYLE == "euro":
         m.pipe("metal", (cx, H + rise - 0.1, cz), (cx, H + rise + 0.7, cz), 0.04, 5)
@@ -442,6 +769,28 @@ def veg_plot(x, z, w=2.2, d=1.5, yaw=0.0):
                 m.dome("leaf", (-w / 2 + 0.25 + k * (w - 0.5) / 4, 0.24, -d / 2 + 0.3 + r * (d - 0.6) / 2), 0.15, 0.22, 5, 2, tint=hexc(["5a8a46", "7aa850", "8a6a30"][r]))
 
 
+def garden(k):
+    """What stands behind a cottage: a glass house, a pool, a swing, a trampoline, a table under an umbrella."""
+    what = rng.random()
+    x, z = rng.choice((-1.4, 1.4)), -6.5
+    if what < 0.2 and STYLE in ("euro", "us", "asia"):
+        slab(GLASS, (x - 0.9, 0.0, z - 0.5), (x + 0.9, 1.5, z + 0.5), (0.9, 1.0, 0.95), back=True)
+        m.hull(GLASS, [(sx, 1.5, sz) for sx in (x - 0.95, x + 0.95) for sz in (z - 0.55, z + 0.55)] + [(x - 0.95, 2.0, z), (x + 0.95, 2.0, z)], tint=(0.9, 1.0, 0.95))
+    elif what < 0.4 and STYLE in ("us", "med", "euro"):
+        m.cyl("paint", (x, 0.0, z), 0.95, 0.42, 14, tint=hexc("4fb0c4"))
+        m.tube("wall_concrete", (x, 0.0, z), 1.05, 0.93, 0.5, 14, tint=WH)
+    elif what < 0.6:
+        for sx in (-0.8, 0.8):
+            m.pipe("paint", (x + sx, 0.0, z - 0.5), (x + sx, 1.8, z), 0.04, 4, tint=hexc("b8402e"))
+            m.pipe("paint", (x + sx, 0.0, z + 0.5), (x + sx, 1.8, z), 0.04, 4, tint=hexc("b8402e"))
+        m.pipe("paint", (x - 0.8, 1.8, z), (x + 0.8, 1.8, z), 0.04, 4, tint=hexc("b8402e"))
+        slab("wood", (x - 0.25, 0.5, z - 0.12), (x + 0.25, 0.56, z + 0.12), (0.5, 0.4, 0.3), back=True)
+    elif what < 0.85:
+        m.cyl("paint", (x, 1.7, z), 1.0, 0.4, 8, r2=0.05, tint=rng.choice(AWNINGS))
+        m.pipe("steel_dark", (x, 0.0, z), (x, 1.9, z), 0.03, 4)
+        m.cyl("wood", (x, 0.1, z), 0.45, 0.6, 8, tint=(0.6, 0.48, 0.36))
+
+
 def washing(x0, x1, z):
     for xx in (x0, x1):
         slab("wood", (xx - 0.05, -0.2, z - 0.05), (xx + 0.05, 2.2, z + 0.05), (0.5, 0.42, 0.34), back=True)
@@ -469,12 +818,15 @@ if VAR == "cottage":
             else:
                 w = rng.uniform(4.1, 4.7)
                 if STYLE == "africa" and k in (1, 4):                                       # a compound of round thatched huts
-                    for hx, hz, hr in ((-1.4, -3.0, 1.5), (1.5, -3.6, 1.2)):
-                        m.cyl("plaster", (hx, -0.4, hz), hr, 2.6, 12, tint=WALLS[0])
-                        panel("dark", hx - 0.35, 0.1, hx + 0.35, 1.6, hz + hr + 0.02)
-                        m.cyl("wood", (hx, 2.1, hz), hr + 0.5, 1.6, 12, r2=0.05, tint=hexc("b89a50"))
+                    with dwelling(0.0, -3.2, 5.0, 3.4, 3.8):
+                        for hx, hz, hr in ((-1.4, -3.0, 1.5), (1.5, -3.6, 1.2)):
+                            m.cyl("plaster", (hx, -0.4, hz), hr, 2.6, 12, tint=pick(WALLS))
+                            m.tube("plaster", (hx, 1.0, hz), hr + 0.03, hr - 0.05, 0.35, 12, tint=hexc("7a4030"))
+                            panel("dark", hx - 0.35, 0.1, hx + 0.35, 1.6, hz + hr + 0.04)
+                            m.cyl("wood", (hx, 2.1, hz), hr + 0.5, 1.6, 12, r2=0.05, tint=hexc("b89a50"))
                 else:
                     villa(rng.uniform(-0.3, 0.3), -1.5 - D / 2, rng.uniform(-0.06, 0.06), w, D, 2 if rng.random() < 0.45 else 1, ridge_across=rng.random() < 0.35 and STYLE in ("euro", "us"))
+                    garden(k)
         a = math.radians(60 * k + 30)
         plant(math.cos(a) * 8.9, math.sin(a) * 8.9, rng.uniform(0.75, 1.05))
     with side(2 if not SECOND else 0):
@@ -501,8 +853,9 @@ elif VAR == "residential":
                 cut = rng.uniform(-0.25, 0.25)
                 wide = (W / 2 + cut, W / 2 - cut)
                 g = [k in ((2, 3) if not SECOND else (4,)), False]
-                row_house(-W / 2 + wide[0] / 2, wide[0], D, f, ground="shop" if g[0] else "door", ends=((k + 5) % 6 in open_corners, False))
-                row_house(W / 2 - wide[1] / 2, wide[1], D, f if rng.random() < 0.5 else 5 - f, ends=(False, k in open_corners))
+                tops = [rng.choice((None, "mansard", "front", "front", "flat" if STYLE != "euro" else None)) for _ in range(2)]
+                row_house(-W / 2 + wide[0] / 2, wide[0], D, f, ground="shop" if g[0] else "door", ends=((k + 5) % 6 in open_corners, False), top=tops[0])
+                row_house(W / 2 - wide[1] / 2, wide[1], D, f if rng.random() < 0.5 else 5 - f, ends=(False, k in open_corners), top=tops[1])
         a = math.radians(60 * k + 30)
         if k in open_corners:
             plant(math.cos(a) * 8.8, math.sin(a) * 8.8, 0.95)
@@ -571,7 +924,12 @@ elif VAR == "housing":
                 for s in (-1, 1):
                     row_house(s * W * 0.34, W * 0.32, D, tall - 1, ends=(True, True), dormer=0)
             else:
-                row_house(0.0, W, D, tall - (k % 2 if not SECOND else (k % 3 == 1) * 2), ground="shop" if k % 2 == 0 else "door", balconies=1.0, dormer=0, ends=((k + 5) % 6 in gate, k in gate))
+                high = tall - (k % 2 if not SECOND else (k % 3 == 1) * 2)
+                cut = rng.uniform(-0.35, 0.35)
+                wide = (W / 2 + cut, W / 2 - cut)
+                for i in range(2):
+                    row_house((-W / 2 + wide[0] / 2, W / 2 - wide[1] / 2)[i], wide[i], D, high - (rng.random() < 0.3 and i == k % 2), ground="shop" if k % 2 == 0 or i else "door", balconies=1.0 if i == k % 2 else 0.4, dormer=0.5,
+                              ends=((k + 5) % 6 in gate and i == 0, k in gate and i == 1), top=rng.choice(("mansard", None, "front", "mansard")))
         if k in gate:
             a = math.radians(60 * k + 30)
             plant(math.cos(a) * 8.9, math.sin(a) * 8.9, 1.0)
@@ -591,7 +949,8 @@ elif VAR == "apartments":
     def tower(x, z, yaw, w, d, floors, wall, role):
         flh = 2.85
         H = 0.12 + floors * flh + 0.4
-        with m.frame((x, 0, z), yaw=yaw):
+        with m.frame((x, 0, z), yaw=yaw), dwelling(0, 0, w, d, H + 1.0):
+            LOOK["head"], LOOK["ac"] = "flat", LOOK["ac"] * 0.5
             poly = [(-w / 2, d / 2), (w / 2, d / 2), (w / 2, -d / 2), (-w / 2, -d / 2)][::-1]
             body(poly, H, wall, role, trims=tuple(0.12 + flh * k for k in range(1, floors, 1 if STYLE != "us" else 3)))
             for yaw2, length, off in ((0.0, w, d / 2), (math.pi, w, d / 2), (math.pi / 2, d, w / 2), (-math.pi / 2, d, w / 2)):
@@ -636,6 +995,8 @@ elif VAR == "apartments":
             park(1.2 + 1.9 * k, 1.6, 0.0)
 elif VAR == "villageCenter":
     m.cyl("turf", (0.0, 0.13, 2.0), 5.0, 0.04, 28, tint=hexc("6a9a50"))                                    # the village green
+    chapel = dwelling(-0.4, -6.0, 6.6, 5.0, 8.0)
+    chapel.__enter__()
     if STYLE in ("euro", "med", "us"):
         # the chapel with a bell tower
         m.box(STONE, (-3.4, 0.13, -8.4), (1.6, 4.0, -3.4), bevel=0.03, seg=1)
@@ -679,6 +1040,7 @@ elif VAR == "villageCenter":
         m.tube(STONE, (2.4, 6.1, -4.6), 0.8, 0.45, 0.2, 14)
         m.cyl("copper", (2.4, 6.3, -4.6), 0.5, 1.8, 14, r2=0.0)
         m.pipe("gold", (2.4, 8.1, -4.6), (2.4, 8.7, -4.6), 0.03, 5, r2=0.01)
+    chapel.__exit__()
     # the inn
     house(6.0, -4.6, -0.3, 5.0, 3.8, 2, wall=hexc("d8c4a8"), roof="roof_tile", flh=2.8)
     m.box("paint", (4.4, 2.8, -2.5), (6.6, 3.5, -2.45), tint=hexc("c0392b"))

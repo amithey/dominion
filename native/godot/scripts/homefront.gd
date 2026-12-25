@@ -207,7 +207,7 @@ func _update_power_and_casualties(dt: float) -> void:
 		if national_deficit:
 			var ratio := sup / maxf(dem, 1.0)
 			shed_load = ratio < 0.62 or not (key in PRIORITY_POWER_KEYS)
-		_set_blackout(b, local_outage or shed_load)
+		_set_blackout(b, local_outage or shed_load or (w.get("towns") != null and w.towns.holder_of(b) >= 0))   # (in a block the enemy holds the lights stay out)
 
 	# Process casualty treatment by hospitals and ambulances.
 	for o in range(n_nations):

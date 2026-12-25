@@ -5,7 +5,8 @@ extends RefCounted
 ## take it, with every building that still stands. A cut-off town falls faster. The hall may also be summoned to
 ## surrender (`summon`): its mayor answers by supply, damage, the garrison and how the town feels. A capital taken
 ## is a nation fallen, as when it is destroyed. Troops do not open fire on a town's buildings by themselves (`spares`):
-## a town is levelled only when somebody orders it.
+## a town is levelled only when somebody orders it. Before the hall falls the streets do, block by block: town_blocks.gd
+## (`blocks`).
 ##
 ## Occupation. A town held by another nation than its founder carries resistance and compliance (0-100) and a policy
 ## that pulls on both. Resistance sabotages roads and buildings (25), strikes and raises armed cells (50) and
@@ -17,6 +18,7 @@ extends RefCounted
 ## The people of the towns, their mayors and requests: town_hall.gd (`hall`).
 
 const TownHall := preload("res://scripts/town_hall.gd")
+const TownBlocks := preload("res://scripts/town_blocks.gd")
 const HALLS := ["hq", "cityCenter", "villageCenter"]
 const CENTRE := 28.0
 const HOLD := 45.0
@@ -50,6 +52,7 @@ const TOWN_NAMES := ["Alderton", "Belmora", "Caldera", "Dorvale", "Eastwick", "F
 var w: Node
 var info := {}              # key_of(hall) -> record
 var hall: RefCounted        # town_hall.gd: mayors, groups, decrees, requests
+var blocks: RefCounted      # town_blocks.gd: who holds which block of a town that is fought over
 var provinces: Array = []   # {name, kind, at, cell, cells, owner, hold: {by, t}}
 var province_of := PackedInt32Array()
 var cut := {}               # nation -> {cell: true}: land no road, coast or neighbour hex joins to a town of its own
@@ -63,6 +66,7 @@ var _named := 0
 func _init(world: Node) -> void:
 	w = world
 	hall = TownHall.new(world, self)
+	blocks = TownBlocks.new(world, self)
 	_lay_provinces()
 
 var asleep := false         # (checks of other systems)
@@ -93,6 +97,10 @@ func name_of(b: Dictionary) -> String:
 func occupied(b: Dictionary) -> bool:
 	return str(of(b).policy) != ""
 
+## The enemy that holds this block of a town, or -1.
+func holder_of(b: Dictionary) -> int:
+	return TownBlocks.holder(b)
+
 ## The buildings that belong to a town, its hall included.
 func buildings_of(town: Dictionary) -> Array:
 	var towns: Dictionary = w.logistics.towns_by_owner()
@@ -112,6 +120,7 @@ func update(delta: float) -> void:
 	var dt := _t
 	_t = 0.0
 	truces = truces.filter(func(t): return float(t.until) > w.game_time)
+	blocks.update(dt)
 	for b in halls():
 		_siege(b, dt)
 	_slow += dt
@@ -159,7 +168,7 @@ func _siege(b: Dictionary, dt: float) -> void:
 		r.held = 0.0
 		if by == 0 or b.owner == 0:
 			w.hud.notice("%s is falling: %s alone hold%s its centre. %d seconds." % [r.name, "you" if by == 0 else w.diplomacy.name_of(by), "" if by == 0 else "s", int(HOLD_CAPITAL if b.key == "hq" else HOLD)], b.root.position)
-	var pace := 1.0
+	var pace: float = blocks.pace(b, by)
 	if not b.get("supplied", true): pace *= 1.6
 	if hall.mayor_turns(r): pace *= 1.5
 	if occupied(b) and int(r.founder) == by: pace *= 1.0 + float(r.resistance) / 100.0   # the people open the gates to their own
@@ -184,6 +193,7 @@ func capture_town(town: Dictionary, by: int, peaceful := false) -> void:
 	var standing := 0.0
 	for b in all: standing += float(b.hp) / maxf(float(b.max_hp), 1.0)
 	standing /= maxf(all.size(), 1.0)
+	blocks.settled(all)
 	for b in all:
 		if b.key in SCUTTLED or not b.built:
 			w.destroy_building(b)
@@ -479,6 +489,7 @@ func _cell(b: Dictionary, r: Dictionary, count: int) -> void:
 
 ## How much of its worth a town's building yields: 1 at home, less under occupation, protest or strike.
 func output(b: Dictionary) -> float:
+	if holder_of(b) >= 0: return 0.0
 	if not enabled() or info.is_empty(): return 1.0
 	var town = w.logistics.settlement_of(b)
 	if town == null or not info.has(key_of(town)): return 1.0
@@ -642,7 +653,7 @@ func centre_count(owner: int, kind: String) -> int:
 # ---------------------------------------------------------------- save
 
 func capture() -> Dictionary:
-	return {"info": info.duplicate(true), "named": _named, "spare": spare, "taken": taken, "hall": hall.capture(),
+	return {"info": info.duplicate(true), "named": _named, "spare": spare, "taken": taken, "hall": hall.capture(), "blocks": blocks.capture(),
 		"provinces": provinces.map(func(p): return [p.name, p.kind, p.at.x, p.at.z])}
 
 func restore(data: Dictionary) -> void:
@@ -655,6 +666,7 @@ func restore(data: Dictionary) -> void:
 	taken = int(data.get("taken", 0))
 	truces.clear()
 	hall.restore(data.get("hall", {}))
+	blocks.restore(data.get("blocks", {}))
 	var saved: Array = data.get("provinces", [])
 	if saved.is_empty() or w.territory == null:
 		_lay_provinces()

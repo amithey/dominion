@@ -1721,6 +1721,11 @@ func _update_selection() -> void:
 				lines.append("Rail supplied: +25% production.")
 			if world.disabled(b):
 				lines.append("EMP: systems down.")
+			var homes: int = world.houses.of(b).size() if world.get("houses") != null else 0
+			if homes > 1 and world.houses.broken(b):
+				lines.append("%d of its %d houses stand. Repairs raise the others again." % [homes - b.fallen.size(), homes])
+			if world.towns != null and world.towns.holder_of(b) >= 0:
+				lines.append("Held by %s: it works for nobody. Troops alone beside it for %d seconds win it back." % ["your troops" if world.towns.holder_of(b) == 0 else world.diplomacy.name_of(world.towns.holder_of(b)), int(world.towns.TownBlocks.TAKE)])
 			var fire_info: String = preload("res://scripts/building_fires.gd").hud_status(world, b)
 			if fire_info != "":
 				lines.append(fire_info)

@@ -1,5 +1,14 @@
 # Working in parallel: Claude and Codex
 
+2026-12-25 Claude (a town in war and after it): the houses of a block are now houses of their own. build_homes.py writes which house a
+face belongs to into the alpha of its vertex colours and leaves an empty House_<id>_<height>_<width>_<depth>_<facing> at its foot
+(shaders/house.gdshaderinc reads the id; every other model has alpha 1 = none). New houses.gd: as a block's hp falls its houses come
+down one by one (b.fallen, the most hit first), repairs raise them again, residents mend slowly in peace; it follows b.hp alone, so
+anything that damages or repairs a building needs to know nothing of it. Houses.share(b) scales civCap. building_wounds.gd cuts them
+(house_cut) and meet() passes through a house that is gone; construction.gd gives each its own level. New town_blocks.gd (towns.blocks):
+troops alone beside a block for 10 s hold it (b.holder; output 0, white sheets, no lights), and every block held makes the hall fall
+sooner. Checks: tools/town-war-check.gd; pictures: tools/city-views.gd with a scene (war, mend, rise, held).
+
 2026-12-25 Claude: PRs 20 to 26 joined (interface, national policies, unit movement, seasons, towns, units, buildings). Where they met:
 a led turret aims at the mouse through RunningGear.lay_turret; snow on buildings comes from snow_line, like the ground's; windows and
 street lamps follow weather.night alone (the seasonal dusk wave of ambience.gd lit them at noon in autumn); materials with the meta
