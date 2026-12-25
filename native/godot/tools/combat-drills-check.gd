@@ -185,6 +185,9 @@ func _run() -> void:
 	await ticks(40)
 	ok(a.enemy != null and d.damage_mult(a) > 1.9 or foe.dead or foe.hp < foe.max_hp, "and opens it close in, with a heavier first volley")
 	d.set_fire([a], "return")
+	foe = w.spawn_unit("soldier", at + Vector3(0, 0, float(a.range) * 0.8), 1) if foe.dead else foe   # (the ambush kills him now and then)
+	foe.dmg = 0.0
+	foe.hp = foe.max_hp
 	foe.node.position = at + Vector3(0, 0, float(a.range) * 0.8)
 	a.erase("last_hit")
 	a.suppressed = 0.0
