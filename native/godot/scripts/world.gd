@@ -3209,7 +3209,14 @@ func steer_point(unit: Dictionary, goal: Vector3, chasing: bool, delta: float) -
 			unit.repath = 0.8
 			unit.path_serial = int(unit.get("path_serial", 0)) + 1
 	var pos: Vector3 = unit.node.position
-	while unit.path.size() > 1 and Vector2(unit.path[0].x - pos.x, unit.path[0].z - pos.z).length() < 1.5:
+	while unit.path.size() > 1:
+		var off := Vector2(unit.path[0].x - pos.x, unit.path[0].z - pos.z).length()
+		if off >= 1.5:
+			break
+		# A soldier wedged on the edge of closed ground (stalled there three times) first goes right up to the corner: short of it the next
+		# leg cuts through that ground, and he would press against it until he gave the march up. Nobody else: hugging corners makes jams.
+		if not unit.vehicle and int(unit.get("stuck", 0)) >= 3 and off > 0.4 and not open_ground(pos) and not clear_line(pos, unit.path[0].lerp(unit.path[1], minf(1.0, 4.0 / maxf(unit.path[0].distance_to(unit.path[1]), 0.01)))):
+			break
 		unit.path.remove_at(0)
 	return unit.path[0] if not unit.path.is_empty() else unit.node.position
 
