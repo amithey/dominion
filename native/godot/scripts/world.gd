@@ -28,6 +28,7 @@ const RobotLegs := preload("res://scripts/robot_legs.gd")
 const PEOPLE_RUN_CLIP_SPEED := People.RUN_SPEED * (SOLDIER_HEIGHT / 2.03) # and for the Blender-made people (people.gd)
 const Flight := preload("res://scripts/flight.gd")
 const Firepower := preload("res://scripts/firepower.gd")
+const Ordnance := preload("res://scripts/ordnance.gd")   # guns and what flies: how it looks and moves
 const TANK_SPEED := 4.2
 const BUILDING_MODELS := {
 	"hq": "res://assets/downtown/Building_Medium_2_001.gltf",
@@ -6238,7 +6239,7 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 			from = unit.node.position
 			kill(unit, true)
 			unit.node.visible = false
-		effects.projectile("fpv" if weapon == "fpv" else ("rocket" if weapon == "rocket" else "missile"), from, short, func(at): effects.explosion(at, 0.5, false))
+		effects.projectile("fpv" if weapon == "fpv" else ("rocket" if weapon == "rocket" else "missile"), from, short, func(at): effects.blast("flak", at, 0.5, {"on_ground": false, "crater": false}), 0.0, null, Callable(), {"flight": _flight_of(unit, weapon), "ahead": laid})
 		aps_intercepts += 1
 		return true
 	# An older missile's seeker loses its target now and then (unit_quality.gd).
@@ -6257,12 +6258,15 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 				spot.y = maxf(height_at(spot.x, spot.z), float(map.seaLevel))
 				effects.projectile("bomb", unit.node.position + Vector3.DOWN * 1.2 + dir * i * 0.8, spot, func(at): Firepower.detonate(self, unit, "bomb", at, dmg * 0.55), i * 0.18)
 		"missile":
-			effects.projectile("missile", from, target, func(at): Firepower.detonate(self, unit, "missile", at, dmg), 0.0, enemy.node if (enemy.get("fly", false) or enemy.vehicle) and not wild else null)
+			# From under one wing, then the other.
+			unit["rail"] = -float(unit.get("rail", -1.0))
+			var rail: Vector3 = from + dir.cross(Vector3.UP) * float(unit.rail) * (1.8 if unit.get("fly", false) else 0.5)
+			effects.projectile("missile", rail, target, func(at): Firepower.detonate(self, unit, "missile", at, dmg), 0.0, enemy.node if (enemy.get("fly", false) or enemy.vehicle) and not wild else null, Callable(), {"flight": _flight_of(unit, weapon, enemy), "ahead": laid, "flares": enemy if airborne(enemy) and not enemy.key in Modern.DRONES else null})
 		"sam":
-			effects.projectile("missile", unit.node.position + Vector3.UP * (1.7 if unit.key == "manpads" else 3.0), target, func(at): Firepower.detonate(self, unit, "sam", at, dmg), 0.0, null if wild else enemy.node)
+			effects.projectile("missile", unit.node.position + Vector3.UP * (1.7 if unit.key == "manpads" else 3.0), target, func(at): Firepower.detonate(self, unit, "sam", at, dmg), 0.0, null if wild else enemy.node, Callable(), {"flight": _flight_of(unit, weapon), "ahead": target - unit.node.position, "flares": enemy if airborne(enemy) and not enemy.key in Modern.DRONES else null})
 		"atgm":
 			# Top attack: the missile climbs and dives onto the roof.
-			effects.projectile("missile", unit.node.position + Vector3.UP * 1.7 + dir * 0.6, target, func(at): Firepower.detonate(self, unit, "atgm", at, dmg), 0.0, enemy.node if enemy.vehicle and not wild else null)
+			effects.projectile("missile", unit.node.position + Vector3.UP * 1.7 + dir * 0.6, target, func(at): Firepower.detonate(self, unit, "atgm", at, dmg), 0.0, enemy.node if enemy.vehicle and not wild else null, Callable(), {"flight": "atgm"})
 		"fpv":
 			# A small quadcopter drone flies from the operators to the target; jammers bring most down.
 			# If its target dies mid-flight, it searches nearby for another hostile ground target.
@@ -6299,33 +6303,36 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 		"kamikaze":
 			# The drone is the warhead: it dives in and is gone.
 			var start: Vector3 = unit.node.position
+			if unit.key == "seaDrone":
+				target.y = float(map.seaLevel) + 0.3   # it is a boat: it rams at the waterline
 			var jammed := Modern.jammed(self, start, unit.owner) or Modern.jammed(self, target, unit.owner)
 			kill(unit, true)
 			unit.node.visible = false
 			if jammed and randf() < Modern.JAM_FAIL * jam_factor(unit):
 				var lost: Vector3 = start.lerp(target, randf_range(0.2, 0.7))
 				lost.y = maxf(height_at(lost.x, lost.z), float(map.seaLevel))
-				effects.projectile("missile", start, lost, func(at): effects.explosion(at, 0.8, true))
+				effects.projectile("missile", start, lost, func(at): effects.explosion(at, 0.8, true), 0.0, null, Callable(), {"flight": _flight_of(unit, weapon)})
 				jammed_strikes += 1
 				return true
-			effects.projectile("missile", start, target, func(at): Firepower.detonate(self, unit, "kamikaze", at, dmg), 0.0, enemy.node)
+			effects.projectile("missile", start, target, func(at): Firepower.detonate(self, unit, "kamikaze", at, dmg), 0.0, enemy.node, Callable(), {"flight": _flight_of(unit, weapon)})
 		"guided":
 			# Two GPS-guided rockets: no scatter, a tall climb and a steep dive.
 			var pods: Vector3 = unit.turret.global_position + Vector3.UP * 0.8 if turreted else from + Vector3.UP * 1.8
 			for i in range(2):
-				effects.projectile("rocket", pods + Basis(Vector3.UP, unit.heading) * Vector3((i - 0.5) * 0.6, 0, 0), target, func(at): Firepower.detonate(self, unit, "guided", at, dmg * 0.5), i * 0.35)
+				effects.projectile("rocket", pods + Basis(Vector3.UP, unit.heading) * Vector3((i - 0.5) * 0.6, 0, 0), target, func(at): Firepower.detonate(self, unit, "guided", at, dmg * 0.5), i * 0.35, null, Callable(), {"flight": "gmlrs"})
 		"railgun":
 			# A Mach 6.5 slug: a flash, a streak and a hit almost at once.
 			var muzzle: Vector3 = (unit.turret.global_position if unit.turret != null else unit.node.position) + Vector3.UP * 0.6
-			effects.muzzle_flash(muzzle, true, target - muzzle)
-			effects.shell(muzzle, target, func(at): Firepower.detonate(self, unit, "railgun", at, dmg))
+			effects.shots.muzzle(Ordnance.GUNS.railgun, muzzle, target - muzzle)
+			effects.gun_sound(Ordnance.GUNS.railgun, muzzle)
+			effects.shell(muzzle, target, func(at): Firepower.detonate(self, unit, "railgun", at, dmg), {"gun": "railgun", "colour": Color(0.55, 0.78, 1.0)})
 		"thermobaric":
 			# A ripple of rockets, each a fuel-air blast over a wide area (they land close together: a salvo
 			# that scattered its rockets six metres either way left most of a squad standing).
 			for i in range(8):
 				var spot := target + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
 				spot.y = maxf(height_at(spot.x, spot.z), float(map.seaLevel))
-				effects.projectile("rocket", (unit.turret.global_position + Vector3.UP * 0.8) if turreted else from + Vector3.UP * 1.8, spot, func(at): Firepower.detonate(self, unit, "thermobaric", at, dmg * 0.45), i * 0.1)
+				effects.projectile("rocket", (unit.turret.global_position + Vector3.UP * 0.8) if turreted else from + Vector3.UP * 1.8, spot, func(at): Firepower.detonate(self, unit, "thermobaric", at, dmg * 0.45), i * 0.14, null, Callable(), {"flight": "tos"})
 		"brahmos":
 			missiles.fly("brahmos", unit.node.position + Vector3.UP * 3.0, enemy.node.position, unit.owner)
 		"hgv":
@@ -6346,9 +6353,9 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 				var spot := target + Vector3(randf_range(-1.6, 1.6), 0, randf_range(-1.6, 1.6)) * spread
 				if not enemy.get("fly", false):
 					spot.y = maxf(height_at(spot.x, spot.z), float(map.seaLevel))
-				effects.projectile("rocket", from + Basis(Vector3.UP, unit.heading) * Vector3((i % 2 - 0.5) * 2.0, 0, 0), spot, func(at): Firepower.detonate(self, unit, "rockets", at, dmg * 1.1 / n), i * 0.09)
+				effects.projectile("rocket", from + Basis(Vector3.UP, unit.heading) * Vector3((i % 2 - 0.5) * 2.0, 0, 0), spot, func(at): Firepower.detonate(self, unit, "rockets", at, dmg * 1.1 / n), i * 0.09, null, Callable(), {"flight": "pod"})
 		"rocket":
-			effects.projectile("rocket", unit.node.position + Vector3.UP * 1.6 + dir * 0.6, target, func(at): Firepower.detonate(self, unit, "rocket", at, dmg))
+			effects.projectile("rocket", unit.node.position + Vector3.UP * 1.6 + dir * 0.6, target, func(at): Firepower.detonate(self, unit, "rocket", at, dmg), 0.0, null, Callable(), {"flight": "recoilless" if unit.key == "recoillessTeam" else "rocket"})
 		"torpedo":
 			if not enemy.get("naval", false):
 				return false
@@ -6358,12 +6365,15 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 		"mortar":
 			var landing := target + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5)) * spread
 			landing.y = maxf(height_at(landing.x, landing.z), float(map.seaLevel))
-			effects.projectile("shell_arc", unit.node.position + Vector3.UP * 1.1, landing, func(at): Firepower.detonate(self, unit, "mortar", at, dmg))
+			effects.projectile("shell_arc", unit.node.position + Vector3.UP * 1.1, landing, func(at): Firepower.detonate(self, unit, "mortar", at, dmg), 0.0, null, Callable(), {"flight": "mortar"})
+			effects.shots.muzzle({"flash": 1.8}, unit.node.position + Vector3.UP * 1.3, (landing - unit.node.position).normalized() + Vector3.UP * 2.0)
+			effects.shots.kick_dust(unit.node.position + Vector3.UP * 0.5, 7, 1.6)
 		"shell_arc":
 			var landing := target + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)) * spread
 			landing.y = maxf(height_at(landing.x, landing.z), float(map.seaLevel))
 			var muzzle: Vector3 = unit.turret.global_position + laid * float(unit.get("muzzle", 4.0)) + Vector3.UP * 0.4 if turreted else from + Vector3.UP * 1.5
-			effects.muzzle_flash(muzzle, true, laid + Vector3.UP * 0.8)
+			effects.shots.muzzle(Ordnance.GUNS.tank, muzzle, laid + Vector3.UP * 0.8)
+			effects.cannon_blast(muzzle, laid + Vector3.UP * 0.8, 1.3)
 			Motion.recoil(unit, 1.4)
 			unit["gun_kick"] = 1.0
 			effects.projectile("shell_arc", muzzle, landing, func(at): Firepower.detonate(self, unit, "shell_arc", at, dmg))
@@ -6371,8 +6381,23 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 			for i in range(6):
 				var spot := target + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4)) * spread
 				spot.y = maxf(height_at(spot.x, spot.z), float(map.seaLevel))
-				effects.projectile("rocket", (unit.turret.global_position + Vector3.UP * 0.8) if turreted else from + Vector3.UP * 1.5, spot, func(at): Firepower.detonate(self, unit, "rocket_salvo", at, dmg * 0.3), i * 0.12)
+				effects.projectile("rocket", (unit.turret.global_position + Vector3.UP * 0.8) if turreted else from + Vector3.UP * 1.5, spot, func(at): Firepower.detonate(self, unit, "rocket_salvo", at, dmg * 0.3), i * 0.16, null, Callable(), {"flight": "mlrs"})
 	return true
+
+## How the missile, drone or rocket of `unit` flies (a row of Ordnance.FLIGHTS).
+func _flight_of(unit: Dictionary, weapon: String, enemy = null) -> String:
+	match weapon:
+		"fpv", "atgm", "rocket":
+			return weapon
+		"sam":
+			return "manpads" if unit.key == "manpads" else "sam"
+		"kamikaze":
+			if unit.key == "seaDrone":
+				return "boat"
+			return "delta" if unit.key in ["shahed", "harop"] else "dive"
+	if unit.get("fly", false):
+		return "aam" if enemy != null and airborne(enemy) else "agm"
+	return "sam" if enemy != null and airborne(enemy) else ("asm" if unit.get("naval", false) or unit.key == "coastalASM" else "missile")
 
 ## An explosion that hurts every hostile unit and building within `radius`
 ## (full damage near the centre, less toward the edge) and wears down roads.
@@ -6406,53 +6431,121 @@ func _fire_gun(unit: Dictionary, enemy: Dictionary) -> void:
 		if wounds != null and enemy.get("built", false):
 			aim = wounds.aim(enemy, unit.node.position + Vector3.UP * 1.6)   # the very wall it would meet
 			if quarters != null: aim = quarters.wall_aim(unit, enemy, aim)
+	var gun: Dictionary = Ordnance.gun_of(unit)   # (its burst, its tracers, its flash and sound: ordnance.gd)
+	var colour: Color = Ordnance.tracer_colour(self, int(unit.owner))
+	if not unit.vehicle and not unit.get("fly", false) and not unit.get("naval", false):
+		_fire_small_arms(unit, enemy, aim, gun, colour)
+		return
+	var muzzle: Vector3
 	if unit.get("fly", false) or (unit.get("naval", false) and unit.turret == null):
-		# Rockets and cannon from aircraft; torpedoes and missiles from boats.
-		var dir := Basis(Vector3.UP, unit.heading) * Vector3.BACK
-		var muzzle: Vector3 = unit.node.position + dir * 2.5 + Vector3.DOWN * (0.6 if unit.fly else 0.0)
-		effects.muzzle_flash(muzzle, false, aim - muzzle)
-		effects.shell(muzzle, aim + Vector3(randf_range(-0.8, 0.8), 0, randf_range(-0.8, 0.8)), func(at: Vector3): shell_hit(unit, at))
-	elif unit.vehicle:
-		var dir := Basis(Vector3.UP, unit.heading + unit.turret_yaw) * Vector3.BACK
-		var muzzle: Vector3 = (unit.turret.global_position if unit.turret != null else unit.node.global_position + Vector3.UP * 1.6) + dir * (2.4 if unit.get("naval", false) else float(unit.get("muzzle", 4.2))) + Vector3.UP * 0.4
-		effects.muzzle_flash(muzzle, true, aim - muzzle)
-		Motion.recoil(unit, 1.4 if unit.key in ["tank", "artillery"] else 0.7)
-		unit["gun_kick"] = 1.0
-		# Long shots and moving targets miss more often; point-blank shots rarely do.
-		var miss_chance := 0.12 + 0.3 * clampf(gap_to(unit, enemy) / maxf(unit.range, 1.0), 0.0, 1.0) + (0.15 if enemy.get("moving", false) else 0.0)
-		if enemy.get("key", "") == "seaDrone":
-			miss_chance += 0.35   # a small, low, fast boat in the waves is hard to hit
-		miss_chance = minf(miss_chance * scatter(unit), 0.92)   # a T-62's sights against a K2's
-		var miss := Vector3(randf_range(-2.5, 2.5), 0, randf_range(-2.5, 2.5)) if randf() < miss_chance else Vector3.ZERO
-		var landing := aim + miss
-		landing.y = maxf(landing.y if miss == Vector3.ZERO else height_at(landing.x, landing.z), height_at(landing.x, landing.z))
-		effects.shell(muzzle, landing, func(at: Vector3): shell_hit(unit, at))
+		# A door gun or a cannon under the nose; a deck gun with no turret of its own.
+		muzzle = unit.node.position + Basis(Vector3.UP, unit.heading) * Vector3.BACK * 2.5 + (Vector3.DOWN * 0.6 if unit.get("fly", false) else Vector3.ZERO)
 	else:
-		var dir := Basis(Vector3.UP, unit.heading) * Vector3.BACK
-		var muzzle: Vector3 = unit.node.position + Vector3.UP * 1.45 + dir * 0.75
-		effects.muzzle_flash(muzzle, false, aim - muzzle)
-		# Rifle fire: accurate close in, poor at the edge of range or at a running man.
-		var reach := clampf(gap_to(unit, enemy) / maxf(unit.range, 1.0), 0.0, 1.0)
-		var hit: bool = randf() < (0.55 if enemy.vehicle else 0.7) * lerpf(1.1, 0.6, reach) * (0.75 if enemy.get("moving", false) else 1.0) * float(unit.get("accuracy", 1.0)) * (soldiers.aim_mult(unit) if soldiers != null else 1.0)
-		if soldiers != null:
-			soldiers.shot_at(unit, enemy)   # hit or miss, it keeps heads down
-		var end: Vector3 = aim + Vector3(randf_range(-0.3, 0.3), randf_range(-0.3, 0.3), randf_range(-0.3, 0.3))
-		if not hit:
-			end = enemy.node.position + Vector3(randf_range(-2.5, 2.5), 0, randf_range(-2.5, 2.5))
-			end.y = height_at(end.x, end.z)
-		effects.tracer(muzzle, end)
-		effects.impact(end)
-		if hit:
-			unit["munition"] = "bullet"
-			unit["hit_at"] = end
-			unit["hit_dir"] = end - muzzle
-			damage(enemy, unit.dmg * effectiveness(unit, enemy), unit)
-			unit.erase("hit_at")
-			unit.erase("hit_dir")
+		var dir := Basis(Vector3.UP, unit.heading + unit.turret_yaw) * Vector3.BACK
+		muzzle = (unit.turret.global_position if unit.turret != null else unit.node.global_position + Vector3.UP * 1.6) + dir * (2.4 if unit.get("naval", false) else float(unit.get("muzzle", 4.2))) + Vector3.UP * 0.4
+		Motion.recoil(unit, 1.4 if unit.key in ["tank", "artillery"] else (0.7 if float(gun.kick) >= 0.7 else float(gun.kick)))
+		unit["gun_kick"] = 1.0 if float(gun.kick) >= 0.5 else 0.35
+	# Long shots and moving targets miss more often; point-blank shots rarely do.
+	var miss_chance := 0.12 + 0.3 * clampf(gap_to(unit, enemy) / maxf(unit.range, 1.0), 0.0, 1.0) + (0.15 if enemy.get("moving", false) else 0.0)
+	if enemy.get("key", "") == "seaDrone":
+		miss_chance += 0.35   # a small, low, fast boat in the waves is hard to hit
+	miss_chance = minf(miss_chance * scatter(unit), 0.92)   # a T-62's sights against a K2's
+	if unit.get("fly", false) or (unit.get("naval", false) and unit.turret == null):
+		miss_chance = 0.0
+	var way := aim - muzzle
+	way.y = 0.0
+	way = way.normalized()
+	var high: bool = airborne(enemy)
+	var spread: float = gun.get("spread", 0.0)
+	var rounds: int = gun.rounds
+	var hits: int = gun.hits
+	var marks := []
+	var landing := []     # the shells of the burst that carry its damage
+	for i in range(rounds):
+		var carries: bool = (i * hits) / rounds != ((i - 1) * hits) / rounds or i == 0
+		var mark: Vector3 = aim + Vector3(randf_range(-spread, spread), randf_range(-spread, spread) * 0.4, randf_range(-spread, spread))
+		if randf() < miss_chance:
+			# A gun is laid well to the side and less well in range: a miss goes over or falls short.
+			mark += way * randf_range(-3.0, 3.0) + Vector3(-way.z, 0, way.x) * randf_range(-1.7, 1.7)
+			if high:
+				mark += way * randf_range(-3.0, 3.0)   # past an aircraft, not into the ground below it
+				mark.y += randf_range(2.5, 4.5) * (1.0 if randf() < 0.5 else -1.0)
+			else:
+				mark.y = height_at(mark.x, mark.z)
+		mark.y = maxf(mark.y, maxf(height_at(mark.x, mark.z), float(map.seaLevel)))
+		marks.append(mark)
+		if carries:
+			landing.append(i)
+	var lands: Array = effects.shots.volley(gun, muzzle, marks, colour, "")
+	effects.gun_sound(gun, muzzle)
+	for i in range(rounds):
+		if i in landing:
+			effects.arrive(marks[i], lands[i], func(at: Vector3): shell_hit(unit, at, 1.0 / hits, enemy))
+		elif not high:
+			effects.shots.strike(marks[i], marks[i] - muzzle, surface_of(enemy) if marks[i].distance_to(aim) < 1.5 else "earth", lands[i], 1.3, colour)
+
+## Rifles and machine guns: a burst of bullets, and one throw of the dice for the whole of it.
+func _fire_small_arms(unit: Dictionary, enemy: Dictionary, aim: Vector3, gun: Dictionary, colour: Color) -> void:
+	var dir := Basis(Vector3.UP, unit.heading) * Vector3.BACK
+	var muzzle: Vector3 = unit.node.position + Vector3.UP * 1.45 + dir * 0.75
+	# Accurate close in, poor at the edge of range or at a running man.
+	var reach := clampf(gap_to(unit, enemy) / maxf(unit.range, 1.0), 0.0, 1.0)
+	var hit: bool = randf() < (0.55 if enemy.vehicle else 0.7) * lerpf(1.1, 0.6, reach) * (0.75 if enemy.get("moving", false) else 1.0) * float(unit.get("accuracy", 1.0)) * (soldiers.aim_mult(unit) if soldiers != null else 1.0)
+	if soldiers != null:
+		soldiers.shot_at(unit, enemy)   # hit or miss, it keeps heads down
+	var end: Vector3 = aim + Vector3(randf_range(-0.3, 0.3), randf_range(-0.3, 0.3), randf_range(-0.3, 0.3))
+	var way := aim - muzzle
+	way.y = 0.0
+	way = way.normalized()
+	var marks := []
+	for i in range(int(gun.rounds)):
+		if hit and (i == 0 or randf() < 0.45):
+			marks.append(end + Vector3(randf_range(-0.25, 0.25), randf_range(-0.3, 0.3), randf_range(-0.25, 0.25)) * minf(i, 1.0))
+		else:
+			# The others go past him and into the ground behind, or kick up the earth at his feet.
+			var past: Vector3 = enemy.node.position + way * randf_range(-1.5, 7.0) + Vector3(-way.z, 0, way.x) * randf_range(-1.6, 1.6)
+			past.y = maxf(height_at(past.x, past.z), float(map.seaLevel))
+			if airborne(enemy):
+				past.y = enemy.node.position.y + randf_range(-2.0, 2.0)
+			marks.append(past)
+	var lands: Array = effects.shots.volley(gun, muzzle, marks, colour, "")
+	effects.gun_sound(gun, muzzle)
+	for i in range(marks.size()):
+		var on: bool = marks[i].distance_to(end) < 0.7 and hit
+		if on or not airborne(enemy):
+			effects.shots.strike(marks[i], marks[i] - muzzle, surface_of(enemy) if on else "earth", lands[i], clampf(float(gun.width) / 0.045, 0.8, 1.4), colour)
+	if effects.audio:
+		effects.audio.play("impact", marks[0], -12.0, 0.5)
+	if hit:
+		unit["munition"] = "bullet"
+		unit["hit_at"] = end
+		unit["hit_dir"] = end - muzzle
+		damage(enemy, unit.dmg * effectiveness(unit, enemy), unit)
+		unit.erase("hit_at")
+		unit.erase("hit_dir")
+
+## What a bullet finds when it strikes `ent`: "wall", "armour" or "flesh" (gunfire.strike).
+func surface_of(ent: Dictionary) -> String:
+	if ent.get("is_building", false):
+		return "wall"
+	return "armour" if ent.get("vehicle", false) or ent.get("naval", false) or ent.get("fly", false) else "flesh"
 
 # A shell explodes where it lands and hurts everything close by.
-func shell_hit(shooter: Dictionary, at: Vector3) -> void:
-	Firepower.detonate(self, shooter, "shell", at, float(shooter.dmg))
+## `share`: how much of the shot's damage this shell of the burst carries; `foe`: what it was fired at.
+func shell_hit(shooter: Dictionary, at: Vector3, share := 1.0, foe = null) -> void:
+	var burst: String = Ordnance.gun_of(shooter).get("burst", "shell")
+	if burst == "shell" and foe != null and not foe.dead and target_class(foe) == "armor" and shooter.get("round", "") != "he" and is_instance_valid(foe.get("node")) and foe.node.global_position.distance_to(at) < 3.0:
+		# A tank fires a solid shot at a tank: it goes in with a flash and a spray of burning metal, not a burst of earth.
+		burst = "sabot"
+		var from = shooter.get("node")
+		if is_instance_valid(from):
+			var way: Vector3 = (at - (from as Node3D).global_position).normalized()
+			effects.shots.spall(at, way, 1.0)
+			if field_command != null and randf() < 0.3 and way.dot(Vector3(sin(foe.heading), 0, cos(foe.heading))) < -0.64:
+				effects.shots.ricochet(at, way, Ordnance.tracer_colour(self, int(shooter.owner)))   # off the thick front plate
+				if effects.audio:
+					effects.audio.play("ricochet", at, -6.0, 1.0)
+	Firepower.detonate(self, shooter, "shell", at, float(shooter.dmg) * share, {} if burst == "shell" else Firepower.profile(burst))
 
 func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 	if unit.dead or amount <= 0.0:

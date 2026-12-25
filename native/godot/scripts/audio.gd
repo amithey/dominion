@@ -36,6 +36,7 @@ func _ready() -> void:
 	_setup_buses()
 	for name in [
 		"cannon", "artillery_fire", "missile_launch", "nuke_blast", "mg_burst", "siren_short",
+		"heavy_mg", "autocannon", "railgun", "rocket_launch", "mortar_fire", "torpedo_launch", "sniper", "incoming", "ricochet",
 		"engine_loop", "tank_loop", "jet_loop", "heli_loop", "ship_loop",
 		"wind_loop", "surf_loop", "crow", "gull", "ui_click"
 	]:
@@ -188,7 +189,7 @@ func play(name: String, at: Vector3, volume_db := 0.0, size := 1.0) -> void:
 	var fog = get_parent().get("fog")
 	if fog != null and fog.enabled and not fog.watches(at):
 		return
-	if name in ["rifle", "mg_burst", "cannon", "artillery_fire", "missile_launch", "explosion", "nuke_blast"] and distance < 240.0:
+	if name in ["rifle", "mg_burst", "cannon", "artillery_fire", "missile_launch", "explosion", "nuke_blast", "heavy_mg", "autocannon", "railgun", "rocket_launch", "mortar_fire", "sniper"] and distance < 240.0:
 		_battle_hold = 18.0
 	var wild := name in ["crow", "gull"]
 	if wild and (mix.reduction("Wildlife") > 9.0 or not get_parent().wildlife_enabled or AudioServer.is_bus_mute(AudioServer.get_bus_index("Environment"))):

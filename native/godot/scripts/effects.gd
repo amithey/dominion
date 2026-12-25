@@ -1,6 +1,6 @@
 extends Node3D
-## Battle effects for the native world: muzzle flashes, rifle tracers, tank
-## shells, explosions (fireball, rising smoke, sparks, a flash of light and a
+## Battle effects for the native world: guns and what flies out of them (gunfire.gd,
+## ordnance.gd), explosions (fireball, rising smoke, sparks, a flash of light and a
 ## scorch mark on the ground), bullet impacts and burning wrecks.
 ## Particle and material resources are built once and shared; every effect is
 ## a short-lived node that update() fades and frees.
@@ -20,11 +20,11 @@ var _smoke_mesh: QuadMesh
 var _spark_mesh: QuadMesh
 var _dirt_mesh: BoxMesh
 var _flash_mesh: QuadMesh
-var _tracer_mesh: BoxMesh
-var _shell_mesh: BoxMesh
 var _scorch: Texture2D
 var _shock_mesh: PlaneMesh
 var debris: Node3D  # debris.gd: ballistic pieces thrown by blasts
+const Ordnance := preload("res://scripts/ordnance.gd")   # the guns and what flies
+var shots: RefCounted  # gunfire.gd: muzzles, bursts of tracers, strikes, trails, flares
 var blasts: Node3D  # blasts.gd: explosions by kind (a grenade, a shell, a bomb, a fuel-air cloud...), built from layers
 
 # Live effects: {node, age, life, kind, ...}
@@ -76,18 +76,6 @@ func _ready() -> void:
 		[Color(0.45, 0.41, 0.34, 0.55), Color(0.5, 0.46, 0.4, 0)],
 		[0.0, 1.0], 0.4, 0.9, [0.6, 1.3, 1.8])
 
-	var tracer_mat := StandardMaterial3D.new()
-	tracer_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	tracer_mat.albedo_color = Color(1.0, 0.85, 0.45)
-	tracer_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	tracer_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_tracer_mesh = BoxMesh.new()
-	_tracer_mesh.size = Vector3(0.05, 0.05, 1.0)
-	_tracer_mesh.material = tracer_mat
-	_shell_mesh = BoxMesh.new()
-	_shell_mesh.size = Vector3(0.14, 0.14, 2.2)
-	_shell_mesh.material = tracer_mat
-
 	var scorch := Gradient.new()
 	scorch.set_color(0, Color(0.03, 0.025, 0.02, 0.9))
 	scorch.add_point(0.55, Color(0.06, 0.05, 0.04, 0.6))
@@ -103,6 +91,9 @@ func _ready() -> void:
 	blasts = preload("res://scripts/blasts.gd").new()
 	add_child(blasts)
 	blasts.setup(self)
+	var fields: Node3D = preload("res://scripts/shot_fields.gd").new()
+	add_child(fields)
+	shots = preload("res://scripts/gunfire.gd").new(self, fields)
 
 # ---------------------------------------------------------------- building blocks
 
@@ -309,6 +300,7 @@ func _follow_sun() -> void:
 	var now := Vector3(c.r, c.g, c.b) * (0.12 + 0.88 * k) if k < 0.97 else Vector3.ONE
 	if now.distance_to(_daylight) > 0.03:
 		_daylight = now
+		shots.air.set_daylight(now)
 		for kind in _books:
 			(_books[kind].mesh.material as ShaderMaterial).set_shader_parameter("daylight", now)
 
@@ -391,59 +383,59 @@ func flipbook(kind: String, at: Vector3, width: float, seconds: float, delay := 
 
 # ---------------------------------------------------------------- effects
 
-## A gun fires: a tongue of flame out of the barrel (along `dir`), its light, and for a cannon the smoke of the charge
-## blown forward and the dust its blast lifts off the ground.
+## A gun fires, given only how big it is (`big`: a cannon). A unit's own gun goes through shots.volley with its row of
+## Ordnance.GUNS.
 func muzzle_flash(at: Vector3, big: bool, dir := Vector3.ZERO) -> void:
-	dir = dir.normalized()
-	if books_on() and dir != Vector3.ZERO:
-		if _jet_mesh == null:
-			_jet_mesh = QuadMesh.new()
-			_jet_mesh.size = Vector2.ONE
-			var m := ShaderMaterial.new()
-			m.shader = preload("res://shaders/fx_jet.gdshader")
-			m.set_shader_parameter("sheet", load("res://assets/art/fx/fx_muzzle_flash_4x4.png"))
-			_jet_mesh.material = m
-		var jet := MeshInstance3D.new()
-		jet.mesh = _jet_mesh
-		jet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		jet.set_instance_shader_parameter("frame", 1.0)
-		add_child(jet)
-		var size := randf_range(5.6, 6.6) if big else randf_range(1.1, 1.6)
-		jet.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT).scaled(Vector3.ONE * size), at)
-		_live.append({"node": jet, "age": 0.0, "life": 0.26 if big else 0.1, "kind": "jet"})
-		if big:
-			var ahead := at + dir * 1.6
-			flipbook("puff", ahead - Vector3.UP * 0.7, 2.6, 1.5, 0.04, Color(0.95, 0.93, 0.9, 0.45))
-			if world_ref != null:
-				var ground: float = world_ref.height_at(ahead.x, ahead.z)
-				if at.y - ground < 4.0 and ground > float(world_ref.map.seaLevel):
-					flipbook("dust", Vector3(ahead.x, ground, ahead.z) + dir * 0.8, 4.4, 1.5, 0.02, Color(1.0, 0.95, 0.86, 0.55), false, 0.5)
-	var flash := MeshInstance3D.new()
-	flash.mesh = _flash_mesh
-	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	flash.scale = Vector3.ONE * (2.4 if big else 0.7)
-	add_child(flash)
-	flash.global_position = at
-	_live.append({"node": flash, "age": 0.0, "life": 0.07 if not big else 0.12, "kind": "flash"})
+	if dir == Vector3.ZERO:
+		dir = Vector3.UP
+	var g: Dictionary = Ordnance.GUNS["tank" if big else "rifle"]
+	shots.muzzle(g, at, dir)
+	if big:
+		cannon_blast(at, dir)
 	if audio:
 		audio.play("cannon" if big else "rifle", at, 0.0 if big else -3.0, 2.4 if big else 1.0)
-	if big:
-		_light(at, 5.0, 14.0, 0.15)
-		_burst(_smoke, _smoke_mesh, at, 6, 2.2, 0.6)
+
+## The report of gun `g` (a row of Ordnance.GUNS), and for a cannon the light and dust of its blast.
+func gun_sound(g: Dictionary, at: Vector3) -> void:
+	if audio:
+		audio.play(str(g.sound), at, float(g.vol), clampf(0.7 + float(g.flash) * 0.27, 1.0, 2.6))
+
+## What a cannon's shot does around it: its light, and the filmed dust its blast lifts off the ground.
+func cannon_blast(at: Vector3, dir: Vector3, k := 1.0) -> void:
+	_light(at, 5.0 * k, 14.0, 0.15)
+	if not books_on() or world_ref == null:
+		return
+	var ahead := at + dir.normalized() * 1.6
+	var ground: float = world_ref.height_at(ahead.x, ahead.z)
+	if at.y - ground < 4.0 and ground > float(world_ref.map.seaLevel):
+		flipbook("dust", Vector3(ahead.x, ground, ahead.z) + Vector3(dir.x, 0, dir.z).normalized() * 0.8, 4.4 * k, 1.5, 0.02, Color(1.0, 0.95, 0.86, 0.5), false, 0.5)
 
 var _jet_mesh: QuadMesh
+## The filmed flash of a gun, `size` metres long, out of `at` along `dir`.
+func jet(at: Vector3, dir: Vector3, size: float, life: float) -> void:
+	if not books_on():
+		return
+	if _jet_mesh == null:
+		_jet_mesh = QuadMesh.new()
+		_jet_mesh.size = Vector2.ONE
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/fx_jet.gdshader")
+		m.set_shader_parameter("sheet", load("res://assets/art/fx/fx_muzzle_flash_4x4.png"))
+		_jet_mesh.material = m
+	var node := MeshInstance3D.new()
+	node.mesh = _jet_mesh
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.set_instance_shader_parameter("frame", 1.0)
+	add_child(node)
+	size *= randf_range(0.88, 1.12)
+	node.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT).scaled(Vector3.ONE * size), at)
+	node.reset_physics_interpolation()
+	_live.append({"node": node, "age": 0.0, "life": life, "kind": "jet"})
 
-## Rifle tracer: a glowing streak that travels to the target in a few frames.
-func tracer(from: Vector3, to: Vector3) -> void:
-	var streak := MeshInstance3D.new()
-	streak.mesh = _tracer_mesh
-	streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(streak)
-	var length := from.distance_to(to)
-	streak.global_position = from
-	if length > 0.01:
-		streak.look_at_from_position(from, to, Vector3.UP if absf((to - from).normalized().y) < 0.99 else Vector3.RIGHT)
-	_live.append({"node": streak, "age": 0.0, "life": 0.09, "kind": "tracer", "from": from, "to": to, "length": minf(length, 3.5)})
+## One bullet, seen on its way.
+func tracer(from: Vector3, to: Vector3, colour := Ordnance.RED_TRACER) -> void:
+	var g: Dictionary = Ordnance.GUNS.rifle
+	shots.air.round_to(from, to, maxf(from.distance_to(to) / float(g.speed), 0.02), colour, {"len": g.len, "width": g.width, "glow": 3.0})
 
 ## A laser beam: a thin bright line held for a moment, then gone.
 func beam(from: Vector3, to: Vector3) -> void:
@@ -474,16 +466,19 @@ func beam(from: Vector3, to: Vector3) -> void:
 	_live.append({"node": ray, "age": 0.0, "life": 0.35, "kind": "beam"})
 	_light(to, 3.0, 6.0, 0.3)
 
-## Tank shell in flight; on_hit(position) runs when it lands.
-func shell(from: Vector3, to: Vector3, on_hit: Callable) -> void:
-	var projectile := MeshInstance3D.new()
-	projectile.mesh = _shell_mesh
-	projectile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(projectile)
-	projectile.global_position = from
-	if from.distance_to(to) > 0.01:
-		projectile.look_at_from_position(from, to, Vector3.UP if absf((to - from).normalized().y) < 0.99 else Vector3.RIGHT)
-	_shells.append({"node": projectile, "from": from, "to": to, "t": 0.0, "time": maxf(from.distance_to(to) / 160.0, 0.04), "hit": on_hit})
+## A shell on a flat path; on_hit(position) runs when it lands. opts: gun (a key of Ordnance.GUNS), colour.
+func shell(from: Vector3, to: Vector3, on_hit: Callable, opts := {}) -> void:
+	var g: Dictionary = Ordnance.GUNS[str(opts.get("gun", "tank"))]
+	var time := maxf(from.distance_to(to) / float(g.speed), 0.04)
+	var gravity: float = shots.lift_for(from, to, time)
+	shots.air.round_to(from, to, time, opts.get("colour", Ordnance.RED_TRACER), {"len": g.len, "width": g.width, "glow": 3.2, "gravity": gravity})
+	if g.get("wake", false):
+		shots.air.round_to(from, to, time, Color(0.8, 0.85, 0.9, 0.22), {"len": from.distance_to(to) * 0.7, "width": float(g.width) * 0.7, "glow": 0.7, "gravity": gravity})
+	arrive(to, time, on_hit)
+
+## Runs on_hit(at) in `time` seconds: a round already seen on its way (shots.volley) lands.
+func arrive(at: Vector3, time: float, on_hit: Callable) -> void:
+	_shells.append({"to": at, "t": 0.0, "time": time, "hit": on_hit})
 
 ## An explosion that looks like what made it: `look` is a row of blasts.LOOKS (a munition's profile names it,
 ## firepower.gd), `size` its fx. opts: on_ground, crater, dir (the way the round flew), radius (a strategic burst).
@@ -553,37 +548,33 @@ func impact(at: Vector3) -> void:
 	else:
 		_burst(_puff, _smoke_mesh, at, 3, 0.8, 0.35)
 
-## Projectiles that are seen to fly: kind is "missile" (a guided missile with
-## a smoke trail, following `track` if given), "rocket" (a small unguided
-## rocket), "bomb" (falls from the aircraft, gathering speed), "shell_arc" (an
-## artillery shell on a high arc), "torpedo" (runs just under the water with a
-## wake). on_hit(position) runs where it lands; `delay` staggers salvos.
+## Projectiles that are seen to fly: `kind` is "missile" (follows `track` if given), "rocket", "bomb", "shell_arc" (a shell
+## on a high arc), "torpedo" or "fpv"; opts.flight names its row of Ordnance.FLIGHTS when it is a kind of its own (a
+## surface-to-air missile, a mortar bomb): how it flies, what it looks like and what it leaves behind. on_hit(position)
+## runs where it lands; `delay` staggers salvos. opts: ahead (the way its tube points), flares (its target throws decoys).
 var _projectiles: Array[Dictionary] = []
-var _projectile_meshes := {}
 var _beam_mesh: CylinderMesh
+var _glows := 0          # motors that light the ground (a salvo lights only a few)
+const MOST_GLOWS := 6
 var launched := {}   # projectile kind -> how many were fired (checked by tests)
 
-func projectile(kind: String, from: Vector3, to: Vector3, on_hit: Callable, delay := 0.0, track = null, retarget: Callable = Callable()) -> void:
-	var speed: float = {"missile": 75.0, "rocket": 65.0, "fpv": 22.0, "bomb": 0.0, "shell_arc": 55.0, "torpedo": 26.0}.get(kind, 60.0)
+func projectile(kind: String, from: Vector3, to: Vector3, on_hit: Callable, delay := 0.0, track = null, retarget: Callable = Callable(), opts := {}) -> void:
+	var f: Dictionary = Ordnance.flight(kind, opts)
 	var dist := from.distance_to(to)
-	var time := sqrt(2.0 * maxf(from.y - to.y, 1.0) / 9.8) if kind == "bomb" else maxf(dist / speed, 0.15)
-	var arc: float = {"missile": 0.12, "rocket": 0.06, "fpv": 0.20, "shell_arc": 0.32, "bomb": 0.0, "torpedo": 0.0}.get(kind, 0.0) * dist
-	var node := _fpv_drone_node() if kind == "fpv" else Node3D.new()
-	if kind != "fpv":
+	var time := sqrt(2.0 * maxf(from.y - to.y, 1.0) / 9.8) if f.path == "fall" else maxf(dist / float(f.speed), 0.15)
+	var node := Node3D.new() if f.body != "fpv" else _fpv_drone_node()
+	if f.body != "fpv":
 		var body := MeshInstance3D.new()
-		body.mesh = _projectile_mesh(kind)
+		body.mesh = Ordnance.body(f.body)
 		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		body.rotation.x = -PI * 0.5  # the cylinder lies along -Z, where look_at points
 		node.add_child(body)
-	if kind in ["missile", "rocket"]:
-		var glow := OmniLight3D.new()
-		glow.light_color = Color(1.0, 0.65, 0.3)
-		glow.light_energy = 2.0
-		glow.omni_range = 5.0
-		node.add_child(glow)
+		if float(f.burn) > 0.0:
+			var plume := Ordnance.plume(f.plume)
+			plume.position.z = Ordnance.body_length(f.body) * 0.5
+			plume.visible = false
+			node.add_child(plume)
 	node.visible = delay <= 0.0
 	add_child(node)
-	node.global_position = from
 	launched[kind] = int(launched.get(kind, 0)) + 1
 	var track_node: Node3D = null
 	var track_unit = null
@@ -592,10 +583,34 @@ func projectile(kind: String, from: Vector3, to: Vector3, on_hit: Callable, dela
 		track_node = track.get("node")
 	elif track is Node3D:
 		track_node = track
-	_projectiles.append({"kind": kind, "node": node, "from": from, "to": to, "t": -delay, "time": time, "arc": arc, "speed": speed, "hit": on_hit, "track": track_node, "track_unit": track_unit, "retarget": retarget, "puff": 0.0})
-	if delay <= 0.0 and audio and kind != "bomb":
-		var snd := "missile_launch" if kind in ["missile", "rocket"] else ("artillery_fire" if kind == "shell_arc" else ("ui_click" if kind == "fpv" else "cannon"))
-		audio.play(snd, from, -7.0, 1.4 if kind in ["missile", "shell_arc"] else (1.8 if kind == "fpv" else 1.1))
+	var ahead: Vector3 = opts.get("ahead", to - from)
+	ahead.y = 0.0
+	ahead = ahead.normalized() if ahead.length() > 0.01 else Vector3.FORWARD
+	if f.path == "bend":
+		ahead = (ahead * cos(float(f.up)) + Vector3.UP * sin(float(f.up))).normalized()
+	var p := {"kind": kind, "f": f, "node": node, "from": from, "to": to, "t": -delay, "time": time, "dist": dist, "speed": f.speed, "hit": on_hit,
+		"track": track_node, "track_unit": track_unit, "retarget": retarget, "ahead": ahead, "flares": opts.get("flares"), "lift": 0.0}
+	if f.path in ["arc", "top"] and from.y < to.y + 25.0:
+		p.lift = maxf(0.0, shots.clearance(from, to) - (float(f.arc) * dist * 0.8))
+	node.global_position = from
+	_face(node, Ordnance.place(f, p, 0.02) - from)
+	node.reset_physics_interpolation()
+	_projectiles.append(p)
+	if delay <= 0.0:
+		_launch(p)
+
+## A projectile leaves: its sound, the gas and dust behind it.
+func _launch(p: Dictionary) -> void:
+	var f: Dictionary = p.f
+	p.gone = true
+	if audio and str(f.get("sound", "")) != "":
+		audio.play(str(f.sound), p.from, -7.0 if f.sound != "artillery_fire" else -4.0, 1.8 if f.body == "fpv" else 1.4)
+	if f.has("blast"):
+		shots.backblast(p.from, Ordnance.place(f, p, 0.03) - Vector3(p.from), f.blast)
+
+func _face(node: Node3D, way: Vector3) -> void:
+	if way.length() > 0.001:
+		node.look_at(node.global_position + way.normalized(), Vector3.UP if absf(way.normalized().y) < 0.98 else Vector3.RIGHT)
 
 func _fpv_drone_node() -> Node3D:
 	var root := Node3D.new()
@@ -652,47 +667,13 @@ func _fpv_drone_node() -> Node3D:
 			rotor_holder.add_child(disc)
 	return root
 
-func _projectile_mesh(kind: String) -> Mesh:
-	if not _projectile_meshes.has(kind):
-		var c := CylinderMesh.new()
-		var m := StandardMaterial3D.new()
-		m.roughness = 0.5
-		match kind:
-			"bomb":
-				c.top_radius = 0.12
-				c.bottom_radius = 0.28
-				c.height = 1.3
-				m.albedo_color = Color("3d4432")
-			"torpedo":
-				c.top_radius = 0.2
-				c.bottom_radius = 0.2
-				c.height = 1.8
-				m.albedo_color = Color("2a2e30")
-			"shell_arc":
-				c.top_radius = 0.05
-				c.bottom_radius = 0.14
-				c.height = 0.7
-				m.albedo_color = Color(1.0, 0.8, 0.45)
-				m.emission_enabled = true
-				m.emission = Color(1.0, 0.6, 0.25)
-			_:
-				c.top_radius = 0.03 if kind == "missile" else 0.05
-				c.bottom_radius = 0.1
-				c.height = 1.3 if kind == "missile" else 0.8
-				m.albedo_color = Color("dfe3e6")
-		c.radial_segments = 8
-		c.rings = 1
-		c.material = m
-		_projectile_meshes[kind] = c
-	return _projectile_meshes[kind]
-
 func clear_projectiles() -> void:
 	for projectile in _projectiles:
 		projectile.node.queue_free()
 	_projectiles.clear()
-	for shell in _shells:
-		shell.node.queue_free()
 	_shells.clear()
+	_glows = 0
+	shots.air.clear()
 
 func _move_projectiles(delta: float) -> void:
 	for i in range(_projectiles.size() - 1, -1, -1):
@@ -701,10 +682,10 @@ func _move_projectiles(delta: float) -> void:
 		if p.t < 0.0:
 			continue
 		var node: Node3D = p.node
-		if not node.visible:
+		var f: Dictionary = p.f
+		if not p.get("gone", false):
 			node.visible = true
-			if audio and p.kind != "bomb":
-				audio.play("cannon", p.from, -8.0, 1.2)
+			_launch(p)
 		var tu = p.get("track_unit")
 		var track_alive: bool = p.track != null and is_instance_valid(p.track) and (tu == null or not tu.get("dead", false))
 		if track_alive:
@@ -728,29 +709,65 @@ func _move_projectiles(delta: float) -> void:
 				var spd: float = maxf(float(p.get("speed", 22.0)), 1.0)
 				p.t = 0.0
 				p.time = maxf(new_dist / spd, 0.15)
-				p.arc = 0.12 * new_dist
-		var k: float = minf(p.t / p.time, 1.0)
-		var pos: Vector3 = p.from.lerp(p.to, k)
-		if p.kind == "bomb":
-			pos = Vector3(lerpf(p.from.x, p.to.x, k), lerpf(p.from.y, p.to.y, k * k), lerpf(p.from.z, p.to.z, k))
-		else:
-			pos.y += p.arc * 4.0 * k * (1.0 - k)
-		var ahead: Vector3 = pos - node.global_position
+				p.dist = new_dist
+				p.lift = 0.0
+		var u: float = minf(p.t / p.time, 1.0)
+		var k: float = Ordnance.progress(f, u)
+		var was: Vector3 = node.global_position
+		var pos: Vector3 = Ordnance.place(f, p, k)
+		var ahead: Vector3 = pos - was
 		node.global_position = pos
-		if ahead.length() > 0.01:
-			node.look_at(pos + ahead, Vector3.UP if absf(ahead.normalized().y) < 0.98 else Vector3.RIGHT)
-		p.puff += delta
-		if p.puff > 0.05:
-			p.puff = 0.0
-			match p.kind:
-				"missile", "rocket":
-					trail(pos - ahead.normalized() * 0.6)
-				"torpedo":
-					_burst(_puff, _smoke_mesh, pos + Vector3.UP * 0.4, 2, 1.2, 0.5)
-		if k >= 1.0:
+		_face(node, ahead)
+		var burns: bool = float(f.burn) > 0.0 and u >= float(f.get("light", 0.0)) and u <= float(f.burn)
+		_motor(p, burns)
+		var tail: float = 0.0 if f.body == "fpv" else Ordnance.body_length(f.body) * 0.5
+		if (burns or float(f.burn) <= 0.0) and not (f.trail as Array).is_empty() and ahead.length() > 0.001:
+			var back := ahead.normalized() * tail
+			shots.trail(f.trail, was - back, pos - back, delta, p)
+		if f.has("wake") and world_ref != null:
+			shots.foam(pos - ahead.normalized() * tail, ahead.normalized(), f.wake)
+		if f.get("glow", false) and ahead.length() > 0.001:
+			# The tracer burning in the base of the shell.
+			shots.air.streak(was, ahead / delta, Color(1.0, 0.55, 0.22), {"life": delta * 2.0, "flight": delta, "len": 3.0, "width": 0.09, "glow": 2.0})
+		if p.flares != null and u > 0.45 and track_alive:
+			var decoy: Dictionary = p.flares
+			p.flares = null
+			if float(decoy.get("flared_at", -100.0)) < shots.air.clock - 2.5:
+				decoy["flared_at"] = shots.air.clock
+				shots.flares(p.to, Basis(Vector3.UP, float(decoy.get("heading", 0.0))) * Vector3.BACK * float(decoy.get("speed", 10.0)))
+		if f.get("whistle", false) and not p.get("whistled", false) and p.time - p.t < 0.7:
+			p.whistled = true
+			if audio:
+				audio.play("incoming", p.to, -9.0, 1.0)
+		if u >= 1.0:
+			_motor(p, false)
 			node.queue_free()
 			_projectiles.remove_at(i)
 			p.hit.call(p.to)
+
+## The motor lights or burns out: its flame, and its light while there are few of them.
+func _motor(p: Dictionary, burns: bool) -> void:
+	if p.get("burning", false) == burns:
+		return
+	p.burning = burns
+	var node: Node3D = p.node
+	var plume := node.get_node_or_null("Plume") as Node3D
+	if plume == null:
+		return
+	plume.visible = burns
+	if burns and _glows < MOST_GLOWS:
+		_glows += 1
+		var glow := OmniLight3D.new()
+		glow.light_color = Color(1.0, 0.65, 0.3)
+		glow.light_energy = 2.4
+		glow.omni_range = 4.0 + 2.0 * float(p.f.plume)
+		glow.position = plume.position
+		node.add_child(glow)
+		p.glow = glow
+	elif not burns and p.has("glow"):
+		_glows -= 1
+		p.glow.queue_free()
+		p.erase("glow")
 
 ## Exhaust behind a missile in flight: a bright spark and a puff of smoke.
 func trail(at: Vector3) -> void:
@@ -861,6 +878,8 @@ func burn(at: Vector3, seconds: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	var clock: int = world_ref.clock() if world_ref != null else 0
+	shots.air.advance(delta)
+	shots.air.thin = 0.5 if world_ref != null and str(world_ref.get("quality")) == "low" else 1.0
 	_move_projectiles(delta)
 	_follow_sun()
 	_thumps = maxf(0.0, _thumps - delta * 6.0)
@@ -868,16 +887,7 @@ func _physics_process(delta: float) -> void:
 	for i in range(_shells.size() - 1, -1, -1):
 		var s: Dictionary = _shells[i]
 		s.t += delta
-		var k: float = minf(s.t / s.time, 1.0)
-		var node: Node3D = s.node
-		# A real trajectory: aimed a little high, the shell drops onto its mark under gravity.
-		var pos: Vector3 = s.from.lerp(s.to, k) + Vector3.UP * (0.5 * 9.8 * s.t * maxf(s.time - s.t, 0.0))
-		var ahead: Vector3 = pos - node.global_position
-		node.global_position = pos
-		if ahead.length() > 0.01 and absf(ahead.normalized().y) < 0.98:
-			node.look_at(pos + ahead, Vector3.UP)
-		if k >= 1.0:
-			node.queue_free()
+		if s.t >= s.time:
 			_shells.remove_at(i)
 			s.hit.call(s.to)
 	for i in range(_live.size() - 1, -1, -1):
@@ -890,10 +900,6 @@ func _physics_process(delta: float) -> void:
 				e.node.set_instance_shader_parameter("frame", 1.0 + minf(e.age / e.life, 1.0) * 13.0)
 			"light":
 				e.node.light_energy = e.energy * pow(maxf(0.0, 1.0 - e.age / e.life), 2.0)
-			"tracer":
-				var k: float = minf(e.age / e.life, 1.0)
-				e.node.global_position = e.from.lerp(e.to, k)
-				e.node.scale = Vector3(1, 1, e.length)
 			"book":
 				if e.age < 0.0:
 					continue

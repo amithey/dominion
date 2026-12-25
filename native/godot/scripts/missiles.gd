@@ -1079,9 +1079,12 @@ func fly(key: String, from: Vector3, target: Vector3, owner: int, ship := false)
 		"dur": clampf(dist / float(def.speed), 2.5, 9.0) if arc else maxf(0.6, dist / float(def.speed)) + 1.0,
 		"arc": arc, "trail": 0.0, "peak": maxf(60.0, dist * 0.45)}
 	flying.append(m)
-	world.effects.explosion(from, 1.2, not ship)
-	if not ship:
-		world.effects.burn(from, 6.0)
+	if category(key) == "conventional":
+		_lift_off(m)
+	else:
+		world.effects.explosion(from, 1.2, not ship)
+		if not ship:
+			world.effects.burn(from, 6.0)
 	return m
 
 func position_at(m: Dictionary, f: float) -> Vector3:
@@ -1239,6 +1242,16 @@ func _physics_process(delta: float) -> void:
 		node.global_position = p
 		if ahead.distance_to(p) > 0.01:
 			node.look_at(ahead, Vector3.UP if absf((ahead - p).normalized().y) < 0.98 else Vector3.RIGHT)
+		if not m.has("motor") and category(m.type) == "conventional":
+			m["motor"] = _motor_of(m.type)   # in the air when the game was saved
+			m["was"] = p
+		if m.has("motor"):
+			_burn_on(m, p, (ahead - p).normalized(), f, delta)
+			if f >= 1.0:
+				node.queue_free()
+				flying.remove_at(i)
+				impact(m.type, m.to, m.owner, m.from)
+			continue
 		m.trail += delta
 		if m.trail > 0.06:
 			m.trail = 0.0
@@ -1316,8 +1329,81 @@ func _fin(size: Vector3) -> BoxMesh:
 	b.size = size
 	return b
 
+const Ordnance := preload("res://scripts/ordnance.gd")   # its bodies and motor flames, shared with what units fire
+## How a conventional missile looks and burns. body: a row of Ordnance.BODIES; plume: its flame (m); burn: the share of the
+## way its motor burns (a ballistic missile coasts over the top and comes down with only the glow of the air on it);
+## trail as in Ordnance.FLIGHTS. A cruise missile's booster smokes, then its small jet leaves only a thin haze.
+const MOTORS := {
+	"cruise": {"body": "cruise", "plume": 2.2, "burn": 1.0, "boost": 0.16, "trail": [1.3, 0.8, 4.2, 5.0, 0.62, 0.9], "haze": [2.2, 0.25, 1.2, 1.6, 0.16, 0.8]},
+	"fast": {"body": "asm", "plume": 4.5, "burn": 1.0, "boost": 1.0, "trail": [1.4, 0.6, 3.2, 4.2, 0.55, 0.88], "haze": []},
+	"glider": {"body": "glider", "plume": 6.0, "burn": 0.3, "boost": 0.3, "trail": [1.6, 0.9, 5.0, 6.0, 0.6, 0.9], "haze": [], "glow": true},
+	"ballistic": {"body": "ballistic", "plume": 7.0, "burn": 0.4, "boost": 0.4, "trail": [1.5, 1.2, 6.5, 8.0, 0.66, 0.92], "haze": [], "glow": true},
+}
+
+func _motor_of(key: String) -> Dictionary:
+	var def := def_of(key)
+	if def.get("arc", false):
+		return MOTORS.ballistic
+	if key == "hypersonic" or str(def.get("special", "")) == "hgv":
+		return MOTORS.glider
+	return MOTORS.fast if float(def.get("speed", 0.0)) >= 90.0 else MOTORS.cruise
+
+## A conventional missile leaves its launcher: fire and smoke thrown out under it, rolling away along the ground.
+func _lift_off(m: Dictionary) -> void:
+	m["motor"] = _motor_of(m.type)
+	var fx: Node = world.effects
+	var way := (position_at(m, 0.03) - Vector3(m.from)).normalized()
+	fx.shots.backblast(m.from, (way + Vector3.UP).normalized(), 3.2)
+	fx.shots.kick_dust(Vector3(m.from) + Vector3.UP * 0.5, 22, 7.0, 0.1)
+	fx._light(Vector3(m.from) + Vector3.UP * 2.0, 8.0, 26.0, 0.7)
+	if fx.audio:
+		fx.audio.play("missile_launch", m.from, 2.0, 3.2)
+	m["was"] = m.from
+
+func _burn_on(m: Dictionary, at: Vector3, dir: Vector3, f: float, delta: float) -> void:
+	var motor: Dictionary = m.motor
+	var fx: Node = world.effects
+	var half: float = Ordnance.body_length(motor.body) * 0.5 * BODY_SCALE
+	var run: float = maxf(Vector3(m.from).distance_to(m.to), 1.0)
+	# Where the motor was, on the path: the tail of a long body swings wide as it tips over, and its smoke must not.
+	var tail: Vector3 = position_at(m, maxf(f - half / run * (0.5 if m.arc else 0.8), 0.0))
+	var was: Vector3 = m.was
+	m.was = tail
+	var plume := (m.node as Node3D).get_node_or_null("Plume") as Node3D
+	var burns: bool = f <= float(motor.burn)
+	if plume != null:
+		plume.visible = burns
+		plume.scale = Vector3.ONE * float(motor.plume) * BODY_SCALE * (1.0 if f <= float(motor.boost) else 0.35)
+	if burns:
+		fx.shots.trail(motor.trail if f <= float(motor.boost) else motor.haze, was, tail, delta, m)
+	elif motor.get("glow", false) and f > 0.72:
+		# Coming down faster than sound: the air burns on its nose.
+		fx.shots.air.streak(at, (at - was) / maxf(delta, 0.001), Color(1.0, 0.5, 0.2), {"life": delta * 2.0, "flight": delta, "len": 9.0, "width": 0.4, "glow": 1.8 * smoothstep(0.72, 0.9, f)})
+
+const BODY_SCALE := 1.35   # readable from above, like the units
+func _conventional_mesh(key: String) -> Node3D:
+	var motor := _motor_of(key)
+	var root := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = Ordnance.body(motor.body)
+	body.scale = Vector3.ONE * BODY_SCALE
+	root.add_child(body)
+	var plume := Ordnance.plume(float(motor.plume) * BODY_SCALE)
+	plume.position.z = Ordnance.body_length(motor.body) * 0.5 * BODY_SCALE
+	root.add_child(plume)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.65, 0.3)
+	light.light_energy = 3.0
+	light.omni_range = 11.0
+	light.position = plume.position
+	plume.visibility_changed.connect(func(): light.visible = plume.visible)
+	root.add_child(light)
+	return root
+
 ## A missile modelled along -Z (the direction look_at points it).
 func missile_mesh(key: String) -> Node3D:
+	if category(key) == "conventional":
+		return _conventional_mesh(key)
 	var root := Node3D.new()
 	var body := Node3D.new()
 	body.rotation.x = -PI * 0.5   # cylinders stand on Y; lay them along -Z

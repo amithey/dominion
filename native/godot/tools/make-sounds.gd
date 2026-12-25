@@ -2,17 +2,21 @@ extends SceneTree
 ## Synthesises the game's sound effects and organic ambience loops into res://audio/*.wav.
 ## No recordings are needed and there is nothing to license: every sound is
 ## built from filtered noise, swept sines, formant resonances and envelopes.
-## Usage: godot --headless --path native/godot --script res://tools/make-sounds.gd
+## Usage: godot --headless --path native/godot --script res://tools/make-sounds.gd [-- guns]
+##   guns   only the reports of the guns, launchers and rounds in flight (gunfire.gd)
 
 const RATE := 44100
 var rng := RandomNumberGenerator.new()
 
 func _init() -> void:
 	DirAccess.make_dir_recursive_absolute("res://audio")
+	guns()
+	if "guns" in OS.get_cmdline_user_args():
+		quit()
+		return
 	for i in range(3):
 		save("rifle_%d" % (i + 1), rifle(i))
 	save("mg_burst", mg_burst())
-	save("cannon", cannon())
 	save("artillery_fire", artillery_fire())
 	save("missile_launch", missile_launch())
 	for i in range(3):
@@ -123,6 +127,125 @@ func save(name: String, samples: PackedFloat32Array) -> void:
 
 # ---------------------------------------------------------------- weapons & combat
 
+func guns() -> void:
+	save("cannon", cannon())
+	save("heavy_mg", heavy_mg())
+	save("autocannon", autocannon())
+	save("railgun", railgun())
+	save("rocket_launch", rocket_launch())
+	save("mortar_fire", mortar_fire())
+	save("torpedo_launch", torpedo_launch())
+	save("sniper", sniper())
+	save("incoming", incoming())
+	save("ricochet", ricochet())
+
+## A 12.7 mm gun: five heavy knocks (Ordnance.GUNS.heavy_mg: 0.075 s apart).
+func heavy_mg() -> PackedFloat32Array:
+	rng.seed = 160
+	var out := buffer(1.0)
+	for shot in range(5):
+		var at := shot * 0.075
+		add_decaying(out, highpass(noise(0.05), 1300.0), 0.9, 0.006, at)
+		add_decaying(out, lowpass(noise(0.16), 1500.0), 0.9, 0.03, at)
+		add_decaying(out, sweep(0.12, 150.0, 62.0, 0.025), 0.85, 0.032, at)
+	add_decaying(out, lowpass(noise(0.9), 420.0), 0.3, 0.24, 0.06, 0.03)
+	return normalise(out, 0.92)
+
+## A 30 mm cannon: five separate thumps with a metal edge (0.11 s apart), rolling away.
+func autocannon() -> PackedFloat32Array:
+	rng.seed = 170
+	var out := buffer(1.5)
+	for shot in range(5):
+		var at := shot * 0.11
+		add_decaying(out, highpass(noise(0.06), 1000.0), 0.95, 0.008, at)
+		add_decaying(out, lowpass(noise(0.2), 900.0), 1.0, 0.045, at)
+		add_decaying(out, sweep(0.2, 112.0, 44.0, 0.04), 1.0, 0.06, at)
+		add_decaying(out, sweep(0.08, 620.0, 540.0, 0.05), 0.12, 0.02, at + 0.03)   # the breech
+	add_decaying(out, lowpass(noise(1.4), 260.0), 0.42, 0.4, 0.08, 0.05)
+	return normalise(out, 0.95)
+
+## No powder: a whip-crack, the hum of the capacitors falling, the thunder of the slug.
+func railgun() -> PackedFloat32Array:
+	rng.seed = 180
+	var out := buffer(2.2)
+	add_decaying(out, highpass(noise(0.12), 2200.0), 1.0, 0.012)
+	add_decaying(out, sweep(1.2, 1900.0, 90.0, 0.09), 0.5, 0.16)
+	add_decaying(out, sweep(1.8, 66.0, 30.0, 0.3), 0.9, 0.42)
+	add_decaying(out, lowpass(noise(2.1), 300.0), 0.6, 0.5, 0.02, 0.02)
+	return normalise(out, 0.95)
+
+## A shoulder-launched or salvo rocket: a pop, then a tearing rush that goes away.
+func rocket_launch() -> PackedFloat32Array:
+	rng.seed = 190
+	var out := buffer(1.3)
+	add_decaying(out, lowpass(noise(0.12), 900.0), 1.0, 0.025)
+	add_decaying(out, sweep(0.2, 130.0, 60.0, 0.05), 0.7, 0.05)
+	var rush := noise(1.3)
+	var y := 0.0
+	var z := 0.0
+	for i in range(out.size()):
+		var t := float(i) / RATE
+		var cut := lerpf(4200.0, 500.0, clampf(t / 1.0, 0.0, 1.0))   # it dulls as it leaves
+		y += (1.0 - exp(-TAU * cut / RATE)) * (rush[i] - y)
+		z += (1.0 - exp(-TAU * 260.0 / RATE)) * (y - z)
+		out[i] += (y - z) * 1.5 * smoothstep(0.0, 0.05, t) * exp(-t * 3.4)
+	return normalise(out, 0.9)
+
+## A mortar: a hollow thump out of the tube.
+func mortar_fire() -> PackedFloat32Array:
+	rng.seed = 200
+	var out := buffer(0.8)
+	add_decaying(out, sweep(0.5, 165.0, 88.0, 0.05), 1.0, 0.09)
+	add_decaying(out, lowpass(noise(0.3), 700.0), 0.8, 0.045)
+	add_decaying(out, bandpass(noise(0.3), 300.0, 900.0), 0.5, 0.06, 0.01)
+	add_decaying(out, lowpass(noise(0.75), 220.0), 0.35, 0.2, 0.03, 0.02)
+	return normalise(out, 0.9)
+
+## Compressed air throws a torpedo out, and the water closes behind it.
+func torpedo_launch() -> PackedFloat32Array:
+	rng.seed = 210
+	var out := buffer(1.4)
+	add_decaying(out, bandpass(noise(0.5), 250.0, 1800.0), 0.9, 0.12, 0.0, 0.02)
+	add_decaying(out, sweep(0.6, 95.0, 45.0, 0.12), 0.7, 0.15)
+	add_decaying(out, bandpass(noise(1.3), 500.0, 2600.0), 0.4, 0.4, 0.15, 0.08)
+	return normalise(out, 0.8)
+
+## A heavy rifle: one hard crack and its echo.
+func sniper() -> PackedFloat32Array:
+	rng.seed = 220
+	var out := buffer(1.3)
+	add_decaying(out, highpass(noise(0.08), 1500.0), 1.0, 0.007)
+	add_decaying(out, lowpass(noise(0.3), 1700.0), 1.0, 0.05)
+	add_decaying(out, sweep(0.25, 170.0, 60.0, 0.03), 0.8, 0.05)
+	add_decaying(out, bandpass(noise(0.6), 250.0, 1400.0), 0.28, 0.13, 0.19, 0.02)
+	add_decaying(out, lowpass(noise(1.2), 480.0), 0.25, 0.35, 0.04, 0.03)
+	return normalise(out, 0.92)
+
+## A shell coming down: a whistle that falls in pitch and swells until it lands (0.7 s).
+func incoming() -> PackedFloat32Array:
+	rng.seed = 230
+	var out := buffer(0.72)
+	var air := bandpass(noise(0.72), 900.0, 3200.0)
+	var phase := 0.0
+	for i in range(out.size()):
+		var t := float(i) / RATE
+		var k := t / 0.72
+		phase += TAU * lerpf(1750.0, 720.0, k * k) / RATE
+		out[i] = (sin(phase) * 0.45 + sin(phase * 1.51) * 0.12 + air[i] * 0.7) * k * k * smoothstep(1.0, 0.97, k)
+	return normalise(out, 0.7)
+
+## A round off a steel plate: a ping, and the whine of it tumbling away.
+func ricochet() -> PackedFloat32Array:
+	rng.seed = 240
+	var out := buffer(0.7)
+	add_decaying(out, highpass(noise(0.03), 2500.0), 0.8, 0.004)
+	add_decaying(out, sweep(0.3, 2900.0, 2700.0, 0.1), 0.5, 0.03)
+	var whine := sweep(0.7, 2300.0, 900.0, 0.28)
+	for i in range(out.size()):
+		var t := float(i) / RATE
+		out[i] += whine[i] * 0.4 * (0.6 + 0.4 * sin(TAU * 38.0 * t)) * smoothstep(0.0, 0.02, t) * exp(-t * 6.5)
+	return normalise(out, 0.6)
+
 func rifle(variant: int) -> PackedFloat32Array:
 	rng.seed = 100 + variant
 	var out := buffer(0.55)
@@ -145,12 +268,14 @@ func mg_burst() -> PackedFloat32Array:
 
 func cannon() -> PackedFloat32Array:
 	rng.seed = 200
-	var out := buffer(2.5)
-	add_decaying(out, highpass(noise(0.18), 950.0), 1.0, 0.012)
-	add_decaying(out, sweep(1.6, 78.0, 32.0, 0.24), 1.0, 0.38)
+	var out := buffer(2.8)
+	add_decaying(out, highpass(noise(0.18), 1400.0), 1.0, 0.009)            # the crack of the shot itself
+	add_decaying(out, lowpass(noise(0.4), 1300.0), 1.0, 0.05, 0.002)        # the blast at the muzzle
+	add_decaying(out, sweep(1.6, 92.0, 30.0, 0.16), 1.0, 0.36)
 	add_decaying(out, sweep(1.0, 150.0, 62.0, 0.18), 0.4, 0.2)
-	add_decaying(out, lowpass(noise(1.1), 460.0), 0.95, 0.24)
-	add_decaying(out, lowpass(noise(2.4), 150.0), 0.48, 0.92, 0.05, 0.05)
+	add_decaying(out, lowpass(noise(1.1), 460.0), 0.9, 0.24)
+	add_decaying(out, bandpass(noise(0.9), 180.0, 900.0), 0.2, 0.2, 0.24, 0.03)   # back from the hills
+	add_decaying(out, lowpass(noise(2.7), 150.0), 0.5, 1.0, 0.05, 0.05)
 	return normalise(out, 0.95)
 
 func artillery_fire() -> PackedFloat32Array:

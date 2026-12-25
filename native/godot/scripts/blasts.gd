@@ -85,6 +85,26 @@ const LOOKS := {
 		["ring", {}], ["scorch", {}],
 		["sound", {}], ["shake", {}],
 	],
+	# One small shell of an automatic gun: a snap of fire, a spurt of dust, splinters. Five of them walk along a wall.
+	"autocannon": [
+		["flash", {"s": 2.2, "life": 0.07}],
+		["book", {"kind": "dust", "w": 3.4, "life": 0.8}],
+		["fire", {"n": 1, "w": 1.7, "life": 0.24}],
+		["sparks", {"n": 10}],
+		["smoke", {"pal": "grey", "w": 2.6, "life": 1.6, "n": 3, "delay": 0.06}],
+		["scorch", {"s": 2.0}],
+		["sound", {"vol": -9.0}],
+	],
+	# A tank's solid shot on armour: a white-hot point and a spray of burning metal, a wisp of grey smoke. No earth, no crater.
+	"sabot": [
+		["flash", {"s": 3.0, "col": Color(1.0, 0.97, 0.9), "life": 0.08}],
+		["light", {"e": 11.0, "life": 0.2}],
+		["fire", {"n": 1, "w": 1.9, "life": 0.3, "up": 0.3}],
+		["streaks", {"n": 26, "speed": 1.5, "life": 0.4, "spread": 30.0, "dir": "back"}],
+		["sparks", {"n": 20}],
+		["smoke", {"pal": "smoke", "w": 2.8, "life": 2.6, "n": 4, "up": 0.5, "delay": 0.12}],
+		["sound", {"vol": -3.0}], ["shake", {"k": 0.2}],
+	],
 	# A shaped charge (a rocket, an anti-tank missile, an FPV drone's warhead): a white-hot point, a jet of spall
 	# thrown back the way it came, thin grey smoke. Little fire and little earth.
 	"heat": [
