@@ -89,6 +89,8 @@ func do_event() -> String:
 		var ctrl := randi() % 6 == 0
 		var alt := randi() % 25 == 0
 		if alt and code == KEY_F4: alt = false   # closing the window is the operating system's job
+		# Without a display there is no clipboard, and copy, cut or paste in a text field is an engine error of the test's own.
+		if ctrl and code in [KEY_C, KEY_V, KEY_X] and not DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD): ctrl = false
 		feed(key_event(code, true, shift, ctrl, alt))
 		feed(key_event(code, false, shift, ctrl, alt))
 		return "key %s%s%s%s" % [("Alt+" if alt else ""), ("Ctrl+" if ctrl else ""), ("Shift+" if shift else ""), label]
