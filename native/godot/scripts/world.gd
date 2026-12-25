@@ -256,6 +256,7 @@ var research: Node        # research.gd: discoveries in stages, tracks, eras
 var portraits: Node       # portraits.gd: pictures of every unit and building for the interface
 var health_overlay: Control  # hud.gd's health bars, for the feature probe
 var homefront: Node3D = null    # homefront.gd: fire engines, ambulances, the power grid and casualties
+var houses: Node = null         # houses.gd: the houses of a block fall, rise and are mended one by one
 var wounds: Node3D = null       # building_wounds.gd: holes where a building was hit, the pieces that fall, its collapse
 var battle_scars: Node3D = null # battle_scars.gd: craters that fade from the hillsides
 var world_view: Control = null  # world_view.gd: the far end of the wheel, where the map is a political world
@@ -2914,6 +2915,9 @@ func start_match(difficulty: String) -> void:
 	if wounds == null:
 		wounds = preload("res://scripts/building_wounds.gd").new(self)
 		add_child(wounds)
+	if houses == null:
+		houses = preload("res://scripts/houses.gd").new(self)
+		add_child(houses)
 	if fortifications != null:
 		fortifications.import_state([])
 	else:
@@ -3038,6 +3042,8 @@ func clear_match() -> void:
 	line_draw = {}
 	if wounds != null:
 		wounds.clear()
+	if houses != null:
+		houses.clear()
 	if effects != null and effects.debris != null:
 		effects.debris.clear()
 	if ai != null:
@@ -3653,6 +3659,8 @@ func update_training(delta: float) -> void:
 				b.supply_label.visible = true
 			continue  # cut off (or struck by an EMP): the factory waits
 		b.supply_told = false
+		if b.has("holder"):
+			continue  # the enemy holds this block of the town (town_blocks.gd)
 		if b.owner > 0 and espionage and espionage.production_down(b.owner):
 			continue  # a cyber attack stopped this nation's factories
 		if b.key in FactionPowers.MILITARY and FactionPowers.production_blocked(self, b.owner):

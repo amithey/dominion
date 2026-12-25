@@ -16,6 +16,7 @@ extends Node3D
 const Debris := preload("res://scripts/debris.gd")
 const SHADER := preload("res://shaders/building_wound.gdshader")
 const BModels := preload("res://scripts/building_models.gd")
+const Houses := preload("res://scripts/houses.gd")
 const MAX_WOUNDS := 8          # as many as the shader takes
 const MAX_RADIUS := 3.4
 const CHIP_SHARE := 0.03       # small-arms fire breaks through once it has taken this share of the building's strength
@@ -99,8 +100,9 @@ func meet(b: Dictionary, from: Vector3, dir: Vector3, reach := 200.0) -> Diction
 		# A lamp post, a tree or a shutter in the way is not a wall: where the line leaves it again at once, go on.
 		var hit := soup.intersect_ray(o, d)
 		var scale := maxf(mi.global_transform.basis.get_scale().x, 0.001)
-		for skip in range(6):
-			if hit.is_empty() or not _flimsy(mi, int(hit.get("face_index", 0)), soup, hit.position, d, scale):
+		# (Nor is a house of the block that has fallen.)
+		for skip in range(16 if Houses.broken(b) else 6):
+			if hit.is_empty() or not (Houses.gone(b, b.root.to_local(mi.global_transform * Vector3(hit.position))) or _flimsy(mi, int(hit.get("face_index", 0)), soup, hit.position, d, scale)):
 				break
 			hit = soup.intersect_ray(Vector3(hit.position) + d * 0.02 / scale, d)
 		if hit.is_empty():
@@ -221,6 +223,8 @@ func strike(b: Dictionary, amount: float, source: Dictionary) -> void:
 		r *= 0.7   # a burst beside it, not on it
 	if w != null and w.get("quarters") != null:
 		w.quarters.struck(b, hit, amount)   # that section of the building is weaker (close_quarters.gd)
+	if w != null and w.get("houses") != null:
+		w.houses.struck(b, b.root.to_local(hit.at), amount)   # and that house of the block (houses.gd)
 	_open(b, hit, r)
 	_later(b)
 	_burst(b, hit, r)
@@ -427,6 +431,7 @@ func refresh(b: Dictionary) -> void:
 		wounds.clear()
 	b._open = open
 	var coming_down: bool = b.has("_ruin")
+	var houses := Houses.broken(b)
 	var touched := []
 	var before: Array = b.get("_wounded", [])
 	for mi: MeshInstance3D in walls(b):
@@ -440,7 +445,7 @@ func refresh(b: Dictionary) -> void:
 			var p: Vector3 = inv * (b.root.global_transform * Vector3(wound.at))
 			if box.grow(float(wound.r) * 2.2 / scale).has_point(p):
 				mine.append(Vector4(p.x, p.y, p.z, float(wound.r) * open))
-		if mine.is_empty() and not coming_down:
+		if mine.is_empty() and not coming_down and not houses:
 			if mi in before:
 				_undress(b, mi)
 			continue
@@ -454,7 +459,20 @@ func refresh(b: Dictionary) -> void:
 		else:
 			_tell(mi, "ruin", Vector4(1.0e6, 0.0, 0.0, b.root.global_position.y))
 	b._wounded = touched
+	tell_houses(b)
 	_lips(b, open)
+
+## How high each house of the block still stands (houses.gd).
+func tell_houses(b: Dictionary) -> void:
+	if not b.has("_cuts"):
+		return
+	for mi: MeshInstance3D in b.get("_wounded", []):
+		if not is_instance_valid(mi):
+			continue
+		for s in range(mi.mesh.get_surface_count()):
+			var m := mi.get_surface_override_material(s) as ShaderMaterial
+			if m != null and m.has_meta("over"):
+				m.set_shader_parameter("house_cut", b._cuts)
 
 ## building_fires.gd has just set the building's materials (its stage of damage): the wounded parts take them on.
 func redress(b: Dictionary) -> void:
@@ -466,7 +484,7 @@ func _dress(b: Dictionary, mi: MeshInstance3D) -> void:
 		var m: Material = mi.get_surface_override_material(s)
 		var plain: Material = mi.mesh.surface_get_material(s)
 		var grows: bool = plain != null and plain.resource_name in GROUNDS
-		if grows and not b.has("_ruin"):
+		if grows and not b.has("_ruin") and not Houses.broken(b):
 			continue
 		if m == null:
 			m = plain
@@ -603,6 +621,8 @@ func flame(node: MeshInstance3D, frames: int) -> void:
 ## A destroyed building comes down: broken off lower and lower, throwing pieces and dust, until its broken walls stand
 ## over a heap of rubble. world.destroy_building calls it once, when the building is already dead.
 func collapse(b: Dictionary) -> void:
+	if w.get("houses") != null:
+		w.houses.razed(b)
 	var box := bounds(b)
 	var foot: float = b.root.global_position.y
 	var tall := maxf(box.end.y - foot, 1.0)
