@@ -189,14 +189,14 @@ func run() -> void:
 			K.fail("missile-launch", key, "the stored weapon was not used (stock %d)" % ms.total_for(key))
 			continue
 		var flew: bool = ms.flying.size() > 0
-		settle(14.0)
+		settle(24.0)   # (a large missile counts down first: nuclear_ops.gd)
 		# A rival's air defence may shoot it down (random by design, air_defence.gd): fire again, up to five more times.
 		var shot_down := 0
 		while shot_down < 5 and w.intercepts.slice(seen).any(func(i): return str(i.type) == key and i.hit):
 			shot_down += 1
 			seen = w.intercepts.size()
 			fire_payload(ms, key, chosen, target_at)
-			settle(14.0)
+			settle(24.0)   # (a large missile counts down first: nuclear_ops.gd)
 		var landed: bool = ms.flying.is_empty()
 		var hurt: bool = enemy.dead or enemy.hp < hp0 - 0.5
 		var troops_hurt := false

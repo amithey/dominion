@@ -84,6 +84,7 @@ $tests = @(
     @('artificial intelligence: compute, data centres, AI levels, autonomy doctrine and incidents, seekers, fusion cell, AI cyber, rivals, saves', @('--script', 'res://tools/ai-check.gd'), 'AI_CHECK PASS', 600),
     @('artificial intelligence 2: AI economy and retraining, chip controls, smuggling and the shortage, AI analysis, influence, model theft, loyal wingmen, battle management, treaties', @('--script', 'res://tools/ai2-check.gd'), 'AI2_CHECK PASS', 600),
     @('artificial intelligence 3: automated early warning and false alarms, the AGI project, safety, runaway AI, the race, sabotage, the victory', @('--script', 'res://tools/ai3-check.gd'), 'AI3_CHECK PASS', 600),
+    @('nuclear weapons in use: launch count, air and ground bursts, the travelling front, lost stores, convoys, warnings, saves', @('--script', 'res://tools/nuclear-ops-check.gd'), 'NUCLEAR_OPS PASS', 300),
     @('strategic logistics: flight range, rebase, production, local payloads, port loading, save migration', @('--script', 'res://tools/strategic-logistics-check.gd'), 'STRATEGIC_LOGISTICS PASS', 240),
     @('operational war costs: fuel, ammunition, interceptors, air sorties and saves', @('--script', 'res://tools/war-costs-check.gd'), 'WAR_COSTS PASS', 240),
     @('thirteen additional leader portraits: unique PNGs and face crops', @('--script', 'res://tools/additional-portraits-check.gd'), 'Additional portraits: 158 checks, 0 failures', 120),

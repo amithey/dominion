@@ -1635,7 +1635,7 @@ func ordnance() -> void:
 				meta_t.add_child(btns_t)
 				var jref: Dictionary = job
 				hud._button(btns_t, "Show", func():
-					hud.focus_position(jref.pos)
+					hud.focus_position(jref.position)
 					return "")
 				hud._button(btns_t, "Cancel", func():
 					var err: String = ms.cancel_transfer(jref)
@@ -1728,7 +1728,7 @@ func ordnance() -> void:
 			var ref_asset: Dictionary = job.destination if job.destination != null and not job.destination.dead else (job.source if job.source != null else {})
 			var act_row: HBoxContainer = hud._row(col, 6)
 			hud._button(act_row, "Show", func():
-				hud.focus_position(jref2.pos)
+				hud.focus_position(jref2.position)
 				return "")
 			hud._button(act_row, "Cancel", func():
 				var err: String = ms.cancel_transfer(jref2)

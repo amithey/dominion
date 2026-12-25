@@ -265,7 +265,7 @@ func _crisis_points() -> Array:
 		if not b.dead and int(b.owner) == 0 and float(b.get("fire", 0.0)) > 0.02:
 			out.append({"pos": b.root.position, "color": Color(1.0, 0.34, 0.14)})
 	for m in (world.missiles.flying if world.get("missiles") != null and world.missiles.get("flying") != null else []):
-		if m.get("node") != null and is_instance_valid(m.node):
+		if m.get("node") != null and is_instance_valid(m.node) and not m.get("held", false):
 			out.append({"pos": m.node.position, "color": Color(1.0, 0.18, 0.22)})
 	if world.get("logistics") != null:
 		for e in world.logistics.edges.values():   # a cut road or railway: the middle of the link between its two hexes

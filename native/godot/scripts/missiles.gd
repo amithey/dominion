@@ -544,6 +544,8 @@ func on_entity_destroyed(entity: Dictionary, announce := true) -> void:
 	var manifest := _manifest(entity)
 	for k in manifest.keys():
 		lost_total += int(manifest[k])
+	if lost_total > 0 and _ops() != null:
+		_ops().store_lost(entity, manifest)
 	manifest.clear()
 	entity.erase("payloads")
 	entity.erase("payload_order")
@@ -593,6 +595,8 @@ func _update_transfers(delta: float) -> void:
 			if alt == null or redirect_transfer(job, alt) != "":
 				_end_transfer(job, null)
 			continue
+		if job.has("ambushed"):
+			continue   # stopped on the road under fire (nuclear_ops.gd)
 		if not _active(destination, job.owner) or not _supplied(destination):
 			job.status = "Destination unavailable"
 			continue
@@ -971,6 +975,8 @@ func launch(key: String, target: Vector3, platform = null) -> String:
 	var result := launch_from(key, target, 0, platform)
 	if result.has("error"):
 		return result.error
+	if result.get("held", false):
+		return "%s: the crew are turning their keys. It leaves in %d s." % [def_of(key).name, ceili(-float(result.t))]
 	return "%s mission assigned." % def_of(key).name if result.get("pending", false) else "%s launched." % def_of(key).name
 
 func _target_blocked(key: String, target: Vector3) -> String:
@@ -1026,16 +1032,16 @@ func _launch_ready(key: String, target: Vector3, platform: Dictionary, automated
 		platform.attack_move = false
 		_changed_logistics()
 		return {"pending": true}
-	return _fire_loaded(key, target, platform)
+	return _fire_loaded(key, target, platform, automated_release)
 
-func _fire_loaded(key: String, target: Vector3, platform: Dictionary) -> Dictionary:
+func _fire_loaded(key: String, target: Vector3, platform: Dictionary, automatic := false) -> Dictionary:
 	var owner: int = platform.owner
 	if local_weapon(key):
 		_manifest(platform)[key] = local_count(platform, key) - 1
 	elif owner == 0:
 		stock[key] -= 1
 	var mobile: bool = not platform.get("is_building", false)
-	var projectile := fly(key, platform.node.position + Vector3.UP * (1.5 if mobile else 3.0), target, owner, mobile)
+	var projectile := fly(key, platform.node.position + Vector3.UP * (1.5 if mobile else 3.0), target, owner, mobile, platform, automatic)
 	_changed_logistics()
 	return projectile
 
@@ -1067,7 +1073,10 @@ func _update_air_payloads() -> void:
 
 ## A missile in the air from `from` to `target`, fired by `owner` (rivals'
 ## strikes come through here too: ai.gd).
-func fly(key: String, from: Vector3, target: Vector3, owner: int, ship := false) -> Dictionary:
+##
+## A nuclear missile fired from a `platform` first waits out its crew's count (nuclear_ops.gd): it is in `flying`, unseen,
+## with `held` set and `t` below zero.
+func fly(key: String, from: Vector3, target: Vector3, owner: int, ship := false, platform = null, automatic := false) -> Dictionary:
 	var def := def_of(key)
 	target.y = maxf(world.height_at(target.x, target.z), float(world.map.seaLevel))
 	var dist := Vector2(target.x - from.x, target.z - from.z).length()
@@ -1079,6 +1088,18 @@ func fly(key: String, from: Vector3, target: Vector3, owner: int, ship := false)
 		"dur": clampf(dist / float(def.speed), 2.5, 9.0) if arc else maxf(0.6, dist / float(def.speed)) + 1.0,
 		"arc": arc, "trail": 0.0, "peak": maxf(60.0, dist * 0.45)}
 	flying.append(m)
+	if category(key) == "nuclear" and _ops() != null:
+		m.burst = _ops().setting(key, owner, target)
+		if arc:
+			m.dur = clampf(dist / float(def.speed) * 1.25, 4.5, 12.0)
+		var count: float = _ops().count_for(key, platform, automatic) if platform != null else 0.0
+		if count > 0.0:
+			m.t = -count
+			m.held = true
+			m.source = platform
+			node.visible = false
+			return m
+		preload("res://scripts/nuclear_fx.gd").ignite(node)
 	if category(key) == "conventional":
 		_lift_off(m)
 	else:
@@ -1087,10 +1108,20 @@ func fly(key: String, from: Vector3, target: Vector3, owner: int, ship := false)
 			world.effects.burn(from, 6.0)
 	return m
 
+func _ops() -> RefCounted:
+	return world.wmd.ops if world != null and world.get("wmd") != null else null
+
 func position_at(m: Dictionary, f: float) -> Vector3:
 	var from: Vector3 = m.from
 	var to: Vector3 = m.to
 	var flat := from.lerp(to, f)
+	if category(str(m.get("type", ""))) == "nuclear":
+		if m.arc:
+			# It goes straight up out of its silo, leans over, and comes down steeply.
+			flat = from.lerp(to, f * f * (3.0 - 2.0 * f))
+		elif m.get("type", "") == "poseidon":
+			flat.y = maxf(world.height_at(flat.x, flat.z), float(world.map.seaLevel)) + 0.15   # it swims
+			return flat
 	if m.arc:
 		flat.y = lerpf(from.y, to.y, f) + 4.0 * m.peak * f * (1.0 - f)
 	else:
@@ -1228,10 +1259,21 @@ func _physics_process(delta: float) -> void:
 	for i in range(flying.size() - 1, -1, -1):
 		var m: Dictionary = flying[i]
 		m.t += delta
+		if m.get("held", false):
+			var stays: bool = _ops() != null and _ops().holding(m)
+			if not stays or (m.t >= 0.0 and not _ops().leave(m)):
+				m.node.queue_free()
+				flying.remove_at(i)
+				continue
+			if m.t < 0.0:
+				continue
+		var nuclear: bool = category(m.type) == "nuclear"
 		# A missile is not at one speed all the way: it lifts off slowly on its booster and gathers speed, and a
 		# ballistic one comes down far faster than it went up. `f` stays the share of the path flown.
 		var u: float = minf(m.t / m.dur, 1.0)
 		var f: float = (0.45 * u + 0.55 * u * u) if m.arc else u * (0.8 + 0.2 * u)
+		if nuclear and m.arc:
+			f = 0.12 * u + 0.88 * pow(u, 1.8)   # heavy: it climbs away slowly
 		var node: Node3D = m.node
 		var p := position_at(m, f)
 		if preload("res://scripts/air_defence.gd").intercept(world, m, p, f):
@@ -1252,16 +1294,25 @@ func _physics_process(delta: float) -> void:
 				flying.remove_at(i)
 				impact(m.type, m.to, m.owner, m.from)
 			continue
+		if nuclear and m.arc and f < 0.55:
+			world.effects.nuclear.plume(node, p - (ahead - p).normalized() * float(node.get_meta("tail", 3.0)))
 		m.trail += delta
 		if m.trail > 0.06:
 			m.trail = 0.0
-			world.effects.trail(p - (ahead - p).normalized() * 1.5)
-		if f >= 1.0:
+			if m.type == "poseidon":
+				world.effects.impact(p)
+			elif not (nuclear and m.arc):
+				world.effects.trail(p - (ahead - p).normalized() * 1.5)
+		if nuclear and f > 0.55 and node.has_node("Motor"):
+			node.get_node("Motor").queue_free()   # burnt out: it falls on its target unpowered
+		var high: bool = nuclear and m.arc and f > 0.8 and m.get("burst", "ground") == "air" and p.y <= float(m.to.y) + minf(float(def_of(m.type).radius), 72.0) * 0.55
+		if f >= 1.0 or high:
 			node.queue_free()
 			flying.remove_at(i)
-			impact(m.type, m.to, m.owner, m.from)
+			impact(m.type, m.to, m.owner, m.from, str(m.get("burst", "ground")), true)
 
-func impact(key: String, at: Vector3, owner: int, from := Vector3.INF) -> void:
+## `burst` ("air" or "ground") and `rolling` (its front strikes as it travels) are for nuclear warheads: nuclear_ops.gd.
+func impact(key: String, at: Vector3, owner: int, from := Vector3.INF, burst := "ground", rolling := false) -> void:
 	var def := def_of(key)
 	var radius := float(def.radius)
 	var special: String = def.get("special", "")
@@ -1269,7 +1320,7 @@ func impact(key: String, at: Vector3, owner: int, from := Vector3.INF) -> void:
 	if special == "antiRadar":
 		at = preload("res://scripts/conventional_missiles.gd").home(world, at, owner)   # it rides the nearest air-defence radar's beam
 	# The burst itself is the warhead's profile (firepower.gd): the explosion, the roads, who is struck and how hard.
-	var hit: Array = preload("res://scripts/firepower.gd").strategic(world, key, def, at, owner)
+	var hit: Array = _ops().detonate(key, def, at, owner, burst, rolling) if nuclear and _ops() != null else preload("res://scripts/firepower.gd").strategic(world, key, def, at, owner)
 	if special == "antiRadar":
 		preload("res://scripts/conventional_missiles.gd").silence(world, hit, owner)
 	# What lasts: fallout, a gas cloud, an outbreak, a blackout (wmd.gd).
@@ -1282,7 +1333,7 @@ func impact(key: String, at: Vector3, owner: int, from := Vector3.INF) -> void:
 			for b in world.buildings:
 				if not b.dead and int(b.owner) != owner and not int(b.owner) in struck_by and b.root.position.distance_to(at) <= radius:
 					struck_by.append(int(b.owner))
-		world.wmd.after_impact(key, at, owner, from, struck_by)
+		world.wmd.after_impact(key, at, owner, from, struck_by, burst, rolling)
 	# The escalation ladder (defcon.gd): who was struck, and with what.
 	if world.get("defcon") != null and world.defcon != null:
 		var struck: Array = struck_by
@@ -1404,6 +1455,9 @@ func _conventional_mesh(key: String) -> Node3D:
 func missile_mesh(key: String) -> Node3D:
 	if category(key) == "conventional":
 		return _conventional_mesh(key)
+	var heavy: Node3D = preload("res://scripts/nuclear_fx.gd").model(key)
+	if heavy != null:
+		return heavy
 	var root := Node3D.new()
 	var body := Node3D.new()
 	body.rotation.x = -PI * 0.5   # cylinders stand on Y; lay them along -Z
@@ -1548,7 +1602,7 @@ func capture() -> Dictionary:
 					defenders_used.append({"building": is_same(group, buildings), "index": i})
 		flights.append({"type": m.type, "owner": m.owner, "from": [m.from.x, m.from.y, m.from.z],
 			"to": [m.to.x, m.to.y, m.to.z], "t": m.t, "dur": m.dur, "arc": m.arc,
-			"peak": m.peak, "trail": m.trail, "dome": engaged.has("dome"), "defenders": defenders_used})
+			"peak": m.peak, "trail": m.trail, "burst": m.get("burst", "ground"), "held": m.get("held", false), "source": _save_entity(m.get("source"), buildings, units) if m.get("held", false) else null, "dome": engaged.has("dome"), "defenders": defenders_used})
 	return {"stock": stock.duplicate(), "flying": flights, "clock": clock, "logistics": _capture_logistics(buildings, units)}
 
 func restore(data: Dictionary) -> void:
@@ -1569,6 +1623,9 @@ func restore(data: Dictionary) -> void:
 		m.to = Vector3(saved.to[0], saved.to[1], saved.to[2])
 		m.owner = int(saved.owner)
 		m.engaged = {}
+		m.source = _load_entity(saved.get("source"), buildings, units)
+		if m.get("held", false) and m.source == null:
+			continue   # its launcher is gone
 		if saved.get("dome", false):
 			m.engaged["dome"] = true
 		for defender in saved.get("defenders", []):
@@ -1582,6 +1639,9 @@ func restore(data: Dictionary) -> void:
 		var fraction := clampf(float(m.t) / maxf(float(m.dur), 0.001), 0.0, 1.0)
 		var at := position_at(m, fraction)
 		m.node.global_position = at
+		m.node.visible = not m.get("held", false)
+		if m.node.visible and fraction < 0.55 and category(str(m.type)) == "nuclear":
+			preload("res://scripts/nuclear_fx.gd").ignite(m.node)
 		var ahead := position_at(m, minf(fraction + 0.01, 1.0))
 		if ahead.distance_to(at) > 0.01:
 			m.node.look_at(ahead, Vector3.UP if absf((ahead - at).normalized().y) < 0.98 else Vector3.RIGHT)

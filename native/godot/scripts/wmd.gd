@@ -121,6 +121,8 @@ const HARM := {
 }
 const ZONE_COLOUR := {"fallout": Color(0.75, 0.95, 0.15), "chemical": Color(0.85, 0.85, 0.2), "riot": Color(0.9, 0.9, 0.85),
 	"incap": Color(0.6, 0.85, 0.95), "anthrax": Color(0.85, 0.55, 0.35), "bio": Color(0.75, 0.4, 0.95)}
+const ZONE_DIRT := {"fallout": Color(0.34, 0.34, 0.29), "anthrax": Color(0.5, 0.4, 0.3), "bio": Color(0.36, 0.26, 0.38)}
+const GROUND := preload("res://shaders/contamination.gdshader")
 const CONDEMN := {"chemical": 20.0, "bio": 30.0, "dirty": 15.0, "reactor": 15.0, "breakout": 15.0}
 const INVESTIGATION := 60.0
 const TOWNS := ["hq", "cityCenter", "villageCenter"]
@@ -128,10 +130,13 @@ const HPM_SECONDS := 45.0
 const HEMP_SECONDS := 90.0
 const SPREAD_EVERY := 40.0
 const SPREAD_RANGE := 170.0
-const RINGS := 7
+const RINGS := 9
 const SEGMENTS := 36
 
+const Ops := preload("res://scripts/nuclear_ops.gd")
+
 var w: Node
+var ops: RefCounted          # nuclear_ops.gd: the launch count, the blast front, stores and convoys
 var zones: Array = []        # {kind, at, radius, strength, born, until, owner, drift, town, decal}
 var incidents: Array = []    # {kind, weapon, by, victims, time, attributed}
 var broken_out: Array = []   # nations that broke out to the bomb
@@ -141,6 +146,7 @@ var _ai_tick := 0.0
 
 func _init(world: Node) -> void:
 	w = world
+	ops = Ops.new(world)
 	wind = Vector2.RIGHT.rotated(randf() * TAU) * 0.25
 
 ## Registers the weapons and the discoveries (modern_warfare.apply), with each
@@ -193,7 +199,8 @@ func capability_blocked(key: String) -> String:
 # ---------------------------------------------------------------- impacts
 
 ## After a warhead lands (missiles.impact): its lasting effects.
-func after_impact(key: String, at: Vector3, owner: int, from: Vector3, struck: Array) -> void:
+## `burst`: a warhead set to go off in the air leaves little fallout. `rolling`: see nuclear_ops.detonate.
+func after_impact(key: String, at: Vector3, owner: int, from: Vector3, struck: Array, burst := "ground", rolling := false) -> void:
 	var def: Dictionary = w.missiles.def_of(key)
 	var radius := float(def.get("radius", 10.0))
 	match str(def.get("special", "")):
@@ -209,7 +216,7 @@ func after_impact(key: String, at: Vector3, owner: int, from: Vector3, struck: A
 			for i in range(3):
 				var p: Vector3 = at + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized() * randf_range(10.0, radius)
 				p.y = maxf(w.height_at(p.x, p.z), float(w.map.seaLevel))
-				w.missiles.impact("mirvWarhead", p, owner)
+				w.missiles.impact("mirvWarhead", p, owner, Vector3.INF, burst, rolling)
 		"burevestnik":
 			var start: Vector3 = from if from != Vector3.INF else at
 			for f in [0.3, 0.55, 0.8]:
@@ -242,7 +249,10 @@ func after_impact(key: String, at: Vector3, owner: int, from: Vector3, struck: A
 			_incident("bio", key, owner, struck + ([int(town.owner)] if town != null else []))
 	if FALLOUT.has(key):
 		var f: Array = FALLOUT[key]
-		_zone("fallout", at, radius * float(f[0]), float(f[1]), float(f[2]), owner, 0.25)
+		if burst == "air":
+			_zone("fallout", at, radius * float(f[0]), float(f[1]) * float(Ops.AIR.fallout_time), float(f[2]) * float(Ops.AIR.fallout), owner, 0.25)
+		else:
+			_zone("fallout", at, radius * float(f[0]), float(f[1]), float(f[2]), owner, 0.25)
 	if is_nuclear(key) and key != "mirvWarhead":
 		_incident("nuclear", key, owner, struck)
 
@@ -372,56 +382,66 @@ func _zone(kind: String, at: Vector3, radius: float, seconds: float, strength: f
 	zones.append(z)
 	return z
 
-## The poisoned ground drawn on the terrain: a disc of rings that follows the
-## ground, in the zone's colour, thickest at the centre and fading to its edge
-## (a projected decal broke up on the terrain's own shader).
+## The poisoned ground drawn on the terrain: a disc of rings that follows the ground (a projected decal broke up on
+## the terrain's own shader), patched by contamination.gdshader, with ash or gas in the air above it.
 func _dress(z: Dictionary) -> void:
 	if w.effects == null:
 		return
 	var mi := MeshInstance3D.new()
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.vertex_color_use_as_albedo = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mat := ShaderMaterial.new()
+	mat.shader = GROUND
+	mat.set_shader_parameter("tint", ZONE_COLOUR[z.kind])
+	mat.set_shader_parameter("dirt", ZONE_DIRT.get(z.kind, Color(0.42, 0.4, 0.3)))
+	mat.set_shader_parameter("noise", w.effects.nuclear.patches())
 	mat.render_priority = 1
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	w.effects.add_child(mi)
 	z.decal = mi
 	z.drawn_at = Vector3.INF
+	var air: GPUParticles3D = null
+	if z.kind == "fallout":
+		air = w.effects.nuclear.ash(float(z.radius))
+	elif z.kind != "bio":   # (a disease in a town has no cloud)
+		air = w.effects.nuclear.gas(float(z.radius), ZONE_COLOUR[z.kind], Vector3(wind.x, 0, wind.y))
+	if air != null:
+		air.name = "Air"
+		mi.add_child(air)
 	_shape(z)
 
-## (Re)builds the disc over the ground where the zone now lies.
-func _shape(z: Dictionary) -> void:
-	var mi: MeshInstance3D = z.decal
-	var c: Color = ZONE_COLOUR[z.kind]
-	var r: float = float(z.radius)
-	var centre: Vector3 = z.at
+## A disc of radius `r` lying on the ground (or the water) round `centre`. The colour's red says how far out a point is,
+## its green whether the point is on water.
+func disc(centre: Vector3, r: float, rings := RINGS, segments := SEGMENTS) -> ArrayMesh:
 	var sea: float = float(w.map.seaLevel)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var ring_pts := []
-	for ring in range(RINGS + 1):
-		var f := float(ring) / RINGS
-		var pts := []
-		for k in range(SEGMENTS):
-			var a := TAU * k / SEGMENTS
-			var x: float = centre.x + cos(a) * r * f
-			var zz: float = centre.z + sin(a) * r * f
-			pts.append(Vector3(x - centre.x, maxf(w.height_at(x, zz), sea) + 0.6, zz - centre.z))
-		ring_pts.append(pts)
-	for ring in range(RINGS):
-		var a0 := Color(c, 0.5 * (1.0 - pow(float(ring) / RINGS, 1.6)))
-		var a1 := Color(c, 0.5 * (1.0 - pow(float(ring + 1) / RINGS, 1.6)))
-		for k in range(SEGMENTS):
-			var k2 := (k + 1) % SEGMENTS
-			for v in [[ring_pts[ring][k], a0], [ring_pts[ring + 1][k], a1], [ring_pts[ring + 1][k2], a1],
-					[ring_pts[ring][k], a0], [ring_pts[ring + 1][k2], a1], [ring_pts[ring][k2], a0]]:
-				st.set_color(v[1])
-				st.add_vertex(v[0])
-	mi.mesh = st.commit()
+	for ring in range(rings + 1):
+		var f := float(ring) / rings
+		for k in range(segments):
+			var a := TAU * k / segments
+			var x: float = cos(a) * r * f
+			var y: float = sin(a) * r * f
+			var h: float = w.height_at(centre.x + x, centre.z + y)
+			st.set_color(Color(f, 1.0 if h < sea else 0.0, 0))
+			st.add_vertex(Vector3(x, maxf(h, sea) + 0.6, y))
+	for ring in range(rings):
+		for k in range(segments):
+			var k2 := (k + 1) % segments
+			for i in [ring * segments + k, (ring + 1) * segments + k, (ring + 1) * segments + k2,
+					ring * segments + k, (ring + 1) * segments + k2, ring * segments + k2]:
+				st.add_index(i)
+	return st.commit()
+
+## (Re)lays the disc where the zone now lies.
+func _shape(z: Dictionary) -> void:
+	var mi: MeshInstance3D = z.decal
+	var centre: Vector3 = z.at
+	var sea: float = float(w.map.seaLevel)
+	mi.mesh = disc(centre, float(z.radius))
 	mi.global_position = Vector3(centre.x, 0.0, centre.z)
+	var air: Node3D = mi.get_node_or_null("Air")
+	if air != null:
+		air.position.y = maxf(w.height_at(centre.x, centre.z), sea) + float(air.get_meta("above", 0.0))
 	z.drawn_at = centre
 
 ## Strength now: fallout follows the 7-10 rule (a sevenfold time, a tenth the dose).
@@ -443,6 +463,7 @@ func flushed(u: Dictionary) -> bool:
 	return not zones.is_empty() and u.has("node") and contaminated(u.node.position, ["riot"])
 
 func update(delta: float) -> void:
+	ops.update(delta)
 	_tick += delta
 	_ai_tick += delta
 	for z in zones:
@@ -451,7 +472,10 @@ func update(delta: float) -> void:
 		if is_instance_valid(z.decal):
 			if z.at.distance_to(z.get("drawn_at", z.at)) > 2.0:
 				_shape(z)
-			z.decal.transparency = 1.0 - clampf(0.45 + 0.6 * strength_of(z), 0.3, 1.0) * (0.85 + 0.15 * sin(w.game_time * 2.0))
+			z.decal.material_override.set_shader_parameter("strength", clampf(0.45 + 0.6 * strength_of(z), 0.3, 1.0))
+			var air: GPUParticles3D = z.decal.get_node_or_null("Air")
+			if air != null and float(z.until) - w.game_time < 8.0:
+				air.emitting = false   # (what hangs in the air thins out before the zone ends)
 	if _tick < 1.0:
 		return
 	var dt := _tick
@@ -696,9 +720,10 @@ func capture() -> Dictionary:
 	for z in zones:
 		out.append({"kind": z.kind, "at": [z.at.x, z.at.y, z.at.z], "radius": z.radius, "strength": z.strength, "born": z.born, "until": z.until,
 			"owner": z.owner, "drift": z.drift, "town": [z.town.root.position.x, z.town.root.position.z] if z.town != null else null})
-	return {"zones": out, "incidents": incidents, "wind": [wind.x, wind.y], "broken_out": broken_out}
+	return {"zones": out, "incidents": incidents, "wind": [wind.x, wind.y], "broken_out": broken_out, "ops": ops.capture()}
 
 func restore(data: Dictionary) -> void:
+	ops.restore(data.get("ops", {}))
 	for z in zones:
 		if is_instance_valid(z.decal): z.decal.queue_free()
 	zones.clear()

@@ -95,6 +95,7 @@ var _wing_sig := ""
 var _launch_sig := ""
 var _health_color := Color.TRANSPARENT
 var _notices: VBoxContainer
+var strategic: Control           # strategic_strip.gd: a missile being aimed, counted down or incoming
 var _sitrep_view: Control        # sitrep_view.gd: the alert banner and the report window's content
 var _dock: Control               # notification_dock.gd: the icons for what happens, and the cards that stay open
 var _log_button: Button
@@ -156,6 +157,9 @@ func setup(world_node: Node, economy_node: Node) -> void:
 	_sitrep_view = preload("res://scripts/sitrep_view.gd").new()
 	add_child(_sitrep_view)
 	_sitrep_view.setup(self)
+	strategic = preload("res://scripts/strategic_strip.gd").new()
+	add_child(strategic)
+	strategic.setup(self)
 	_build_help()
 	show_building(null)
 	_build_diplomacy_panel()
