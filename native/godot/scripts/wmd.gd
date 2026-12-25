@@ -651,7 +651,8 @@ func _ai_use() -> void:
 	var d: Node = w.diplomacy
 	for n in w.ai.nations:
 		var owner: int = int(n.id)
-		if n.defeated or not d.at_war(owner, 0) or float(n.get("tech", 0.0)) < 3.0:
+		var foes: Array = d.enemies_of(owner)
+		if n.defeated or foes.is_empty() or float(n.get("tech", 0.0)) < 3.0:
 			continue
 		if not armed(owner, "special"):
 			continue   # no laboratory, no chemical or biological weapons
@@ -675,7 +676,8 @@ func _ai_use() -> void:
 				break
 		if key == "":
 			continue
-		var target := _ai_target(owner, key == "bioweapon")
+		var foe: int = 0 if 0 in foes else int(foes[randi() % foes.size()])
+		var target := _ai_target(owner, key == "bioweapon", foe)
 		w.missiles.deploy_rival_payload(owner, key)
 		var platforms: Array = w.missiles.ready_platforms(key, owner)
 		if platforms.is_empty():
@@ -686,7 +688,7 @@ func _ai_use() -> void:
 		n.wmd_at = w.game_time
 		if w.missiles.launch_from(key, target, owner, platforms[0]).has("error"):
 			continue
-		w.hud.notice("%s has fired %s at your %s." % [d.name_of(owner), MISSILES[key].name.to_lower(), "town" if key == "bioweapon" else "troops"])
+		w.hud.notice("%s%s has fired %s at %s %s." % ["" if foe == 0 else "World news: ", d.name_of(owner), MISSILES[key].name.to_lower(), "your" if foe == 0 else "the", ("town" if key == "bioweapon" else "troops") + ("" if foe == 0 else " of " + d.name_of(foe))])
 	# A threshold state at war may break out (cbrn_data.THRESHOLD).
 	for n in w.ai.nations:
 		var owner: int = int(n.id)
@@ -699,7 +701,7 @@ func _ai_use() -> void:
 		if float(n.get("tech", 0.0)) >= 7.0 and not d.enemies_of(owner).is_empty() and randf() < 0.01:
 			break_out(owner)
 
-func _ai_target(owner: int, town: bool) -> Vector3:
+func _ai_target(owner: int, town: bool, foe := 0) -> Vector3:
 	var home := Vector3.ZERO
 	for b in w.buildings:
 		if int(b.owner) == owner and b.key == "hq":
@@ -707,11 +709,11 @@ func _ai_target(owner: int, town: bool) -> Vector3:
 	var best := Vector3.INF
 	if town:
 		for b in w.buildings:
-			if int(b.owner) == 0 and not b.dead and b.key in TOWNS and (best == Vector3.INF or b.root.position.distance_to(home) < best.distance_to(home)):
+			if int(b.owner) == foe and not b.dead and b.key in TOWNS and (best == Vector3.INF or b.root.position.distance_to(home) < best.distance_to(home)):
 				best = b.root.position
 		return best
 	for u in w.units:
-		if int(u.owner) == 0 and not u.dead and u.key in w.infantry_keys and (best == Vector3.INF or u.node.position.distance_to(home) < best.distance_to(home)):
+		if int(u.owner) == foe and not u.dead and u.key in w.infantry_keys and (best == Vector3.INF or u.node.position.distance_to(home) < best.distance_to(home)):
 			best = u.node.position
 	return best
 

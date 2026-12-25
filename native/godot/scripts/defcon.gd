@@ -50,6 +50,7 @@ var posture := {}             # owner -> 5..2
 var used_at := -1000.0
 var used_by := -1
 var retaliation := {}         # owner -> time it strikes back at the player
+var answering := {}            # nation -> whom that answer is for
 var _peak_towns := {}         # owner -> most towns it has held
 var _tick := 0.0
 var _ai_tick := 0.0
@@ -146,7 +147,8 @@ func update(delta: float) -> void:
 		if w.game_time >= float(retaliation[owner]):
 			retaliation.erase(owner)
 			var strike_key := "mirv" if preload("res://scripts/cbrn_data.gd").has(w, owner, "mirv") and not w.missiles.ready_platforms("mirv", owner).is_empty() else "nuke"
-			_strike(owner, "a second strike", strike_key)
+			_strike(owner, "a second strike", strike_key, int(answering.get(owner, 0)))
+			answering.erase(owner)
 	if _ai_tick >= 10.0:
 		_ai_tick = 0.0
 		_ai_nuclear()
@@ -192,6 +194,15 @@ func nuclear_used(owner: int, owners_hit: Array) -> void:
 			# A dead hand always answers; undersea sensing makes a sea-based answer less certain.
 			if victim > 0 and nuclear(victim) and not d.defeated(victim) and not retaliation.has(victim) and randf() < Strategic.second_strike(w, victim, SECOND_STRIKE):
 				retaliation[victim] = w.game_time + randf_range(20.0, 40.0)
+				answering[victim] = 0
+				posture[victim] = 2
+	# So does a rival struck by another rival's.
+	elif owner > 0:
+		for o in owners_hit:
+			var victim := int(o)
+			if victim > 0 and victim != owner and nuclear(victim) and not d.defeated(victim) and not retaliation.has(victim) and randf() < SECOND_STRIKE:
+				retaliation[victim] = w.game_time + randf_range(20.0, 40.0)
+				answering[victim] = owner
 				posture[victim] = 2
 	_announce()
 
@@ -259,7 +270,7 @@ func bonuses() -> Dictionary:
 	return {}
 
 ## Rivals: their posture follows their wars; one fighting for its survival may
-## use a nuclear weapon on the player.
+## use a nuclear weapon on the player, or on the rival it is losing to.
 func _ai_nuclear() -> void:
 	if w.ai == null:
 		return
@@ -276,7 +287,7 @@ func _ai_nuclear() -> void:
 			if existential(owner): want = 2
 		if retaliation.has(owner): want = 2
 		posture[owner] = want if want < int(posture[owner]) or w.game_time - used_at > USED_LOCK else int(posture[owner])
-		if int(posture[owner]) != 2 or not d.at_war(owner, 0) or not existential(owner) or w.research.ai_tech(owner) < 6.0:
+		if int(posture[owner]) != 2 or enemies.is_empty() or not existential(owner) or w.research.ai_tech(owner) < 6.0:
 			continue
 		var key := "tacticalNuke" if Factions.identity(w, owner) == "russia" else "nuke"
 		if w.missiles.ready_platforms(key, owner).is_empty():
@@ -290,6 +301,11 @@ func _ai_nuclear() -> void:
 		if w.get("directorate") != null and w.directorate != null and w.directorate.deters(): chance *= 0.6   # launch on warning (ai_directorate.gd)
 		if Strategic.armed(w, 0): chance *= 0.5   # automated retaliation
 
+		if not d.at_war(owner, 0):
+			# Between rivals: the same fear, of an enemy that can answer.
+			var foe: int = enemies[randi() % enemies.size()]
+			if randf() < (0.013 if nuclear(foe) else 0.04): _strike(owner, "facing defeat", key, foe)
+			continue
 		if randf() < chance:
 			_strike(owner, "facing defeat", key)
 
@@ -302,8 +318,26 @@ func deterrent(owner: int) -> bool:
 			return true
 	return false
 
-## Rival `owner` fires a nuclear missile at the player's town nearest to it.
-func _strike(owner: int, why: String, key := "nuke") -> bool:
+## Where a battlefield weapon does most: an enemy army massed in the field, with none of the nation's own near it. INF when
+## there is none.
+func _massed(owner: int, foe: int, radius: float) -> Vector3:
+	var best := Vector3.INF
+	var most := 5
+	for u in w.units:
+		if u.dead or int(u.owner) != foe or u.get("fly", false) or u.dmg <= 0.0: continue
+		var at: Vector3 = u.node.position
+		var count := 0
+		for o in w.units:
+			if o.dead or o.node.position.distance_to(at) > radius: continue
+			if int(o.owner) == foe: count += 1
+			elif int(o.owner) == owner: count -= 4
+		if count > most and (foe != 0 or w.fog == null or w.fog.rival_spots(owner, u)):
+			most = count
+			best = at
+	return best
+
+## Rival `owner` fires a nuclear missile at the nearest town of `foe`; a battlefield weapon at its massed army, if it has one.
+func _strike(owner: int, why: String, key := "nuke", foe := 0) -> bool:
 	var d: Node = w.diplomacy
 	if key == "mirv" and (not w.missiles.available_to(owner, key) or w.missiles.ready_platforms(key, owner).is_empty()):
 		key = "nuke"
@@ -314,19 +348,23 @@ func _strike(owner: int, why: String, key := "nuke") -> bool:
 	var from: Vector3 = platforms[0].node.position
 	var target = null
 	for b in w.buildings:
-		if int(b.owner) == 0 and not b.dead and b.key in ["hq", "cityCenter", "villageCenter"]:
+		if int(b.owner) == foe and not b.dead and b.key in ["hq", "cityCenter", "villageCenter"]:
 			if target == null or b.root.position.distance_to(from) < target.root.position.distance_to(from):
 				target = b
 	if target == null:
 		return false
-	var result: Dictionary = w.missiles.launch_from(key, target.root.position, owner)
+	var mass := _massed(owner, foe, 24.0) if key == "tacticalNuke" else Vector3.INF
+	var result: Dictionary = w.missiles.launch_from(key, mass if mass != Vector3.INF else target.root.position, owner)
+	if result.has("error") and mass != Vector3.INF:   # out of its reach
+		mass = Vector3.INF
+		result = w.missiles.launch_from(key, target.root.position, owner)
 	if result.has("error"):
 		return false
 	for n in w.ai.nations:
 		if int(n.id) == owner: n.nuked_at = w.game_time
 	if result.get("pending", false):
 		return true
-	w.hud.notice("NUCLEAR LAUNCH DETECTED: %s has fired a %s at your %s (%s). Air defence may stop it." % [d.name_of(owner), w.missiles.def_of(key).get("name", "nuclear missile").to_lower(), target.def.name, why])
+	w.hud.notice("NUCLEAR LAUNCH DETECTED: %s has fired a %s at %s (%s)%s" % [d.name_of(owner), w.missiles.def_of(key).get("name", "nuclear missile").to_lower(), ("your " if foe == 0 else d.name_of(foe) + "'s ") + ("army" if mass != Vector3.INF else str(target.def.name)), why, ". Air defence may stop it." if foe == 0 else "."])
 	return true
 
 func capture() -> Dictionary:
@@ -334,9 +372,11 @@ func capture() -> Dictionary:
 	for k in posture: p[str(k)] = posture[k]
 	var r := {}
 	for k in retaliation: r[str(k)] = retaliation[k]
+	var a := {}
+	for k in answering: a[str(k)] = answering[k]
 	var peak := {}
 	for k in _peak_towns: peak[str(k)] = _peak_towns[k]
-	return {"tension": tension, "posture": p, "used_at": used_at, "used_by": used_by, "retaliation": r, "peak": peak}
+	return {"tension": tension, "posture": p, "used_at": used_at, "used_by": used_by, "retaliation": r, "answering": a, "peak": peak}
 
 func restore(data: Dictionary) -> void:
 	tension = float(data.get("tension", 0.0))
@@ -347,6 +387,8 @@ func restore(data: Dictionary) -> void:
 	used_by = int(data.get("used_by", -1))
 	retaliation.clear()
 	for k in data.get("retaliation", {}): retaliation[int(k)] = float(data.retaliation[k])
+	answering.clear()
+	for k in data.get("answering", {}): answering[int(k)] = int(data.answering[k])
 	_peak_towns.clear()
 	for k in data.get("peak", {}): _peak_towns[int(k)] = int(data.peak[k])
 	_level = level()

@@ -117,6 +117,7 @@ func make_peace(a: int, b: int) -> void:
 	set_flag(war, a, b, false)
 	if world != null and world.get("engagement") != null:
 		world.engagement.end_between(a, b)
+	if world != null and world.get("power_effects") != null: Statecraft.war_over(world, a, b)
 	set_score(a, b, -30.0 if a == 0 or b == 0 else -40.0)
 	changed.emit()
 
@@ -205,6 +206,7 @@ func request_joint_war(ally: int, target: int) -> String:
 
 ## Whether AI nation `id` is willing to start a war with `other` now.
 const RegimeChange := preload("res://scripts/regime_change.gd")
+const Statecraft := preload("res://scripts/ai_statecraft.gd")
 
 func ai_wants_war(id: int, other: int) -> bool:
 	if at_war(id, other) or allied(id, other) or nap[id][other]:
@@ -261,10 +263,10 @@ func tick() -> void:
 					var partner = world.market.ai_nation(owner)
 					if partner != null: partner.money += 40.0
 			if not war[a][b] and rel(a, b) < -75.0 and not nap[a][b] and randf() < 0.05 and not RegimeChange.restrains(world, a, b) and not RegimeChange.restrains(world, b, a):
-				declare_war(a, b)
+				var strong: bool = army_strength(a) >= army_strength(b)
+				Statecraft.ultimatum(world, a if strong else b, b if strong else a)   # demands first, and war if they are refused
 			elif war[a][b] and randf() < 0.04 + (maxf(0.0, 40.0 - minf(world.support.value(a), world.support.value(b))) / 200.0 if world.get("support") != null else 0.0):   # weary peoples make peace sooner
-				make_peace(a, b)
-				world.hud.notice("World news: %s and %s signed a ceasefire." % [name_of(a), name_of(b)])
+				Statecraft.peace(world, a, b)
 		# Peacetime relations with the player drift toward zero, but an
 		# aggressive government (hard difficulty) keeps souring on its rival
 		# unless treaties hold it back.
