@@ -26,6 +26,7 @@ static var _patches: NoiseTexture2D
 var fx: Node
 var clouds: Array[Dictionary] = []
 var fronts: Array[Dictionary] = []
+var _trails := {}                        # missile id -> {node, was, now, frame, quiet}
 var _late: Array[Dictionary] = []        # {t, call}
 var _flash: ColorRect
 var _flash_k := 0.0
@@ -311,6 +312,7 @@ func step(delta: float) -> void:
 			fronts.remove_at(i)
 		else:
 			_ring(f)
+	_trail_ends(delta)
 	if _flash != null:
 		_flash_k = maxf(0.0, _flash_k - delta * (0.55 + 1.5 * _flash_k))
 		_flash.color = Color(1.0, 0.985, 0.94, _flash_k)
@@ -326,9 +328,10 @@ func _smokes() -> void:
 		[Color(0.95, 0.85, 0.7, 0.0), Color(0.93, 0.9, 0.86, 0.85), Color(0.82, 0.81, 0.79, 0.5), Color(0.8, 0.8, 0.79, 0.0)],
 		[0.0, 0.08, 0.5, 1.0], 1.6, 3.0, [0.5, 1.6, 3.2])
 	_bank.flatness = 0.85
-	_plume = fx._particle_material(Vector3.DOWN, 14.0, 1.0, 3.0, Vector3(0, 0.25, 0), 1.2,
+	_plume = fx._particle_material(Vector3.UP, 180.0, 0.4, 1.6, Vector3(0, 0.2, 0), 0.6,
 		[Color(1.0, 0.8, 0.5, 0.9), Color(0.95, 0.94, 0.92, 0.9), Color(0.86, 0.86, 0.86, 0.45), Color(0.84, 0.85, 0.86, 0.0)],
 		[0.0, 0.06, 0.55, 1.0], 0.8, 1.4, [0.6, 1.5, 2.8])
+	_plume.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	_bank_mesh = fx._quad(2.6, fx.puffs(fx._billboard(fx.PUFFS, false, true)))
 
 ## `at` is the mouth of the tube. `sea`: from a submarine or a ship, through a burst of spray.
@@ -347,12 +350,50 @@ func launch(at: Vector3, sea := false, big := 1.0) -> void:
 		fx.audio.play("missile_launch", at, 3.0, 3.0)
 	fx.shake.emit(0.5 * big, at)
 
-## The smoke left along the flight of a large missile; called every few hundredths of a second.
-func plume(at: Vector3, big := 1.0) -> void:
+## The smoke left along the flight of `missile`; called every frame while its motor burns. One emitter to a missile,
+## stretched over the way the tail has come since the last frame, so that the trail has no gaps at any speed.
+func plume(missile: Node3D, tail: Vector3) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	_smokes()
-	fx._burst(_plume, _bank_mesh, at, 3 if not _low() else 1, 5.0, 0.55 * big)
+	var id := missile.get_instance_id()
+	var big: float = missile.get_meta("big", 0.8)
+	if not _trails.has(id):
+		var p := GPUParticles3D.new()
+		p.process_material = _plume.duplicate()
+		p.draw_pass_1 = _bank_mesh
+		p.amount = 600 if not _low() else 180
+		p.lifetime = 7.0
+		p.local_coords = false
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.visibility_aabb = AABB(Vector3(-400, -400, -400), Vector3(800, 800, 800))
+		add_child(p)
+		p.scale = Vector3.ONE * 0.95 * big
+		_trails[id] = {"node": p, "was": tail, "now": tail, "frame": -1, "quiet": 0.0}
+	var t: Dictionary = _trails[id]
+	if t.frame != Engine.get_process_frames():   # (several physics steps may go into one drawn frame)
+		t.frame = Engine.get_process_frames()
+		t.was = t.now
+	t.now = tail
+	var way: Vector3 = tail - Vector3(t.was)
+	var p: GPUParticles3D = t.node
+	if way.length() > 0.02:
+		var side := Vector3.RIGHT if absf(way.normalized().y) > 0.9 else Vector3.UP
+		p.global_basis = Basis.looking_at(way, side) * Basis.from_scale(Vector3.ONE * 0.95 * big)
+	p.global_position = (tail + Vector3(t.was)) * 0.5
+	p.process_material.emission_box_extents = Vector3(0.3, 0.3, way.length() * 0.5 / (0.95 * big))
+	t.quiet = 0.0
+
+## Trails whose missile has burnt out, or is gone, thin away.
+func _trail_ends(delta: float) -> void:
+	for id in _trails.keys():
+		var t: Dictionary = _trails[id]
+		t.quiet += delta
+		if t.quiet > 0.3:
+			t.node.emitting = false
+		if t.quiet > 8.0:
+			t.node.queue_free()
+			_trails.erase(id)
 
 # ---------------------------------------------------------------- the missiles
 
@@ -546,5 +587,7 @@ func clear() -> void:
 		f.node.queue_free()
 		f.dome.queue_free()
 	fronts.clear()
+	for id in _trails: _trails[id].node.queue_free()
+	_trails.clear()
 	_late.clear()
 	_flash_k = 0.0

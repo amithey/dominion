@@ -1281,14 +1281,14 @@ func _physics_process(delta: float) -> void:
 		node.global_position = p
 		if ahead.distance_to(p) > 0.01:
 			node.look_at(ahead, Vector3.UP if absf((ahead - p).normalized().y) < 0.98 else Vector3.RIGHT)
+		if nuclear and m.arc and f < 0.55:
+			world.effects.nuclear.plume(node, p - (ahead - p).normalized() * float(node.get_meta("tail", 3.0)))
 		m.trail += delta
 		if m.trail > 0.06:
 			m.trail = 0.0
 			if m.type == "poseidon":
 				world.effects.impact(p)
-			elif nuclear and m.arc:
-				if f < 0.55: world.effects.nuclear.plume(p - (ahead - p).normalized() * float(node.get_meta("tail", 3.0)), float(node.get_meta("big", 0.8)))
-			else:
+			elif not (nuclear and m.arc):
 				world.effects.trail(p - (ahead - p).normalized() * 1.5)
 		if nuclear and f > 0.55 and node.has_node("Motor"):
 			node.get_node("Motor").queue_free()   # burnt out: it falls on its target unpowered
