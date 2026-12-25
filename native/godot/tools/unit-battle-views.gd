@@ -41,6 +41,7 @@ func run() -> void:
 	w.photo.hide_overlays()
 	w.hud.hide()
 	w.info_layer.hide()
+	if w.menu != null: w.menu.visible = false
 	# Trees stand in the way, and OpenGL draws them without their colours.
 	for n in w.find_children("*", "MultiMeshInstance3D", true, false):
 		if n.multimesh != null and n.multimesh.mesh != null and n.multimesh.mesh.get_aabb().size.y > 1.6: n.visible = false

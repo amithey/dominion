@@ -12,6 +12,8 @@ import random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
 from bl_parts import lattice, fence, truck, fan, dish, radome, container
+from bl_dress import *
+from bl_plant import gate_house, storage_tank, bullet, shed, air_unit, vent, pallets, ladder, rail, stockpile, bund, steel_tower
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "fusion_cell.glb"
 m = Model("fusion_cell")
@@ -57,11 +59,13 @@ m.box(CONC, (-W / 2, 3.0, z0 - 0.06), (W / 2, 4.0, z0 - 0.0), bevel=0.02, seg=1)
 m.box(CONC, (-W / 2, 0.1, BZ - D / 2), (-W / 2 + 0.2, 4.0, z0), bevel=0.03, seg=1)
 m.box(CONC, (W / 2 - 0.2, 0.1, BZ - D / 2), (W / 2, 4.0, z0), bevel=0.03, seg=1)
 m.box(CONC, (-W / 2 - 0.15, 4.0, BZ - D / 2 - 0.15), (W / 2 + 0.15, 4.3, z0 + 0.15), bevel=0.06)
-m.box("gravel", (-W / 2, 4.3, BZ - D / 2), (W / 2, 4.35, z0))
+deck(m, -W / 2 - 0.1, W / 2 + 0.1, BZ - D / 2 - 0.1, z0 + 0.1, 4.28, rng, units=0, vents=3, hatch=False, par=0.12)
 m.box("dark", (-W / 2, 3.0, z0), (W / 2, 3.15, z0 + 0.06))
 for k in range(8):                                                                       # the screen wall: panels of varied brightness
     x0 = -W / 2 + 0.4 + k * 1.3
-    m.box("glow_cyan" if rng.random() > 0.4 else "glow_dim", (x0, 3.2, z0 + 0.02), (x0 + 1.1, 3.9, z0 + 0.07))
+    m.box(GLASS, (x0, 3.2, z0 + 0.02), (x0 + 1.1, 3.9, z0 + 0.07), tint=(rng.uniform(0.7, 1.1),) * 3)
+    if rng.random() > 0.6:
+        m.box("glow_dim", (x0 + 0.1, 3.26, z0 + 0.07), (x0 + 0.5, 3.45, z0 + 0.08))
     m.box("dark", (x0 + 0.1, 3.3, z0 + 0.065), (x0 + 1.0, 3.32, z0 + 0.085))             # a scan line
 for k in range(9):
     m.box(METAL, (-W / 2 + 0.35 + k * 1.3, 3.15, z0), (-W / 2 + 0.45 + k * 1.3, 3.95, z0 + 0.1), bevel=0.01, seg=1)
@@ -81,10 +85,9 @@ for bx in (-1.2, -0.4, 0.4, 1.2):                                               
 m.pipe(METAL, (1.6, 2.7, z0 + 1.6), (1.9, 2.9, z0 + 1.9), 0.02, 4)                         # a camera on a bracket
 m.box(DARK, (1.8, 2.78, z0 + 1.8), (2.1, 2.95, z0 + 2.1), bevel=0.02, seg=1)
 m.box("glow_red", (2.05, 2.82, z0 + 2.0), (2.08, 2.86, z0 + 2.03))
-mound(-W / 2 - 0.1, BZ, 2.3, 2.5, 2.2)                                                    # earth banked against the sides and back
-mound(W / 2 + 0.1, BZ, 2.3, 2.5, 2.2)
-mound(0.0, BZ - D / 2 - 0.3, 4.6, 2.2, 2.2)
-
+bank(m, -W / 2 - 3.2, -W / 2 + 0.1, BZ - D / 2 - 0.4, z0 - 0.3, 2.9, 1.0, "-x")                 # earth banked against the sides and back
+bank(m, W / 2 - 0.1, W / 2 + 3.2, BZ - D / 2 - 0.4, z0 - 0.3, 2.9, 2.0, "+x")
+bank(m, -W / 2, W / 2, BZ - D / 2 - 2.8, BZ - D / 2 + 0.1, 2.9, 3.0, "-z")
 # ------------------------------------------------------------------ the roof: radomes, dishes, a sensor mast, a cable tray, fans
 R = 4.35
 radome(m, (-3.6, R, BZ + 0.2), 1.35)
@@ -130,13 +133,9 @@ for i in range(3):
     m.pipe(METAL, (-7.4, 2.0, z + 0.6), (-7.4, 3.6, z + 0.6), 0.03, 5)
     m.pipe(DARK, (-7.7, 3.6, z + 0.6), (-7.1, 3.6, z + 0.6), 0.03, 4)
 m.wire("paint", [(-5.5, 0.4, 3.0), (-3.0, 0.3, 2.0), (-2.2, 0.3, 0.8)], 0.07, 8)
-m.box(CLAD, (5.4, 0.1, 3.0), (8.2, 2.1, 4.8), bevel=0.04, seg=1)                          # the generator
-m.box(CONC, (5.3, 2.1, 2.9), (8.3, 2.22, 4.9), bevel=0.03, seg=1)
-for k in range(4):
-    m.box("dark", (5.6 + k * 0.65, 0.4, 2.97), (5.66 + k * 0.65, 1.9, 3.0))
-m.pipe(DARK, (7.7, 2.22, 3.6), (7.7, 3.6, 3.6), 0.12, 8)
-m.cyl(DARK, (7.7, 3.6, 3.6), 0.17, 0.08, 8)
-m.box("glow_green", (5.3, 1.4, 3.8), (5.34, 1.6, 4.0))
+shed(m, 5.4, 8.2, 3.0, 4.9, 2.4, wall=hexc("8c948a"), rise=0.45, door=6.9, windows=False)
+m.pipe(DARK, (7.7, 2.5, 3.5), (7.7, 3.9, 3.5), 0.12, 8)
+m.cyl(DARK, (7.7, 3.9, 3.5), 0.17, 0.08, 8)
 m.box(DARK, (6.0, 0.1, 0.8), (8.4, 1.5, 2.2), bevel=0.04, seg=1)                          # a chiller on a pad, two fans, pipes to the block
 m.box(CONC, (5.9, 0.1, 0.7), (8.5, 0.2, 2.3), bevel=0.02, seg=1)
 for fx in (6.7, 7.7):
@@ -152,20 +151,15 @@ for p in ((-9.0, -7.0), (9.0, -7.0), (9.0, 7.0), (-9.0, 7.0)):                  
     m.box("glow_red", (p[0] - 0.03, 3.98, p[1] + 0.3), (p[0] + 0.03, 4.02, p[1] + 0.32))
 
 # ------------------------------------------------------------------ guard booth and barrier, floodlights, fence, trees
-m.box(CLAD, (-3.6, 0.1, 6.0), (-2.2, 2.4, 7.2), bevel=0.04, seg=1)
-m.box(CONC, (-3.7, 2.4, 5.9), (-2.1, 2.52, 7.3), bevel=0.03, seg=1)
-m.box(GLASS, (-3.5, 1.1, 7.18), (-2.3, 2.2, 7.24))
-m.pipe(METAL, (-2.2, 1.0, 6.6), (-0.2, 1.0, 6.6), 0.05, 6)
-for k in range(4):
-    m.box("paint", (-2.2 + k * 0.5, 0.95, 6.55), (-1.95 + k * 0.5, 1.05, 6.65), tint=hexc("c83a2e") if k % 2 == 0 else hexc("f0eee4"))
-for p in ((-8.6, 5.4), (8.6, 5.4), (8.6, -4.4), (-8.6, -4.4), (0.0, 8.4)):
-    m.pipe(METAL, (p[0], 0.1, p[1]), (p[0], 5.2, p[1]), 0.05, 8)
-    m.box(DARK, (p[0] - 0.45, 5.2, p[1] - 0.17), (p[0] + 0.45, 5.3, p[1] + 0.17), bevel=0.02, seg=1)
-    m.box("glow_warm", (p[0] - 0.4, 5.17, p[1] - 0.14), (p[0] + 0.4, 5.2, p[1] + 0.14))
+gate_house(m, -3.3, 6.6)
+hesco(m, 3.0, 6.2, 3, rng=rng)
+pallets(m, 6.0, 6.2, rng, 2)
+for p, a in (((8.6, 5.4), -2.2), ((8.6, -4.4), -0.8), ((-8.6, -4.4), 0.8)):
+    floodlight(m, p[0], p[1], 5.2, a)
 fence(m, -9.0, 9.0, -7.0, 7.0, gap=(-2.5, 2.5, 7.0))
-for t in ((-9.2, -6.2), (9.2, -6.0)):
-    m.cyl("wood", (t[0], 0.1, t[1]), 0.2, 1.5, 7, r2=0.13)
-    m.dome("leaf", (t[0], 1.4, t[1]), 1.1, 1.1, 10, 4, tint=hexc("3f6e3c"))
+from bl_civic import tree
+tree(m, -9.2, -6.2, 2.0, 0.9)
+tree(m, 9.2, -6.0, 2.2, 1.0)
 m.pipe(METAL, (-1.0, 0.1, 7.6), (-1.0, 6.6, 7.6), 0.05, 6)                                # the flag
 m.box("banner", (-0.98, 5.3, 7.6), (-0.96, 6.4, 8.5))
 

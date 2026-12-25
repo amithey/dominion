@@ -8,6 +8,7 @@
 // in metres of the world.
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+#include "res://shaders/weathering.gdshaderinc"
 
 uniform vec4 albedo : source_color = vec4(1.0);
 uniform sampler2D texture_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
@@ -37,9 +38,15 @@ uniform vec4 ruin = vec4(1.0e6, 0.0, 0.0, 0.0);   // the world height it is brok
 
 varying vec3 local;
 varying vec3 world;
+varying vec3 facing;
+varying flat float place;
+varying flat float snow_here;
 
 void vertex() {
 	local = VERTEX;
+	facing = NORMAL;
+	place = fract(dot(NODE_POSITION_WORLD.xz, vec2(0.0731, 0.0417)));      // (as in building.gdshader)
+	snow_here = snow_line(NODE_POSITION_WORLD.y, 0.0);
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	UV = UV * uv1_scale.xy + uv1_offset.xy;
 }
@@ -102,6 +109,13 @@ void fragment() {
 	float metal = metallic;
 	float light = emission_energy;
 	if (FRONT_FACING) {
+		float bump;
+		vec3 n = normalize(facing);
+		weather(local, n, place, snow_here, c, r, metal, bump);
+		if (bump != 0.0) {
+			vec3 side = abs(n.x) > abs(n.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+			NORMAL = normalize(NORMAL + (VIEW_MATRIX * MODEL_MATRIX * vec4(side, 0.0)).xyz * bump);
+		}
 		NORMAL_MAP = texture(texture_normal, UV).rgb;
 		NORMAL_MAP_DEPTH = normal_scale * (1.0 - lip);
 		// Cracks: thin, dark, running out of the hole and dying away.

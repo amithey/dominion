@@ -118,7 +118,11 @@ func _next_legs() -> void:
 		var group: Array = ready[key]
 		var rest: Array = group.map(func(u): return (u.legs as Array).slice(1))
 		var leg: Dictionary = group[0].legs[0]
+		if w.get("drills") != null:
+			w.drills._issuing = true   # (the next leg of a flanking march is part of its drill)
 		w.order_move(group, leg.at, leg.attack)
+		if w.get("drills") != null:
+			w.drills._issuing = false
 		for i in range(group.size()):
 			if not rest[i].is_empty():
 				group[i].legs = rest[i]
@@ -341,6 +345,10 @@ func struck(u: Dictionary, amount: float, source: Dictionary) -> void:
 	if amount > u.max_hp * 0.05 and str(source.get("munition", "")) in TRACK_KINDS and not immobile(u):
 		if randf() < TRACK_CHANCE * (1.5 if facing_mult(u, source) >= SIDE else 1.0):
 			break_track(u)
+	if w.get("drills") != null:
+		w.drills.part_hit(u, amount, source)
+		if u.dead:
+			return
 	if u.hp < u.max_hp * 0.45 and u.enemy != null and can_smoke(u):
 		smoke([u])
 

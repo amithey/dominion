@@ -59,6 +59,7 @@ func _ready() -> void:
 	# must not inherit the last match's snow.
 	winter = snow_at(float(w.game_time))
 	RenderingServer.global_shader_parameter_set("leaf_turn",0.0)
+	RenderingServer.global_shader_parameter_set("season_look",preload("res://scripts/daylight.gd").season(float(w.game_time)))
 	RenderingServer.global_shader_parameter_set("winter", winter*snow_factor)
 	_industry_mat = _smoke_material(Color(0.62, 0.61, 0.6, 0.55), 1.6, 2.8, 5.0)
 	_home_mat = _smoke_material(Color(0.78, 0.77, 0.76, 0.35), 0.5, 1.2, 3.0)
@@ -157,7 +158,7 @@ func update(delta: float) -> void:
 			_rings.erase(r)
 			continue
 		r.node.scale = Vector3(1, 0.4, 1) * lerpf(2.0, 6.5, k)
-		r.node.get_surface_override_material(0).albedo_color.a = 0.9 * (1.0 - k)
+		r.node.material_override.albedo_color.a = 0.9 * (1.0 - k)
 
 # ---------------------------------------------------------------- smoke
 
@@ -384,7 +385,7 @@ func ping(at: Vector3, attack := false) -> void:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_color = Color(0.95, 0.3, 0.22, 0.9) if attack else Color(0.45, 0.95, 0.55, 0.9)
 	mat.no_depth_test = true
-	node.set_surface_override_material(0, mat)
+	node.material_override = mat   # (not a surface's: the rings share a mesh, and the renderer went on asking a freed ring's surface for its own material)
 	node.position = Vector3(at.x, maxf(w.height_at(at.x, at.z), float(w.map.seaLevel)) + 0.3, at.z)
 	node.scale = Vector3(2.0, 0.8, 2.0)
 	add_child(node)
@@ -404,13 +405,15 @@ func _update_lighting_and_windows(_delta: float) -> void:
 		return
 	var t := float(w.game_time)
 	var day := fmod(t, YEAR)
-	# Subtle golden-hour / dusk wave during late summer-autumn-winter (360..660s of the 720s year)
-	var cycle_dusk := smoothstep(320.0, 480.0, day) * (1.0 - smoothstep(620.0, 710.0, day)) if t >= 45.0 else 0.0
+	# Without weather.gd's days and nights: a subtle dusk wave during late summer-autumn-winter (360..660s of the 720s year).
+	# With them the lamps and windows follow the real night, or they would burn through every autumn noon.
+	var nights: bool = w.get("weather") != null
+	var cycle_dusk := smoothstep(320.0, 480.0, day) * (1.0 - smoothstep(620.0, 710.0, day)) if t >= 45.0 and not nights else 0.0
 	var defcon_tension := 0.0
 	if w.get("defcon") != null and w.defcon != null and w.defcon.level() <= 2:
 		defcon_tension = 0.35 if w.defcon.level() == 2 else 0.65
 	var target_dusk := clampf(maxf(cycle_dusk * 0.75, defcon_tension), 0.0, 0.85)
-	if w.get("weather") != null:
+	if nights:
 		target_dusk = maxf(target_dusk,w.weather.night)
 	if absf(target_dusk - dusk) > 0.005:
 		dusk = target_dusk
@@ -422,7 +425,7 @@ func _update_lighting_and_windows(_delta: float) -> void:
 			var warm_dusk := Color(1.0, 0.78, 0.62) if defcon_tension < 0.4 else Color(1.0, 0.68, 0.58)
 			w.sun.light_color = _base_sun_color.lerp(warm_dusk, dusk * 0.65)
 			w.sun.light_energy = _base_sun_energy * lerpf(1.0, 0.76, dusk)
-		preload("res://scripts/building_models.gd").set_window_glow_scale(lerpf(1.0, 2.35, maxf(dusk, winter * 0.65)))
+		preload("res://scripts/building_models.gd").set_window_glow_scale(lerpf(1.0, 2.35, dusk if nights else maxf(dusk, winter * 0.65)))
 
 func _load_amb_stream(path: String) -> AudioStream:
 	if ResourceLoader.exists(path):

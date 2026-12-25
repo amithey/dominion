@@ -11,6 +11,12 @@ uniform vec3 ground : source_color = vec3(0.55, 0.62, 0.66);
 uniform float cloud_amount = 0.62;     // 0 clear .. 1 overcast
 uniform vec2 drift = vec2(0.0, 0.0);
 uniform float darkness = 0.;
+// The sun as daylight.gd places it. (Not LIGHT0: with that the sky's light would be worked out again in every frame the sun moves.)
+uniform vec3 sun_dir = vec3(0.55, 0.56, 0.62);
+uniform vec3 sun_col : source_color = vec3(1.0, 0.91, 0.77);
+uniform float sun_power = 2.35;
+uniform vec3 moon_dir = vec3(-0.5, 0.68, 0.54);
+uniform float glow = 0.0;              // the fire along the horizon on the sun's side, at dawn and dusk
 uniform float energy = 1.15;
 
 float fbm(vec2 p) {
@@ -27,10 +33,10 @@ void sky() {
 	vec3 col = mix(horizon, zenith, pow(clamp(up, 0.0, 1.0), 0.42));
 	if (up < 0.0) { col = mix(horizon, ground, clamp(-up * 3.0, 0.0, 1.0)); }
 	// Sun: disc, halo and the warm glow of the lower sky around it.
-	vec3 sun_dir = normalize(LIGHT0_DIRECTION);
 	float s = max(dot(dir, sun_dir), 0.0);
-	vec3 sun_col = LIGHT0_COLOR;
-	col += sun_col * (pow(s, 600.0) * 6.0 + pow(s, 28.0) * 0.28 + pow(s, 6.0) * 0.09) * LIGHT0_ENERGY * 0.55;
+	col += sun_col * (pow(s, 600.0) * 6.0 + pow(s, 28.0) * 0.28 + pow(s, 6.0) * 0.09) * sun_power * 0.55;
+	float side = dot(normalize(dir.xz + vec2(0.0001)), normalize(sun_dir.xz + vec2(0.0001))) * 0.5 + 0.5;
+	col += vec3(1.0, 0.40, 0.12) * glow * pow(side, 3.0) * exp(-abs(up) * 7.0) * 0.9;
 	if (up > -0.02) {
 		// Clouds on a plane overhead: dense low cumulus (thicker near the horizon, where it is seen edge-on) and a thin high veil.
 		float t = 1.0 / (up + 0.18);
@@ -44,6 +50,8 @@ void sky() {
 		float shade = clamp(0.5 + (low - lit) * 9.0, 0.0, 1.0);
 		vec3 cloud_col = mix(vec3(0.56, 0.63, 0.77), vec3(1.08, 1.04, 0.98), shade) * (0.78 + 0.35 * s);
 		cloud_col = mix(cloud_col, sun_col * 1.1, pow(s, 12.0) * 0.45 * (1.0 - dense * 0.4));
+		// Low light sets the undersides of the clouds on fire on the sun's side and leaves the rest slate.
+		cloud_col = mix(cloud_col, mix(vec3(0.30, 0.29, 0.40), vec3(1.25, 0.62, 0.36), side * side * (0.45 + 0.55 * shade)), glow * 0.85);
 		float veil = smoothstep(0.50, 0.75, fbm(dir.xz * (1.0 / (up + 0.30)) * 0.09 + drift * 0.5 + 3.1)) * 0.3;
 		float fade = smoothstep(-0.02, 0.22, up);   // clouds melt into the haze at the horizon
 		col = mix(col, vec3(0.95, 0.97, 1.0), veil * fade);
@@ -54,9 +62,8 @@ void sky() {
 		vec2 cell = floor(point);
 		float star = fract(sin(dot(cell,vec2(12.39,78.17)))*43758.5);
 		float sparkle = smoothstep(.994,1.,star)*(1.-smoothstep(.02,.4,length(fract(point)-.5)));
-		float moon = smoothstep(.99933,.99952,dot(dir,normalize(vec3(-.6,.42,-.8))));
-		vec3 night = mix(vec3(.088,.126,.223),vec3(.009,.021,.075),smoothstep(.0,.64,up));
-		col = mix(col,night+col*.1+(moon*2.+sparkle)*smoothstep(.01,.21,up),darkness);
+		float moon = smoothstep(.99933,.99952,dot(dir,moon_dir));
+		col = mix(col,col*mix(1.,.55,darkness)+(moon*2.+sparkle)*smoothstep(.01,.21,up),darkness);
 	}
 	COLOR = col * energy;
 }

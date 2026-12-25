@@ -280,7 +280,7 @@ func _draw() -> void:
 			draw_rect(Rect2(p - Vector2(1.5, 1.5), Vector2(3, 3)), colour_of(b.owner).lightened(0.25))   # a town is the sum of its buildings
 			continue
 		var s := 4.5 if b.key == "cityCenter" else 3.5
-		draw_rect(Rect2(p - Vector2(s, s), Vector2(s, s) * 2.0).grow(1.5), Color("0b1b1d"))
+		draw_rect(Rect2(p - Vector2(s, s), Vector2(s, s) * 2.0).grow(1.5), Color("141716"))
 		draw_rect(Rect2(p - Vector2(s, s), Vector2(s, s) * 2.0), colour_of(b.owner))
 	# Missiles on their way, whoever fired them, if anyone of yours can see them.
 	for m in world.missiles.flying if world.missiles != null else []:
@@ -290,7 +290,7 @@ func _draw() -> void:
 			draw_circle(p, 3.0, Color("ffd9a0"))
 	for a in armies:
 		if a.goal != null:
-			_arrow(_on_screen(a.at), _on_screen(a.goal), Color("f0d690"))
+			_arrow(_on_screen(a.at), _on_screen(a.goal), UI.GOLD)
 	_layout()
 	for n in nations:
 		_draw_nation(n)
@@ -368,14 +368,14 @@ func _draw_nation(n: Dictionary) -> void:
 	var star := PackedVector2Array()
 	for k in range(10):
 		star.append(p + Vector2.from_angle(-PI / 2.0 + k * PI / 5.0) * (8.0 if k % 2 == 0 else 3.6))
-	draw_circle(p, 11.0, Color("0b1b1d"))
+	draw_circle(p, 11.0, Color("141716"))
 	draw_arc(p, 11.0, 0.0, TAU, 28, colour, 2.0, true)
 	draw_colored_polygon(star, Color("f7e3ab"))
 	var serif: Font = UI.serif()
 	var text: String = str(world.map.nations[n.id].name).to_upper()
 	var size := _name_size(n)
 	var box: Rect2 = n.plate
-	draw_rect(box, Color(0.04, 0.11, 0.13, 0.88))
+	draw_rect(box, Color(UI.INK, 0.88))
 	draw_rect(Rect2(box.position, Vector2(4.0, box.size.y)), colour)
 	draw_rect(box, UI.GOLD if n.id == picked else Color(standing_colour(n.id), 0.8), false, 2.0 if n.id == picked else 1.0)
 	draw_string(serif, box.position + Vector2(11.0, size + 2.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color("f6ecd4"))
@@ -390,11 +390,11 @@ func _draw_army(a: Dictionary, font: Font) -> void:
 		draw_line(p, box.get_center(), Color(colour, 0.7), 1.5, true)
 	if a.fighting:
 		draw_rect(box.grow(3.0 + 2.0 * sin(_clock * 6.0)), Color(1.0, 0.42, 0.18, 0.55), false, 2.0)
-	draw_rect(box.grow(1.5), Color("0b1b1d"))
+	draw_rect(box.grow(1.5), Color("141716"))
 	draw_rect(box, colour.darkened(0.45))
 	var sign := Rect2(box.position + Vector2(3, 3), Vector2(22, 14))
 	draw_rect(sign, colour.lightened(0.45))
-	var ink := Color("0b1b1d")
+	var ink := Color("141716")
 	var c := sign.get_center()
 	match a.role:
 		"INF":
@@ -498,44 +498,36 @@ func _build_bar(hud: Node) -> void:
 	_bar.name = "ZoomBar"
 	for side in ["anchor_left", "anchor_right", "anchor_top", "anchor_bottom"]:
 		_bar.set(side, 1.0)
-	_bar.offset_left = -442
-	_bar.offset_right = -226
-	_bar.offset_top = -252
-	_bar.offset_bottom = -224
-	_bar.add_theme_stylebox_override("panel", UI.box(Color(0.06, 0.13, 0.15, 0.90), Color("3c5e63"), 1, 5, 2.0, 4))
+	_bar.offset_left = -220
+	_bar.offset_right = -12
+	_bar.offset_top = -UI.FOOT
+	_bar.offset_bottom = -246
+	_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN   # taller letters push it up, never over the lenses below
+	_bar.add_theme_stylebox_override("panel", UI.plate(UI.PANEL_TOP, UI.PANEL_LOW, UI.TRIM, 2.0))
 	hud.add_child(_bar)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 3)
+	row.add_theme_constant_override("separation", 2)
 	_bar.add_child(row)
 	var tips := ["Down to the battlefield: single units (Z, or roll the wheel up over a place)",
 		"A whole front", "The whole world: armies, nations and politics (Z, or roll the wheel down)"]
 	for i in range(3):
-		var b := Button.new()
-		b.text = TIERS[i]
+		var b := UI.tile(Button.new(), ["battle", "theatre", "world"][i], TIERS[i], "", Vector2(60, 40), 18)
 		b.tooltip_text = tips[i]
-		b.focus_mode = Control.FOCUS_NONE
+		b.toggle_mode = true
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 12)
-		b.pressed.connect(func(): go_to(i))
+		b.pressed.connect(func(): hud.zoom_ui.jump(i) if hud.zoom_ui != null else go_to(i))
 		row.add_child(b)
 		_buttons.append(b)
 
 func _sync_bar() -> void:
-	var now := tier()
-	for i in range(3):
-		var on := i == now
-		for state in ["normal", "hover", "pressed"]:
-			_buttons[i].add_theme_stylebox_override(state, UI.box(Color("285d63") if on else Color("12292c"), Color("f0d690") if on or state == "hover" else Color("3c5e63"), 1, 3, 3.0))
-		_buttons[i].add_theme_color_override("font_color", Color("fff3cf") if on else Color("b7c9cb"))
+	for i in range(3): _buttons[i].set_pressed_no_signal(i == tier())
 
 # ---------------------------------------------------------------- World Affairs
 
 func _build_panel(hud: Node) -> void:
 	_panel = PanelContainer.new()
 	_panel.name = "WorldAffairs"
-	_panel.offset_left = 12
-	_panel.offset_top = 136
-	_panel.offset_right = 12 + PANEL_W
+	_panel.offset_top = UI.TOP
 	_panel.visible = false
 	_panel.add_theme_stylebox_override("panel", UI.plate(Color(UI.PANEL_TOP, 0.95), Color(UI.PANEL_LOW, 0.95), UI.TRIM, 0.0, UI.LIFT, Color(0, 0, 0, 0), 0, 8))
 	hud.add_child(_panel)
@@ -546,8 +538,9 @@ func _build_panel(hud: Node) -> void:
 	var band := PanelContainer.new()
 	band.add_theme_stylebox_override("panel", UI.ministry_band("diplomacy"))
 	column.add_child(band)
-	var title := _text(band, UI.caps("World Affairs"), 17, UI.BRIGHT)
+	var title := _text(band, "World Affairs", 18, UI.BRIGHT)
 	title.add_theme_font_override("font", UI.serif())
+	title.uppercase = true
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(_scroll)
@@ -587,7 +580,7 @@ func standing(id: int) -> String:
 	return "Peace"
 
 func standing_colour(id: int) -> Color:
-	return {"You": UI.GOLD, "At war": WAR, "Ally": ALLY, "Trade": TRADE, "Pact": Color("9fd0e8"), "Fallen": Color("71807d")}.get(standing(id), Color("aebcb6"))
+	return {"You": UI.GOLD, "At war": WAR, "Ally": ALLY, "Trade": TRADE, "Pact": Color("9fd0e8"), "Fallen": Color("71807d")}.get(standing(id), UI.MUTED)
 
 func pick_nation(id: int) -> void:
 	picked = -1 if id == picked else id
@@ -612,7 +605,8 @@ func _sync_panel() -> void:
 		return
 	_fit_panel()
 	var d: Node = world.diplomacy
-	var signature := str([picked, _said, sendable().size() if picked > 0 else 0, size.y])
+	var desk = world.hud.zoom_ui.state if world.hud.zoom_ui != null and world.hud.zoom_ui.made() else null
+	var signature: String = (desk.dossier_signature(picked) if desk != null else "") + str([picked, _said, sendable().size() if picked > 0 else 0, size.y])
 	for id in range(d.n):
 		signature += "|%s %d %.0f" % [standing(id), roundi(d.rel(0, id)) if id > 0 else 0, land_share(id)]
 	# (not under a held mouse button: a rebuilt button would lose the click)
@@ -624,8 +618,8 @@ func _sync_panel() -> void:
 			box.remove_child(child)
 			child.queue_free()
 	for id in range(d.n):
-		# With a card open on a crowded world only the wars, the allies, you and that nation stay listed.
-		if picked >= 0 and d.n > 6 and id != picked and not standing(id) in ["You", "At war", "Ally"]:
+		# With a card open only that nation, the wars and the allies stay listed: the dossier needs the room.
+		if picked >= 0 and id != picked and not standing(id) in (["You", "At war", "Ally"] if d.n > 6 or picked == 0 else ["At war", "Ally"]):
 			continue
 		_nation_row(id)
 	if picked >= 0:
@@ -634,12 +628,11 @@ func _sync_panel() -> void:
 
 ## As tall as its rows, but never over the card of the units selected below it: then it scrolls.
 func _fit_panel() -> void:
-	var floor_y := get_viewport_rect().size.y - 14.0
-	if world.hud._sel != null and world.hud._sel.visible and world.hud._sel.position.x < _panel.offset_right:
-		floor_y = minf(floor_y, world.hud._sel.position.y - 8.0)
+	var floor_y := get_viewport_rect().size.y - UI.FOOT - 10.0   # (the switch and the minimap below)
 	_scroll.custom_minimum_size.y = clampf(_rows.get_combined_minimum_size().y, 60.0, maxf(60.0, floor_y - _panel.position.y - 48.0))
 	_panel.reset_size()
 	_panel.size.x = PANEL_W
+	_panel.position.x = get_viewport_rect().size.x - _panel.size.x - 12.0   # the right side: the government desk stands on the left
 
 func _nation_row(id: int) -> void:
 	var b := Button.new()
@@ -647,8 +640,9 @@ func _nation_row(id: int) -> void:
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 26)
 	b.tooltip_text = "Click for %s; the name on the map does the same" % world.map.nations[id].name
-	for state in ["normal", "hover", "pressed"]:
-		b.add_theme_stylebox_override(state, UI.box(Color("285d63") if id == picked else (Color("1d4a58") if state == "hover" else Color("12292c")), Color("f0d690") if id == picked else Color("2c4d53"), 1, 3, 2.0))
+	b.theme_type_variation = "RowButton"
+	b.toggle_mode = true
+	b.button_pressed = id == picked
 	b.pressed.connect(func(): pick_nation(id))
 	_list.add_child(b)
 	var row := HBoxContainer.new()
@@ -702,6 +696,13 @@ func _nation_card(id: int) -> void:
 		elif d.allied(id, other): friends.append("you" if other == 0 else d.name_of(other))
 	var story := _text(_card, "At war with: %s\nAllied with: %s" % [", ".join(wars) if not wars.is_empty() else "no one", ", ".join(friends) if not friends.is_empty() else "no one"], 13)
 	story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var pages = world.hud.zoom_ui.state if world.hud.zoom_ui != null and world.hud.zoom_ui.made() else null
+	if id > 0 and not d.defeated(id) and pages != null and world.politics.enabled:
+		pages.tabs(_card, id)   # demands and peace terms, pressure, secrets (zoom_world.gd)
+		if pages.file != "talk":
+			pages.dossier(_card, id)
+			if _said != "": _text(_card, _said, 13, UI.GOLD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			return
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 5)
@@ -730,7 +731,7 @@ func _nation_card(id: int) -> void:
 		var force := sendable().size()
 		_action(grid, "March on capital (%d)" % force, func(): march_on(id), "" if force > 0 else "No land forces are free: select some or wait until they stand idle", WAR if d.at_war(0, id) else UI.TEXT)
 	if _said != "":
-		_text(_card, _said, 13, Color("f0d690")).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_text(_card, _said, 13, UI.GOLD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 func _visit(id: int) -> void:
 	var hq = capital(id)
@@ -745,8 +746,9 @@ func _action(parent: Node, text: String, action: Callable, reason := "", colour 
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size = Vector2(146, 28)
-	b.add_theme_font_size_override("font_size", 12)
+	b.custom_minimum_size = Vector2(146, 30)
+	b.add_theme_font_override("font", UI.serif())
+	b.add_theme_font_size_override("font_size", 14)
 	b.add_theme_color_override("font_color", colour)
 	b.disabled = reason != ""
 	b.tooltip_text = reason

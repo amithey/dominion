@@ -10,6 +10,7 @@ extends RefCounted
 ## gas, outbreaks and rivals' chemical attacks), "generals" (generals.gd: rivals'
 ## generals' traits), "defcon" (defcon.gd: nuclear release, rivals' nuclear use),
 ## "crisis" (crisis.gd: national crises and their income, production and peace effects),
+## "levels" (towns.gd, home_politics.gd, standoffs.gd: towns taken, moods, laws, demands),
 ## "costs" (war_costs.gd: the
 ## player and every rival funded so shots, fuel and interceptors never run dry).
 
@@ -22,6 +23,9 @@ static func quiet(w: Node, keep := []) -> void:
 		for d in w.deposits: d.node.visible = true
 	if not "support" in keep:
 		w.support = null
+	if not "levels" in keep and w.get("towns") != null:   # towns changing hands, town moods, home politics, crises (three levels)
+		w.towns.asleep = true
+		w.politics.enabled = false
 	if not "events" in keep:
 		w.events = null
 	if not "victory" in keep:

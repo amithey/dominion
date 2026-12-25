@@ -15,6 +15,7 @@ from bl_kit import Model, P, hexc
 from bl_parts import truck
 from bl_civic import *
 from bl_style import STYLE, apply_style, crown, forecourt
+from bl_dress import *
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "market.glb"
 m = Model("market")
@@ -22,7 +23,7 @@ apply_style(m)
 rng = random.Random(61)
 ground(m, lawns=False, pave=hexc("c9c2b2"))
 WH = (1.5, 1.5, 1.45)
-AWN = [hexc("c0392b"), hexc("2f6f9e"), hexc("e0b020"), hexc("5a8a46"), hexc("c0392b"), hexc("2f6f9e")]
+AWN = [hexc("8c4438"), hexc("48677a"), hexc("ae8c40"), hexc("566f4c"), hexc("7d5a48"), hexc("5d6b74")]
 PRODUCE = [hexc("c0392b"), hexc("e0a020"), hexc("5a8a46"), hexc("8a3a5a"), hexc("d8782a"), hexc("e8d878")]
 
 
@@ -34,7 +35,7 @@ def stall(x, z, k, yaw=0.0):
             m.pipe("wood", (sx, 0.13, 0.9), (sx, 2.2, 0.9), 0.05, 6)
         for i in range(8):                                           # awning stripes, alternating colour and cream
             x0 = -1.5 + i * 0.375
-            c = AWN[k % len(AWN)] if i % 2 == 0 else hexc("efe9d8")
+            c = AWN[k % len(AWN)] if i % 2 == 0 else hexc("bdb6a2")
             m.hull("paint", [(x0, 2.7, -0.95), (x0 + 0.375, 2.7, -0.95), (x0, 2.2, 1.2), (x0 + 0.375, 2.2, 1.2),
                               (x0, 2.74, -0.95), (x0 + 0.375, 2.74, -0.95), (x0, 2.24, 1.2), (x0 + 0.375, 2.24, 1.2)], tint=c)
             m.hull("paint", [(x0, 2.2, 1.2), (x0 + 0.375, 2.2, 1.2), (x0 + 0.19, 1.95, 1.2), (x0, 2.24, 1.2), (x0 + 0.375, 2.24, 1.2), (x0 + 0.19, 1.99, 1.2)], tint=c)
@@ -134,6 +135,19 @@ for k in range(3):
     for q in range(8):
         m.box(METAL, (-2.45 + k * 1.8, 1.25 + q * 0.27, Z0 - 0.04), (-1.45 + k * 1.8, 1.25 + q * 0.27 + 0.1, Z0 - 0.02))
 
+cornice(m, -X, X, Z0, Z1, 4.6, which="lrb")
+quoins(m, -X, X, Z0, Z1, 1.0, 4.5)
+corners(m, -X, X, Z0, Z1, 1.0, 4.7)
+for sx in (-1, 1):                                                                                         # a glazed iron canopy along the front, either side of the door
+    a, b = sorted((sx * 2.4, sx * 6.6))
+    canopy(m, a, b, Z1, Z1 + 1.5, 4.0)
+    with m.frame((sx * X, 0, (Z0 + Z1) / 2), yaw=sx * math.pi / 2):                                          # a round window in each gable
+        m.hull(BRICK, [(p, y, z) for z in (-0.06, 0.05) for p, y in ((-3.0, 5.0), (3.0, 5.0), (0.0, 7.2))])
+        with m.frame((0, 5.9, 0.05), pitch=math.pi / 2):
+            m.cyl(GLASS, (0, 0, 0), 0.5, 0.03, 18)
+            m.tube(STONE, (0, 0, 0), 0.66, 0.48, 0.12, 18)
+m.pipe(TILE, (-X - 0.5, 7.42, (Z0 + Z1) / 2), (X + 0.5, 7.42, (Z0 + Z1) / 2), 0.1, 6, tint=(0.78, 0.76, 0.74))
+m.pipe(TILE, (-X * 0.65 - 0.3, 9.12, (Z0 + Z1) / 2), (X * 0.65 + 0.3, 9.12, (Z0 + Z1) / 2), 0.09, 6, tint=(0.78, 0.76, 0.74))
 # ------------------------------------------------------------------ the market square
 k = 0
 for row, z in enumerate((-0.6, 3.0, 6.4)):
@@ -176,6 +190,6 @@ for p in ((-9.2, 4.0), (9.2, 1.0), (-9.4, -5.0), (9.5, -7.0), (-3.0, 9.6), (3.0,
     tree(m, p[0], p[1], 2.3, 1.05)
 flagpole(m, 8.8, -4.0, 8.0)
 if STYLE != "euro":
-    crown(m, 0.0, 5.0, -6.5, 13.6, 5.8, corners_only=True)
+    crown(m, 0.0, 5.2, -6.5, 14.4, 7.2, corners_only=True)
     forecourt(m, 9.4)
 m.finish(out)

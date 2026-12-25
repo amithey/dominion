@@ -41,7 +41,7 @@ func setup(hud_node: Node) -> void:
 		_banner.anchor_right = 0.5
 		_banner.offset_left = -100
 		_banner.offset_right = 380
-		_banner.offset_top = 110
+		_banner.offset_top = UI.TOP
 		add_child(_banner)
 
 func _process(delta: float) -> void:
@@ -98,10 +98,10 @@ func _make_card(e: Dictionary) -> PanelContainer:
 	var card := PanelContainer.new()
 	var crit: bool = e.cat == "warning"   # red is for what intelligence tells you; reports of damage are amber
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.2, 0.05, 0.04, 0.93) if crit else Color(0.2, 0.12, 0.04, 0.93)
+	style.bg_color = Color("2a1613") if crit else Color(UI.PANEL_LOW, 0.97)
 	style.border_color = Color("e0604a") if crit else Color("e2a23c")
 	style.border_width_left = 5
-	style.set_corner_radius_all(4)
+	style.set_corner_radius_all(2)
 	style.content_margin_left = 12
 	style.content_margin_right = 12
 	style.content_margin_top = 5

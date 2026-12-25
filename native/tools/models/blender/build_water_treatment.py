@@ -12,6 +12,7 @@ import random
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
+import bl_plant as pl
 from bl_parts import truck, fan, fence_poly, slats
 from bl_civic import lamp, flagpole, tree
 
@@ -125,6 +126,8 @@ m.box(CONC, (2.3, 3.4, 4.1), (6.1, 3.6, 7.3), bevel=0.03, seg=1)
 for k in range(4):
     m.box(GLASS, (2.7 + k * 0.85, 1.3, 7.18), (3.4 + k * 0.85, 2.7, 7.24), tint=(1.4, 1.7, 1.9))
 m.box("glow_cyan", (2.7, 2.9, 7.18), (5.9, 3.2, 7.2), tint=(0.5, 0.7, 0.9))
+pl.parapet(m, 2.3, 6.1, 4.1, 7.3, 3.6, 0.3)
+pl.roof_gear(m, 2.6, 5.8, 4.4, 7.0, 3.6, random.Random(3), units=2, vents=2, hatch=False)
 truck(m, 4.2, 1.6, yaw=0.0, canvas=False, bed=1.8, body=hexc("2f6f9e"))
 for p in ((-9.0, 2.5), (9.0, 2.5), (-9.0, -9.0), (9.0, -9.2), (0.0, 8.6), (-1.8, -3.5)):
     m.pipe(METAL, (p[0], 0.1, p[1]), (p[0], 5.4, p[1]), 0.05, 8)

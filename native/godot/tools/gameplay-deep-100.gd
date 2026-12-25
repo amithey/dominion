@@ -355,6 +355,7 @@ func run() -> void:
 		var opened: String = mk.open_route(2, "oil", "export", 20)
 		check(mk.routes.size() == 1, "with a port and a pact an export route opens (%s)" % opened)
 		mk.sabotaged = 0
+		mk.ai_nation(2).money = maxf(mk.ai_nation(2).money, 5000.0)   # the buyer can pay: a rival that spent its last money makes the cargo wait
 		var cash: float = eco.res.money
 		for i in range(40): mk.tick()
 		check(eco.res.money > cash or mk.lost > 0, "shipments earn money (+$%d)" % int(eco.res.money - cash))

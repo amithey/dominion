@@ -12,6 +12,7 @@ import random
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
+import bl_plant as pl
 from bl_parts import slats, lattice, fan, truck, watch_tower, trefoil, vent_stack, fence_poly, magazine, crate, hazard_ring
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "strategic_complex.glb"
@@ -105,13 +106,8 @@ for k in range(2):
     crate(m, 4.2 + k * 2.2, 0.14, 3.6, 1.0, 0.76, 1.0, hexc("6f7a58"))
 
 # ------------------------------------------------------------------ the gate house, watch towers, floodlights, fences
-m.box(CLAD, (-0.9, 0.1, 6.6), (0.9, 2.5, 7.8), bevel=0.04, seg=1)
-m.box(CONC, (-1.0, 2.5, 6.5), (1.0, 2.62, 7.9), bevel=0.03, seg=1)
-m.box(GLASS, (-0.8, 1.1, 7.78), (0.8, 2.3, 7.84))
-m.pipe(METAL, (1.0, 1.0, 7.2), (3.2, 1.0, 7.2), 0.05, 6)
-for k in range(4):
-    m.box("paint", (1.0 + k * 0.55, 0.95, 7.15), (1.28 + k * 0.55, 1.05, 7.25), tint=hexc("c83a2e") if k % 2 == 0 else hexc("f0eee4"))
-trefoil(m, (0.0, 2.9, 7.85), 0.4)
+pl.gate_house(m, -2.3, 7.2)
+trefoil(m, (-2.3, 2.95, 7.86), 0.4)
 for p in ((-8.8, -5.0), (8.8, -5.0), (-8.0, 6.0), (8.0, 6.0)):
     watch_tower(m, p[0], p[1], 5.2)
 for p in ((-3.6, 2.0), (3.6, 2.0), (-9.0, 0.0), (9.0, 0.0)):

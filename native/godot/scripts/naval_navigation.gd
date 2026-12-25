@@ -75,10 +75,7 @@ func move(u: Dictionary, goal: Vector3, delta: float) -> void:
 	var to: Vector3 = u.path[0]-u.node.position
 	to.y = 0
 	if u.path.size()==1 and to.length()<4:
-		u.target = null
-		u.moving = false
-		u.sailing_speed = 0.0
-		u.yaw_rate = 0.0
+		u.target = null   # she carries the last of her way past the mark (world.sea_glide)
 		world.place_on_ground(u,u.node.position)
 		return
 	var desired := atan2(to.x,to.z)

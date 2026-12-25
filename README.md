@@ -6,7 +6,7 @@ DOMINION is a real-time strategy game of nations for Windows: cities, supply, re
 It is built with Godot 4.7 in `native/godot`. Steam is the intended distribution target; this repository does not claim a
 published Steam release.
 
-**Current version: 1.1.0 ALPHA.** Playable start to finish, but little tested: expect rough edges.
+**Current version: 1.2.0 ALPHA.** Playable start to finish, but little tested: expect rough edges.
 
 ## Play
 
@@ -20,24 +20,25 @@ victory or defeat. If something goes wrong, use **Report a problem** (About, Esc
 
 From a source checkout on Windows, double-click `Start-Game.bat`, or run `dist/DOMINION.exe` after a release build.
 
-## What is new in 1.1.0 ALPHA
+## What is new in 1.2.0 ALPHA
 
-- **From one soldier to the whole world:** the mouse wheel (or `Z`) runs without a break from a single battle to a
-  political world map, with army counters that take orders, nation plates, and a World Affairs panel for talks, treaties
-  and war. New map: The Old World, 2,400 m with 13 starts from London to Tokyo.
-- **Buildings break where they are hit:** holes, cracks, falling pieces, smoke and fire at the place of impact, collapse
-  into rubble, and repairs that close the holes. New explosions, craters and debris.
-- **Construction sites:** plans, excavation, scaffolding and a crane; turn a building while placing it, drag defence
-  lines, and send workers to repair together.
-- **Smarter soldiers and more command:** cover, pinning, rescue of the wounded and surrender; unit groups, routes, smoke,
-  falling back, armour facing and broken tracks.
-- **Supply lorries** to escort and ambush in wartime, and two new match types: **Defence** and **Front line**.
-- **A new look:** camouflage, wear and mud on vehicles, rebuilt soldiers, lasting tracks, real tree crowns, tall-grass
-  fields, whole snow and warmer light.
-- **Living Earth and sound:** climate-aware land, changing weather, wildlife, photo mode, an adaptive score, and nearby
-  sounds given priority.
-- **Fixes:** workers no longer stick beside parked vehicles, wheels no longer sink into the ground, howitzers and rocket
-  launchers fire from the turret, and rival aircraft without a base run out of fuel.
+- **Three levels of command:** the interface changes with the mouse wheel. Close: squads, five battle drills and rules
+  of fire. Middle: divisions, plans, towns that change hands with their buildings, occupation and mayors. Far: blocs,
+  ministers, laws, elections, crises and peace terms. Politics can be switched off in New Game, and older hotkeys
+  still work.
+- **Policies that last:** sanctions, export controls and other national policies stay in force until they are lifted,
+  for you and for rivals.
+- **Units with weight:** tanks take time to turn and to stop, reverse with their front to the enemy, and steer round
+  corners. Wheels and tracks turn, helicopters circle their target, and soldiers move in a loose string.
+- **Real cities:** blocks of houses round courtyards in seven regional styles, streets that join from district to
+  district, traffic, and lit windows and street lamps at night.
+- **Day, night and seasons:** four days a year with sunrise, moonlight and morning mist. Snow comes down from the
+  heights, leaves turn on the hills first, and lakes freeze in cold lands.
+- **Every unit detailed:** plates, crew kit, commanders in their hatches, painted jets, weathered ships, and new
+  robots.
+- **Every building remade:** roofs, windows, signs and yards, with rain streaks, rust, moss and snow.
+- **Fixes:** rivals no longer stop short of a landing at sea, soldiers no longer give up a march at the corner of a
+  lake, and tanks no longer circle in a street.
 
 Earlier versions are described in [native/README.md](native/README.md) and on the
 [releases page](https://github.com/amithey/dominion/releases).

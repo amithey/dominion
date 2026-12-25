@@ -261,7 +261,7 @@ func tick() -> void:
 		if b.owner != 0 or not b.built or b.dead or b.deposit == null or not b.get("supplied", true):
 			continue
 		var dep: Dictionary = b.deposit.def
-		rates[dep.res] = rates.get(dep.res, 0.0) + float(dep.rate) * mining * (1.0 + preload("res://scripts/additional_powers.gd").bonus(world, 0, "mining")) * preload("res://scripts/national_profile.gd").resource_mult(world, 0, dep.res)
+		rates[dep.res] = rates.get(dep.res, 0.0) + float(dep.rate) * mining * (world.towns.output(b) if world.get("towns") != null else 1.0) * (1.0 + preload("res://scripts/additional_powers.gd").bonus(world, 0, "mining")) * preload("res://scripts/national_profile.gd").resource_mult(world, 0, dep.res)
 	# Mountain mines dig iron out of the high rock (no deposit needed).
 	rates.iron += owned("mountainMine") * MOUNTAIN_IRON * mining * preload("res://scripts/national_profile.gd").resource_mult(world, 0, "iron")
 	# Refineries turn crude into money while there is crude to refine.
@@ -343,7 +343,7 @@ func supply_coverage() -> float:
 			continue
 		total += POPULATION_WEIGHTS[b.key]
 		if b.get("supplied", true):
-			connected += POPULATION_WEIGHTS[b.key]
+			connected += POPULATION_WEIGHTS[b.key] * (world.towns.output(b) if world.get("towns") != null else 1.0)   # (occupied, striking or thriving)
 	return connected / total if total > 0.0 else 0.0
 
 ## One town's accounts (a capital, city or village centre `s`): the homes and

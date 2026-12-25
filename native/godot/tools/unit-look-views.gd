@@ -133,6 +133,20 @@ func run() -> void:
 		if not g.is_empty(): place(g.root, Vector3(owner * 11 - 27, 5, -48), 0.5)
 		var j: Dictionary = Craft.build(stage, "jet", owner)
 		if not j.is_empty(): place(j.root, Vector3(owner * 11 - 27, 5, -62), 0.5)
+	# A fleet on a sheet of still water beside the parade.
+	var sea := MeshInstance3D.new()
+	sea.mesh = BoxMesh.new()
+	sea.mesh.size = Vector3(90, 0.1, 70)
+	var water := StandardMaterial3D.new()
+	water.albedo_color = Color("1d4350")
+	water.roughness = 0.25
+	sea.material_override = water
+	place(sea, Vector3(80, 0, -45), 0.0)
+	var fleet := ["landingShip", "asFrigate", "carrier", "submarine", "missileBoat", "destroyer"]
+	for i in range(fleet.size()):
+		var ship: Dictionary = Craft.build(stage, fleet[i], [0, 2, 0, 1, 3, 4][i])
+		if ship.is_empty(): print("no model ", fleet[i])
+		else: place(ship.root, Vector3(52 + i * 9.5, 0, -45), 0.5)
 	var kinds := ["soldier", "machineGunTeam", "rocketSoldier", "medic", "sniper", "commando"]
 	for owner in range(4):
 		for k in range(kinds.size()):
@@ -149,6 +163,11 @@ func run() -> void:
 		"infantry": [Vector3(-10, 1, 10.5), 16.0, 0.62, 0.25],
 		"infantry-close": [Vector3(-14.2, 1.1, 10), 6.5, 0.35, 0.3],
 		"damaged": [Vector3(24, 1.5, 14), 20.0, 0.6, 0.3],
+		"jets": [Vector3(-10.5, 5, -62), 19.0, 0.7, 0.3],
+		"jets2": [Vector3(18, 5, -62), 19.0, 0.7, 0.3],
+		"helicopters": [Vector3(-10.5, 5, -48), 19.0, 0.55, 0.9],
+		"ships": [Vector3(75, 0, -45), 52.0, 0.6, 0.9],
+		"ship-close": [Vector3(56, 1, -45), 17.0, 0.45, 1.3],
 		"aircraft": [Vector3(0, 5, -54), 46.0, 0.6, 0.2],
 	}
 	for v in views:

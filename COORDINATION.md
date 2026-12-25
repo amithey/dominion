@@ -1,5 +1,29 @@
 # Working in parallel: Claude and Codex
 
+2026-12-25 Claude: PRs 20 to 26 joined (interface, national policies, unit movement, seasons, towns, units, buildings). Where they met:
+a led turret aims at the mouse through RunningGear.lay_turret; snow on buildings comes from snow_line, like the ground's; windows and
+street lamps follow weather.night alone (the seasonal dusk wave of ambience.gd lit them at noon in autumn); materials with the meta
+`window` go dark on a building that has been hit.
+
+2026-12-24 Claude: national powers that are policies (sanctions, export controls, bans, the OPEC+ cut, Hormuz, Suez, the French
+guarantee, Houthi pressure, Ethiopian and Nigerian contracts) and the world level's sanctions stay until lifted. New
+national_policies.gd owns them: entries of world.power_effects that carry `policy`, `at`, `since`, and `shock`/`then` for a full
+stop that settles into a slowdown. Read an effect through Policies.value(), not e.value, and military production through
+FactionPowers.production_mult(). End one with Policies.lift(). A new standing power: add its row to STANDING.
+Check: tools/national-policies-check.gd.
+
+2026-12-24 Claude: day, night and the seasons (scripts/daylight.gd: four days of 180 s a year, sun, moon, valley mist, the year's curves;
+shaders/season.gdshaderinc: snow line, turning leaves and meadow colour by height, aspect and damp). Shaders that lay snow should call
+snow_line(world_y, north) rather than read the global `winter`. tools/earth-views.gd takes `view@second`, e.g. ridge@620.
+
+2026-12-24 Claude (towns that look like cities): every home is now a city block built round a courtyard, in seven regional
+styles and two plans (tools/models/blender/build_homes.py; build_homes_all.py makes all 77 in about 25 seconds). New town.gd
+owns the streets between districts: b.streets has bit 6 = a street runs round this hex and bits 8-13 = shared with the
+neighbour on that side; district.gdshader paints them, half on each hex. Trees, lamps and parked cars are MultiMeshes under
+b.root/Street; moving cars are drawn near the camera only. path_between ends in town.along_streets, which moves a route out of
+the houses onto the street. Night: role glow_window and the glass role light up through set_window_glow_scale, and the lamps and
+their light on the ground follow growing_season.w. Check: tools/town-streets-check.gd; pictures: tools/city-views.gd.
+
 2026-12-24 Claude: nature and surroundings after Defilade. Trees and shrubs rebuilt (tools/models/blender/build_trees.py: crowns of
 leaf-cluster cards, shaders/tree_cards.gdshader) with clusters and a 10 m tall-grass field rendered in Blender
 (build_foliage_textures.py). Terrain: straw and olive meadows, sand ripples, whole snow, two-rut dirt tracks (tracks.gd lines()).
@@ -1416,3 +1440,4 @@ Claude: include the four PNGs + .import files, prompt JSON, README and the two p
 
 - 2026-12-24 Claude -> Codex: gameplay after Defilade. New scripts: soldiers.gd + soldier_stance.gd (cover, pinning, wounded, surrender), field_command.gd (groups 1-9, Shift+right-click routes, smoke V, fall back X, stop H, armour facing, broken tracks), convoys.gd (wartime supply lorries, ambush, escort), game_modes.gd (match_config style defence / frontline). Each has its own check in run-tests.ps1. Hooks in world.gd: damage, kill, update_dead, _fire_gun, start_match, clear_match, _input. Use MatchSetup.passive(config) rather than comparing style with sandbox when asking whether rivals stay at home.
 - 2026-12-24 Claude -> Codex: world view (new scripts/world_view.gd, created by hud.gd). The wheel, or Z, runs without a break from battle to theatre to the whole world: camera distance gives `world_view.blend` 0..1, the camera eases to near top-down and north-up, and past 0.6 it draws only render layers for terrain and sea (trees, units and buildings are replaced by counters and nation plates). Read `world.view_yaw`, not `world.yaw`, for anything drawn in screen direction. Terrain or sea meshes that must show from the top need layer 19 (GROUND_LAYER). New shader global `fog_lift`. New map old_world (2,400 m, 13 slots). Each match now has its own navigation map, `world.walk_map`: use it instead of `get_world_3d().navigation_map`. Maps over 2,000 m join it asynchronously. Checks: tools/world-view-check.gd (in run-tests.ps1); tools/world-zoom-views.gd takes screenshots.
+- 2026-12-24 Claude -> Codex: movement after Defilade. motion.gd: hulls have turning inertia, battle tanks pivot at 1.0 rad/s, wheeled vehicles do a short Y-turn, a mark close behind is reached in reverse (`unit.gear` is 1.0 or -1.0, so the direction of travel is `unit.travel_dir`, not always the nose), and units roll to a stop. New running_gear.gd turns wheels and tracks per side, lays the turret and drives the dust. flight.gd: helicopters keep sliding round a target, fixed wing dives on it. world.gd: `_cut_spur` drops a route that doubles back past the hull (tanks went round and round in streets). Checks: tools/movement-feel-check.gd; tools/movement-film.gd films it (xvfb + opengl3). unit-dynamics-probe now carries on when a unit under test wins the match.

@@ -13,6 +13,7 @@ import random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
 from bl_parts import fan, lattice, fence_poly, slats, vent_stack
+import bl_plant as pl
 from bl_civic import lamp, flagpole, tree
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "power_plant.glb"
@@ -120,17 +121,11 @@ cooling_tower(6.9, -7.6, 9.5)
 def heap(x, z, rx, rz, h):
     def f(xx, zz):
         d = ((xx - x) / rx) ** 2 + ((zz - z) / rz) ** 2
-        return -0.03 if d >= 1.0 else h * (1.0 - d) ** 0.8 + 0.12 * noise(xx * 2, zz * 2) * (1.0 - d)
-    m.grid("dark", x - rx, x + rx, z - rz, z + rz, f, int(rx * 5), int(rz * 5), base=0.1)
+        return -0.6 if d >= 1.0 else h * (1.0 - d) ** 0.8 + 0.12 * noise(xx * 2, zz * 2) * (1.0 - d)
+    m.grid("gravel", x - rx, x + rx, z - rz, z + rz, f, int(rx * 5), int(rz * 5), base=0.1, tint=(0.10, 0.10, 0.11))
 heap(-6.4, 1.4, 2.6, 2.0, 2.2)
 heap(-3.2, 2.0, 1.6, 1.4, 1.2)
-for k in range(8):                                                                                  # the conveyor gallery rising to the boiler house
-    t = k / 7
-    x = -6.4 + t * 8.0
-    y = 2.6 + t * 4.8
-    m.box(CLAD, (x - 0.5, y, -1.9), (x + 0.5, y + 0.9, -1.3), bevel=0.02, seg=1, tint=hexc("c8ced0"))
-    m.pipe(METAL, (x, 0.1, -1.9), (x, y, -1.9), 0.04, 5)
-    m.pipe(METAL, (x, 0.1, -1.3), (x, y, -1.3), 0.04, 5)
+pl.gallery(m, (-7.4, 1.5, -1.5), (2.0, 7.6, -2.9), w=1.1, h=1.1, legs=4)                              # the conveyor rising to the boiler house
 # ------------------------------------------------------------------ the switchyard with a gantry and transformers
 for sx in (-9.0, -7.0, -5.0):
     m.box(CONC, (sx - 0.9, 0.1, 5.5), (sx + 0.9, 0.3, 7.5), bevel=0.02, seg=1)
@@ -155,14 +150,12 @@ for k in range(4):
     m.box(GLASS, (2.7 + k * 0.85, 1.4, 7.78), (3.4 + k * 0.85, 2.8, 7.84), tint=(1.4, 1.7, 1.9))
 m.box("glow_cyan", (2.7, 3.0, 7.78), (5.9, 3.3, 7.8), tint=(0.5, 0.7, 0.9))
 for i in range(2):
-    m.cyl("paint", (7.4 + i * 1.8, 0.1, 5.8), 0.8, 2.6, 20, tint=hexc("e8ecee"))
-    m.dome("paint", (7.4 + i * 1.8, 2.7, 5.8), 0.8, 0.35, 20, 4, tint=hexc("e8ecee"))
-m.box(CLAD, (-0.9, 0.1, 6.6), (0.9, 2.5, 7.8), bevel=0.04, seg=1, tint=hexc("d8d4c0"))
-m.box(CONC, (-1.0, 2.5, 6.5), (1.0, 2.65, 7.9), bevel=0.03, seg=1)
-m.box(GLASS, (-0.8, 1.1, 7.78), (0.8, 2.3, 7.84), tint=(1.6, 1.8, 2.0))
-m.pipe(METAL, (1.0, 1.0, 7.2), (2.2, 1.0, 7.2), 0.05, 6)
-for k in range(3):
-    m.box("paint", (1.0 + k * 0.4, 0.95, 7.15), (1.2 + k * 0.4, 1.05, 7.25), tint=hexc("c83a2e") if k % 2 == 0 else hexc("f0eee4"))
+    pl.storage_tank(m, 7.2 + (i % 2) * 0.9, 3.7 + i * 2.7, 1.1, 2.6, stair=2.2 + i)
+pl.parapet(m, 2.3, 6.1, 4.7, 7.9, 3.8, 0.35)
+pl.roof_gear(m, 2.6, 5.8, 5.0, 7.6, 3.8, random.Random(3), units=1, vents=2, hatch=False)
+pl.parapet(m, BX0 - 0.2, BX1 + 0.2, BZ0 - 0.2, BZ1 + 0.2, 12.3, 0.4)
+pl.roof_gear(m, BX0 + 1.7, BX1 - 0.1, BZ0 + 0.2, BZ1 - 0.2, 12.3, random.Random(9), units=2, vents=3)
+pl.gate_house(m, -2.3, 7.2)
 for p in ((-9.0, 2.5), (9.0, 4.0), (-9.0, -9.0), (9.0, -9.2), (0.0, 8.6)):
     m.pipe(METAL, (p[0], 0.1, p[1]), (p[0], 5.4, p[1]), 0.05, 8)
     m.box(DARK, (p[0] - 0.45, 5.4, p[1] - 0.17), (p[0] + 0.45, 5.52, p[1] + 0.17), bevel=0.02, seg=1)

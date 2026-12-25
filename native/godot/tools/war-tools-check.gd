@@ -68,7 +68,18 @@ func run() -> void:
 		made[key] = u
 		check(not u.is_empty() and u.node != null and is_instance_valid(u.node), "%s: spawned with a model" % key)
 	if made.has("decoy"):
-		check(made.decoy.dmg == 0 and made.decoy.node.find_child("Force_decoy", true, false) != null, "a decoy has no weapon and looks like a tank")
+		# the nation's own tank model, down to the last mesh; the simple kit's tank where the nation has none
+		var VM := preload("res://scripts/vehicle_models.gd")
+		var tank_file: String = VM.path_for(w, 0, "tank")
+		var meshes := func(n): return n.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.mesh is ArrayMesh).map(func(m): return m.mesh)
+		var real := []
+		if tank_file != "":
+			var tank: Dictionary = VM.build_file(w, tank_file, 0)
+			real = meshes.call(tank.root)
+			tank.root.free()
+		var fake: Array = meshes.call(made.decoy.node)
+		var same: bool = real.size() > 5 and real.all(func(m): return m in fake)
+		check(made.decoy.dmg == 0 and (same or made.decoy.node.find_child("Force_decoy", true, false) != null), "a decoy has no weapon and looks like a tank")
 
 	# ---- minefields
 	w.diplomacy.declare_war(0, 1)

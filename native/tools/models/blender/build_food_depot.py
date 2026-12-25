@@ -14,6 +14,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
 from bl_parts import truck, fan, fence_poly, slats, lattice
 from bl_civic import lamp, flagpole, tree
+from bl_dress import *
+from bl_plant import gate_house, storage_tank, bullet, shed, air_unit, vent, pallets, ladder, rail, stockpile, bund, steel_tower
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "food_depot.glb"
 m = Model("food_depot")
@@ -57,9 +59,12 @@ def silo(x, z, r, h, cone=1.6, ladder=True):
 
 def bale(x, z, yaw=0.0, y=0.13, tint=hexc("d8c470")):
     with m.frame((x, y, z), yaw=yaw):
-        m.pipe("paint", (-0.6, 0.55, 0), (0.6, 0.55, 0), 0.55, 14, tint=tint)
-
-
+        m.pipe("sandbag", (-0.6, 0.55, 0), (0.6, 0.55, 0), 0.55, 16, tint=(1.0, 0.92, 0.66))
+        for q in (-0.3, 0.0, 0.3):
+            m.pipe("wood", (q - 0.012, 0.55, 0), (q + 0.012, 0.55, 0), 0.558, 16, tint=(0.9, 0.85, 0.7))
+        for sx in (-1, 1):
+            for r_ in (0.42, 0.28, 0.14):
+                m.pipe("sandbag", (sx * 0.59, 0.55, 0), (sx * (0.605 + (0.42 - r_) * 0.05), 0.55, 0), r_, 12, tint=(0.82, 0.75, 0.52))
 # ------------------------------------------------------------------ the ground
 slab = [(math.cos(math.radians(30 + 60 * k)) * 12.3, math.sin(math.radians(30 + 60 * k)) * 12.3) for k in range(6)]
 m.polygon(CONC, slab, -1.6, 1.7)
@@ -80,27 +85,29 @@ for k in range(8):
 for y in (3.0, 6.0, 9.0):
     m.box("dark", (TX - 0.35, y, TZ + 1.18), (TX + 0.35, y + 0.9, TZ + 1.24))
 m.box(CONC, (TX - 1.4, 11.0, TZ - 1.4), (TX + 1.4, 11.3, TZ + 1.4), bevel=0.04, seg=1)
-m.box(CLAD, (TX - 1.0, 11.3, TZ - 1.0), (TX + 1.0, 12.6, TZ + 1.0), bevel=0.04, seg=1, tint=hexc("b4bcc0"))
-m.hull(CLAD, [(TX - 1.2, 12.6, TZ - 1.2), (TX + 1.2, 12.6, TZ - 1.2), (TX - 1.2, 12.6, TZ + 1.2), (TX + 1.2, 12.6, TZ + 1.2), (TX, 13.5, TZ)], tint=(0.7, 0.72, 0.75))
-m.cyl("glow_red", (TX, 13.5, TZ), 0.07, 0.15, 8)
-m.pipe(METAL, (TX, 13.6, TZ), (TX, 14.6, TZ), 0.03, 5)
+rail(m, [(TX - 1.35, TZ - 1.35), (TX + 1.35, TZ - 1.35), (TX + 1.35, TZ + 1.35), (TX - 1.35, TZ + 1.35), (TX - 1.35, TZ - 1.35)], 11.3, 0.8, 0.02, 0.9)
+m.box(CLAD, (TX - 1.0, 11.3, TZ - 1.0), (TX + 1.0, 12.8, TZ + 1.0), bevel=0.03, seg=1, tint=hexc("a4aca8"))
+m.hull(CLAD, [(TX + a, y, TZ + b) for a in (-1.15, 1.15) for y, b in ((12.8, -1.15), (12.8, 1.15), (13.4, 0.0))], tint=hexc("8b948e"))
+ladder(m, TX + 1.2, TZ, 0.1, 11.2, math.pi / 2)
+corners(m, TX - 1.2, TX + 1.2, TZ - 1.2, TZ + 1.2, 0.3, 10.8)
+m.cyl("glow_red", (TX, 14.5, TZ), 0.07, 0.15, 8)
+m.pipe(METAL, (TX, 13.3, TZ), (TX, 14.5, TZ), 0.03, 5)
 m.box(CLAD, (-7.0, 8.4, -7.0), (TX - 1.2, 8.8, -6.2), bevel=0.02, seg=1, tint=hexc("c8ced0"))
 for k in range(5):
     m.pipe(METAL, (-7.0 + k * 2.6, 8.4, -7.0), (-7.0 + k * 2.6, 6.6, -7.0), 0.04, 5)
     m.pipe(METAL, (-7.0 + k * 2.6, 8.4, -6.2), (-7.0 + k * 2.6, 6.6, -6.2), 0.04, 5)
 m.box(METAL, (-7.0, 8.8, -6.9), (TX - 1.2, 8.86, -6.3))
+rail(m, [(-7.0, -6.2), (TX - 1.2, -6.2)], 8.8, 0.8, 0.02, 1.0)
+rail(m, [(-7.0, -7.0), (TX - 1.2, -7.0)], 8.8, 0.8, 0.02, 1.0)
 
 # ------------------------------------------------------------------ the store barn on the right and the dryer
-m.box(CONC, (6.0, 0.1, -8.8), (9.4, 0.7, -2.0), bevel=0.03, seg=1)
-m.box(CLAD, (6.2, 0.7, -8.6), (9.2, 5.0, -2.2), bevel=0.03, seg=1, tint=hexc("c8cdd0"))
-m.hull(CLAD, [(6.0, 5.0, -8.8), (9.4, 5.0, -8.8), (6.0, 5.0, -2.0), (9.4, 5.0, -2.0), (6.0, 6.2, -5.4), (9.4, 6.2, -5.4)], tint=(0.72, 0.75, 0.78))
-for k in range(6):
-    m.box(CLAD, (6.3 + k * 0.5, 0.7, -2.2), (6.36 + k * 0.5, 5.0, -2.16), tint=hexc("a8b0b4"))
-m.box("dark", (6.6, 0.7, -2.22), (9.0, 3.8, -2.16))
-for q in range(10):
-    m.box(METAL, (6.65, 0.8 + q * 0.3, -2.16), (8.95, 0.88 + q * 0.3, -2.12))
-m.box("paint", (6.6, 3.9, -2.22), (9.0, 4.2, -2.12), tint=GREEN)
-m.box(CLAD, (-9.0, 0.1, 0.2), (-6.6, 3.6, 1.4), bevel=0.03, seg=1, tint=hexc("c8cdd0"))                          # a grain dryer
+shed(m, 6.0, 9.4, -8.8, -2.2, 4.6, wall=hexc("a9b0a8"), roof=hexc("8a5a44"), rise=1.2, door=7.7, along="z")
+for z in (-7.6, -5.6, -3.6):                                                                                     # louvres down the side
+    m.box("dark", (5.96, 2.6, z - 0.6), (6.0, 3.6, z + 0.6))
+    for k in range(6):
+        m.box(METAL, (5.92, 2.66 + k * 0.16, z - 0.58), (5.98, 2.72 + k * 0.16, z + 0.58))
+shed(m, -9.0, -6.6, -0.4, 1.4, 3.3, wall=hexc("a9b0a8"), rise=0.4, windows=False)                          # a grain dryer
+m.pipe(METAL, (-6.6, 2.2, 0.4), (-5.5, 3.6, -2.2), 0.13, 8)
 m.pipe(METAL, (-8.2, 3.6, 0.8), (-8.2, 6.2, 0.8), 0.18, 10)
 m.cyl(DARK, (-8.2, 6.2, 0.8), 0.28, 0.1, 10)
 m.marker("Smoke_Industry_0", (-8.2, 6.4, 0.8))
@@ -110,9 +117,7 @@ m.box("glow_green", (-6.6, 1.6, 0.6), (-6.56, 1.8, 0.8))
 m.box(CONC, (-1.6, 0.15, 2.4), (1.6, 0.25, 6.8), bevel=0.02, seg=1)
 for k in range(8):
     m.box(METAL, (-1.5, 0.25, 2.5 + k * 0.5), (1.5, 0.28, 2.7 + k * 0.5))
-m.box(CLAD, (2.2, 0.1, 5.2), (3.6, 2.4, 6.6), bevel=0.04, seg=1, tint=hexc("d8d4c0"))                              # the weighbridge cabin
-m.box(CONC, (2.1, 2.4, 5.1), (3.7, 2.55, 6.7), bevel=0.03, seg=1)
-m.box(GLASS, (2.3, 1.1, 6.58), (3.5, 2.2, 6.64), tint=(1.6, 1.8, 2.0))
+gate_house(m, 2.9, 6.0)
 for k in range(5):
     bale(-7.4 + k * 1.2, 7.0 if k % 2 == 0 else 6.6, rng.uniform(-0.3, 0.3))
 for k in range(3):
@@ -121,14 +126,12 @@ bale(7.0, 5.0, 0.2, y=1.2)
 for r_ in range(3):
     for c in range(4 - r_):
         m.box("wood", (3.4 + c * 0.55 + r_ * 0.28, 0.13 + r_ * 0.32, 2.4), (3.9 + c * 0.55 + r_ * 0.28, 0.43 + r_ * 0.32, 3.1), bevel=0.06, seg=2, tint=hexc("d8c8a0"))
-for i in range(2):                                                                                                  # two water/fuel tanks
-    m.cyl("paint", (7.4 + i * 1.7, 0.1, 6.4), 0.7, 2.2, 18, tint=hexc("e8ecee"))
-    m.dome("paint", (7.4 + i * 1.7, 2.3, 6.4), 0.7, 0.3, 18, 4, tint=hexc("e8ecee"))
+storage_tank(m, 8.0, 6.0, 1.2, 1.9, stair=2.2)
+pallets(m, 4.0, 3.9, rng, 3)
 # gate, lamps, trees, fence
-for p in ((-9.0, 3.0), (9.0, 3.0), (-9.0, -9.0), (9.0, -9.2), (0.0, 8.6), (-4.0, -0.8), (4.0, -0.8)):
-    m.pipe(METAL, (p[0], 0.1, p[1]), (p[0], 5.4, p[1]), 0.05, 8)
-    m.box(DARK, (p[0] - 0.45, 5.4, p[1] - 0.17), (p[0] + 0.45, 5.52, p[1] + 0.17), bevel=0.02, seg=1)
-    m.box("glow_warm", (p[0] - 0.4, 5.37, p[1] - 0.14), (p[0] + 0.4, 5.4, p[1] + 0.14))
+for p, a in (((9.0, 3.0), -1.5), ((-4.0, -0.8), 0.4), ((-9.0, 3.0), 1.5)):
+    floodlight(m, p[0], p[1], 5.4, a)
+stockpile(m, -4.0, 2.6, 1.7, 1.1, (1.0, 0.86, 0.52), "sandbag", 1.0, 2.0)
 for p in ((-9.2, 5.0), (9.4, 8.0), (3.0, 8.6)):
     tree(m, p[0], p[1], 2.2, 1.0)
 fence_poly(m, 11.0, gate=(-1.6, 1.6), hazard_every=5, h=1.6)

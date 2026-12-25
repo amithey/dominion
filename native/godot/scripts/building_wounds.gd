@@ -15,6 +15,7 @@ extends Node3D
 
 const Debris := preload("res://scripts/debris.gd")
 const SHADER := preload("res://shaders/building_wound.gdshader")
+const BModels := preload("res://scripts/building_models.gd")
 const MAX_WOUNDS := 8          # as many as the shader takes
 const MAX_RADIUS := 3.4
 const CHIP_SHARE := 0.03       # small-arms fire breaks through once it has taken this share of the building's strength
@@ -174,10 +175,16 @@ func _mark(b: Dictionary, from: Vector3, steep: float) -> Vector3:
 ## Where a round fired from `from` at building `b` lands: on the wall that faces it, not in the middle of the house.
 ## steep: how far it comes down from above (0: flat, 1: straight down, onto the roof).
 func aim(b: Dictionary, from: Vector3, steep := 0.0) -> Vector3:
-	var mark := _mark(b, from, steep)
-	var flat := Vector3(mark.x - from.x, 0.0, mark.z - from.z).normalized()
-	var dir := (mark - from).normalized().lerp((flat * (1.0 - steep) + Vector3.DOWN * (0.25 + steep)).normalized(), clampf(steep * 2.0, 0.0, 1.0)).normalized()
-	var hit := meet(b, mark - dir * (float(b.footprint) + 12.0), dir)
+	var mark: Vector3
+	var flat: Vector3
+	var hit := {}
+	for turn in range(3):            # (a mark between columns or under a gable can have no wall behind it: another one, then)
+		mark = _mark(b, from, steep)
+		flat = Vector3(mark.x - from.x, 0.0, mark.z - from.z).normalized()
+		var dir := (mark - from).normalized().lerp((flat * (1.0 - steep) + Vector3.DOWN * (0.25 + steep)).normalized(), clampf(steep * 2.0, 0.0, 1.0)).normalized()
+		hit = meet(b, mark - dir * (float(b.footprint) + 12.0), dir)
+		if not hit.is_empty():
+			break
 	var at: Vector3 = hit.at if not hit.is_empty() else mark - flat * float(b.footprint) * 0.35
 	return at
 
@@ -212,6 +219,8 @@ func strike(b: Dictionary, amount: float, source: Dictionary) -> void:
 	var r := 0.42 if small else clampf(0.35 + 1.0 * pow(size, 1.1), 0.4, minf(MAX_RADIUS, maxf(tall * 0.38, 0.8)))
 	if hit.has("off"):
 		r *= 0.7   # a burst beside it, not on it
+	if w != null and w.get("quarters") != null:
+		w.quarters.struck(b, hit, amount)   # that section of the building is weaker (close_quarters.gd)
 	_open(b, hit, r)
 	_later(b)
 	_burst(b, hit, r)
@@ -461,7 +470,7 @@ func _dress(b: Dictionary, mi: MeshInstance3D) -> void:
 			continue
 		if m == null:
 			m = plain
-		if m is BaseMaterial3D:
+		if BModels.plain(m) is BaseMaterial3D:
 			# A copy for this wall alone: the engine's per-instance uniforms run out in a big match (4,096 meshes).
 			mi.set_surface_override_material(s, skin(m, plain.resource_name if plain != null else "").duplicate())
 
@@ -486,27 +495,20 @@ func _undress(_b: Dictionary, mi: MeshInstance3D) -> void:
 			mi.set_surface_override_material(s, m.get_meta("over"))
 
 ## The wounded copy of a material: the same colour, textures and glow, in the shader that can break.
-func skin(m: BaseMaterial3D, role := "") -> ShaderMaterial:
-	var key := "%d:%s" % [m.get_instance_id(), role]
+func skin(worn: Material, role := "") -> ShaderMaterial:
+	var key := "%d:%s" % [worn.get_instance_id(), role]
 	if _skins.has(key):
 		return _skins[key]
 	var s := ShaderMaterial.new()
 	s.shader = SHADER
-	s.set_meta("over", m)
-	s.set_shader_parameter("albedo", m.albedo_color)
-	if m.albedo_texture != null:
-		s.set_shader_parameter("texture_albedo", m.albedo_texture)
-	if m.normal_enabled and m.normal_texture != null:
-		s.set_shader_parameter("texture_normal", m.normal_texture)
-		s.set_shader_parameter("normal_scale", m.normal_scale)
-	if m.roughness_texture != null:
-		s.set_shader_parameter("texture_roughness", m.roughness_texture)
-	s.set_shader_parameter("uv1_scale", m.uv1_scale)
+	s.set_meta("over", worn)
+	var m := BModels.plain(worn) as BaseMaterial3D
+	BModels.copy_look(m, s)
+	if worn != m:
+		BModels.age(role, s)               # its stains and rust go on round the hole
 	s.set_shader_parameter("uv1_offset", m.uv1_offset)
-	s.set_shader_parameter("roughness", m.roughness)
-	s.set_shader_parameter("metallic", m.metallic)
 	s.set_shader_parameter("vertex_colour", 1.0 if m.vertex_color_use_as_albedo else 0.0)
-	if m.emission_enabled:
+	if m.emission_enabled and not m.has_meta("window"):
 		s.set_shader_parameter("emission", m.emission)
 		s.set_shader_parameter("emission_energy", m.emission_energy_multiplier)
 	s.set_shader_parameter("core", STUFF[ROLE_STUFF.get(role, "masonry")][1])

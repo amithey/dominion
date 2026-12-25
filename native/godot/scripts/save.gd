@@ -116,7 +116,7 @@ func capture() -> Dictionary:
 			"key": b.key, "owner": b.owner, "pos": _v(b.root.position), "built": b.built, "turn": int(b.get("turn", 0)),
 			"local_improvement": b.get("local_improvement", ""),
 			"rally_point": _v(b.rally_point) if b.has("rally_point") else null,
-			"wounds": world.wounds.state(b) if world.wounds != null else [], "wound_deficit": float(b.get("wound_deficit", 0.0)),
+			"wounds": world.wounds.state(b) if world.wounds != null else [], "wound_deficit": float(b.get("wound_deficit", 0.0)), "walls": preload("res://scripts/close_quarters.gd").keep_building(b),
 			"progress": b.progress, "hp": b.hp, "queue": b.queue, "queue_prog": b.queue_prog,
 			"queue_costs": b.get("queue_costs", []).duplicate(true),
 			"disabled_until": b.get("disabled_until", 0.0), "intercept_ready": b.get("intercept_ready", 0.0), "aa_reload": b.get("aa_reload", 0.0),
@@ -169,7 +169,7 @@ func capture() -> Dictionary:
 		units.append({
 			"orders": orders,
 			"key": u.key, "owner": u.owner, "pos": _v(u.node.position), "heading": u.heading, "hp": u.hp,
-			"equipment": {"max_hp": u.max_hp, "range": float(u.get("pre_garrison_range", u.range)), "speed": u.speed, "cooldown": u.cooldown},
+			"equipment": {"max_hp": u.max_hp, "range": float(u.get("clear_range", u.get("pre_garrison_range", u.range))), "speed": u.speed, "cooldown": u.cooldown},
 			"target": _v(u.target) if u.target != null else null, "attack_move": u.attack_move,
 			"ammo": u.get("ammo", -1), "air_state": u.get("air_state", "ready"),
 			"service_left": u.get("service_left", 0.0),
@@ -184,7 +184,8 @@ func capture() -> Dictionary:
 			"ground_attack": _v(u.ground_attack) if u.has("ground_attack") else null,
 			"repairing":u.get("repairing",false), "last_hit":u.get("last_hit",-100.0),
 			"disabled_until": u.get("disabled_until", 0.0), "intercept_ready": u.get("intercept_ready", 0.0),
-			"xp": u.get("xp", 0.0), "group": u.get("group", 0), "track_left": u.get("track_left", 0.0), "wave": u.get("wave", 0),
+			"drills": preload("res://scripts/combat_drills.gd").keep(u),   # call sign, tally, speciality, broken parts
+			"division": int(u.get("division", 0)), "xp": u.get("xp", 0.0), "group": u.get("group", 0), "track_left": u.get("track_left", 0.0), "wave": u.get("wave", 0),
 			"legs": u.get("legs", []).map(func(l): return {"at": _v(l.at), "attack": l.attack}),
 			"cargo": u.get("cargo", []).duplicate(true),   # troops aboard a helicopter (airlift.gd)
 			"wing": _wing_of(u),   # an aircraft carrier's air wing (war_tools.gd)
@@ -239,9 +240,18 @@ func capture() -> Dictionary:
 		"fortifications": world.fortifications.export_state() if world.get("fortifications") != null else [],
 		"modes": world.modes.capture() if world.get("modes") != null else {},   # waves, sectors
 		"convoys": world.convoys.capture() if world.get("convoys") != null else {},   # town stores, supply lorries, their guards
+		"drills": world.drills.capture() if world.get("drills") != null else {},   # abandoned hulls
 		"soldiers": world.soldiers.capture() if world.get("soldiers") != null else {},   # the wounded, prisoners
+		"deep": _deep(),   # towns, divisions, home politics, crises, spy rings
 		"power_effects": world.power_effects.duplicate(true),   # sanctions, export controls, a closed strait
 	}
+
+## The theatre and world levels' systems (world.LEVEL_SYSTEMS).
+func _deep() -> Dictionary:
+	var out := {}
+	for sys in world.LEVEL_SYSTEMS:
+		if world.get(sys) != null: out[sys] = world.get(sys).capture()
+	return out
 
 func save(slot: String) -> bool:
 	var snapshot := capture()
@@ -459,6 +469,7 @@ func restore(data: Dictionary) -> void:
 		elif b.built:
 			if world.wounds != null and s.get("wounds") is Array:
 				world.wounds.restore(b, s.wounds, float(s.get("wound_deficit", 0.0)))   # its holes, where they were
+			if world.get("quarters") != null: world.quarters.put_back(b, s.get("walls", {}))
 			preload("res://scripts/building_fires.gd").restore_building(world, b)
 	# Roads and railways.
 	for e in data.edges:
@@ -491,8 +502,11 @@ func restore(data: Dictionary) -> void:
 		u.cargo = Array(s.get("cargo", [])).duplicate(true)
 		if int(s.get("group", 0)) > 0:
 			u.group = int(s.group)
+		if int(s.get("division", 0)) > 0:
+			u.division = int(s.division)   # (divisions.gd)
 		if int(s.get("wave", 0)) > 0:
 			u.wave = int(s.wave)   # an attacker of a defence match (game_modes.gd)
+		preload("res://scripts/combat_drills.gd").put_back(u, s.get("drills", {}))
 		if float(s.get("track_left", 0.0)) > 0.0:
 			u.track_left = float(s.track_left)
 		if not (s.get("legs", []) as Array).is_empty():
@@ -664,6 +678,13 @@ func restore(data: Dictionary) -> void:
 	if world.get("soldiers") == null:
 		world.soldiers = preload("res://scripts/soldiers.gd").new(world)
 	world.soldiers.restore(data.get("soldiers", {}))
+	if world.get("drills") == null:
+		world.drills = preload("res://scripts/combat_drills.gd").new(world)
+	world.drills.restore(data.get("drills", {}))
+	for sys in world.LEVEL_SYSTEMS:
+		if world.get(sys) == null: world.set(sys, load("res://scripts/%s.gd" % world.LEVEL_SYSTEMS[sys]).new(world))
+	for sys in world.LEVEL_SYSTEMS:
+		world.get(sys).restore(data.get("deep", {}).get(sys, {}))
 	if world.get("modes") == null:
 		world.modes = preload("res://scripts/game_modes.gd").new(world)
 	world.modes.restore(data.get("modes", {}))

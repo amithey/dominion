@@ -111,11 +111,11 @@ func run() -> void:
 			if hud._side_rows.get_child_count() == 0: empty.append(n)
 			if not on_screen(hud._win): off.append(n)
 		check(hud._win.visible and pressed >= 1 and pressed == names.size() and empty.is_empty() and off.is_empty(), "%s: all %d tabs open with content, the window on screen (%s)%s" % [mode, pressed, ", ".join(PackedStringArray(names)), "" if empty.is_empty() and off.is_empty() else " empty %s, off screen %s" % [str(empty), str(off)]])
-		# The ministry's briefing down the left, its name under the title, its tabs in its colour.
+		# The ministry's briefing down the left, its name under the title, the open tab in the level's colour.
 		var figures: int = hud._win_brief.get_children().filter(func(c): return c is PanelContainer).size()
 		var tab_row: Array = buttons_in(hud._win).filter(func(b): return b.toggle_mode and b.text == names[0]) if not names.is_empty() else []
-		var tab_style = tab_row[0].get_theme_stylebox("normal") if not tab_row.is_empty() else null
-		check(figures >= 3 and hud._win_sub.text != "" and tab_style is StyleBoxFlat and tab_style.border_color.is_equal_approx(Color(UI.ministry(mode), tab_style.border_color.a)), "%s: a briefing of %d key figures, \"%s\" under the title, its tabs in its colour" % [mode, figures, hud._win_sub.text])
+		var tab_style = tab_row[0].get_theme_stylebox("pressed") if not tab_row.is_empty() else null
+		check(figures >= 3 and hud._win_sub.text != "" and tab_style is StyleBoxFlat and tab_style.bg_color.is_equal_approx(UI.accent()), "%s: a briefing of %d key figures, \"%s\" under the title, the open tab in the level's colour" % [mode, figures, hud._win_sub.text])
 		hud.toggle_panel(mode)
 		await settle()
 	# The window stays on screen with the longest text there is: Afghanistan's power
@@ -283,8 +283,9 @@ func run() -> void:
 	var coloured := []
 	for s in hud._screen_buttons:
 		var style = hud._screen_buttons[s].get_theme_stylebox("normal")
-		if style is StyleBoxFlat and style.border_color.is_equal_approx(Color(UI.ministry(s), style.border_color.a)): coloured.append(s)
-	check(coloured.size() == hud._screen_buttons.size(), "every screen button wears its ministry's colour (%s)" % ", ".join(PackedStringArray(coloured)))
+		var lit = hud._screen_buttons[s].get_theme_stylebox("pressed")
+		if hud._screen_buttons[s].icon != null and style is StyleBoxFlat and lit is StyleBoxFlat and lit.bg_color.is_equal_approx(UI.accent()): coloured.append(s)
+	check(coloured.size() == hud._screen_buttons.size(), "every screen button has its silhouette and lights in the level's colour (%s)" % ", ".join(PackedStringArray(coloured)))
 	# 39-42: a double click takes every unit of its kind on screen.
 	print("== double click")
 	w.cam_focus = w.start

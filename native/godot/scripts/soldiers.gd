@@ -70,13 +70,20 @@ func suppress(u: Dictionary, amount: float) -> void:
 		share *= 0.35
 	elif in_cover(u):
 		share *= 0.7
+	if u.has("retreating"):
+		share *= 0.4
 	u.suppressed = minf(1.0, float(u.get("suppressed", 0.0)) + amount * share)
 
 ## A burst of small-arms fire at `target`, hit or miss: the men round it keep their heads down.
 func shot_at(shooter: Dictionary, target: Dictionary) -> void:
 	if target.get("is_building", false) or not is_foot(target):
 		return
-	suppress(target, 0.24 if str(shooter.key) in ["machineGunTeam", "ifv", "apc", "heavyAPC"] else 0.09)
+	var amount := 0.24 if str(shooter.key) in ["machineGunTeam", "ifv", "apc", "heavyAPC"] else 0.09
+	if shooter.has("suppressing"):
+		amount *= 1.8   # told to keep heads down (combat_drills.gd)
+	if in_cover(target) and not covered_from(target, shooter):
+		amount *= 2.0   # from the flank: his cover is on the wrong side
+	suppress(target, amount)
 
 ## A shell, rocket or bomb bursting at `at`.
 func burst(at: Vector3, radius: float, by: int) -> void:
@@ -103,6 +110,14 @@ func in_cover(u: Dictionary) -> bool:
 		return false
 	return Vector2(u.node.position.x - c.spot.x, u.node.position.z - c.spot.z).length() < COVER_HOLD
 
+## Whether what `u` hides behind stands between it and `source`.
+func covered_from(u: Dictionary, source: Dictionary) -> bool:
+	if source.get("fly", false) or not is_instance_valid(source.get("node")) or not (source.node is Node3D):
+		return false
+	var from: Vector3 = source.node.position - u.node.position
+	from.y = 0.0
+	return from.length_squared() > 1.0 and from.normalized().dot(u.cover.toward) > 0.35
+
 ## The share of a hit a squad takes: less behind cover on the side the shot came from, less when flat on the ground.
 func taken_mult(u: Dictionary, source: Dictionary) -> float:
 	if u.get("is_building", false) or not is_foot(u):
@@ -110,17 +125,16 @@ func taken_mult(u: Dictionary, source: Dictionary) -> float:
 	var m := 1.0
 	if pinned(u) and not _sheltered(u):
 		m *= PINNED_TAKEN
-	if in_cover(u) and not source.get("fly", false) and is_instance_valid(source.get("node")) and source.node is Node3D:
-		var from: Vector3 = source.node.position - u.node.position
-		from.y = 0.0
-		if from.length_squared() > 1.0 and from.normalized().dot(u.cover.toward) > 0.35:
-			m *= COVER_TAKEN
+	if in_cover(u) and covered_from(u, source):
+		m *= 0.4 if u.cover.get("heavy", false) else COVER_TAKEN   # a wall or a hull; a tree
 	return m
 
 ## A new order: it leaves its cover (and whoever it was helping) and goes.
 func ordered(u: Dictionary) -> void:
 	u.erase("cover")
 	u.erase("resume")
+	if w.get("drills") != null:
+		w.drills.ordered(u)
 	if u.has("helping"):
 		_release(u.helping)
 
@@ -136,7 +150,9 @@ func _read_trees() -> void:
 
 ## Things near `at` that stop a bullet: [position, half-width].
 func _screens(u: Dictionary, reach: float) -> Array:
-	var at: Vector3 = u.node.position
+	return screens_at(u.node.position, int(u.owner), reach)
+
+func screens_at(at: Vector3, owner: int, reach: float) -> Array:
 	var out := []
 	if not _trees_ready:
 		_read_trees()
@@ -152,7 +168,7 @@ func _screens(u: Dictionary, reach: float) -> Array:
 			continue
 		if other.dead and other.get("wreck_retiring", false):
 			continue
-		if other.node.position.distance_squared_to(at) < (reach + 4.0) * (reach + 4.0) and (other.dead or other.owner == u.owner):
+		if other.node.position.distance_squared_to(at) < (reach + 4.0) * (reach + 4.0) and (other.dead or other.owner == owner):
 			out.append([other.node.position, 2.2])
 	for b in w.buildings:
 		if b.dead:
@@ -190,7 +206,7 @@ func find_cover(u: Dictionary, threat: Dictionary) -> Dictionary:
 			continue
 		best_cost = run
 		spot.y = w.height_at(spot.x, spot.z)
-		best = {"spot": spot, "toward": -away}
+		best = {"spot": spot, "toward": -away, "heavy": float(s[1]) > 0.8}
 	return best
 
 func _taken(u: Dictionary, spot: Vector3) -> bool:

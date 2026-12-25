@@ -52,6 +52,7 @@ static func credit(w: Node, source: Dictionary, target: Dictionary, amount: floa
 		return
 	var gain: float = maxf(0.0, minf(amount, float(target.hp) + amount))   # no credit past the victim's last point
 	if float(target.hp) <= 0.0 and not target.get("is_building", false):
+		source.kills = int(source.get("kills", 0)) + 1
 		gain += float(target.max_hp) * KILL_SHARE
 	elif float(target.hp) <= 0.0:
 		gain += float(target.max_hp) * KILL_SHARE * 0.3   # a building is worth less than its bulk
@@ -77,7 +78,7 @@ static func add(w: Node, u: Dictionary, gain: float) -> void:
 	if r > rank(u):
 		u.rank = r
 		if int(u.owner) == 0 and w.hud != null:
-			w.hud.notice("PROMOTED: your %s is now %s (+%d%% damage)." % [w.unit_defs.get(u.key, {}).get("name", u.key), RANKS[r], roundi((DAMAGE[r] - 1.0) * 100.0)])
+			w.hud.notice("PROMOTED: your %s is now %s (+%d%% damage)." % [w.unit_defs.get(u.key, {}).get("name", u.key), RANKS[r], roundi((DAMAGE[r] - 1.0) * 100.0)], u.node.position if is_instance_valid(u.get("node")) else Vector3.INF)
 	elif not u.has("rank"):
 		u.rank = r
 

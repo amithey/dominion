@@ -15,6 +15,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
 from bl_parts import truck, fan, fence_poly, slats, radome, lattice
 from bl_civic import lamp, flagpole, tree
+from bl_dress import *
+from bl_plant import gate_house, storage_tank, bullet, shed, air_unit, vent, pallets, ladder, rail
+from bl_plant import bund
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "airfield.glb"
 m = Model("airfield")
@@ -88,12 +91,15 @@ HX, HZ, HW, HL = -8.2, -4.0, 2.3, 3.7
 m.box(CONC, (HX - HW - 2.2, 0.1, HZ + HL), (HX + HW + 2.4, 0.16, HZ + HL + 3.8), bevel=0.01, seg=1, tint=(1.3, 1.3, 1.3))
 m.cut_box(CLAD, (HX - HW, 0.1, HZ - HL), (HX + HW, 2.6, HZ + HL), [[(HX - 1.9, 0.0, HZ + HL + 0.2), (HX + 1.9, 0.0, HZ + HL + 0.2), (HX - 1.9, 3.3, HZ + HL + 0.2), (HX + 1.9, 3.3, HZ + HL + 0.2),
                                                                   (HX - 1.9, 0.0, HZ + HL - 0.6), (HX + 1.9, 0.0, HZ + HL - 0.6), (HX - 1.9, 3.3, HZ + HL - 0.6), (HX + 1.9, 3.3, HZ + HL - 0.6)]], bevel=0.02, seg=1, tint=(1.1, 1.1, 1.1))
-m.vault(CLAD, HX, HZ - HL, HZ + HL, HW, 2.6, 1.7, 14, thick=0.1, tint=(1.1, 1.1, 1.1))
-for k in range(8):
-    z = HZ - HL + 0.4 + k * (2 * HL - 0.8) / 7
-    pts = [(HX + math.sin(-math.pi / 2 + math.pi * j / 14) * (HW + 0.03), 2.6 + 1.73 * math.cos(-math.pi / 2 + math.pi * j / 14), z) for j in range(15)]
-    for a, b in zip(pts, pts[1:]):
-        m.pipe(METAL, a, b, 0.03, 4)
+seam_vault(m, HX, HZ - HL - 0.15, HZ + HL + 0.15, HW + 0.08, 2.6, 1.75, 0.5, tint=(0.92, 0.95, 0.92))
+vault_end(m, HX, HZ + HL - 0.05, HW, 2.6, 1.7)
+vault_end(m, HX, HZ - HL + 0.05, HW, 2.6, 1.7)
+for k in range(4):                                                             # side windows, buttress posts
+    for sx in (-1, 1):
+        z = HZ - HL + 0.9 + k * 1.85
+        m.box("dark", (HX + sx * HW - 0.02, 1.1, z - 0.5), (HX + sx * HW + 0.02, 2.0, z + 0.5))
+        m.box(GLASS, (HX + sx * HW - 0.035, 1.15, z - 0.46), (HX + sx * HW + 0.035, 1.95, z + 0.46))
+        m.hull(CONC, [(HX + sx * (HW + d), y, z + 0.92 + w) for w in (-0.12, 0.12) for d, y in ((0, 0.0), (0.45, 0.0), (0, 2.5), (0.1, 2.5))])
 m.box("dark", (HX - 1.9, 0.1, HZ + HL - 0.65), (HX + 1.9, 3.3, HZ + HL - 0.6))
 m.box("glow_warm", (HX - 1.7, 3.0, HZ + HL - 0.7), (HX + 1.7, 3.08, HZ + HL - 0.1))
 for k in range(3):
@@ -101,65 +107,49 @@ for k in range(3):
 for sx in (-1, 1):
     m.box(METAL, (HX + sx * 2.1 - 0.08, 0.1, HZ + HL + 0.0), (HX + sx * 2.1 + 0.08, 3.3, HZ + HL + 0.1), bevel=0.01, seg=1)
 m.box("hazard", (HX - 2.2, 3.3, HZ + HL), (HX + 2.2, 3.45, HZ + HL + 0.2))
-m.box("paint", (HX - 1.5, 3.7, HZ + HL + 0.02), (HX + 1.5, 4.3, HZ + HL + 0.07), tint=TEAL)
-for k in range(2):
-    m.cyl(METAL, (HX, 4.2, HZ - 2.0 + k * 3.0), 0.3, 0.3, 10)
+for k in range(3):
+    vent(m, HX, 4.3, HZ - 2.2 + k * 2.2, 0.35, 0.16)
 m.pipe(METAL, (HX - 1.6, 0.1, HZ + HL + 3.0), (HX - 1.6, 5.2, HZ + HL + 3.0), 0.04, 6)
 m.box("banner", (HX - 1.58, 4.0, HZ + HL + 3.0), (HX - 1.56, 5.1, HZ + HL + 4.0))
 
 # ------------------------------------------------------------------ the control tower
 TX, TZ = -8.2, 5.5
-m.box(CONC, (TX - 0.8, 0.1, TZ - 0.8), (TX + 0.8, 5.6, TZ + 0.8), bevel=0.05, seg=1, tint=(1.3, 1.3, 1.3))
-for k in range(5):
-    m.box(GLASS, (TX - 0.12, 0.8 + k * 0.9, TZ + 0.78), (TX + 0.12, 1.3 + k * 0.9, TZ + 0.84), tint=(1.4, 1.7, 1.9))
-m.box(CONC, (TX - 1.0, 5.6, TZ - 1.0), (TX + 1.0, 5.76, TZ + 1.0), bevel=0.02, seg=1)
-m.hull(GLASS, [(TX - 1.0, 5.76, TZ - 1.0), (TX + 1.0, 5.76, TZ - 1.0), (TX - 1.0, 5.76, TZ + 1.0), (TX + 1.0, 5.76, TZ + 1.0),
-               (TX - 1.55, 7.2, TZ - 1.55), (TX + 1.55, 7.2, TZ - 1.55), (TX - 1.55, 7.2, TZ + 1.55), (TX + 1.55, 7.2, TZ + 1.55)], tint=(0.9, 1.3, 1.6))
-for k in range(5):
-    cx = TX - 1.55 + k * 0.775
-    m.pipe(METAL, (cx, 5.9, TZ + 1.5), (cx, 7.2, TZ + 1.55), 0.03, 5)
-    m.pipe(METAL, (cx, 5.9, TZ - 1.5), (cx, 7.2, TZ - 1.55), 0.03, 5)
-m.box(DARK, (TX - 2.0, 7.2, TZ - 2.0), (TX + 2.0, 7.4, TZ + 2.0), bevel=0.03, seg=1)
-m.box("hazard", (TX - 2.04, 7.25, TZ - 2.0), (TX - 1.98, 7.4, TZ + 2.0))
-m.box("hazard", (TX + 1.98, 7.25, TZ - 2.0), (TX + 2.04, 7.4, TZ + 2.0))
-m.pipe(METAL, (TX, 7.4, TZ), (TX, 8.6, TZ), 0.04, 6)
-m.box(DARK, (TX - 0.8, 8.6, TZ - 0.05), (TX + 0.8, 8.66, TZ + 0.05))
-m.cyl("glow_red", (TX, 8.66, TZ), 0.1, 0.2, 8)
-for sx in (-1, 1):
-    m.pipe(METAL, (TX + sx * 1.9, 7.4, TZ - 1.9), (TX + sx * 1.9, 7.4, TZ + 1.9), 0.02, 4)
-    m.pipe(METAL, (TX + sx * 1.9, 7.4, TZ - 1.9), (TX + sx * 1.9, 7.9, TZ - 1.9), 0.02, 4)
-    m.pipe(METAL, (TX + sx * 1.9, 7.4, TZ + 1.9), (TX + sx * 1.9, 7.9, TZ + 1.9), 0.02, 4)
-
+control_cab(m, TX, TZ, 6.6, 1.35, 0.9)
 # ------------------------------------------------------------------ the operations building and a fire station with a crash tender
-m.box(CLAD, (-0.6, 0.1, 4.4), (3.0, 2.8, 8.4), bevel=0.04, seg=1, tint=(1.1, 1.1, 1.1))
-m.box(CONC, (-0.7, 2.8, 4.3), (3.1, 2.95, 8.5), bevel=0.03, seg=1)
-m.box(GLASS, (-0.3, 0.8, 4.36), (2.7, 2.3, 4.4), tint=(1.4, 1.7, 1.9))
-for gx in range(5):
-    m.box(METAL, (-0.3 + gx * 0.75 - 0.03, 0.8, 4.3), (-0.3 + gx * 0.75 + 0.03, 2.3, 4.42), bevel=0.01, seg=1)
-m.box("paint", (-0.8, 2.5, 3.2), (3.2, 2.62, 4.5), tint=TEAL)
-for px in (-0.6, 3.0):
-    m.pipe(METAL, (px, 0.1, 3.3), (px, 2.5, 3.3), 0.05, 8)
-for k in range(2):
-    fan(m, (0.4 + k * 1.8, 2.95, 6.4), 0.4)
+m.box(CONC, (-0.7, 0.02, 4.3), (3.1, 0.35, 8.5), bevel=0.02, seg=1)
+m.box("plaster", (-0.6, 0.35, 4.4), (3.0, 4.2, 8.4), bevel=0.03, seg=1, tint=(0.92, 0.92, 0.90))
+for fl in range(2):                                                            # ribbon windows between posts, all the way round
+    y = 0.95 + fl * 1.75
+    for z, s in ((4.4, -1), (8.4, 1)):
+        m.box("dark", (-0.4, y, z - 0.03), (2.8, y + 1.0, z + 0.03))
+        m.box(GLASS, (-0.4, y + 0.03, z - 0.045), (2.8, y + 0.97, z + 0.045))
+        for k in range(6):
+            m.box(METAL, (-0.42 + k * 0.64, y, z - 0.07), (-0.36 + k * 0.64, y + 1.0, z + 0.07))
+        m.box(CONC, (-0.5, y - 0.1, z - 0.12), (2.9, y, z + 0.12), bevel=0.01, seg=1)
+        m.box(CONC, (-0.5, y + 1.0, z - 0.2), (2.9, y + 1.07, z + 0.2), bevel=0.01, seg=1)
+    for x in (-0.6, 3.0):
+        for k in range(3):
+            z = 5.1 + k * 1.3
+            m.box("dark", (x - 0.03, y, z - 0.45), (x + 0.03, y + 1.0, z + 0.45))
+            m.box(GLASS, (x - 0.045, y + 0.03, z - 0.42), (x + 0.045, y + 0.97, z + 0.42))
+deck(m, -0.7, 3.1, 4.3, 8.5, 4.2, rng, units=2, vents=2)
+corners(m, -0.6, 3.0, 4.4, 8.4, 0.3, 4.0)
+split_ac(m, 3.02, 2.4, 7.1, math.pi / 2)
+m.box(CONC, (-0.2, 2.42, 3.4), (2.6, 2.54, 4.4), bevel=0.02, seg=1)
+for px in (-0.05, 2.45):
+    m.pipe(METAL, (px, 0.05, 3.5), (px, 2.42, 3.5), 0.05, 8)
 m.pipe(METAL, (3.6, 0.1, 3.4), (3.6, 5.6, 3.4), 0.04, 6)
 m.box("banner", (3.62, 4.4, 3.4), (3.64, 5.5, 4.4))
-m.box(CLAD, (-9.4, 0.1, 6.6), (-5.2, 3.4, 8.8), bevel=0.04, seg=1, tint=hexc("d8d4c0"))                      # the fire station
-m.box("dark", (-8.9, 0.1, 8.78), (-5.7, 2.7, 8.82))
-for q in range(2):
-    m.box("paint", (-8.8 + q * 1.7, 0.2, 8.82), (-7.4 + q * 1.7, 2.6, 8.86), tint=hexc("c0392b"))
-m.box(CONC, (-9.5, 3.4, 6.5), (-5.1, 3.55, 8.9), bevel=0.03, seg=1)
-truck(m, -7.4, 5.2, yaw=math.pi, canvas=False, bed=3.4, body=hexc("c0392b"))
-
+shed(m, -9.4, -5.6, 7.2, 9.6, 3.0, wall=hexc("c9c4b4"), roof=hexc("8a5148"), rise=0.8, door=-6.7)
+m.pipe(METAL, (-9.0, 3.2, 7.6), (-9.0, 5.0, 7.6), 0.03, 5)
 # ------------------------------------------------------------------ the fuel farm, behind the apron on the far side
 m.box(CONC, (-1.0, 0.1, -9.0), (2.6, 0.5, -3.8), bevel=0.03, seg=1, tint=(1.25, 1.25, 1.25))
 for i in range(2):
-    cz = -7.4 + i * 2.6
-    m.cyl("paint", (0.9, 0.5, cz), 0.95, 2.0, 20, tint=hexc("dfe4e6"))
-    m.dome("paint", (0.9, 2.5, cz), 0.95, 0.3, 20, 4, tint=hexc("dfe4e6"))
-    m.tube("paint", (0.9, 1.4, cz), 0.98, 0.93, 0.06, 20, tint=hexc("8a949a"))
-    m.pipe(METAL, (1.85, 0.5, cz), (1.85, 2.4, cz), 0.03, 5)
+    storage_tank(m, 1.0, -7.6 + i * 2.6, 0.95, 1.9, stair=1.2 + i, y0=0.4)
 m.box(CLAD, (-0.7, 0.5, -4.3), (0.7, 1.7, -3.9), bevel=0.03, seg=1)
-m.pipe("paint", (0.0, 0.8, -7.4), (0.0, 0.8, -4.3), 0.1, 10, tint=hexc("c83a2e"))
+m.pipe("paint", (-0.45, 0.8, -7.4), (-0.45, 0.8, -4.3), 0.08, 10, tint=hexc("c83a2e"))
+bund(m, -1.0, 2.6, -9.0, -3.7, 0.7)
+pallets(m, -0.4, -2.9, rng, 3)
 truck(m, 3.9, -8.4, yaw=math.pi / 2, canvas=False, bed=3.0, body=hexc("e8ecee"))                                # a bowser
 
 # ------------------------------------------------------------------ ground support on the apron: a tug, steps, a generator cart
@@ -185,11 +175,11 @@ lattice(m, RX - 0.0, 9.9, 3.4, 0.5, 0.1, 0.03)
 for k in range(5):                                                                                               # a localizer array
     m.box(METAL, (RX - 1.4 + k * 0.7, 3.3, 9.85), (RX - 1.3 + k * 0.7, 3.5, 9.95))
 m.box(DARK, (RX - 1.6, 3.2, 9.8), (RX + 1.6, 3.28, 10.0), bevel=0.01, seg=1)
-for p in ((-9.0, -4.2), (9.4, 3.0), (9.4, -4.0), (-6.4, 8.4)):
-    m.pipe(METAL, (p[0], 0.1, p[1]), (p[0], 6.0, p[1]), 0.06, 8)
-    m.box(DARK, (p[0] - 0.45, 6.0, p[1] - 0.17), (p[0] + 0.45, 6.12, p[1] + 0.17), bevel=0.02, seg=1)
-    m.box("glow_warm", (p[0] - 0.4, 5.97, p[1] - 0.14), (p[0] + 0.4, 6.0, p[1] + 0.14))
+for p, a in (((9.4, 3.0), -1.6), ((9.4, -4.0), -1.6), ((-6.4, 1.6), 1.6)):
+    floodlight(m, p[0], p[1], 6.0, a)
 fence_poly(m, 11.4, gate=(-1.6, 1.6), hazard_every=6, h=1.5)
-for t in ((-9.8, -7.4), (-6.2, 7.0), (9.8, 6.4)):
-    tree(m, t[0], t[1], 2.0, 1.0)
+for sz in (-7.2, -2.4, 2.4, 7.2):                                              # jet blast deflectors behind the stands
+    m.hull(METAL, [(x, y, sz + w) for w in (-1.5, 1.5) for x, y in ((9.0, 0.12), (9.06, 0.12), (9.5, 1.25), (9.55, 1.25))], tint=(1.0, 0.98, 0.94))
+    for w in (-1.3, 0.0, 1.3):
+        m.pipe(DARK, (9.9, 0.1, sz + w), (9.5, 1.15, sz + w), 0.04, 5)
 m.finish(out)

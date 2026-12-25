@@ -2,9 +2,9 @@ extends RefCounted
 ## Escrow contracts and temporary effects live in the existing saved power state.
 const POWERS := {
 	"yemen": {"name": "Partner-Funded Reconstruction", "target": true, "hostile": false, "cooldown": 360.0, "duration": 30.0, "costs": {"money": 100}, "needs": ["school"], "desc": "$100 administration: a friendly partner pays $600 into escrow. After 30 seconds it funds reconstruction. Requires a supplied school and +20 relations. War or lost infrastructure refunds the partner; administration is spent."},
-	"houthis": {"name": "Coastal Shipping Pressure", "target": true, "hostile": true, "cooldown": 360.0, "duration": 60.0, "costs": {"money": 250, "silicon": 40}, "needs": ["port"], "desc": "$250 + 40 silicon: a live coastal drone battery slows an enemy's shipping by up to 15% for 60 seconds. Each escort reduces pressure. Requires supplied ports on both sides and war; peace or a lost battery ends pressure."},
-	"ethiopia": {"name": "Hydropower Export Contract", "target": true, "hostile": false, "cooldown": 360.0, "duration": 90.0, "costs": {"money": 100}, "needs": ["powerPlant"], "desc": "$100 connection: a friendly partner pays $450 for 90 seconds of grid access (+15% production). Revenue is released over time. War or lost power refunds the unused payment."},
-	"nigeria": {"name": "Grid Stabilization", "target": false, "hostile": false, "cooldown": 300.0, "duration": 90.0, "costs": {"money": 350, "gas": 40}, "needs": ["powerPlant"], "desc": "$350 + 40 gas: stabilize a supplied power plant for 90 seconds, production +25%. Lost power ends the effect."},
+	"houthis": {"name": "Coastal Shipping Pressure", "target": true, "hostile": true, "cooldown": 360.0, "duration": 60.0, "costs": {"money": 250, "silicon": 40}, "needs": ["port"], "desc": "$250 + 40 silicon: a live coastal drone battery slows an enemy's shipping by up to 15% until you call it off. Each escort reduces pressure. Requires supplied ports on both sides and war; peace or a lost battery ends pressure."},
+	"ethiopia": {"name": "Hydropower Export Contract", "target": true, "hostile": false, "cooldown": 360.0, "duration": 90.0, "costs": {"money": 100}, "needs": ["powerPlant"], "desc": "$100 connection: a friendly partner pays $450 for each 90 seconds of grid access (+15% production). Revenue is released over time, and the contract renews while the partner can pay, until either side ends it. War or lost power refunds the unused payment."},
+	"nigeria": {"name": "Grid Stabilization", "target": false, "hostile": false, "cooldown": 300.0, "duration": 90.0, "costs": {"money": 350, "gas": 40}, "needs": ["powerPlant"], "desc": "$350 + 40 gas: stabilize a supplied power plant, production +25%. The same is paid again every 90 seconds until you end it or cannot pay. Lost power ends the effect."},
 	"sudan": {"name": "Restore Civil Infrastructure", "target": false, "hostile": false, "cooldown": 300.0, "duration": 60.0, "costs": {"money": 300, "iron": 40}, "needs": [], "desc": "$300 + 40 iron: repair up to five damaged buildings near the capital by 20% of their maximum health over 60 seconds. Requires damage to repair; destroyed or captured buildings receive nothing."},
 	"south_sudan": {"name": "Oil Transit Agreement", "target": true, "hostile": false, "cooldown": 300.0, "duration": 30.0, "costs": {"oil": 100}, "needs": ["extractor"], "desc": "Sell 100 stocked oil to a friendly Sudan with a supplied extractor. Sudan pays $500 into escrow; on delivery you earn $400 and Sudan recovers $100 transit fees and receives the oil. War or lost extractors refunds both deposits. Needs +20 relations and room for the oil."}
 }
@@ -84,16 +84,37 @@ static func bonus(w: Node, owner: int, kind: String) -> float:
 		if kind == "shippingPressure" and e.kind == "regional_houthis" and int(e.target) == owner:
 			value = maxf(value, maxf(0.0, 0.15 - load("res://scripts/additional_powers.gd").escorts(w, owner) * 0.03))
 	return value
+## Ends a contract or an effect before its term: what is still held in escrow goes back.
+static func close(w: Node, e: Dictionary) -> void:
+	if e.get("settled", false): return
+	if float(e.escrow) > 0: credit(w, int(e.target), "money", float(e.escrow))
+	if e.kind == "regional_south_sudan": credit(w, int(e.nation), "oil", 100)
+	e.escrow = 0.0
+	e.settled = true
+	e.until = 0.0
+## Another term of a standing contract (national_policies.gd), paid for like the first. A rival's treasury
+## keeps as much again in hand.
+static func renew(w: Node, e: Dictionary) -> bool:
+	if not e.has("policy"): return false
+	var p = load("res://scripts/additional_powers.gd")
+	var owner := int(e.nation)
+	var target := int(e.target)
+	var payer := target if e.kind == "regional_ethiopia" else owner
+	var costs: Dictionary = {"money": 450.0} if e.kind == "regional_ethiopia" else (POWERS.nigeria.costs if e.kind == "regional_nigeria" else {})
+	if costs.is_empty() or (payer != 0 and p.funds(w, payer, "money") < 2.0 * float(costs.money)) or not p.pay(w, payer, costs):
+		if w.hud != null and not costs.is_empty() and 0 in [owner, target]: w.hud.notice("%s ends: %s cannot pay for another term." % [e.name, w.diplomacy.name_of(payer)])
+		return false
+	if e.kind == "regional_ethiopia": e.escrow = 450.0
+	e.until = float(e.until) + float(POWERS[str(e.kind).trim_prefix("regional_")].duration)
+	return true
 static func step(w: Node) -> void:
 	for e in w.power_effects:
 		if not str(e.kind).begins_with("regional_") or e.get("settled", false): continue
 		var owner := int(e.nation)
 		var target := int(e.target)
 		if not valid(w, e):
-			if float(e.escrow) > 0: credit(w, target, "money", float(e.escrow))
-			if e.kind == "regional_south_sudan": credit(w, owner, "oil", 100)
-			e.settled = true
-			e.until = 0.0
+			if e.has("policy") and w.hud != null and 0 in [owner, target]: w.hud.notice("%s ends: its conditions no longer hold." % e.name)
+			close(w, e)
 			continue
 		if e.kind == "regional_ethiopia":
 			var elapsed := maxf(0, minf(w.game_time, float(e.until)) - float(e.last))
@@ -102,6 +123,7 @@ static func step(w: Node) -> void:
 			e.escrow -= paid
 			e.last = minf(w.game_time, float(e.until))
 		if w.game_time < float(e.until): continue
+		if renew(w, e): continue
 		if e.kind == "regional_yemen": credit(w, owner, "money", float(e.escrow))
 		if e.kind == "regional_south_sudan":
 			var p = load("res://scripts/additional_powers.gd")

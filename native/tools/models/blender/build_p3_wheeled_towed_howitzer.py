@@ -45,6 +45,12 @@ TAIL_RED = (2.8, 0.25, 0.20)
 # 1–3. ENCLOSED TURRETED WHEELED SPHs (`roem` 10x10, `rch_155` 8x8, `archer` 6x6)
 # =============================================================================
 
+def windscreen(p, x, half, low, high):
+    """A pane lying on the cab's front, whose slope runs from `low` to `high` (z, y)."""
+    at = lambda t, out: (low[0] + (high[0] - low[0]) * t + out, low[1] + (high[1] - low[1]) * t)
+    p.profile_x("glass", [at(0.18, -0.03), at(0.18, 0.025), at(0.84, 0.025), at(0.84, -0.03)], x - half, x + half, tint=GLASS_ARMOUR)
+
+
 def build_turreted_wheeled_sph(slug: str, lod: int = 0) -> VehicleRig:
     rig = VehicleRig(lod=lod)
     bv = 0.016 if not lod else 0.0
@@ -66,7 +72,7 @@ def build_turreted_wheeled_sph(slug: str, lod: int = 0) -> VehicleRig:
         hp.box("metal_dark", (-hx + 0.08, 1.22, 0.88), (hx - 0.08, 2.34, 2.12), bevel=bv)
         if not lod:
             for sx in (-1, 1):
-                hp.box("glass", (sx * 0.56 - 0.44, 1.94, z1 - 0.28), (sx * 0.56 + 0.44, 2.40, z1 - 0.06), tint=GLASS_ARMOUR)
+                windscreen(hp, sx * 0.56, 0.44, (z1, 1.78), (z1 - 0.28, 2.58))
                 add_idf_chevron_x(hp, sx * (hx + 0.008), 1.68, 2.95, sx)
         tz, ty = -1.55, 1.48
         muz_z = 6.18
@@ -101,7 +107,7 @@ def build_turreted_wheeled_sph(slug: str, lod: int = 0) -> VehicleRig:
         hp.box("metal_dark", (-1.05, 0.42, z0 - 0.32), (1.05, 1.32, z0 + 0.06), bevel=bv)
         if not lod:
             for sx in (-1, 1):
-                hp.box("glass", (sx * 0.52 - 0.40, 2.00, 1.86), (sx * 0.52 + 0.40, 2.40, 2.12), tint=GLASS_ARMOUR)
+                windscreen(hp, sx * 0.52, 0.40, (2.18, 1.96), (1.88, 2.54))
                 add_nato_diamond(hp, sx * (hx + 0.008), 1.68, 1.15, sx, size=0.12)
         tz, ty = -2.10, 1.26
         muz_z = 5.65
@@ -170,22 +176,22 @@ def build_truck_sph_rig(slug: str, lod: int = 0) -> VehicleRig:
     cab_z0 = 1.05 if is_8x8 else 0.82
     if cab.startswith("flat"):
         hp.box("paint", (-hx, 1.16, cab_z0), (hx, 2.52, z1), bevel=bv)
-        win_z = z1 - 0.08
+        front = (z1, 1.72), (z1, 2.52)
     elif cab == "hood_6x6":
         hp.box("paint", (-hx + 0.12, 1.16, 2.15), (hx - 0.12, 1.88, z1), bevel=bv)
         hp.box("paint", (-hx, 1.16, cab_z0), (hx, 2.48, 2.18), bevel=bv)
-        win_z = 2.14
+        front = (2.18, 1.88), (2.18, 2.48)
     else:
         hp.profile_x(
             "paint",
             [(cab_z0, 1.16), (z1 - 0.10, 1.16), (z1, 1.76), (z1 - 0.36, 2.52), (cab_z0, 2.52)],
             -hx, hx, bevel=bv, ao_y=(0.65, 2.65),
         )
-        win_z = z1 - 0.24
+        front = (z1, 1.76), (z1 - 0.36, 2.52)
 
     if not lod:
         for sx in (-1, 1):
-            hp.box("glass", (sx * 0.54 - 0.42, 1.94, win_z - 0.12), (sx * 0.54 + 0.42, 2.36, win_z + 0.04), tint=GLASS_ARMOUR)
+            windscreen(hp, sx * 0.54, 0.42, *front)
             if cfg["hub"] == "western":
                 add_nato_diamond(hp, sx * (hx + 0.008), 1.62, cab_z0 + 0.65, sx, size=0.12)
 

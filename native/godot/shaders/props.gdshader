@@ -6,7 +6,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
-global uniform float winter;
+#include "res://shaders/season.gdshaderinc"
 global uniform vec4 growing_season;
 
 varying vec3 world_pos;
@@ -29,6 +29,7 @@ void fragment() {
 	c *= 1.0 - foot * (0.16 + 0.16 * patina);
 	// Dust and sun-bleach on the surfaces that face the sky.
 	c = mix(c, c * vec3(1.06, 1.05, 1.0) + vec3(0.012), smoothstep(0.6, 0.95, world_normal.y) * 0.5);
+	float winter = snow_line(world_pos.y, 0.0);
 	if (winter > 0.0) {
 		float top = smoothstep(0.6, 0.9, world_normal.y);
 		float lay = winter * top * smoothstep(0.28, 0.62, patina + winter * 0.35);

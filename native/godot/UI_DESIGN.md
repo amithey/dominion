@@ -1,11 +1,15 @@
 # Dominion interface
 
-The menu and in-match interface follow the look of Civilization VI: deep teal plates in a thin gold
-frame, struck gold for accents, warm cream text. Cinzel (engraved capitals, bundled in ui/fonts) sets
-every title; Fira Sans (also bundled) carries figures, controls and running text. Both are under the
-SIL Open Font License (the licence texts sit beside the font files). Windows' Segoe UI only fills in a
-glyph the bundled fonts lack. Colourful nation flags and gameplay status colours
-remain distinct from navigation state.
+One look for the whole game (`scripts/ui_theme.gd`): flat graphite plates with a hairline, nearly square corners, titles and buttons in
+Barlow Condensed (titles in capitals), running text in Fira Sans, and one set of white silhouettes (`ui/icons`). Both fonts are under the
+SIL Open Font License; the licence texts sit beside the font files.
+
+- The frame never moves: the strip of figures above, the rail of screens down the left (`UI.RAIL`), and the map with the level switch and
+  the lenses at the lower right (`UI.FOOT`). Panels begin at `UI.LEFT`, `UI.TOP`.
+- The three zoom levels differ in the light only (`UI.set_level`): field green for the battle, map blue for the theatre, state gold for the
+  world. Whatever is chosen, open or armed is filled or edged with it. Make such plates with `UI.lit`, so that they follow the level.
+- Every order, drill, screen and tab is a `UI.tile`: a silhouette over one or two words, its key in the corner.
+- Red and green keep their meaning (bad, good) and are never decoration. Nation colours belong to nations only.
 
 - Main menu: cinematic council-table artwork, a stronger contrast veil, a clear
   primary action and quieter secondary navigation.

@@ -134,7 +134,7 @@ func think(n: Dictionary, home: Dictionary, delta: float) -> void:
 	var cyber: bool = spies != null and spies.production_down(n.id) or preload("res://scripts/faction_powers.gd").production_blocked(world, n.id)
 	n.age = float(n.get("age", 0.0)) + delta   # (its own clock, for the buildings set aside)
 	n.next_build -= delta * (1.0 + preload("res://scripts/additional_powers.gd").bonus(world, n.id, "buildPct"))
-	n.next_train -= delta * (world.un.production_mult(n.id) if world.get("un") != null and world.un != null else 1.0) * maxf(0.1, 1.0 + float(preload("res://scripts/additional_factions.gd").profile(world, n.id).get("bonus", {}).get("prodPct", 0.0)) + preload("res://scripts/additional_powers.gd").bonus(world, n.id, "prodPct"))
+	n.next_train -= delta * preload("res://scripts/faction_powers.gd").production_mult(world, n.id) * (world.un.production_mult(n.id) if world.get("un") != null and world.un != null else 1.0) * maxf(0.1, 1.0 + float(preload("res://scripts/additional_factions.gd").profile(world, n.id).get("bonus", {}).get("prodPct", 0.0)) + preload("res://scripts/additional_powers.gd").bonus(world, n.id, "prodPct"))
 	n.next_attack -= delta
 	n.next_defend -= delta
 
@@ -207,7 +207,7 @@ func think(n: Dictionary, home: Dictionary, delta: float) -> void:
 		for ship in preload("res://scripts/ai_navy.gd").transports(world, n.id):
 			aboard += (ship.get("cargo", []) as Array).size()
 		var army_size: int = army.size() + aboard
-		if army_size < int(row(n).maxArmy) or fleet_short:
+		if army_size < int(float(row(n).maxArmy) * (world.standoffs.army_cap(n.id) if world.standoffs != null else 1.0)) or fleet_short:
 			var sites_by_type := {}
 			var options: Array = train_pool.filter(func(k): return not production_sites(n.id, k, sites_by_type).is_empty() and world.unit_allowed(n.id, k) and preload("res://scripts/additional_factions.gd").ai_unlocked(world, n.id, k) and preload("res://scripts/progression.gd").unit_blocked(world, n.id, k) == "")
 			if army_size >= int(row(n).maxArmy):
@@ -288,7 +288,8 @@ func think(n: Dictionary, home: Dictionary, delta: float) -> void:
 			var squad: Array = army.slice(guard, guard + maxi(int(row(n).squad), int(army.size() * 0.6)))
 			var target = nearest_enemy_asset(home.root.position, enemies, n.id)
 			if squad.size() >= maxi(3, int(row(n).squad) - 2) and target != null:
-				world.order_move(squad, target.root.position, true)
+				if world.divisions == null or not world.divisions.ai_attack(n.id, squad, target):
+					world.order_move(squad, target.root.position, true)
 			n.next_attack = minf(n.next_attack, float(row(n).firstAttack) * 0.35 / s)
 
 	# Missile strikes: a nation at full war with the player, with the
@@ -346,6 +347,7 @@ func missile_strike(n: Dictionary, home: Dictionary, tech: float) -> Dictionary:
 
 # Money-equivalent price (ai.js weights materials the AI does not stockpile).
 func available(u: Dictionary) -> bool:
+	if int(u.get("division", 0)) > 0 and world.divisions != null and world.divisions.lent(int(u.division)): return false   # under the player's command, or at sea
 	return not u.dead and not u.has("wave") and not u.has("convoy") and (u.dmg>0 or u.key in ForceCatalog.SCOUTS) and not world.disabled(u) and (not u.get("fly",false) or String(u.get("air_state","ready")) in ["ready","parked","standby"] and u.get("ammo",0)>0)
 
 func production_sites(owner: int, key: String, sites_by_type: Variant = null) -> Array:

@@ -2,7 +2,6 @@
 tower, yard tractors. Game coordinates; the quay top is y 0.43 and its water edge z 9.6."""
 import math
 from bl_kit import hexc
-from bl_parts import truck
 
 CONC, CLAD, METAL, DARK, GLASS = "wall_concrete", "cladding", "metal", "steel_dark", "glass"
 Q = 0.43
@@ -34,19 +33,11 @@ def quay(m, paved):
 
 
 def tower(m, x, z):
-    """The harbour master's tower: a concrete shaft, a glass cab under a roof, a radar bar, a flag."""
-    m.box(CONC, (x - 0.6, Q, z - 0.6), (x + 0.6, 6.0, z + 0.6), bevel=0.05, seg=1)
-    m.box(CONC, (x - 0.9, 6.0, z - 0.9), (x + 0.9, 6.15, z + 0.9), bevel=0.03, seg=1)
-    m.hull(GLASS, [(x - 0.8, 6.15, z - 0.8), (x + 0.8, 6.15, z - 0.8), (x - 0.8, 6.15, z + 0.8), (x + 0.8, 6.15, z + 0.8),
-                   (x - 1.0, 7.3, z - 1.0), (x + 1.0, 7.3, z - 1.0), (x - 1.0, 7.3, z + 1.0), (x + 1.0, 7.3, z + 1.0)])
-    m.box(CONC, (x - 1.1, 7.3, z - 1.1), (x + 1.1, 7.45, z + 1.1), bevel=0.03, seg=1)
-    m.pipe(METAL, (x, 7.45, z), (x, 8.4, z), 0.04, 6)
-    m.box(DARK, (x - 0.7, 8.4, z - 0.04), (x + 0.7, 8.46, z + 0.04))
-    m.box("glow_red", (x - 0.1, 8.5, z - 0.1), (x + 0.1, 8.7, z + 0.1))
-    for k in range(6):
-        m.box("dark", (x - 0.45 + k * 0.18, 1.0, z + 0.6), (x - 0.4 + k * 0.18, 5.4, z + 0.62))
-    m.pipe(METAL, (x + 1.1, 6.0, z + 0.9), (x + 1.1, 8.0, z + 0.9), 0.03, 5)
-    m.box("banner", (x + 1.12, 6.4, z + 0.9), (x + 1.14, 7.5, z + 1.9))
+    """The harbour master's tower: a shaft, a glass cab with its gallery, aerials, a flag."""
+    from bl_dress import control_cab
+    control_cab(m, x, z, 6.2, 1.05, 0.72, Q)
+    m.pipe(METAL, (x + 1.2, 6.2, z + 0.8), (x + 1.2, 9.6, z + 0.8), 0.03, 5)
+    m.box("banner", (x + 1.22, 8.4, z + 0.8), (x + 1.24, 9.5, z + 1.8))
 
 
 def mast_lights(m, pts, h=7.0):
@@ -58,9 +49,13 @@ def mast_lights(m, pts, h=7.0):
 
 
 def tractor(m, x, z, yaw):
-    """A yard tractor with a trailer deck."""
-    truck(m, x, z, yaw=yaw, canvas=False, bed=1.2, body=hexc("c9972a"))
-    with m.frame((x, 0, z), yaw=yaw):
-        m.box("hazard", (-1.0, Q + 0.1, -4.5), (1.0, Q + 0.35, -1.2), bevel=0.03, seg=1, tint=(0.9, 0.8, 0.5))
+    """A skeletal trailer left on the quay, its landing legs down."""
+    with m.frame((x, Q, z), yaw=yaw):
+        for sx in (-0.42, 0.42):
+            m.box(DARK, (sx - 0.06, 0.62, -4.4), (sx + 0.06, 0.8, 0.2))
+        for k in range(5):
+            m.box(DARK, (-0.95, 0.66, -4.3 + k * 1.05), (0.95, 0.76, -4.16 + k * 1.05))
         for sx in (-1, 1):
-            m.pipe("dark", (sx * 0.8, 0.45, -3.8), (sx * 1.1, 0.45, -3.8), 0.4, 12)
+            for wz in (-3.9, -3.0):
+                m.pipe("dark", (sx * 0.7, 0.38, wz), (sx * 1.0, 0.38, wz), 0.38, 14)
+            m.pipe(METAL, (sx * 0.5, 0.0, -0.4), (sx * 0.5, 0.65, -0.4), 0.05, 6)

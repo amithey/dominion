@@ -81,7 +81,7 @@ func setup(owner_hud: Node) -> void:
 	else:
 		invitation.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 		invitation.offset_left = -245; invitation.offset_right = 245
-		invitation.offset_top = 112
+		invitation.offset_top = UI.TOP
 		add_child(invitation)
 	var feed := VBoxContainer.new()
 	feed.add_theme_constant_override("separation", 8)

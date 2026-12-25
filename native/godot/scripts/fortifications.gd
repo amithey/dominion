@@ -31,6 +31,8 @@ const MAX_HP := {"trench": 150.0, "dugout": 280.0, "hedgehog": 320.0, "atDitch":
 const OBSTACLES := ["hedgehog", "atDitch"]
 const SHELTERS := ["trench", "dugout"]
 
+const BModels := preload("res://scripts/building_models.gd")
+
 var world: Node
 var entries: Array[Dictionary] = []
 var _mats := {}
@@ -445,6 +447,9 @@ func _spawn(owner_id: int, pos: Vector3, heading: float, kind: String, built: bo
 	return ent
 
 func _build_mesh(parent: Node3D, kind: String) -> void:
+	if BModels.has_blender("fort_" + kind):
+		parent.add_child(BModels.build_blender("fort_" + kind))   # tools/models/blender/build_fortification.py
+		return
 	var earth := _mat("earth", Color("4a3c2c"), 0.98)
 	var pit := _mat("pit", Color("231d16"), 0.98)
 	var sandbag := _mat("sandbag", Color("9c8b68"), 0.95)

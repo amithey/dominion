@@ -19,7 +19,7 @@ const DATA := {
 		"strengths": ["Income +10%, research +15%, trade income +20%", "Ports cost 15% less: Rotterdam and Schiphol", "Chip Equipment Embargo: withholds the tools that make advanced chips"],
 		"weaknesses": ["Little land: civilian capacity -15%", "Oil and gas output -70% and -60% since the big field closed", "A small army: -3% combat damage"]},
 	"power": {"name": "Chip Equipment Embargo", "target": true, "hostile": true, "cooldown": 360.0, "duration": 120.0, "costs": {"money": 400}, "needs": [],
-		"desc": "$400: the Netherlands withholds the lithography and chip tools its firms make. The target's military factories stand still for 60 seconds and its income falls 10% for 2 minutes. Relations with it fall 12. Not on an ally."},
+		"desc": "$400: the Netherlands withholds the lithography and chip tools its firms make. The target's military factories stand still for 60 seconds, then work 30% slower, and its income falls 10% until you lift the embargo. Relations with it fall 12. Not on an ally."},
 	"ai": {"compute": 2, "models": 2, "autonomy": 1, "cyber": 3, "lean": "in", "signs": ["laws"], "ceiling": 3,
 		"why": "Makes the machines that make the world's advanced chips, but has little frontier compute of its own."},
 	"ai_evidence": ["Chip tools and a hosting hub", "A Dutch firm builds the machines that make advanced chips and Amsterdam is a data-centre hub; defence AI is mostly adopted from allies.", ["industry", "sensors", "cyber", "administration"]],

@@ -46,7 +46,6 @@ varying vec3 world_normal;
 varying vec4 weights;               // grass, dirt, sand, rock
 varying float macro;
 varying vec3 ecology;
-global uniform float leaf_turn;
 global uniform vec4 growing_season;
 
 float noise(vec2 p) { return textureLod(noise_tex, p, 0.0).r; }
@@ -168,13 +167,28 @@ void fragment() {
 	// dry soil between the grass and the stone and never as a dark smear.
 	albedo = mix(albedo, albedo * vec3(1.5, 1.32, 1.08), w.y * 0.85);
 	// Large fields keep their colour from tactical to strategic distance.
-	float arid = smoothstep(.12,.78,ecology.r+edge*.15+(brush-.5)*.36+leaf_turn*.14);
+	float north = clamp(-n.z*2.6,-1.,1.);
+	float damp = clamp(1.-ecology.r*1.25+(ecology.b-.5)*2.4,0.,1.);
+	float arid = smoothstep(.12,.78,ecology.r+edge*.15+(brush-.5)*.36+meadow_season(world_pos.y,north,damp));
 	float lightness = dot(albedo,vec3(.24,.66,.10));
 	// Olive in the damp hollows, straw on the open ground, and the tips of the stalks always yellower than their feet.
 	vec3 meadow = mix(vec3(.088,.097,.026),vec3(.292,.198,.043),arid);
 	float stalk = pow(clamp(lightness*10.5/max(w.x,.05),0.,2.6),1.35);
+	// Spring's young grass, and the red-brown of the dying year on the heights first.
+	meadow = mix(meadow,vec3(.080,.128,.024),season_look.y*(.30+.35*damp)*(1.-.6*relief.w));
+	float rust = leaf_season(world_pos.y,brush)*smoothstep(.30,.72,brush+edge*.4);
+	meadow = mix(meadow,vec3(.205,.112,.036),rust*.55);
 	meadow = mix(meadow*vec3(.74,.92,1.),meadow*vec3(1.12,1.04,.9),smoothstep(.5,1.5,stalk));
 	albedo = mix(albedo,tone_out(meadow*(.16+.80*stalk)),step(.01,w.x)*w.x);
+	// Wild flowers in drifts through the damp meadows of spring.
+	if (season_look.y > .05 && nd > .02) {
+		float bed = smoothstep(.50,.66,texture(noise_tex,p*.019+vec2(.44,.09)).r+.12*damp);
+		vec2 cell = floor(p*3.2);
+		vec3 dice = fract(sin(vec3(dot(cell,vec2(127.1,311.7)),dot(cell,vec2(269.5,183.3)),dot(cell,vec2(419.2,371.9))))*43758.5453);
+		float head = 1.-smoothstep(.10,.24,length(fract(p*3.2)-.25-.5*dice.xy));
+		vec3 petal = dice.z<.45 ? vec3(.80,.60,.06) : (dice.z<.78 ? vec3(.80,.78,.72) : vec3(.40,.14,.46));
+		albedo = mix(albedo,petal,head*step(.52,dice.x)*bed*w.x*season_look.y*nd*(1.-relief.w*.7));
+	}
 	albedo *= mix(vec3(1),vec3(1.42,1.08,.72),w.z);
 	albedo *= mix(.80,1.10,smoothstep(.15,.83,macro*.58+brush*.42));
 	// Wind ripples on dry sand, and long low drifts under them.
@@ -225,16 +239,17 @@ void fragment() {
 
 	// Winter: snow on flat ground above the shore, patchy at first, then whole. It lies under the territory
 	// and building overlays below, so the borders and the verdicts stay readable in snow.
-	if (winter > 0.0) {
+	float snow = snow_line(world_pos.y,north);
+	if (snow > 0.0) {
 		float flat_ground = smoothstep(0.80, 0.95, n.y);
 		float patch = texture(noise_tex, p * 0.035).r;
 		// Not a white sheet: frost-bitten ground first (dead grass, cooler and duller), then patches of snow that
 		// keep the ground's own light and shade showing through, so relief, tracks and the territory stay readable.
 		float luma = dot(albedo, vec3(0.3, 0.59, 0.11));
-		albedo = mix(albedo, vec3(luma) * vec3(1.0, 0.98, 0.94) + vec3(0.03, 0.025, 0.02), winter * 0.4);
+		albedo = mix(albedo, vec3(luma) * vec3(1.0, 0.98, 0.94) + vec3(0.03, 0.025, 0.02), snow * 0.4);
 		// Deep winter lies white and whole, and only the tips of the grass, the ruts and the steep ground show through it.
-		float depth = winter * 1.5 - 0.62 * (1.0 - smoothstep(0.2, 0.75, patch)) - 1.1 * clamp(luma - 0.12, 0.0, 0.4);
-		float cover = flat_ground * smoothstep(0.02, 0.34, depth) * step(sea_level + 0.6, world_pos.y);
+		float depth = snow * 1.5 - 0.62 * (1.0 - smoothstep(0.2, 0.75, patch)) - 1.1 * clamp(luma - 0.12, 0.0, 0.4);
+		float cover = flat_ground * smoothstep(0.02, 0.34, depth) * smoothstep(0.12, 0.5, world_pos.y - sea_level);
 		vec3 snow_tone = vec3(0.80, 0.84, 0.90) * (0.86 + 0.16 * patch + 0.10 * edge);
 		albedo = mix(albedo, snow_tone, cover * 0.94);
 		vec2 lay = vec2(texture(noise_tex, p * 0.052 + 0.013).r, texture(noise_tex, p * 0.052 + vec2(0.31, 0.7)).r) - 0.5;
@@ -304,7 +319,7 @@ void fragment() {
 		}
 	}
 	float rain = growing_season.z;
-	float pool = rain*smoothstep(.47,.64,ecology.b+.17*(brush-.5)+edge*.13)*smoothstep(.96,.999,n.y)*(1.-winter);
+	float pool = rain*smoothstep(.47,.64,ecology.b+.17*(brush-.5)+edge*.13)*smoothstep(.96,.999,n.y)*(1.-snow);
 	albedo *= 1.-rain*.14-pool*.16;
 	wn = mix(wn,n,pool*.76);
 	ALBEDO = albedo * (1.0 - fog_at(world_pos.xz));   // fog of war

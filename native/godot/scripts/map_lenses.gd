@@ -42,9 +42,9 @@ func _build_toolbar(hud_root: Node) -> void:
 	_bar.anchor_bottom = 1.0
 	_bar.offset_left = -220
 	_bar.offset_right = -12
-	_bar.offset_top = -252
-	_bar.offset_bottom = -224
-	_bar.add_theme_stylebox_override("panel", UI.box(Color(0.06, 0.13, 0.15, 0.90), Color("3c5e63"), 1, 5, 2.0, 4))
+	_bar.offset_top = -246
+	_bar.offset_bottom = -219
+	_bar.add_theme_stylebox_override("panel", UI.plate(UI.PANEL_TOP, UI.PANEL_LOW, UI.TRIM, 2.0))
 	hud_root.add_child(_bar)
 
 	var row := HBoxContainer.new()
@@ -52,7 +52,6 @@ func _build_toolbar(hud_root: Node) -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_bar.add_child(row)
 
-	var short_labels := ["Map", "Sup", "AA", "Emg"]
 	var tips := [
 		"Standard battlefield view",
 		"Logistics & Supply Lens (F2)",
@@ -61,11 +60,17 @@ func _build_toolbar(hud_root: Node) -> void:
 	]
 	for i in range(4):
 		var b := Button.new()
-		b.text = short_labels[i]
+		b.icon = UI.icon(["map", "supply", "radar", "siren"][i])
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.focus_mode = Control.FOCUS_NONE
+		b.toggle_mode = true
 		b.tooltip_text = tips[i]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(42, 22)
-		b.add_theme_font_size_override("font_size", 11)
+		b.add_theme_constant_override("icon_max_width", 17)
+		UI.tile_look(b)
+		for state in ["normal", "hover", "pressed", "hover_pressed"]: b.get_theme_stylebox(state).content_margin_top = 2
 		var idx := i
 		b.pressed.connect(func(): set_mode(MODE_NONE if mode == idx and idx != 0 else idx))
 		row.add_child(b)
@@ -78,8 +83,8 @@ func _build_toolbar(hud_root: Node) -> void:
 	_banner.anchor_bottom = 0.0
 	_banner.offset_left = -270
 	_banner.offset_right = 270
-	_banner.offset_top = 96
-	_banner.offset_bottom = 120
+	_banner.offset_top = UI.TOP
+	_banner.offset_bottom = UI.TOP + 24.0
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner.add_theme_font_size_override("font_size", 13)
 	_banner.add_theme_color_override("font_color", Color("f4e7bd"))
@@ -103,15 +108,7 @@ func toggle_mode(target_mode: int) -> void:
 	set_mode(MODE_NONE if mode == target_mode else target_mode)
 
 func _sync_buttons() -> void:
-	var UI := preload("res://scripts/ui_theme.gd")
-	for i in range(_buttons.size()):
-		var active := (mode == i)
-		var bg := Color("285d63") if active else Color("12292c")
-		var border := Color("f0d690") if active else Color("3c5e63")
-		_buttons[i].add_theme_stylebox_override("normal", UI.box(bg, border, 1, 3, 1.0, 3))
-		_buttons[i].add_theme_stylebox_override("hover", UI.box(bg.lightened(0.12), Color("f0d690"), 1, 3, 1.0, 3))
-		_buttons[i].add_theme_stylebox_override("pressed", UI.box(Color("34747b"), Color("f0d690"), 1, 3, 1.0, 3))
-		_buttons[i].add_theme_color_override("font_color", Color("fff3cf") if active else Color("b7c9cb"))
+	for i in range(_buttons.size()): _buttons[i].set_pressed_no_signal(mode == i)
 	if _banner != null:
 		_banner.visible = mode != MODE_NONE
 		_banner.text = MODE_DESCS[mode]

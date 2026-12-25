@@ -1,4 +1,4 @@
-DOMINION - ALPHA 1.1.0
+DOMINION - ALPHA 1.2.0
 
 Thank you for testing DOMINION, a real-time strategy game of nations: cities, supply lines, research,
 diplomacy, espionage, the United Nations and war.

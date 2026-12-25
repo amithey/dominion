@@ -14,6 +14,7 @@ from bl_kit import Model, P, hexc
 from bl_parts import truck
 from bl_civic import *
 from bl_style import STYLE, apply_style, crown, forecourt
+from bl_dress import *
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "courthouse.glb"
 m = Model("courthouse")
@@ -88,6 +89,12 @@ for sx in (-0.9, 0.9):
     m.wire("gold", [(sx, sy + 0.2, PZ + 0.1), (sx - 0.25, sy - 0.3, PZ + 0.1), (sx + 0.25, sy - 0.3, PZ + 0.1), (sx, sy + 0.2, PZ + 0.1)], 0.012, 4)
     m.cyl("gold", (sx, sy - 0.38, PZ + 0.1), 0.3, 0.06, 14, r2=0.2)
 m.cyl("gold", (0.0, sy + 0.4, PZ + 0.1), 0.1, 0.12, 8)
+quoins(m, -X, X, Z0, Z1, 1.7, 7.9, tint=GR)
+cornice(m, -X, X, Z0, Z1, 8.0, tint=GR)
+for fr, length in sides(m, -X, X, Z0, Z1, "lrb"):
+    with fr:
+        rustic(m, -length / 2, length / 2, 1.6, 3.0, 0.0, 0.45)
+        m.box(STONE, (-length / 2, 2.95, 0.0), (length / 2, 3.05, 0.12), bevel=0.02, seg=1, tint=GR)
 # doors
 m.box("dark", (-1.3, 1.8, Z1 - 0.02), (1.3, 5.6, Z1 + 0.02))
 for sx in (-1, 1):

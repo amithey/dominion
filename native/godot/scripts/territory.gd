@@ -217,6 +217,10 @@ func yields(nation: int) -> Dictionary:
 	for i in range(owner_of.size()):
 		if owner_of[i] != nation or terrain[i] == Terrain.WATER:
 			continue  # territorial waters are held, but the land is what pays
+		if world.get("towns") != null and world.towns.is_cut(nation, i):
+			out.cells += 1
+			out[status(i)] += 1
+			continue  # cut off from every town of its nation: it is held, and pays nothing (towns.gd)
 		var s := status(i)
 		out[s] += 1
 		out.cells += 1
@@ -246,6 +250,7 @@ func _land_pay(nations: int) -> PackedFloat32Array:
 		var o := owner_of[i]
 		if o <= 0 or o >= nations or terrain[i] == Terrain.WATER:
 			continue
+		if world.get("towns") != null and world.towns.is_cut(o, i): continue   # (as yields() has it)
 		var m: float = STATUS_YIELD[status(i)] * area_scale
 		var v := 0.05 * m
 		match terrain[i]:

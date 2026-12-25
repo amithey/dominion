@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode cull_disabled;
 global uniform vec4 growing_season;
 global uniform vec4 weather_state;
-global uniform float winter;
+#include "res://shaders/season.gdshaderinc"
 instance uniform int streets = 0;
 varying vec3 pigment;
 void vertex() {
@@ -13,6 +13,7 @@ void vertex() {
 		vec2 dir = vec2(cos(float(k)*1.0471976),sin(float(k)*1.0471976));
 		if(dot(p,dir)>0.) open *= smoothstep(1.52,1.95,abs(dot(p,vec2(-dir.y,dir.x))));
 	}
+	float winter = snow_line(MODEL_MATRIX[3].y, 0.0);
 	float growth = growing_season.x*(1.-winter)*open;
 	float wind = .055*sin(TIME*1.8+p.x*.82+p.y*.74)*(1.+weather_state.w);
 	VERTEX.y = VERTEX.y*growth-.045;

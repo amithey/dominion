@@ -22,7 +22,7 @@ class Sparkline extends Control:
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
-		draw_rect(Rect2(Vector2.ZERO, size), Color("0c2023"))
+		draw_rect(Rect2(Vector2.ZERO, size), Color("181b1b"))
 		for tick in range(1, 4):
 			var y := h * float(tick) / 4.0
 			draw_line(Vector2(0, y), Vector2(w, y), Color(colour, 0.12), 1.0)
@@ -62,7 +62,7 @@ func setup(hud_node: Node) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var shade := ColorRect.new()
-	shade.color = Color(0.020, 0.057, 0.065, 0.985)
+	shade.color = Color(0.045, 0.050, 0.050, 0.985)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
 	var margin := MarginContainer.new()
@@ -125,13 +125,13 @@ func _tile(key: String, title: String, icon: String, action_text: String, action
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tile.custom_minimum_size = Vector2(330, 250)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(Color("17353a"), 0.97)
+	style.bg_color = Color(Color("272d2c"), 0.97)
 	style.border_color = accent
 	style.border_width_top = 6
 	style.border_width_left = 1
 	style.border_width_right = 1
 	style.border_width_bottom = 1
-	style.set_corner_radius_all(8)
+	style.set_corner_radius_all(2)
 	style.shadow_color = Color(0, 0, 0, 0.45)
 	style.shadow_size = 10
 	style.content_margin_left = 18
@@ -151,7 +151,7 @@ func _tile(key: String, title: String, icon: String, action_text: String, action
 	round.bg_color = Color(accent, 0.22)
 	round.border_color = accent
 	round.set_border_width_all(2)
-	round.set_corner_radius_all(22)
+	round.set_corner_radius_all(2)
 	round.set_content_margin_all(7)
 	badge.add_theme_stylebox_override("panel", round)
 	top.add_child(badge)
@@ -215,11 +215,11 @@ func _gauge(parent: Control, caption: String, value: float, most: float, colour:
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color("0c2023")
-	bg.set_corner_radius_all(6)
+	bg.bg_color = Color("181b1b")
+	bg.set_corner_radius_all(1)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = colour
-	fill.set_corner_radius_all(6)
+	fill.set_corner_radius_all(1)
 	bar.add_theme_stylebox_override("background", bg)
 	bar.add_theme_stylebox_override("fill", fill)
 	row.add_child(bar)
@@ -259,10 +259,10 @@ func _header() -> void:
 	var colour := Color(str(me.get("color", "#cdb584")))
 	var frame := PanelContainer.new()
 	var ring := StyleBoxFlat.new()
-	ring.bg_color = Color("0c2023")
+	ring.bg_color = Color("181b1b")
 	ring.border_color = colour
 	ring.set_border_width_all(3)
-	ring.set_corner_radius_all(12)
+	ring.set_corner_radius_all(2)
 	ring.set_content_margin_all(3)
 	frame.add_theme_stylebox_override("panel", ring)
 	_head.add_child(frame)
@@ -536,11 +536,11 @@ func _foreign() -> void:
 		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var bg := StyleBoxFlat.new()
-		bg.bg_color = Color("0c2023")
-		bg.set_corner_radius_all(5)
+		bg.bg_color = Color("181b1b")
+		bg.set_corner_radius_all(1)
 		var fill := StyleBoxFlat.new()
 		fill.bg_color = tone
-		fill.set_corner_radius_all(5)
+		fill.set_corner_radius_all(1)
 		bar.add_theme_stylebox_override("background", bg)
 		bar.add_theme_stylebox_override("fill", fill)
 		row.add_child(bar)
@@ -593,6 +593,8 @@ func _power() -> void:
 	_label(col, str(p.get("desc", "")), 13, UI.TEXT)
 	var wait: float = Powers.ready_in(world, 0)
 	_label(col, "Ready" if wait <= 0.0 else "Ready in %ds" % int(ceil(wait)), 15, UI.GOOD if wait <= 0.0 else UI.MUTED)
+	for q in Powers.Policies.list(world):
+		if q.by == 0: _label(col, "In force: %s%s" % [q.name, " (%s)" % world.diplomacy.name_of(q.at) if q.at >= 0 else ""], 13, UI.GOLD)
 
 ## World news: each event in force (world_events.gd), why, and what it does to you.
 func _world() -> void:

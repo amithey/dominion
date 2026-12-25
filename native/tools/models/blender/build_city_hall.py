@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
 from bl_civic import *
 from bl_style import STYLE, apply_style, crown, forecourt
+from bl_dress import *
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "city_hall.glb"
 m = Model("city_hall")
@@ -39,6 +40,12 @@ for dx in (-4.2, 4.2):                                                          
     m.box(BRICK, (dx - 0.4, 8.5, Z0 + 1.2), (dx + 0.4, 11.2, Z0 + 2.0), bevel=0.03, seg=1)
     m.box(STONE, (dx - 0.5, 11.2, Z0 + 1.1), (dx + 0.5, 11.35, Z0 + 2.1), bevel=0.02, seg=1)
 
+quoins(m, -X, X, Z0, Z1, 4.65, 7.4)
+cornice(m, -X, X, Z0, Z1, 7.5, out=0.0)
+for fr, length in sides(m, -X, X, Z0, Z1, "lrb"):
+    with fr:
+        rustic(m, -length / 2, length / 2, 1.5, 4.5, 0.0, 0.5)
+corners(m, -X, X, Z0, Z1, 1.6, 7.4)
 # windows: two storeys, bays of the front beyond the portico, and the side walls
 for side in (-1, 1):
     for bx in (3.9, 5.1):

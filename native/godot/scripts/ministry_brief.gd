@@ -61,7 +61,7 @@ static func _figure(box: VBoxContainer, value: String, caption: String, accent: 
 	s.bg_color = Color(accent, 0.10)
 	s.border_color = accent if tone.a == 0.0 else tone
 	s.border_width_left = 4
-	s.set_corner_radius_all(5)
+	s.set_corner_radius_all(2)
 	s.content_margin_left = 12
 	s.content_margin_right = 8
 	s.content_margin_top = 6

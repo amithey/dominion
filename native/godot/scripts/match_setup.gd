@@ -46,6 +46,7 @@ static func normalize(options: Dictionary) -> Dictionary:
 		"nation":clampi(_int(options.get("nation",0),0),0,Factions.IDS.size()-1),
 		"style":str(options.get("style","standard")) if str(options.get("style","standard")) in STYLES else "standard",
 		"pace":_pace(options.get("pace", 0.75))}
+	if not bool(options.get("politics", true)): out.politics = false   # home politics, crises and town requests (home_politics.gd); on unless switched off
 	# Fog of war (fog_of_war.gd): on unless chosen off, or a sandbox match.
 	var mode: bool = out.style in ["defence", "frontline"]   # (game_modes.gd): an army from the first minute, and no era ladder
 	if str(options.get("opening", "")) == "light" and not mode:

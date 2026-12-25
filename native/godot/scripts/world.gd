@@ -16,12 +16,15 @@ extends Node3D
 ##   --air-sea-test / --capture-air-sea            ships stay at sea, aircraft fly, both fight
 ##   --save-test                                   save, change everything, load, compare
 
+const SelectionMark := preload("res://scripts/selection_mark.gd")
 const MAP_PATH := "res://data/map-seed1.json"
 const SOLDIER_HEIGHT := 2.35       # the browser's readable RTS scale
 const SOLDIER_SPEED := 5.2         # metres per second while running
 const RUN_CLIP_SPEED := 4.6        # speed the run clip was authored for (no foot sliding)
 const People := preload("res://scripts/people.gd")
 const FieldFinish := preload("res://scripts/field_finish.gd")
+const Stowage := preload("res://scripts/stowage.gd")
+const RobotLegs := preload("res://scripts/robot_legs.gd")
 const PEOPLE_RUN_CLIP_SPEED := People.RUN_SPEED * (SOLDIER_HEIGHT / 2.03) # and for the Blender-made people (people.gd)
 const Flight := preload("res://scripts/flight.gd")
 const Firepower := preload("res://scripts/firepower.gd")
@@ -61,6 +64,7 @@ const BUILDING_SIZE := {"hq": 10.0, "barracks": 9.0, "tankFactory": 9.5, "wareho
 # centre, which leaves at least two 4 m walk cells between any two neighbouring
 # districts (6.0 left a single cell, and armour jammed in city streets).
 const DISTRICT_NAV_SIZE := 4.5
+const Districts := preload("res://scripts/districts.gd")
 const INFANTRY := ["soldier", "sniper", "commando", "rocketSoldier", "worker", "fpvTeam", "atgmTeam", "manpads", "medic", "machineGunTeam", "mortarTeam", "scoutTeam", "recoillessTeam"]
 const VEHICLES := ["tank", "apc", "artillery", "aaVehicle", "mlrs", "samLauncher", "himars", "ewVehicle", "laserAD", "abmLauncher", "df17", "shahedLauncher", "irisT", "hpmVehicle", "tos1a", "brahmos", "k9", "saudiThaad", "heavyRocket", "bushmaster", "ifv", "heavyAPC", "reconVehicle", "directFire", "towedHowitzer", "wheeledHowitzer", "shortRangeSAM"] + preload("res://scripts/war_tools.gd").VEHICLES
 const NAVAL := ["gunboat", "corvette", "destroyer", "submarine", "nuclearSub", "seaDrone", "railgunShip", "orca", "aegisCruiser", "type45", "kcr60", "missileBoat"] + preload("res://scripts/war_tools.gd").NAVAL
@@ -81,6 +85,7 @@ var trails: Node
 var photo: CanvasLayer
 var weather: Node3D
 var climate := Vector3(.35,.86,.32)
+var relief_height := 20.0   # metres from the sea to the highest ground
 var terrain_field := PackedColorArray()
 var heights := PackedFloat32Array()
 var grid_size := 0
@@ -152,6 +157,7 @@ var wmd: RefCounted = null   # wmd.gd: fallout, gas, disease; who used what
 var un: RefCounted = null   # un.gd: the Security Council and the General Assembly
 var tests: RefCounted = null   # nuclear_tests.gd: nuclear tests and the deterrent they prove
 var directorate: RefCounted = null   # ai_directorate.gd: artificial intelligence, compute and autonomy
+var town: Node3D = null       # town.gd: streets, street trees, parked and moving cars
 var ambience: Node3D = null   # ambience.gd: smoke, birds, winter, order markers
 var order_marks: Node3D = null   # order_marks.gd: routes and flags of the selected units
 var stats: RefCounted = null     # world_stats.gd: every nation's figures over time (Diplomacy, Statistics)
@@ -160,6 +166,18 @@ var sitrep: RefCounted = null    # sitrep.gd: what happens to you, grouped (aler
 var modes: RefCounted = null   # game_modes.gd: waves against your capital, a moving front line
 var convoys: RefCounted = null   # convoys.gd: supply lorries, ambushes, escorts
 var field_command: RefCounted = null   # field_command.gd: groups, routes, smoke, falling back, tracks
+var towns: RefCounted = null      # towns.gd: towns that change hands, provinces, occupation, mayors
+var divisions: RefCounted = null  # divisions.gd: groups with a general, plans, organisation, encirclement
+var politics: RefCounted = null   # home_politics.gd: blocs, ministers, laws, budget, elections
+var standoffs: RefCounted = null  # standoffs.gd: crises, peace terms, influence, credibility
+var rings: RefCounted = null      # spy_rings.gd: sources, staged operations, evidence, double agents
+## The systems of the theatre and world levels, in the order they are made, saved and restored.
+const LEVEL_SYSTEMS := {"quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command"}
+var reach: RefCounted = null     # projection.gd: divisions by sea and air, bases abroad, blockades
+var joint: RefCounted = null     # joint_command.gd: an ally's troops under your orders
+var line_draw := {}   # a line being drawn with the right button: {men, from, to, screen, on}
+var quarters: RefCounted = null   # close_quarters.gd: walls by side and floor, rounds, a unit led by hand, facing lines
+var drills: RefCounted = null     # combat_drills.gd: squad drills, positions, fire orders, broken parts, retreat
 var soldiers: RefCounted = null   # soldiers.gd: cover, suppression, the wounded, prisoners
 var fortifications: RefCounted = null   # fortifications.gd: infantry-dug trenches & field dugouts
 var tree_nodes: Array[Node3D] = []
@@ -301,6 +319,7 @@ const Repairs := preload("res://scripts/repairs.gd")
 const WorldView := preload("res://scripts/world_view.gd")
 const BuildingFires := preload("res://scripts/building_fires.gd")
 const Motion := preload("res://scripts/motion.gd")
+const RunningGear := preload("res://scripts/running_gear.gd")
 const Tactics := preload("res://scripts/tactics.gd")
 const Modern := preload("res://scripts/modern_warfare.gd")
 const Arsenal := preload("res://scripts/national_arsenal.gd")
@@ -478,6 +497,9 @@ func _ready() -> void:
 	traffic.world = self
 	add_child(traffic)
 	traffic_ctrl = traffic
+	town = preload("res://scripts/town.gd").new(self)   # the streets between the blocks, and what stands and drives on them
+	add_child(town)
+	refresh_streets()
 	espionage = preload("res://scripts/espionage.gd").new()
 	add_child(espionage)
 	espionage.setup(self, map.espionage)
@@ -763,6 +785,11 @@ func build_terrain() -> void:
 	var landscape := preload("res://scripts/landscape.gd")
 	climate = landscape.climate(match_config.get("map","island"))
 	terrain_field = landscape.field(self)
+	var highest := float(map.seaLevel)
+	for h in heights:
+		highest = maxf(highest,h)
+	relief_height = maxf(highest-float(map.seaLevel),12.0)
+	RenderingServer.global_shader_parameter_set("relief",Vector4(float(map.seaLevel),relief_height,climate.y,climate.x))
 	var n := grid_size
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -1002,6 +1029,8 @@ func footprint_of(key: String) -> float:
 # placement preview).
 func building_model(key: String, x: float, z: float) -> Node3D:
 	if key == "fishingPlatform":
+		if preload("res://scripts/building_models.gd").has_blender("fishingPlatform"):
+			return preload("res://scripts/building_models.gd").build_blender("fishingPlatform")
 		# A smaller platform with no flare: trawlers' deck, derrick and a net winch.
 		var art_f := preload("res://scripts/deposit_art.gd").new(self)
 		var raft := Node3D.new()
@@ -1063,6 +1092,8 @@ func add_flag(root: Node3D, footprint: float, owner: int) -> void:
 	var colour := Color(map.nations[owner].color) if owner < map.nations.size() else Color.WHITE
 	flag.material_override = cached_material("flag:%d" % owner, func(): return matte(colour, 0.8))
 	flag.position = corner + Vector3(0.95, 2.8, 0)
+	pole.set_meta("owner_flag", owner)
+	flag.set_meta("owner_flag", owner)   # (taken down when the building changes hands: towns.gd)
 	root.add_child(flag)
 
 # Low reinforced-concrete blocks: a launch control bunker with a blast wall
@@ -1197,7 +1228,7 @@ func place_district(key: String, at: Vector3, owner: int, built: bool, turn := 0
 	root.position = Vector3(centre.x, parts.floor_y, centre.z)
 	add_child(root)
 	parts.pad.position.y = centre.y - parts.floor_y
-	if not key in Construction.FIXED: parts.container.rotation.y = TAU / 6.0 * turn
+	if not key in Construction.FIXED: parts.container.rotation.y = TAU / 6.0 * (turn + Districts.block_turn(key, centre))
 	root.add_child(parts.pad)
 	root.add_child(parts.container)
 	building_spots.append(Vector3(centre.x, DISTRICT_NAV_SIZE, centre.z))
@@ -1206,6 +1237,7 @@ func place_district(key: String, at: Vector3, owner: int, built: bool, turn := 0
 	var entity := register_building(key, owner, built, root, parts.container, footprint, centre)
 	entity.pad = parts.pad
 	entity.turn = turn
+	entity.block = Districts.second_block(key, centre)
 	entity.hex = logistics.world_hex(centre)
 	district_hex[entity.hex] = entity
 	return entity
@@ -1295,8 +1327,10 @@ func refresh_streets() -> void:
 		var mask := 0
 		# A building that fills its whole hex (an airfield's runway, a stadium,
 		# a refinery...) has no streets running through it.
+		var ring: int = town.street_bits(hex, b) if town != null else 0
+		b.streets = ring
 		if not logistics.has_district_streets(b.key):
-			districts.set_streets(b.pad, 0)
+			districts.set_streets(b.pad, ring)
 			continue
 		for d in logistics.DIRECTIONS:
 			var other: Vector2i = hex + d
@@ -1307,11 +1341,13 @@ func refresh_streets() -> void:
 			var towards: Vector3 = logistics.hex_center(other) - centre
 			var k := posmod(int(roundf(rad_to_deg(atan2(towards.z, towards.x)) / 60.0)), 6)
 			mask |= 1 << k
-		districts.set_streets(b.pad, mask)
+		b.streets = mask | ring
+		districts.set_streets(b.pad, mask | ring)
 		if b.key == "farm":
 			var rows: Node = b.model.get_node_or_null("CropRows")
 			if rows != null:
 				rows.set_instance_shader_parameter("streets",mask)
+	if town != null: town.refresh()
 	logistics.rebuild_mesh()
 
 # ---------------------------------------------------------------- deposits
@@ -1392,12 +1428,8 @@ func spawn_unit(key: String, at: Vector3, owner: int) -> Dictionary:
 		dust = make_dust()
 		node.add_child(dust)
 	var ring := MeshInstance3D.new()
-	ring.mesh = cached_ring_mesh(1.25 if not vehicle else 3.3, 0.08, 24)
-	ring.material_override = cached_material("ring", func():
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = Color("9ff29b")
-		return m)
+	ring.mesh = SelectionMark.box(2.0, 3.4) if vehicle else SelectionMark.soldier()
+	ring.material_override = SelectionMark.material()
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ring.position.y = 0.12
 	ring.visible = false
@@ -1414,7 +1446,7 @@ func spawn_unit(key: String, at: Vector3, owner: int) -> Dictionary:
 		"axles": built.get("axles", []), "radar": built.get("radar"), "radar_lod1": built.get("radar_lod1"), "muzzle": built.get("muzzle", 4.2),
 		"gun": built.get("gun"), "gun_base": built.gun.position if built.get("gun") != null else Vector3.ZERO,
 		"gun_base_rot": built.gun.rotation if built.get("gun") != null else Vector3.ZERO,
-		"tracks": built.get("tracks", []), "track_loop": built.get("track_loop", 16.5), "wreck": built.get("wreck"),
+		"commander": built.get("commander"), "limbs": built.get("limbs", []), "tracks": built.get("tracks", []), "track_loop": built.get("track_loop", 16.5), "wreck": built.get("wreck"),
 	}
 	# Combat stats come from the browser's config.js via the map export.
 	var def: Dictionary = unit_defs.get(key, {"hp": 100, "dmg": 10, "range": 13, "cooldown": 1.0, "aggro": 24})
@@ -1643,12 +1675,8 @@ func spawn_craft(key: String, at: Vector3, owner: int) -> Dictionary:
 	var naval := key in NAVAL
 	var length: float = 8.0 if key == "missileBoat" else float(SHIP_LENGTH.get(key, WarTools.SHIP_LENGTH.get(key, 8.0)))
 	var ring := MeshInstance3D.new()
-	ring.mesh = cached_ring_mesh(length * 0.55 if naval else 3.0, 0.12, 32)
-	ring.material_override = cached_material("ring", func():
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = Color("9ff29b")
-		return m)
+	ring.mesh = SelectionMark.box(maxf(1.2, length * 0.16), length * 0.54) if naval else SelectionMark.box(2.4, 2.8)
+	ring.material_override = SelectionMark.material()
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ring.visible = false
 	node.add_child(ring)
@@ -1714,6 +1742,13 @@ func water_near(from: Vector3, reach := 90, depth_factor := 1.5):
 				return p
 	return null
 
+## The ships' own map of the water, made the first time something sails.
+func sea_lanes() -> RefCounted:
+	if naval_navigation == null:
+		naval_navigation = preload("res://scripts/naval_navigation.gd").new()
+		naval_navigation.setup(self)
+	return naval_navigation
+
 func place_on_ground(unit: Dictionary, at: Vector3) -> void:
 	var node: Node3D = unit.node
 	if unit.get("fly", false):
@@ -1743,7 +1778,6 @@ func place_on_ground(unit: Dictionary, at: Vector3) -> void:
 		node.basis = Basis(Vector3.UP, unit.heading) * Basis(Vector3.RIGHT, sin(t * 0.7 * beat + unit.phase) * 0.02 * sway + bow) * Basis(Vector3.BACK, sin(t * 0.55 * beat + unit.phase * 2.0) * 0.03 * sway + float(unit.heel))
 		return
 	node.position = Vector3(at.x, height_at(at.x, at.z), at.z)
-	var heading := Basis(Vector3.UP, unit.heading)
 	if unit.vehicle:
 		# Vehicles pitch and roll with the ground under their tracks, on springs (motion.gd).
 		# The ground's slope changes over metres, not millimetres: sample it again
@@ -1759,7 +1793,7 @@ func place_on_ground(unit: Dictionary, at: Vector3) -> void:
 			for mesh_instance in unit.get("meshes", []):
 				mesh_instance.set_instance_shader_parameter("ground_y", node.position.y)
 	else:
-		node.basis = heading
+		node.basis = Motion.man_basis(unit, get_physics_process_delta_time())
 
 func find_clip(player: AnimationPlayer, names: Array) -> String:
 	for wanted in names:
@@ -1797,8 +1831,10 @@ func _air_order_allowed(u: Dictionary, point: Vector3, action := 8.0, release_ra
 func order_attack(selected: Array, enemy: Dictionary) -> void:
 	if enemy.get("dead", false) or not is_instance_valid(enemy.get("node")):
 		return
+	if towns != null and not towns.truces.is_empty() and not selected.is_empty():
+		towns.broke_truce(selected, enemy)
 	for u in selected:
-		if u.dead or u.owner == enemy.owner or effectiveness(u, enemy) <= 0.01 or u.dmg <= 0:
+		if u.dead or u.owner == enemy.owner or effectiveness(u, enemy) <= 0.01 or u.dmg <= 0 or (drills != null and drills.deaf(u)):
 			continue
 		if not _air_order_allowed(u, enemy.node.position, 8.0, AirOperations.attack_release_range(u)):
 			continue
@@ -1845,7 +1881,7 @@ func _cancel_airlift_order(u: Dictionary) -> void:
 	u.erase("return_base")
 
 func order_move(selected: Array, point: Vector3, attack := false) -> void:
-	selected = selected.filter(func(u): return not u.dead)   # the fallen take no orders
+	selected = selected.filter(func(u): return not u.dead and not (drills != null and not drills._issuing and drills.deaf(u)))   # the fallen take no orders, nor squads in full retreat
 	# Aircraft sent onto one of their nation's air bases land there and stay.
 	var landed := []
 	var base_orders := []
@@ -1920,6 +1956,14 @@ func order_move(selected: Array, point: Vector3, attack := false) -> void:
 	for i in range(ground.size()):
 		ground[i].target = slots[i]
 		ground[i].pace = pace if ground.size() > 1 else INF
+		ground[i].erase("start_at")
+		ground[i].gear_for = null
+		if ground.size() > 1:
+			# An order goes round a group: not everyone is off on the same instant, nor do men on foot keep step.
+			var own := fposmod(float(ground[i].phase) * 7.13, 1.0)
+			ground[i].start_at = game_time + own * 0.45
+			if not ground[i].vehicle:
+				ground[i].pace = pace * (0.94 + 0.06 * own)
 	var width := maxi(1, ceili(sqrt(selected.size())))
 	var rows := ceili(float(selected.size()) / width)
 	for i in range(selected.size()):
@@ -2178,6 +2222,11 @@ func _physics_process(delta: float) -> void:
 			soldiers.update(delta)   # cover, suppression, the wounded
 			field_command.update(delta)   # smoke, routes, withdrawals, broken tracks
 			convoys.update(delta)   # supply lorries on the roads
+			if drills != null:
+				drills.update(delta)   # squad drills, retreats, abandoned hulls
+		if towns != null:
+			for sys in LEVEL_SYSTEMS: get(sys).update(delta)   # towns, divisions, politics, crises, spies
+			tb = lap("  theatre and state", tb)
 		if modes != null:
 			modes.update(delta)   # defence and front line matches
 			tb = lap("  soldiers", tb)
@@ -2194,6 +2243,8 @@ func _physics_process(delta: float) -> void:
 		update_combat(unit, delta)
 		if unit.vehicle:
 			FieldFinish.show_wear(unit)
+			Stowage.watch(unit, game_time)
+			RobotLegs.walk(unit, delta)
 		spent("  targeting and firing", t_fight)
 		var t_parts := clock()
 		if camera != null:
@@ -2226,15 +2277,9 @@ func _physics_process(delta: float) -> void:
 			for tr in unit.get("tail_rotors", []):
 				if is_instance_valid(tr):
 					tr.rotate_object_local(Vector3.RIGHT, delta * 46.0 * spin)
-		if unit.moving and unit.get("detail", true):
-			var travelled: float = unit.get("cur_speed", unit.speed) * delta
-			for a in unit.get("axles", []):
-				a.node.rotate_x(travelled / a.radius)  # wheels roll with the ground
-			if not unit.get("tracks", []).is_empty():
-				# The track pads run back along the loop as the tank goes forward (16.5 m round).
-				unit.track_u = fposmod(float(unit.get("track_u", 0.0)) - travelled / float(unit.get("track_loop", 16.5)), 1.0)
-				for tr in unit.tracks:
-					tr.set_instance_shader_parameter("track_u", unit.track_u)
+		if unit.vehicle and unit.get("detail", true) and not unit.get("fly", false) and not unit.get("naval", false):
+			RunningGear.run(unit, delta)
+			RunningGear.dust(unit)
 		spent("  wheels and rotors", t_parts)
 		if unit.turret:
 			var aim: float
@@ -2244,8 +2289,11 @@ func _physics_process(delta: float) -> void:
 				var d: Vector3 = unit.enemy.node.position - unit.node.position
 				aim = wrapf(atan2(d.x, d.z) - unit.heading, -PI, PI)
 			else:
-				aim = 0.0 if unit.moving else sin(now * 0.25 + unit.phase) * 0.9
-			unit.turret_yaw = lerp_angle(unit.turret_yaw, aim, minf(1.0, delta * (2.2 if unit.enemy != null else 0.8)))
+				aim = 0.0
+				if unit.has("led") and quarters.aim_at != Vector3.INF:
+					var point: Vector3 = quarters.aim_at - unit.node.position   # led by hand: the gun follows the mouse
+					aim = wrapf(atan2(point.x, point.z) - unit.heading, -PI, PI)
+			RunningGear.lay_turret(unit, aim, now, delta)
 			unit.turret.basis = Basis(unit.turret.get_meta("axis"), unit.turret_yaw)
 			if unit.get("turret_lod1") != null:
 				unit.turret_lod1.basis = unit.turret.basis
@@ -2317,7 +2365,7 @@ func _physics_process(delta: float) -> void:
 			gap.y = 0
 			# Close in to a firing position of its own (tactics.gd), not onto the
 			# enemy itself; once there, hold until the enemy draws clear of range.
-			if gap_to(unit, unit.enemy) > unit.range * TacticsTerrain.range_mult(self, unit) * (1.03 if unit.get("holding", false) else 0.99):
+			if gap_to(unit, unit.enemy) > unit.range * TacticsTerrain.range_mult(self, unit) * (1.03 if unit.get("holding", false) else 0.99) and not unit.has("led"):
 				if thinks(unit) or not unit.has("spot"):
 					unit.spot = Tactics.firing_spot(self, unit, unit.enemy)
 				goal = unit.spot
@@ -2330,15 +2378,18 @@ func _physics_process(delta: float) -> void:
 				if not unit.vehicle:
 					unit.heading = lerp_angle(unit.heading, atan2(gap.x, gap.z), minf(1.0, delta * 8.0))
 					place_on_ground(unit, node.position)
-				Motion.halt(unit, delta)
-				if unit.moving:
+				if roll_to_rest(unit, delta):
+					pass   # still rolling: the crew fires on the move, a man brings his rifle up in his last steps
+				elif unit.moving:
 					animate(unit, false)
 				else:
 					set_stance(unit)
 		spent("  engage", t_pre)
 		if goal == null:
 			var t_idle := clock()
-			Motion.halt(unit, delta)
+			if roll_to_rest(unit, delta):
+				spent("  standing", t_idle)
+				continue
 			if unit.target == null and unit.moving:
 				animate(unit, false)
 			settle(unit)
@@ -2399,7 +2450,7 @@ func _physics_process(delta: float) -> void:
 				unit.go_serial = int(unit.get("path_serial", 0))
 				unit.best_go = to_go
 			# Waiting in line behind a comrade is not being stuck.
-			if remaining < float(unit.get("best_rem", INF)) - 0.4 or (to_go > remaining * 1.4 + 10.0 and to_go < float(unit.get("best_go", INF)) - 1.2) or float(unit.get("traffic_cap", INF)) < 0.6:
+			if remaining < float(unit.get("best_rem", INF)) - 0.4 or (to_go > remaining * 1.4 + 10.0 and to_go < float(unit.get("best_go", INF)) - 1.2) or float(unit.get("traffic_cap", INF)) < 0.6 or (float(unit.get("coming_about", 0.0)) > 0.0 and float(unit.coming_about) < 4.0):
 				unit.best_rem = minf(remaining, float(unit.get("best_rem", INF)))
 				unit.best_go = minf(to_go, float(unit.get("best_go", INF)))
 				unit.stall = 0.0
@@ -2433,9 +2484,9 @@ func _physics_process(delta: float) -> void:
 			if not chasing:
 				unit.target = null
 				unit.attack_move = false
-			Motion.halt(unit, delta)
-			animate(unit, false)
-			settle(unit)
+			if not roll_to_rest(unit, delta):
+				animate(unit, false)
+				settle(unit)
 			continue
 		# Speed, turning and slope are physical now: see motion.gd.
 		var t_drive := clock()
@@ -2496,6 +2547,22 @@ func _physics_process(delta: float) -> void:
 		spent("  placing", t_place)
 	spent("move", t_move)
 	prof_frames += 1 if profiling else 0
+
+## A unit that has nowhere more to go rolls (or steps) to a halt in its own braking distance instead of stopping dead.
+## True while it is still on the move. Anything in the way, or the end of open ground, stops it at once.
+func roll_to_rest(unit: Dictionary, delta: float) -> bool:
+	var step := Motion.roll_out(unit, delta)
+	if not unit.vehicle and unit.moving:
+		animate(unit, false)
+	if step == Vector3.ZERO:
+		return false
+	var at: Vector3 = unit.node.position
+	var next := at + step
+	if not open_ground(next) or height_at(next.x, next.z) < float(map.seaLevel) + 0.25 or (unit.vehicle and Tactics.hard_push(self, unit, next).dot(step) < 0.0) or (fortifications != null and not fortifications.entries.is_empty() and fortifications.blocks_vehicle(unit, next)) or not WarCosts.travel(self, unit, at, next):
+		Motion.halt(unit, delta)
+		return false
+	place_on_ground(unit, next)
+	return true
 
 # Standing units that overlap step apart a little at a time (a pile would
 # block fire and feed every splash). Checked every fourth frame per unit, or
@@ -2610,6 +2677,8 @@ func thinks(unit: Dictionary) -> bool:
 func settle(unit: Dictionary) -> void:
 	if unit.vehicle and absf(unit.get("sus_pitch", 0.0)) + absf(unit.get("sus_pitch_v", 0.0)) + absf(unit.get("sus_roll", 0.0)) + absf(unit.get("sus_roll_v", 0.0)) > 0.006:
 		place_on_ground(unit, unit.node.position)
+	elif not unit.vehicle and unit.get("lean", Vector2.ZERO) != Vector2.ZERO:
+		place_on_ground(unit, unit.node.position)   # he straightens up
 
 # ---------------------------------------------------------------- navigation
 
@@ -2824,6 +2893,12 @@ func start_match(difficulty: String) -> void:
 		field_command.clear()
 	field_command = preload("res://scripts/field_command.gd").new(self)
 	convoys = preload("res://scripts/convoys.gd").new(self)
+	if drills != null:
+		drills.clear()
+	drills = preload("res://scripts/combat_drills.gd").new(self)
+	for sys in LEVEL_SYSTEMS: set(sys, null)
+	for sys in LEVEL_SYSTEMS: set(sys, load("res://scripts/%s.gd" % LEVEL_SYSTEMS[sys]).new(self))
+	if hud != null and hud.zoom_ui != null: hud.zoom_ui.begin()
 	if ambience == null:
 		ambience = preload("res://scripts/ambience.gd").new(self)
 		add_child(ambience)
@@ -2945,12 +3020,22 @@ func clear_match() -> void:
 		field_command.clear()
 	if convoys != null:
 		convoys.clear()
+	if drills != null:
+		drills.clear()
+	if towns != null:
+		towns.clear()
+		divisions.clear()
 	if modes != null:
 		modes.clear()
 	if wmd != null:
 		wmd.restore({})
 	if battle_scars != null and battle_scars.has_method("clear"):
 		battle_scars.clear()
+	if quarters != null:
+		quarters.clear()
+	if reach != null:
+		reach.clear()
+	line_draw = {}
 	if wounds != null:
 		wounds.clear()
 	if effects != null and effects.debris != null:
@@ -3068,7 +3153,8 @@ func path_between(from: Vector3, to: Vector3) -> PackedVector3Array:
 	# Open terrain needs one leg. The same walkability test already validates
 	# simplified routes; avoid a full-map polygon search for every short chase.
 	if open_ground(from) and open_ground(to) and clear_line(from, to):
-		return PackedVector3Array([to])
+		var straight := PackedVector3Array([to])
+		return town.along_streets(from, straight) if town != null else straight
 	# The engine's default search gives up after 4096 polygons and returns a
 	# route to the nearest point it reached: on the 4 m walk grid that cut
 	# every march longer than about 300 m short, and the army stopped halfway
@@ -3088,7 +3174,7 @@ func path_between(from: Vector3, to: Vector3) -> PackedVector3Array:
 	route.remove_at(0)  # the unit's own position
 	if route.is_empty():
 		route.append(to)
-	return route
+	return town.along_streets(from, route) if town != null else route
 
 ## The navigation grid is 4 m cells, so its routes zigzag cell to cell (36
 ## corners over 140 m of open field). Keep a corner only where the straight
@@ -3196,6 +3282,23 @@ func shore_step(unit: Dictionary, goal: Vector3, travel: Vector3, delta: float) 
 			return pos + back.limit_length(step)
 	return pos
 
+## A route that goes out and comes back past the hull: it takes up the route where it comes past. The point it steers
+## at runs along the route ahead of it (Tactics.look_ahead), so on such a spur that point came back under the hull and
+## went round it, and a heavy hull that turns slowly went on turning after it in the middle of a street.
+func _cut_spur(unit: Dictionary, pos: Vector3) -> void:
+	var here := Vector2(pos.x, pos.z)
+	var from := Vector2(unit.path[0].x, unit.path[0].z)
+	var gone := here.distance_to(from)
+	for i in range(1, unit.path.size()):
+		if gone > 14.0:
+			return
+		var next := Vector2(unit.path[i].x, unit.path[i].z)
+		if Geometry2D.get_closest_point_to_segment(here, from, next).distance_to(here) < 1.5:
+			unit.path = unit.path.slice(i)
+			return
+		gone += from.distance_to(next)
+		from = next
+
 # Next point to head for; plans (and re-plans while chasing) the route.
 func steer_point(unit: Dictionary, goal: Vector3, chasing: bool, delta: float) -> Vector3:
 	unit.repath -= delta
@@ -3207,8 +3310,17 @@ func steer_point(unit: Dictionary, goal: Vector3, chasing: bool, delta: float) -
 			unit.repath = 0.8
 			unit.path_serial = int(unit.get("path_serial", 0)) + 1
 	var pos: Vector3 = unit.node.position
-	while unit.path.size() > 1 and Vector2(unit.path[0].x - pos.x, unit.path[0].z - pos.z).length() < 1.5:
+	while unit.path.size() > 1:
+		var off := Vector2(unit.path[0].x - pos.x, unit.path[0].z - pos.z).length()
+		if off >= 1.5:
+			break
+		# A soldier wedged on the edge of closed ground (stalled there three times) first goes right up to the corner: short of it the next
+		# leg cuts through that ground, and he would press against it until he gave the march up. Nobody else: hugging corners makes jams.
+		if not unit.vehicle and int(unit.get("stuck", 0)) >= 3 and off > 0.4 and not open_ground(pos) and not clear_line(pos, unit.path[0].lerp(unit.path[1], minf(1.0, 4.0 / maxf(unit.path[0].distance_to(unit.path[1]), 0.01)))):
+			break
 		unit.path.remove_at(0)
+	if unit.vehicle and unit.path.size() > 1:
+		_cut_spur(unit, pos)
 	return unit.path[0] if not unit.path.is_empty() else unit.node.position
 
 # Headless check: a route across the base must go around every building.
@@ -3546,8 +3658,12 @@ func update_training(delta: float) -> void:
 		if b.key in FactionPowers.MILITARY and FactionPowers.production_blocked(self, b.owner):
 			continue  # rare-earth export controls: the military factories wait
 		var rail: float = 1.0 + (logistics.rail_bonus if b.get("rail_supplied", false) else 0.0)
+		if towns != null:
+			rail *= towns.hall.production(b)   # an occupied, striking or hard-driven town
 		if un != null and b.key in FactionPowers.MILITARY:
 			rail *= un.production_mult(b.owner)   # a UN arms embargo (un.gd)
+		if b.key in FactionPowers.MILITARY:
+			rail *= FactionPowers.production_mult(self, b.owner)   # export controls after their first shock
 		if b.owner == 0 and research:
 			rail *= 1.0 + research.bonus("prodPct") + research.bonus("trainPct") + economy.plant_bonus()  # production and commissioned AI logistics
 		if b.owner == 0 and economy.cold:
@@ -3605,6 +3721,7 @@ func update_training(delta: float) -> void:
 		b.queue.pop_front()
 		take_order_receipt(b, 0)
 		var unit := spawn_unit(key, door, b.owner)
+		unit.born = game_time
 		unit.heading = atan2(out.x, out.z)
 		if unit.get("fly", false) and not key in AirOperations.TUBE_LAUNCHED and AirOperations.is_base(b) and AirOperations.park_new(self, unit, b):
 			pass  # parked on its slot on the apron, waiting for orders
@@ -5685,9 +5802,7 @@ func move_craft(unit: Dictionary, delta: float) -> void:
 				# A close target behind the wing needs a new approach, not an endless tight orbit.
 				unit.egress = pos + Basis(Vector3.UP, unit.heading) * Vector3.BACK * 80.0
 	if unit.get("naval",false) and goal != null:
-		if naval_navigation == null:
-			naval_navigation = preload("res://scripts/naval_navigation.gd").new()
-			naval_navigation.setup(self)
+		sea_lanes()
 		naval_navigation.move(unit,goal,delta)   # (a ship under way is steered there; nothing below sees one)
 		if unit.dust:
 			unit.dust.emitting = unit.moving
@@ -5713,7 +5828,17 @@ func move_craft(unit: Dictionary, delta: float) -> void:
 	if goal == null and fixed:
 		var t: float = game_time * 0.35 + unit.phase   # game time: the circle pauses and speeds up with the game
 		goal = unit.orbit + Vector3(cos(t), 0, sin(t)) * 30.0
+	if goal == null and unit.get("fly", false) and unit.enemy != null and not servicing:
+		# In reach of its target: it slides round it with its nose on it (flight.gd), it does not hang still.
+		pos += Flight.strafe(self, unit, unit.enemy.node.position, unit.range * 0.8, delta)
+		Flight.attitude(unit, false, delta)
+		unit.moving = true
+		place_on_ground(unit, pos)
+		return
 	if goal == null:
+		if unit.get("naval", false) and float(unit.get("sailing_speed", 0.0)) > 0.05:
+			sea_glide(unit, delta)
+			return
 		unit.moving = false
 		if unit.dust:
 			unit.dust.emitting = false
@@ -5761,12 +5886,28 @@ func move_craft(unit: Dictionary, delta: float) -> void:
 	var next := pos + step
 	if unit.fly:
 		Flight.attitude(unit, fixed, delta)
+		if fixed:
+			Flight.attack_run(unit, delta)
 	else:
 		unit.bank = 0.0
 	unit.moving = true
 	if unit.dust:
 		unit.dust.emitting = true
 	place_on_ground(unit, next)
+
+## A ship with no more orders loses her way slowly, as long as there is deep water ahead of her.
+func sea_glide(unit: Dictionary, delta: float) -> void:
+	var way: float = float(unit.sailing_speed)
+	var hull: float = maxf(float(unit.get("length", 12.0)), 4.0)
+	way = maxf(0.0, way - (0.12 * way + 0.25 + 1.6 / hull) * delta)
+	var ahead := Vector3(sin(unit.heading), 0, cos(unit.heading))
+	var next: Vector3 = unit.node.position + ahead * way * delta
+	unit.moving = way > 0.05 and is_water(next + ahead * maxf(3.0, hull * 0.45))
+	unit.sailing_speed = way if unit.moving else 0.0
+	unit.yaw_rate = move_toward(float(unit.get("yaw_rate", 0.0)), 0.0, 0.4 * delta)
+	if unit.dust:
+		unit.dust.emitting = unit.moving
+	place_on_ground(unit, next if unit.moving else unit.node.position)
 
 ## Aircraft, a ship and a gunboat duel over the coast: checks ships never leave
 ## the water, aircraft keep their altitude, and the damage table lets
@@ -5982,6 +6123,8 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 	if unit.enemy != null and (not is_instance_valid(unit.enemy.get("node")) or unit.enemy.dead
 		or (not unit.has("ground_attack") and not hostile(unit.owner, unit.enemy.owner))):
 		Tactics.drop(unit)
+	if unit.enemy != null and towns != null and not towns.truces.is_empty() and towns.calm(unit, unit.enemy):
+		Tactics.drop(unit)   # a local ceasefire (towns.gd)
 	unit.reload -= delta
 	unit.search -= delta
 	# Decisions run every six physics ticks (five times a second at 30 Hz);
@@ -5990,7 +6133,7 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 		set_stance(unit)
 	# Units on a plain move order ignore the enemy; idle or attack-moving units engage.
 	# They look as far as their weapon reaches (artillery outranges its own eyes otherwise).
-	if unit.enemy == null and unit.search <= 0.0:
+	if unit.enemy == null and unit.search <= 0.0 and not unit.has("led"):
 		unit.search = 0.35
 		if unit.target == null or unit.attack_move or unit.key in ["aaVehicle", "samLauncher", "shortRangeSAM", "manpads", "laserAD", "irisT"]:
 			unit.enemy = Tactics.pick_target(self, unit, maxf(unit.aggro, unit.range * TacticsTerrain.range_mult(self, unit)))
@@ -6001,6 +6144,8 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 				unit.enemy = Tactics.pick_target(self, unit, maxf(unit.aggro, unit.range) * 1.6, unit.owner)
 			# A unit that keeps finding nothing looks less often (a late army stands idle by the hundred
 			# and every search walks the grid): up to once in 0.9 s, and every search that finds a foe resets it.
+			if drills != null and unit.has("fire_mode"):
+				unit.enemy = drills.vet(unit, unit.enemy)   # return fire only, or an ambush
 			if unit.enemy == null:
 				unit.idle_scans = mini(int(unit.get("idle_scans", 0)) + 1, 4)
 				unit.search = 0.35 + 0.14 * float(unit.idle_scans)
@@ -6029,6 +6174,8 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 		unit.reload = unit.cooldown * (1.0 - AdditionalPowers.bonus(self, unit.owner, "reload") if AdditionalFactions.base(unit.key) in ["artillery", "mlrs", "himars", "towedHowitzer", "wheeledHowitzer", "mortarTeam", "tos1a", "k9", "heavyRocket"] else 1.0) * randf_range(0.85, 1.15) * (1.0 - economy.depot_reload() if unit.owner == 0 and economy != null else 1.0)   # ammo depots
 		if soldiers != null:
 			unit.reload *= soldiers.reload_mult(unit)
+		if drills != null:
+			unit.reload *= drills.reload_mult(unit) * (quarters.reload_mult(unit) if quarters != null else 1.0)
 		unit.last_fire = game_time
 		shots_fired += 1
 	else:
@@ -6082,6 +6229,7 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 	var dmg: float = unit.dmg * (2.5 if unit.get("fly",false) else 1.0)
 	if wounds != null and enemy.get("is_building", false) and weapon in ["missile", "rocket", "atgm", "fpv", "kamikaze", "guided"]:
 		target = wounds.aim(enemy, from)   # a round that flies straight at a building meets its wall
+		if quarters != null: target = quarters.wall_aim(unit, enemy, target)   # or the piece of it that was pointed out
 	# Guided missiles, rockets and kamikaze drones can be blown up short of an
 	# armoured vehicle by its active protection (modern_warfare.gd).
 	if weapon in ["missile", "rocket", "atgm", "fpv", "kamikaze"] and Modern.aps_stops(self, enemy):
@@ -6257,6 +6405,7 @@ func _fire_gun(unit: Dictionary, enemy: Dictionary) -> void:
 		aim += toward.normalized() * enemy.footprint * 0.4
 		if wounds != null and enemy.get("built", false):
 			aim = wounds.aim(enemy, unit.node.position + Vector3.UP * 1.6)   # the very wall it would meet
+			if quarters != null: aim = quarters.wall_aim(unit, enemy, aim)
 	if unit.get("fly", false) or (unit.get("naval", false) and unit.turret == null):
 		# Rockets and cannon from aircraft; torpedoes and missiles from boats.
 		var dir := Basis(Vector3.UP, unit.heading) * Vector3.BACK
@@ -6330,11 +6479,17 @@ func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 		amount *= directorate.damage_mult(source, unit)  # AI: autonomy, the fusion cell, targeting and undersea sensing
 	amount *= WarTools.damage_mult(self, source, unit)  # radars, airborne warning, jamming, submarine hunters
 	if unit.get("garrison_building") != null and not source.get("pierce", false):
-		amount *= UrbanGarrison.COVER_MULT   # fortified in a building
+		amount *= quarters.wall_cover(unit, source) if quarters != null else UrbanGarrison.COVER_MULT   # fortified in a building
 	amount *= TacticsTerrain.damage_mult(self, source, unit)   # firing down from the high ground
 	if soldiers != null:
 		amount *= soldiers.taken_mult(unit, source)   # behind cover, flat on the ground
+		if drills != null:
+			amount *= drills.damage_mult(source) * drills.taken_mult(unit, source)   # an ambush, a road, a speciality
 		amount *= field_command.facing_mult(unit, source)   # a tank's front, flank or rear
+		if quarters != null:
+			amount *= quarters.round_mult(source, unit) * quarters.damage_mult(source)   # the round that was loaded
+	if divisions != null and source.has("key"):
+		amount *= divisions.damage_mult(source) * divisions.taken_mult(unit)   # a prepared attack, an exhausted division, a dug-in one
 	unit["hit_by"] = str(source.get("munition", ""))
 	unit.hp -= amount
 	if sitrep != null:
@@ -6402,6 +6557,9 @@ func kill(unit: Dictionary, expended := false) -> void:
 		convoys.lost(unit)   # its load never reaches the town
 	if support != null:
 		support.lost(unit)   # the home front mourns (war_support.gd)
+	if towns != null and not unit.has("convoy"):
+		towns.hall.lost(unit)
+		standoffs.lost(unit)
 	if generals != null and (unit.has("general") or not unit.get("cargo", []).is_empty()):
 		generals.unit_lost(unit)   # the general aboard is killed or escapes wounded
 	if is_instance_valid(unit.get("bombard_marker")):
@@ -6535,6 +6693,8 @@ func destroy_building(b: Dictionary) -> void:
 		crisis.building_lost(b)   # the homeless; a striker of homes and power condemned
 	if events != null:
 		events.town_lost(b)   # refugees
+	if towns != null:
+		towns.destroyed(b)
 	b.queue.clear()
 	b.queue_costs = []
 	var at: Vector3 = b.root.position
@@ -6909,6 +7069,8 @@ func _process(delta: float) -> void:
 func pan_camera(delta: float) -> void:
 	if hud != null and hud.modal_input_active():
 		return
+	if quarters != null and quarters.lead != null:
+		return   # the keys drive the unit, and the view goes with it
 	if get_viewport().gui_get_focus_owner() is LineEdit:
 		return
 	if hud != null and hud.get("_diplomatic_contact_screen") != null and hud._diplomatic_contact_screen.visible:
@@ -6993,6 +7155,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if bench_phase >= 0:
 		return
+	if hud != null and hud.zoom_ui != null and hud.zoom_ui.handle(event):
+		return   # the place for a division's order
 	if world_view != null and world_view.handle(event):
 		return   # an army counter or a nation on the world map
 	if event is InputEventMouseButton:
@@ -7084,6 +7248,13 @@ func _unhandled_input(event: InputEvent) -> void:
 					var selected := units.filter(func(u): return u.selected and not u.dead and u.owner==0)
 					if order_mode == "bombard":
 						request_bombard(selected,point)
+					elif order_mode.begins_with("drill:") and drills != null:
+						var drill_kind := order_mode.substr(6)
+						var drill_target = drills.target_at(0, point) if drill_kind == "breach" else null
+						if drill_target == null:
+							var foe = enemy_under(event.position)   # (a drill aimed at a soldier is aimed at his ground)
+							if foe != null and not foe.get("is_building", false): point = foe.node.position
+						drills.order(drill_kind, selected, point)
 					elif order_mode == "patrol":
 						order_patrol(selected, point)
 					elif order_mode == "mine" or order_mode == "apMine":
@@ -7153,6 +7324,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					if selected_building == null:
 						if resource == null: resource = preload("res://scripts/resource_picking.gd").site_at(self, event.position)
 						hud.open_resource_site(resource)
+						if resource == null and hud.zoom_ui.level == 1 and ground_point(event.position) != null: hud.zoom_ui.clicked(ground_point(event.position))
 					if hud.side_mode == "territory":
 						var point = ground_point(event.position)
 						if point != null:
@@ -7161,7 +7333,14 @@ func _unhandled_input(event: InputEvent) -> void:
 					select_building(null)
 				for unit in units:
 					unit.ring.visible = unit.selected
+		elif event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed:
+			if not line_draw.is_empty() and line_draw.on and quarters != null:
+				var line := line_draw
+				var men: Array = line.men.filter(func(u): return not u.dead and u.owner == 0)
+				passage.check_order(men, (line.from + line.to) * 0.5, func(): quarters.order_line(men, line.from, line.to))
+			line_draw = {}
 		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			line_draw = {}
 			if order_mode!="":
 				order_mode = ""
 				def_line_start = null
@@ -7219,10 +7398,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				if valid_attackers.is_empty() and preload("res://scripts/war_tools.gd").is_submarine(target) and not selected.is_empty() and hud != null:
 					hud.notice("Only anti-submarine units (ASW Frigate, Destroyer, Maritime Patrol, Naval Helicopter, or Submarines) can attack submerged submarines.")
 				selected = valid_attackers
+				var clicked_at: Vector2 = event.position
 				if not selected.is_empty():
 					engagement.authorize(target.owner,func():
 						if not target.dead:
-							order_attack(selected.filter(func(u):return not u.dead),target))
+							order_attack(selected.filter(func(u):return not u.dead),target)
+							if target.get("is_building", false) and hud.zoom_ui.level == 0:
+								var piece: Dictionary = quarters.wall_under(target, clicked_at)
+								if not piece.is_empty(): quarters.aim_wall(selected, target, piece))   # that side, that floor
 			elif target == null and convoys != null and convoys.under(event.position) != null and convoys.order_escort(selected, convoys.under(event.position)) > 0:
 				pass   # troops onto one of your supply lorries: they guard its road
 			elif event.shift_pressed and field_command != null and ground_point(event.position) != null:
@@ -7233,7 +7416,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				if point != null:
 					var attack: bool = event.ctrl_pressed or Input.is_physical_key_pressed(KEY_CTRL)
 					# Borders are checked first (passage.gd): foreign land needs leave.
-					passage.check_order(selected, point, func(): order_move(selected, point, attack))
+					line_draw = {"men": selected, "from": point, "screen": event.position, "to": point, "on": false}   # held and dragged: a line to stand on
+					var placed: bool = not attack and hud != null and hud.get("zoom_ui") != null and hud.zoom_ui.level == 0 and drills != null
+					passage.check_order(selected, point, func():
+						order_move(selected, point, attack)
+						if placed: drills.take_positions(selected, point))   # (where the marks on the ground showed them)
 	elif event is InputEventMouseMotion and middle_drag and not (event.shift_pressed or Input.is_physical_key_pressed(KEY_SHIFT)):
 		# Middle button held: left and right turn the view round its centre,
 		# up and down tilt it.
@@ -7246,6 +7433,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		var scale := cam_dist * 0.0021
 		cam_focus -= (right * event.relative.x - forward * event.relative.y) * scale
 		clamp_camera()
+	elif event is InputEventMouseMotion and not line_draw.is_empty():
+		var end = ground_point(event.position)
+		if end != null: line_draw.to = end
+		line_draw.on = event.position.distance_to(line_draw.screen) > 22.0 and line_draw.from.distance_to(line_draw.to) > 4.0
 	elif event is InputEventMouseMotion and dragging:
 		var rect := Rect2(drag_start, event.position - drag_start).abs()
 		selection_box.position = rect.position
@@ -7298,6 +7489,9 @@ func _input(event: InputEvent) -> void:
 			hud.close_windows()
 			get_viewport().set_input_as_handled()
 		return # Typing a building name must not trigger B/M/I or army orders.
+	if event is InputEventKey and event.pressed and not event.echo and hud != null and hud.visible and hud.zoom_ui != null and not (menu != null and menu.get("_root") != null and menu._root.visible) and hud.zoom_ui.key(event):
+		get_viewport().set_input_as_handled()   # drills and division orders (zoom_interface.gd)
+		return
 	if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE and order_mode!="":
 		order_mode = ""
 		get_viewport().set_input_as_handled()
@@ -7393,7 +7587,7 @@ func make_hud() -> void:
 	add_child(layer)
 	info_layer = layer
 	var panel := PanelContainer.new()
-	panel.position = Vector2(16, 58)  # below the resource strip
+	panel.position = Vector2(76, 58)  # below the resource strip, beside the rail
 	panel.visible = "--debug-hud" in OS.get_cmdline_user_args()  # the player's HUD is hud.gd
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("111f25e6")

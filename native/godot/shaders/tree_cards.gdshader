@@ -7,7 +7,6 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 
-global uniform float leaf_turn;
 global uniform vec4 weather_state;
 #include "res://shaders/fog.gdshaderinc"
 
@@ -17,6 +16,9 @@ varying float turned;      // 0 green .. 1 autumn
 varying float bare;        // 1 once the leaves have fallen
 varying float russet;
 varying float up;
+varying float snow;
+varying float bloom;
+varying float fresh;       // broadleaves come out in a lighter green
 
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
@@ -33,8 +35,12 @@ void vertex() {
 	float deciduous = INSTANCE_CUSTOM.a;                          // 0 evergreen, else .45 .. 1
 	float own = fract(deciduous * 37.7);
 	russet = own;
-	turned = deciduous * max(leaf_turn, smoothstep(0.84, 0.87, deciduous) * (0.6 + 0.4 * own));
-	bare = step(0.05, deciduous) * step(0.30 + 0.35 * own, winter);
+	turned = deciduous * max(leaf_season(origin.y, own), smoothstep(0.84, 0.87, deciduous) * (0.6 + 0.4 * own) * (1.0 - season_look.y * relief.z));
+	// The leaves are down before the snow lies in the valleys, and the heights stand bare first.
+	bare = step(0.05, deciduous) * step(0.46 + 0.26 * own, season_look.x * relief.z + 0.16 * rise01(origin.y));
+	fresh = step(0.05, deciduous);
+	snow = snow_line(origin.y, 0.0);
+	bloom = season_look.y * relief.z * step(0.05, deciduous) * step(0.80, fract(own * 7.3)) * (1.0 - rise01(origin.y)) * (1.0 - bare);
 	up = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y * 0.5 + 0.5;
 }
 
@@ -53,11 +59,13 @@ void fragment() {
 	vec3 leaf = COLOR.rgb;
 	float depth = dot(leaf, vec3(0.3, 0.59, 0.11));
 	vec3 autumn = mix(vec3(2.35, 1.42, 0.17), vec3(2.45, 0.98, 0.13), russet);
+	leaf = mix(leaf, leaf * vec3(1.10, 1.28, 0.72), season_look.y * 0.6 * fresh);
 	leaf = mix(leaf, autumn * depth, turned);
+	leaf = mix(leaf, vec3(2.9, 2.25, 2.35) * max(depth, 0.45), bloom * 0.8);
 	vec3 c = t.rgb * leaf * 1.75 * mix(vec3(1.0), tint * 2.0, 0.6);
-	vec3 frost = vec3(0.50, 0.51, 0.53) * (0.04 + 0.95 * lum) * (0.22 + 0.72 * up);
+	vec3 frost = mix(vec3(0.21, 0.17, 0.14), vec3(0.50, 0.51, 0.53), snow) * (0.04 + 0.95 * lum) * (0.22 + 0.72 * up);
 	c = mix(c, frost, bare);
-	float load = winter * (1.0 - bare) * smoothstep(0.40, 0.95, up + (lum - 0.5) * 0.5) * 0.82;
+	float load = snow * (1.0 - bare) * smoothstep(0.40, 0.95, up + (lum - 0.5) * 0.5) * 0.82;
 	c = mix(c, vec3(0.72, 0.75, 0.80) * (0.12 + 1.0 * lum), load);
 	ALBEDO = c * (1.0 - fog_at(fog_xz));
 	if (!FRONT_FACING) { NORMAL = -NORMAL; }                      // both sides of a card belong to the same round crown

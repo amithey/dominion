@@ -13,6 +13,7 @@ uniform vec3 shallow_color : source_color = vec3(0.12, 0.40, 0.43);
 uniform vec3 deep_color : source_color = vec3(0.012, 0.075, 0.13);
 global uniform vec4 weather_state;
 global uniform vec4 growing_season;
+global uniform vec4 sky_glow;   // the colour of the lower sky, which the water gives back
 uniform float river_half = 0.0;
 uniform float tropical = .3;
 uniform float clarity = 0.20;          // how quickly colour saturates with depth
@@ -139,7 +140,7 @@ void fragment() {
 	water += vec3(.044,.085,.065)*caustic*(1.0-shelf)*near_chop;
 	vec3 seen = mix(behind * vec3(.62,.83,.82), water, absorb);
 	float grazing = pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),4.0);
-	seen = mix(seen,vec3(.37,.55,.70),grazing*.64);
+	seen = mix(seen,sky_glow.rgb,grazing*.64);
 	// Light shining through the thin crest of a wave: a green-turquoise glow on the swell's tops, strongest in deep water.
 	seen += vec3(0.02, 0.10, 0.10) * smoothstep(0.55, 1.0, crest) * smoothstep(1.0, 6.0, depth) * (1.0 - smoothstep(35.0, 110.0, length(VERTEX)));   // near only: from afar the swell would draw stripes
 
@@ -164,6 +165,24 @@ void fragment() {
 	float see_bed = (1.0 - smoothstep(0.0, 1.4, depth)) * 0.4;
 	seen = mix(seen, mix(lake_water, behind * vec3(0.95, 1.08, 1.02), see_bed), lake * 0.8);
 
+	// Still water freezes in a cold winter, from the banks inward, and the snow drifts over it.
+	float freeze = snow_line(world_pos.y,0.);
+	if (freeze > .01) {
+		// (the lake mask stops a little short of the bank)
+		vec2 reach = vec2(4.5)/lake_rect.zw;
+		freeze *= max(lake,max(max(texture(lake_tex,luv+vec2(reach.x,0.)).r,texture(lake_tex,luv-vec2(reach.x,0.)).r),max(texture(lake_tex,luv+vec2(0.,reach.y)).r,texture(lake_tex,luv-vec2(0.,reach.y)).r)));
+	}
+	float ice = 0.;
+	if (freeze > .01) {
+		float floes = noise(world_pos.xz*.043);
+		ice = smoothstep(.0,.22,freeze*1.5-.55*smoothstep(.0,3.2,depth)-.35*floes);
+		float crack = 1.-smoothstep(.0,.022,abs(noise(world_pos.xz*.021+3.7)-.5));
+		vec3 sheet = mix(vec3(.30,.42,.48),vec3(.66,.72,.78),smoothstep(.36,.62,noise(world_pos.xz*.031+.3)+.25*freeze));
+		sheet = mix(sheet,vec3(.20,.31,.37),crack*.55);
+		NORMAL = normalize(mix(NORMAL,(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz,ice));
+		seen = mix(seen,sheet*.55,ice);
+	}
+
 	// Shore foam: a thin broken line at the waterline with lacy streaks behind it.
 	float band = 1.0 - smoothstep(0.0, foam_width * mix(1.0, 0.35, lake), depth);
 	float lace = noise(world_pos.xz * 0.05 + vec2(TIME * 0.01, 0.0));
@@ -180,12 +199,13 @@ void fragment() {
 	float caps = smoothstep(0.88, 1.0, crest + (cap_noise - 0.5) * 0.7) * cap_patch * smoothstep(3.0, 9.0, depth) * (1.0 - lake);
 	caps *= 1.0 - smoothstep(60.0, 220.0, length(VERTEX));   // far away they would only draw stripes
 	foam = max(foam, caps * (.5+weather_state.w*.22));
+	foam *= 1.-ice;
 	foam = max(foam,stream.x*smoothstep(.67,.89,flow)*(1.-shelf)*.65);
 
 	float fog = fog_at(world_pos.xz);   // fog of war
 	ALBEDO = vec3(0.92, 0.95, 0.95) * foam * (1.0 - fog);
-	EMISSION = seen * (1.-growing_season.w*.57) * (1.0 - foam) * (1.0 - fog);
-	ROUGHNESS = mix(.18-.06*near_chop, .65, foam);
+	EMISSION = seen * (1.-growing_season.w*.72) * (1.0 - foam) * (1.0 - fog);
+	ROUGHNESS = mix(mix(.18-.06*near_chop,.42,ice), .65, foam);
 	METALLIC = 0.0;
 	SPECULAR = 0.35 * (1.0 - fog);
 	ALPHA = 1.0;

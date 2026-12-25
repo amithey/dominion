@@ -508,7 +508,7 @@ func _refresh() -> void:
 		return
 	if _panel == null or not is_instance_valid(_panel):
 		_build_panel()
-	_panel.offset_top = w.hud._command_row.get_global_rect().end.y + 12.0   # below the row of commands
+	_panel.offset_top = preload("res://scripts/ui_theme.gd").TOP
 	_panel.offset_bottom = _panel.offset_top
 	_title.text = headline()
 	_line.text = detail()
