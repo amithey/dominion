@@ -11,6 +11,8 @@ import random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
 from bl_civic import *
+from bl_dress import *
+from bl_plant import gate_house, storage_tank, bullet, shed, air_unit, vent, pallets, ladder, rail, stockpile, bund, steel_tower
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 out = args[0] if args else "worship.glb"
@@ -29,8 +31,12 @@ def arch_win(x, y0, z, w=0.9, h=2.2, facing=1, tint=(1.6, 1.8, 2.0), stained=Fal
     zz = z
     m.box("dark", (x - w / 2, y0, zz - 0.03), (x + w / 2, y0 + h, zz))
     m.hull("dark", [(x + a, b, zz - 0.03) for a, b in pts] + [(x + a, b, zz) for a, b in pts])
-    col = (1.6, 0.7, 0.5) if stained else tint
+    col = (0.9, 0.62, 0.5) if stained else (0.8, 0.9, 1.0) if tint[0] > 0.5 else tint
     m.box(GLASS, (x - w / 2, y0, zz), (x + w / 2, y0 + h, zz + 0.03), tint=col)
+    for k in range(1, int((h + w / 2) / 0.34)):                                             # leaded panes
+        m.box("dark", (x - w / 2, y0 + k * 0.34, zz + 0.03), (x + w / 2, y0 + k * 0.34 + 0.02, zz + 0.045))
+    for q in (-0.25, 0.25):
+        m.box("dark", (x + q * w - 0.01, y0, zz + 0.03), (x + q * w + 0.01, y0 + h + w * 0.3, zz + 0.045))
     m.hull(GLASS, [(x + a, b, zz) for a, b in pts] + [(x + a, b, zz + 0.03) for a, b in pts], tint=col)
     m.box("wall_concrete", (x - 0.02, y0, zz), (x + 0.02, y0 + h + w / 2, zz + 0.06), tint=(1.6, 1.6, 1.55))
     for sx in (-1, 1):
@@ -102,6 +108,23 @@ if VAR == "church":
     for sx in (-1, 1):
         for sz in (-1, 1):
             spire(TX + sx * 1.15, 8.3, TZ + sz * 1.15, 0.2, 1.3)
+    quoins(m, TX - 1.2, TX + 1.2, TZ - 1.2, TZ + 1.2, 0.2, 7.9)
+    cornice(m, TX - 1.2, TX + 1.2, TZ - 1.2, TZ + 1.2, 8.0, step=0.36)
+    for y in (2.6, 5.1):
+        m.box(STONE, (TX - 1.28, y, TZ - 1.28), (TX + 1.28, y + 0.14, TZ + 1.28), bevel=0.02, seg=1)
+    for sx in (-1, 1):                                                                      # corbels and caps on the buttresses
+        for k in range(4):
+            zb = -8.15 + k * 1.9
+            m.hull(STONE, [(sx * NX1 + sx * d, y, zb + e) for e in (-0.2, 0.2) for d, y in ((0.0, 4.0), (0.36, 4.0), (0.0, 4.7))])
+    for k in range(16):                                                                     # slate courses give way to a ridge crest
+        m.box(DARK, (NX0 - 0.2 + k * 0.36, 7.62, (NZ0 + NZ1) / 2 - 0.02), (NX0 - 0.1 + k * 0.36, 7.84, (NZ0 + NZ1) / 2 + 0.02))
+    # a low churchyard wall with a gate, yews
+    for a_, b_ in (((-7.6, 6.4), (-1.9, 6.4)), ((1.9, 6.4), (7.6, 6.4))):
+        m.box(STONE, (a_[0], 0.0, 6.2), (b_[0], 1.0, 6.6), bevel=0.04, seg=1, tint=(0.82, 0.82, 0.8))
+        m.box(STONE, (a_[0] - 0.05, 1.0, 6.12), (b_[0] + 0.05, 1.12, 6.68), bevel=0.03, seg=1, tint=(0.9, 0.9, 0.88))
+    for sx in (-1, 1):
+        m.box(STONE, (sx * 1.7 - 0.3, 0.0, 6.1), (sx * 1.7 + 0.3, 1.9, 6.7), bevel=0.04, seg=1)
+        m.hull(STONE, [(sx * 1.7 + a, y, 6.4 + b) for a, b, y in ((-0.36, -0.36, 1.9), (0.36, -0.36, 1.9), (-0.36, 0.36, 1.9), (0.36, 0.36, 1.9), (0, 0, 2.4))])
     # the apse at the east end, a porch, steps, and a churchyard
     m.cyl(STONE, (0.0, 0.1, NZ0), 1.7, 4.0, 12)
     m.cyl("roof_slate", (0.0, 4.1, NZ0), 1.9, 1.3, 12, r2=0.0)
@@ -124,6 +147,22 @@ elif VAR == "mosque":
     for sx in (-1, 1):                                                                                             # semi-domes
         m.lathe("copper", (DX + sx * 3.4, 5.5, DZ), [(0.0, 0.0), (1.4, 0.0), (1.3, 0.7), (0.7, 1.4), (0.0, 1.7)], 20)
     m.lathe("copper", (DX, 5.5, HZ1 + 0.3), [(0.0, 0.0), (1.8, 0.0), (1.6, 0.8), (0.9, 1.6), (0.0, 1.9)], 20)
+    prof = [(3.07, 0.0), (3.03, 0.8), (2.63, 1.8), (1.93, 2.71), (1.03, 3.31), (0.32, 3.56)]
+    for k in range(24):                                                                      # standing seams on the dome
+        a = math.tau * k / 24
+        for (r0, y0), (r1, y1) in zip(prof, prof[1:]):
+            m.pipe("copper", (DX + math.cos(a) * r0, 6.5 + y0, DZ + math.sin(a) * r0), (DX + math.cos(a) * r1, 6.5 + y1, DZ + math.sin(a) * r1), 0.03, 4, tint=(0.82, 0.86, 0.84))
+    m.tube(STONE, (DX, 6.4, DZ), 3.2, 2.9, 0.16, 28)
+    cornice(m, HX0, HX1, HZ0, HZ1, 5.2)
+    quoins(m, HX0, HX1, HZ0, HZ1, 0.7, 5.0, h=0.4)
+    for sx in (-1, 1):                                                                       # corner turrets with small domes
+        for z in (HZ0 + 0.5, HZ1 - 0.5):
+            m.cyl("plaster", (sx * (HX1 - 0.5), 5.4, z), 0.42, 1.0, 8, tint=hexc("f0e8d8"))
+            m.lathe("copper", (sx * (HX1 - 0.5), 6.4, z), [(0.0, 0.0), (0.52, 0.0), (0.46, 0.3), (0.2, 0.62), (0.0, 0.72)], 10)
+    for k in range(17):                                                                      # merlons round the roof
+        x = HX0 + 0.1 + k * (HX1 - HX0 - 0.2) / 16
+        for z in (HZ0, HZ1):
+            m.hull(STONE, [(x + a, y, z + b) for b in (-0.07, 0.07) for a, y in ((-0.13, 5.5), (0.13, 5.5), (0.13, 5.72), (-0.13, 5.72), (0.0, 5.92))])
     # the arched portico along the front
     for k in range(5):
         px = -3.2 + k * 1.6
@@ -189,6 +228,11 @@ elif VAR == "synagogue":
             with m.frame((sx * HX1, 0, -7.2 + k * 1.5), yaw=sx * math.pi / 2):
                 arch_win(0.0, 1.8, 0.0, 0.8, 3.0, stained=(k % 2 == 0))
                 hexagram((0.0, 5.3, 0.0), 0.28)
+    quoins(m, HX0, HX1, HZ0, HZ1, 0.8, 5.9, tint=(1.05, 1.0, 0.92))
+    cornice(m, HX0, HX1, HZ0, HZ1, 6.0, which="lrb")
+    for sx in (-3.2, 3.2):
+        pilaster(m, sx, HZ1, 0.9, 5.9, 0.4)
+    m.box("asphalt", (HX0 - 0.1, 5.99, HZ0 - 0.1), (HX0, 6.0, HZ0))
     # a menorah standing before the hall and a courtyard with a canopy (sukkah) of branches
     m.pipe("gold", (-3.0, 0.13, 1.0), (-3.0, 1.8, 1.0), 0.06, 6)
     for k in range(-3, 4):
@@ -211,29 +255,50 @@ elif VAR == "pagoda":
         w = 2.2 - t * 0.3
         h = 1.7 - t * 0.12
         m.box("paint", (PX - w, y, PZ - w), (PX + w, y + h, PZ + w), bevel=0.02, seg=1, tint=hexc("a8322a"))
-        for k in range(3):                                                                                         # lit lattice windows
-            m.box("dark", (PX - w * 0.6 + k * w * 0.6, y + 0.35, PZ + w - 0.02), (PX - w * 0.6 + k * w * 0.6 + w * 0.4, y + h - 0.25, PZ + w + 0.02))
-            m.box("glow_warm", (PX - w * 0.6 + k * w * 0.6 + 0.04, y + 0.4, PZ + w), (PX - w * 0.6 + k * w * 0.6 + w * 0.4 - 0.04, y + h - 0.3, PZ + w + 0.03), tint=(0.7, 0.55, 0.3))
+        RED_, DEEP = (0.52, 0.22, 0.17), (0.38, 0.15, 0.12)
+        for fr, length in sides(m, PX - w, PX + w, PZ - w, PZ + w):
+            with fr:                                                                                               # lattice windows, a door, beams and brackets
+                for k in range(3):
+                    x0 = -w * 0.62 + k * w * 0.44
+                    x1 = x0 + w * 0.36
+                    m.box("dark", (x0, y + 0.42, 0.0), (x1, y + h - 0.36, 0.02))
+                    m.box("plaster", (x0 + 0.03, y + 0.45, 0.02), (x1 - 0.03, y + h - 0.39, 0.03), tint=(0.78, 0.72, 0.58))
+                    for q in range(1, 4):
+                        m.box("wood", (x0 + (x1 - x0) * q / 4 - 0.012, y + 0.42, 0.03), (x0 + (x1 - x0) * q / 4 + 0.012, y + h - 0.36, 0.05), tint=DEEP)
+                        m.box("wood", (x0, y + 0.42 + (h - 0.78) * q / 4 - 0.012, 0.03), (x1, y + 0.42 + (h - 0.78) * q / 4 + 0.012, 0.05), tint=DEEP)
+                m.box("wood", (-w, y + h - 0.32, 0.0), (w, y + h - 0.18, 0.1), tint=RED_)
+                m.box("wood", (-w, y + 0.2, 0.0), (w, y + 0.32, 0.08), tint=RED_)
+                for k in range(5):
+                    x = -w + 2 * w * k / 4
+                    m.hull("wood", [(x + a, y + h - 0.18 + b, c) for a in (-0.09, 0.09) for b, c in ((0.0, 0.0), (0.0, 0.14), (0.18, 0.0), (0.18, 0.5))], tint=(0.34, 0.42, 0.36))
+        if t:                                                                                                      # a gallery with a red rail
+            g = w + 0.42
+            m.box("wood", (PX - g, y - 0.06, PZ - g), (PX + g, y + 0.02, PZ + g), tint=DEEP)
+            loop = [(PX - g, PZ - g), (PX + g, PZ - g), (PX + g, PZ + g), (PX - g, PZ + g), (PX - g, PZ - g)]
+            for (ax, az), (bx, bz) in zip(loop, loop[1:]):
+                for yy in (y + 0.18, y + 0.42):
+                    m.pipe("wood", (ax, yy, az), (bx, yy, bz), 0.028, 4, tint=RED_)
+                for k in range(7):
+                    m.pipe("wood", (ax + (bx - ax) * k / 6, y, az + (bz - az) * k / 6), (ax + (bx - ax) * k / 6, y + 0.46, az + (bz - az) * k / 6), 0.03, 4, tint=RED_)
         for sx in (-1, 1):
             for sz in (-1, 1):
                 m.pipe("paint", (PX + sx * w, y, PZ + sz * w), (PX + sx * w, y + h, PZ + sz * w), 0.1, 8, tint=hexc("8a2a20"))
-        e = w + 0.9                                                                                                # the upturned eaves
-        m.hull("roof_tile", [(PX - e, y + h, PZ - e), (PX + e, y + h, PZ - e), (PX - e, y + h, PZ + e), (PX + e, y + h, PZ + e),
-                             (PX - e - 0.5, y + h + 0.45, PZ - e - 0.5), (PX + e + 0.5, y + h + 0.45, PZ - e - 0.5), (PX - e - 0.5, y + h + 0.45, PZ + e + 0.5), (PX + e + 0.5, y + h + 0.45, PZ + e + 0.5),
-                             (PX, y + h + 0.9, PZ)], tint=(0.7, 0.75, 0.7))
-        m.box(DARK, (PX - e - 0.2, y + h - 0.12, PZ - e - 0.2), (PX + e + 0.2, y + h, PZ + e + 0.2), bevel=0.02, seg=1)
-        for sx in (-1, 1):
-            for sz in (-1, 1):
-                m.cyl("gold", (PX + sx * (e + 0.5), y + h + 0.0, PZ + sz * (e + 0.5)), 0.06, 0.12, 6)
+        e = w + 1.25                                                                                               # the swept eaves
+        swept_roof(m, PX, PZ, e, y + h, 1.15 if t == 4 else 0.62, 0.42, "roof_slate", (0.62, 0.66, 0.66), 0.0 if t == 4 else (w - 0.35) / e)
         y += h + 0.5
-    m.pipe("gold", (PX, y, PZ), (PX, y + 2.4, PZ), 0.06, 8, r2=0.02)
+    m.pipe("gold", (PX, y + 0.4, PZ), (PX, y + 3.0, PZ), 0.06, 8, r2=0.02)
     for k in range(5):
-        m.tube("gold", (PX, y + 0.3 + k * 0.38, PZ), 0.32 - k * 0.05, 0.1, 0.06, 12)
+        m.tube("gold", (PX, y + 0.7 + k * 0.38, PZ), 0.32 - k * 0.05, 0.1, 0.06, 12)
     # a paifang gate, lanterns, a pond with an arched bridge
     for sx in (-1, 1):
         m.pipe("paint", (sx * 2.2, 0.13, 3.4), (sx * 2.2, 3.4, 3.4), 0.18, 10, tint=hexc("a8322a"))
     m.box("paint", (-2.8, 3.4, 3.25), (2.8, 3.8, 3.55), bevel=0.03, seg=1, tint=hexc("a8322a"))
-    m.hull("roof_tile", [(-3.2, 3.8, 3.0), (3.2, 3.8, 3.0), (-3.2, 3.8, 3.8), (3.2, 3.8, 3.8), (-3.5, 4.2, 2.8), (3.5, 4.2, 2.8), (-3.5, 4.2, 4.0), (3.5, 4.2, 4.0), (0.0, 4.5, 3.4)], tint=(0.7, 0.75, 0.7))
+    m.hull("roof_slate", [(-3.3, 3.85, 2.75), (3.3, 3.85, 2.75), (-3.3, 3.85, 4.05), (3.3, 3.85, 4.05), (-2.7, 4.55, 3.4), (2.7, 4.55, 3.4)], tint=(0.62, 0.66, 0.66))
+    m.pipe("roof_slate", (-2.9, 4.6, 3.4), (2.9, 4.6, 3.4), 0.09, 6, tint=(0.5, 0.53, 0.53))
+    for sx in (-1, 1):
+        m.pipe("roof_slate", (sx * 2.85, 4.6, 3.4), (sx * 3.15, 4.95, 3.4), 0.07, 6, tint=(0.5, 0.53, 0.53))
+        m.box("wood", (sx * 2.2 - 0.09, 2.9, 3.3), (sx * 2.2 + 0.09, 3.1, 3.5), tint=(0.34, 0.42, 0.36))
+    m.box("paint", (-2.6, 2.85, 3.32), (2.6, 3.05, 3.48), tint=hexc("a8322a"))
     m.box("gold", (-1.0, 3.45, 3.56), (1.0, 3.75, 3.6))
     for k in range(4):
         lz = 5.6 + k * 0.8
@@ -245,7 +310,7 @@ elif VAR == "pagoda":
     m.tube("stone", (-6.4, 0.1, 3.0), 2.55, 2.35, 0.14, 24)
     m.wire("stone", [(-8.2, 0.3, 3.0), (-7.2, 0.9, 3.0), (-6.4, 1.1, 3.0), (-5.6, 0.9, 3.0), (-4.6, 0.3, 3.0)], 0.12, 6)
     for k in range(5):
-        m.dome("leaf", (-7.0 + k * 0.7, 0.18, 2.0 + (k % 2) * 1.8), 0.28, 0.05, 8, 2, tint=hexc("e0a0a8"))
+        m.cyl("leaf", (-7.0 + k * 0.7, 0.18, 2.0 + (k % 2) * 1.8), 0.24, 0.025, 9, tint=(0.34, 0.42, 0.24))
 elif VAR == "mandir":
     MX, MZ = 0.0, -5.2
     m.box(STONE, (MX - 3.6, 0.1, MZ - 3.4), (MX + 3.6, 1.0, MZ + 3.4), bevel=0.04, seg=1, tint=(1.05, 0.95, 0.85))
@@ -264,15 +329,44 @@ elif VAR == "mandir":
     SZ = MZ - 2.2
     m.box(STONE, (MX - 2.0, 1.0, SZ - 2.0), (MX + 2.0, 3.8, SZ + 2.0), bevel=0.04, seg=1, tint=(1.1, 0.95, 0.8))
     y = 3.8
-    for t in range(14):
-        f = t / 14.0
-        w = 2.0 * (1.0 - f) ** 0.8 + 0.25
-        h = 0.55
-        m.box(STONE, (MX - w, y, SZ - w), (MX + w, y + h, SZ + w), bevel=0.03, seg=1, tint=(1.1 - 0.05 * (t % 2), 0.95, 0.8))
-        for sx in (-1, 1):
-            if t % 3 == 0:
-                m.box("dark", (MX + sx * w - 0.03, y + 0.1, SZ - w * 0.3), (MX + sx * w + 0.03, y + h - 0.1, SZ + w * 0.3))
-        y += h
+    SAND = (1.0, 0.88, 0.74)
+    N, base = 22, y
+    prof = lambda f: 2.0 * (1.0 - f ** 1.7) ** 0.9 * 0.86 + 0.30                                # the curve of the spire
+    HGT = 7.8
+    for t in range(N):
+        f0 = t / N
+        w = prof(f0)
+        y0, h = base + HGT * f0, HGT / N
+        s = 1.0 - 0.10 * (t % 2)
+        col = tuple(c * s for c in SAND)
+        m.box(STONE, (MX - w * 0.86, y0, SZ - w * 0.86), (MX + w * 0.86, y0 + h, SZ + w * 0.86), tint=col)
+        for k, (a, d) in enumerate(((0.30, 1.0), (0.62, 0.94))):                               # projecting offsets: the ribs that run up each face
+            m.box(STONE, (MX - w * a, y0 + 0.02, SZ - w * d), (MX + w * a, y0 + h - 0.05, SZ + w * d), tint=col)
+            m.box(STONE, (MX - w * d, y0 + 0.02, SZ - w * a), (MX + w * d, y0 + h - 0.05, SZ + w * a), tint=col)
+        if t % 4 == 1 and t < N - 3:                                                              # ribbed discs mark the storeys at the corners
+            for sx in (-1, 1):
+                for sz in (-1, 1):
+                    m.cyl(STONE, (MX + sx * w * 0.8, y0, SZ + sz * w * 0.8), 0.24, h * 0.8, 10, tint=SAND)
+    for face in range(4):                                                                         # a niche with its own small spire on every face
+        with m.frame((MX, 0, SZ), yaw=face * math.pi / 2):
+            m.box("dark", (-0.28, base + 0.3, 1.99), (0.28, base + 1.2, 2.03))
+            for s in (-1, 1):
+                m.box(STONE, (s * 0.36 - 0.08, base + 0.1, 1.95), (s * 0.36 + 0.08, base + 1.3, 2.14), tint=SAND)
+            m.hull(STONE, [(a, base + yy, b) for a, yy, b in ((-0.5, 1.3, 1.95), (0.5, 1.3, 1.95), (-0.5, 1.3, 2.2), (0.5, 1.3, 2.2), (0.0, 2.5, 1.7))], tint=SAND)
+    for sx in (-1, 1):                                                                            # lesser spires on the shoulders
+        for sz in (-1, 1):
+            for k in range(6):
+                q = 0.5 * (1 - (k / 6) ** 1.6) + 0.08
+                m.box(STONE, (MX + sx * 1.75 - q, base + k * 0.32, SZ + sz * 1.75 - q), (MX + sx * 1.75 + q, base + (k + 1) * 0.32 - 0.03, SZ + sz * 1.75 + q), tint=tuple(c * (1 - 0.08 * (k % 2)) for c in SAND))
+            m.cyl(STONE, (MX + sx * 1.75, base + 1.92, SZ + sz * 1.75), 0.16, 0.14, 10, tint=SAND)
+    for fr, length in sides(m, MX - 3.0, MX + 3.0, MZ - 1.4, MZ + 3.0, "lr"):                    # carved bands and pillars on the hall
+        with fr:
+            for k in range(5):
+                pilaster(m, -length / 2 + 0.4 + k * (length - 0.8) / 4, 0.0, 1.0, 3.5, 0.3, tint=SAND)
+            for k in range(4):
+                xx = -length / 2 + 0.4 + (k + 0.5) * (length - 0.8) / 4
+                m.box("dark", (xx - 0.22, 1.7, 0.0), (xx + 0.22, 2.9, 0.03))
+    y = base + HGT
     m.tube(STONE, (MX, y, SZ), 0.55, 0.2, 0.3, 14)
     m.dome(STONE, (MX, y + 0.3, SZ), 0.55, 0.3, 14, 3)
     m.pipe("gold", (MX, y + 0.5, SZ), (MX, y + 1.6, SZ), 0.07, 8, r2=0.02)

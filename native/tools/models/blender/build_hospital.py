@@ -15,6 +15,8 @@ from bl_kit import Model, P, hexc
 from bl_parts import truck, fan, slats
 from bl_civic import *
 from bl_style import STYLE, apply_style, crown, forecourt
+from bl_dress import *
+from bl_plant import gate_house, shed, air_unit, vent, pallets, ladder, rail
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "hospital.glb"
 m = Model("hospital")
@@ -68,18 +70,27 @@ m.box(CLAD, (-X, BASE, Z0), (X, TOP, Z1), bevel=0.04, seg=1, tint=W_)
 for fl in range(4):                                                                                 # ribbon windows, front and back
     y0 = BASE + fl * FLOOR + 0.8
     for face, zz in ((1, Z1), (-1, Z0)):
-        m.box(GLASS, (-X + 0.3, y0, zz + (0.0 if face > 0 else -0.03)), (X - 0.3, y0 + 1.5, zz + (0.03 if face > 0 else 0.0)), tint=(2.4, 2.7, 3.0))
+        m.box(GLASS, (-X + 0.3, y0, zz + (0.0 if face > 0 else -0.03)), (X - 0.3, y0 + 1.5, zz + (0.03 if face > 0 else 0.0)), tint=(0.9, 1.0, 1.05))
+        for k in range(11):                                                                         # blinds drawn in some of the wards
+            if rng.random() < 0.4:
+                bx = -X + 0.42 + k * (2 * X - 0.6) / 11
+                m.box("plaster", (bx, y0 + rng.uniform(0.3, 1.0), zz + (0.03 if face > 0 else -0.036)), (bx + 0.95, y0 + 1.48, zz + (0.036 if face > 0 else -0.03)), tint=(0.62, 0.64, 0.62))
         for k in range(12):
             mx = -X + 0.3 + k * (2 * X - 0.6) / 11
             m.box(CLAD, (mx - 0.05, y0, zz - (0 if face > 0 else 0.06)), (mx + 0.05, y0 + 1.5, zz + (0.06 if face > 0 else 0.0)), tint=hexc("c8ced0"))
         m.box(CONC, (-X + 0.25, y0 - 0.1, zz), (X - 0.25, y0, zz + 0.2 * face), bevel=0.02, seg=1, tint=(1.4, 1.4, 1.4))
-    for sx in (-1, 1):                                                                              # side windows
-        m.box(GLASS, (sx * X - (0.0 if sx > 0 else 0.03), y0, Z0 + 1.0), (sx * X + (0.03 if sx > 0 else 0.0), y0 + 1.5, Z1 - 1.0))
+for fr, length in sides(m, -X, X, Z0, Z1, "lr"):                                                    # the ends
+    with fr:
+        curtain(m, 2.6, BASE, TOP, FLOOR, 0.9, (0.85, 0.95, 1.0), hexc("c3c8c8"), rng, 0.3)
+        for s in (-1, 1):
+            for fl in range(4):
+                window(m, s * 2.05, BASE + fl * FLOOR + 0.9, 0.0, 0.7, 1.4)
 for k in range(9):                                                                                  # vertical fins on the front
     fx = -X + 0.8 + k * (2 * X - 1.6) / 8
     m.box(CLAD, (fx - 0.06, BASE, Z1), (fx + 0.06, TOP, Z1 + 0.35), bevel=0.01, seg=1, tint=(1.05, 1.05, 1.05))
 m.box(CONC, (-X - 0.3, TOP, Z0 - 0.3), (X + 0.3, TOP + 0.35, Z1 + 0.3), bevel=0.05, seg=1)           # roof parapet
-m.box("gravel", (-X, TOP + 0.35, Z0), (X, TOP + 0.4, Z1), tint=(0.9, 0.9, 0.9))
+deck(m, -X - 0.2, X + 0.2, Z0 - 0.2, Z1 + 0.2, TOP + 0.35, rng, units=0, vents=3, hatch=False, par=0.5)
+rail(m, [(-X, Z1 + 0.1), (X, Z1 + 0.1)], TOP + 0.85, 0.5, 0.02, 1.2)
 # the mechanical penthouse: louvres, fans, chillers, a stack and a mast
 m.box(CLAD, (-4.5, TOP + 0.4, Z0 + 0.6), (-0.5, TOP + 2.6, Z1 - 1.5), bevel=0.04, seg=1, tint=hexc("dfe4e6"))
 slats(m, -4.1, -0.9, TOP + 0.8, TOP + 2.2, Z1 - 1.5, tint=hexc("dfe4e6"))
@@ -109,19 +120,22 @@ for k in range(6):
 for y in (0.35, 1.95, 3.55, 5.15):
     m.box(METAL, (-2.6, y, Z1 + 3.12), (2.6, y + 0.06, Z1 + 3.28))
 m.box(DARK, (-0.9, 0.35, Z1 + 3.16), (0.9, 2.5, Z1 + 3.22))                                           # the sliding doors
-m.box("glow_cyan", (-0.8, 0.4, Z1 + 3.22), (0.8, 2.45, Z1 + 3.24), tint=(0.5, 0.7, 0.8))
+m.box(GLASS, (-0.8, 0.4, Z1 + 3.22), (0.8, 2.45, Z1 + 3.24))
+m.box(METAL, (-0.02, 0.4, Z1 + 3.22), (0.02, 2.45, Z1 + 3.27))
 m.box(CLAD, (-3.2, 5.2, Z1), (3.2, 5.5, Z1 + 4.6), bevel=0.04, seg=1, tint=W_)                         # the canopy
 m.box("paint", (-3.2, 5.2, Z1 + 4.35), (3.2, 5.5, Z1 + 4.6), tint=RED)
 for sx in (-1, 1):
     m.pipe(METAL, (sx * 3.0, 0.1, Z1 + 4.2), (sx * 3.0, 5.2, Z1 + 4.2), 0.1, 10)
 cross((0.0, 5.35, Z1 + 4.62), 0.28)
-m.box("glow_cyan", (-2.8, 5.15, Z1 + 3.4), (2.8, 5.2, Z1 + 4.2))
-m.box("paint", (-0.6, 5.6, Z1 + 0.4), (0.6, 6.4, Z1 + 0.45), tint=hexc("2f6f9e"))                       # the hospital sign
-m.box("glow_cyan", (-0.12, 5.7, Z1 + 0.45), (0.12, 6.3, Z1 + 0.48))
-m.box("glow_cyan", (-0.4, 5.9, Z1 + 0.45), (0.4, 6.1, Z1 + 0.48))
+for k in range(4):
+    m.box("glow_warm", (-2.4 + k * 1.5, 5.17, Z1 + 3.7), (-2.1 + k * 1.5, 5.2, Z1 + 4.0))
+sign(m, -1.9, 1.9, 5.6, 6.3, Z1 + 4.3, (0.18, 0.3, 0.42), "HOSPITAL")
+for x in (-1.5, 1.5):
+    m.box(DARK, (x - 0.04, 5.5, Z1 + 4.0), (x + 0.04, 6.2, Z1 + 4.3))
 # a ramp and rails
 m.hull(CONC, [(3.2, 0.1, Z1 + 3.2), (5.2, 0.1, Z1 + 3.2), (3.2, 0.1, Z1 + 5.2), (5.2, 0.1, Z1 + 5.2), (3.2, 0.35, Z1 + 3.2), (5.2, 0.35, Z1 + 3.2)])
 
+rail(m, [(3.3, Z1 + 5.1), (5.1, Z1 + 5.1)], 0.3, 0.7, 0.025, 0.9)
 # ------------------------------------------------------------------ the emergency wing with the ambulance bay and the roof helipad
 EX0, EX1, EZ0, EZ1 = 6.7, 10.0, -6.5, 0.5
 m.box(CLAD, (EX0, BASE, EZ0), (EX1 - 0.3, 4.3, EZ1), bevel=0.04, seg=1, tint=W_)
@@ -144,17 +158,22 @@ m.box(CLAD, (EX0 - 0.6, 3.7, BZ), (EX1, 4.0, BZ + 4.2), bevel=0.04, seg=1, tint=
 m.box("paint", (EX0 - 0.6, 3.7, BZ + 3.95), (EX1, 4.0, BZ + 4.2), tint=RED)
 for px, pz in ((EX0 - 0.5, BZ + 4.0), (EX1 - 0.2, BZ + 4.0)):
     m.pipe(METAL, (px, 0.1, pz), (px, 3.7, pz), 0.09, 8)
-m.box("glow_cyan", (EX0 - 0.4, 3.65, BZ + 0.2), (EX1 - 0.2, 3.7, BZ + 3.8))
-m.box("paint", (EX0 - 0.1, 3.0, BZ + 4.22), (EX0 + 2.0, 3.6, BZ + 4.25), tint=hexc("2f6f9e"))
-cross((EX0 + 1.0, 3.3, BZ + 4.25), 0.4, "glow_red")
+for k in range(3):
+    m.box("glow_warm", (EX0 + 0.3 + k * 1.1, 3.67, BZ + 1.8), (EX0 + 0.6 + k * 1.1, 3.7, BZ + 2.1))
+sign(m, EX0 - 0.4, EX1 - 0.2, 4.0, 4.55, BZ + 4.0, (0.42, 0.14, 0.12), "EMERGENCY")
 ambulance(7.8, 2.6, math.pi)
 
+for z in (-5.6, -4.0, -2.4, -0.8):
+    with m.frame((EX1 - 0.3, 0, z), yaw=math.pi / 2):
+        window(m, 0.0, 1.5, 0.0, 1.0, 1.5)
+bed(m, 0.0, 4.6, 4.0, 1.0, rng)
 # ------------------------------------------------------------------ left: a pharmacy/cafe pavilion, oxygen tank, generator
 m.box(CLAD, (-9.4, 0.1, -6.0), (-6.7, 3.4, -2.0), bevel=0.04, seg=1, tint=W_)
 m.box(GLASS, (-9.4, 0.8, -2.03), (-6.7, 2.8, -1.97))
 for k in range(5):
     m.box(CLAD, (-9.4 + k * 0.7, 0.8, -2.04), (-9.35 + k * 0.7, 2.8, -1.96), tint=hexc("c8ced0"))
-m.box("paint", (-9.5, 3.4, -6.1), (-6.6, 3.6, -1.8), bevel=0.03, seg=1, tint=hexc("2f6f9e"))
+deck(m, -9.5, -6.6, -6.1, -1.9, 3.4, rng, units=1, vents=1, hatch=False, par=0.3)
+sign(m, -9.0, -7.0, 2.85, 3.35, -1.96, (0.16, 0.36, 0.26), "PHARMACY")
 m.cyl("paint", (-8.5, 0.1, -9.5), 0.8, 3.0, 20, tint=hexc("e8ecee"))                                      # a cryogenic oxygen tank
 m.dome("paint", (-8.5, 3.1, -9.5), 0.8, 0.4, 20, 4, tint=hexc("e8ecee"))
 for y in (0.8, 1.8, 2.6):

@@ -87,24 +87,40 @@ def bench(m, x, z, yaw=0.0):
 
 
 def window(m, x, y, z, w=0.9, h=1.4, facing=1, frame="trim", arch=False):
-    """A window on a wall facing +z (facing=1) or -z: a deep reveal, glass, mullions, a sill and a lintel."""
-    m.box("dark", (x - w / 2, y, z - 0.02 * facing), (x + w / 2, y + h, z + 0.0))
-    m.box(GLASS, (x - w / 2, y, z + 0.0), (x + w / 2, y + h, z + 0.03 * facing))
-    m.box("wall_concrete", (x - w / 2 - 0.1, y - 0.08, z), (x + w / 2 + 0.1, y, z + 0.2 * facing), bevel=0.015, seg=1, tint=(1.5, 1.5, 1.45))          # sill
-    m.box("wall_concrete", (x - w / 2 - 0.1, y + h, z), (x + w / 2 + 0.1, y + h + 0.12, z + 0.15 * facing), bevel=0.015, seg=1, tint=(1.5, 1.5, 1.45))   # lintel
-    m.box("wall_concrete", (x - 0.025, y, z + 0.0), (x + 0.025, y + h, z + 0.06 * facing), tint=(1.6, 1.6, 1.55))
-    m.box("wall_concrete", (x - w / 2, y + h * 0.62, z + 0.0), (x + w / 2, y + h * 0.62 + 0.04, z + 0.06 * facing), tint=(1.6, 1.6, 1.55))
+    """A window on a wall facing +z (facing=1) or -z: a deep reveal, glass, glazing bars, a stone surround, and here and there a blind
+    let down part of the way."""
+    f = facing
+    pale = (1.32, 1.30, 1.24)
+    m.box("dark", (x - w / 2, y, z - 0.02 * f), (x + w / 2, y + h, z + 0.0))
+    m.box(GLASS, (x - w / 2, y, z + 0.0), (x + w / 2, y + h, z + 0.03 * f))
+    m.box("wall_concrete", (x - w / 2 - 0.16, y - 0.09, z), (x + w / 2 + 0.16, y, z + 0.2 * f), bevel=0.015, seg=1, tint=pale)          # sill
+    m.box("wall_concrete", (x - w / 2 - 0.14, y + h, z), (x + w / 2 + 0.14, y + h + 0.15, z + 0.15 * f), bevel=0.015, seg=1, tint=pale)   # lintel
+    m.box("wall_concrete", (x - 0.022, y, z + 0.0), (x + 0.022, y + h, z + 0.055 * f), tint=pale)
+    m.box("wall_concrete", (x - w / 2, y + h * 0.62, z + 0.0), (x + w / 2, y + h * 0.62 + 0.04, z + 0.055 * f), tint=pale)
+    if str(m.name).startswith("homes_"):
+        return
+    for s in (-1, 1):
+        a, b = x + s * w / 2, x + s * (w / 2 + 0.1)
+        m.box("wall_concrete", (min(a, b), y, z), (max(a, b), y + h, z + 0.1 * f), tint=pale)
+    chance = math.sin(x * 12.9898 + y * 78.233 + z * 37.7 + m.matrix_seed()) * 43758.5453
+    chance -= math.floor(chance)
+    if chance < 0.42:
+        drop = h * (0.2 + chance * 1.1)
+        m.box("plaster", (x - w / 2 + 0.03, y + h - drop, z), (x + w / 2 - 0.03, y + h - 0.02, z + 0.036 * f), tint=(0.62, 0.60, 0.55))
 
 
 def column(m, x, z, y0, y1, r=0.28, role=STONE):
-    """A fluted column on a base with a capital."""
-    m.box(role, (x - r * 1.5, y0, z - r * 1.5), (x + r * 1.5, y0 + 0.2, z + r * 1.5), bevel=0.03, seg=1)
-    m.cyl(role, (x, y0 + 0.2, z), r, y1 - y0 - 0.5, 14, r2=r * 0.9)
+    """A fluted column that swells a little and tapers, on a moulded base, under a capital with its scrolls and slab."""
+    m.box(role, (x - r * 1.45, y0, z - r * 1.45), (x + r * 1.45, y0 + 0.14, z + r * 1.45), bevel=0.02, seg=1)
+    H = y1 - y0
+    m.lathe(role, (x, y0 + 0.14, z), [(0.0, 0.0), (r * 1.34, 0.0), (r * 1.38, 0.07), (r * 1.2, 0.13), (r * 1.22, 0.19), (r * 1.0, 0.26), (r * 1.0, H * 0.35), (r * 0.94, H * 0.62), (r * 0.84, H - 0.62),
+                                    (r * 0.95, H - 0.58), (r * 0.86, H - 0.53), (r * 1.22, H - 0.30), (0.0, H - 0.30)], 14)
     for k in range(10):
         a = math.tau * k / 10
-        m.pipe("dark", (x + math.cos(a) * r * 0.97, y0 + 0.4, z + math.sin(a) * r * 0.97), (x + math.cos(a) * r * 0.9, y1 - 0.4, z + math.sin(a) * r * 0.9), 0.012, 3)
-    m.box(role, (x - r * 1.4, y1 - 0.3, z - r * 1.4), (x + r * 1.4, y1, z + r * 1.4), bevel=0.04, seg=2)
-    m.cyl(role, (x, y1 - 0.3, z), r * 1.05, 0.1, 14)
+        m.pipe("dark", (x + math.cos(a) * r * 0.985, y0 + 0.5, z + math.sin(a) * r * 0.985), (x + math.cos(a) * r * 0.835, y1 - 0.6, z + math.sin(a) * r * 0.835), 0.014, 3)
+    for s in (-1, 1):                                                                       # the scrolls, seen from the front
+        m.pipe(role, (x + s * r * 1.08, y1 - 0.25, z - r * 1.1), (x + s * r * 1.08, y1 - 0.25, z + r * 1.2), 0.1, 8)
+    m.box(role, (x - r * 1.4, y1 - 0.15, z - r * 1.4), (x + r * 1.4, y1, z + r * 1.4), bevel=0.02, seg=1)
 
 
 def pediment(m, x0, x1, y, z, rise, depth, role=STONE):
@@ -114,6 +130,13 @@ def pediment(m, x0, x1, y, z, rise, depth, role=STONE):
     m.hull(role, [(x0 + 0.25, y + 0.15, z + 0.05), (x1 - 0.25, y + 0.15, z + 0.05), (xm, y + rise - 0.2, z + 0.05), (x0 + 0.25, y + 0.15, z - 0.2), (x1 - 0.25, y + 0.15, z - 0.2), (xm, y + rise - 0.2, z - 0.2)], tint=(0.85, 0.85, 0.85))
     m.box(role, (x0 - 0.15, y - 0.25, z - depth), (x1 + 0.15, y, z + 0.25), bevel=0.03, seg=1)      # the entablature
     m.hull(role, [(x0 - 0.2, y, z + 0.25), (x1 + 0.2, y, z + 0.25), (xm, y + rise + 0.1, z + 0.25), (x0 - 0.2, y, z + 0.1), (x1 + 0.2, y, z + 0.1), (xm, y + rise + 0.1, z + 0.1)], tint=(1.1, 1.1, 1.1))
+    n = max(4, int((x1 - x0) / 0.36))
+    for k in range(n + 1):                                                                    # dentils under the cornice and up the two rakes
+        x = x0 + 0.1 + (x1 - x0 - 0.2) * k / n
+        m.box(role, (x - 0.075, y - 0.38, z + 0.02), (x + 0.075, y - 0.25, z + 0.17))
+        up = rise * (1 - abs(2 * k / n - 1))
+        if 0 < k < n and up > 0.3:
+            m.box(role, (x - 0.06, y + up - 0.24, z + 0.06), (x + 0.06, y + up - 0.12, z + 0.2))
 
 
 def steps(m, x0, x1, z, n=5, rise=0.16, run=0.4, role=STONE):
@@ -131,6 +154,24 @@ def hip_roof(m, x0, x1, z0, z1, y, rise, overhang=0.4, role=SLATE, ridge_len=Non
     rl = ridge_len if ridge_len is not None else 0.0
     m.hull(role, [(a, y, c), (b, y, c), (a, y, d), (b, y, d), (a + inset, y + rise, (c + d) / 2), (b - inset, y + rise, (c + d) / 2)])
     m.box("wall_concrete", (a, y - 0.12, c), (b, y, d), bevel=0.03, seg=1, tint=(1.2, 1.2, 1.2))     # the eaves
+    zm = (c + d) / 2
+    dark = (0.78, 0.76, 0.74)
+    for sx, ex, px in ((-1, a, a + inset), (1, b, b - inset)):                                     # hip and ridge tiles
+        for ez in (c, d):
+            m.pipe(role, (ex, y + 0.02, ez), (px, y + rise + 0.02, zm), 0.075, 5, tint=dark)
+    m.pipe(role, (a + inset, y + rise + 0.03, zm), (b - inset, y + rise + 0.03, zm), 0.09, 5, tint=dark)
+    _rainwater(m, x0, x1, z0, z1, a, b, c, d, y)
+
+
+def _rainwater(m, x0, x1, z0, z1, a, b, c, d, y):
+    """Gutters under the eaves and a downpipe at each corner of the walls."""
+    if str(m.name).startswith("homes_"):
+        return
+    for ez, wz, f in ((d, z1, 1), (c, z0, -1)):
+        m.pipe(METAL, (a, y - 0.05, ez + f * 0.06), (b, y - 0.05, ez + f * 0.06), 0.075, 6)
+        for wx in (x0 + 0.18, x1 - 0.18):
+            m.pipe(METAL, (wx, y - 0.08, ez + f * 0.06), (wx, y - 0.45, wz + f * 0.08), 0.05, 5)
+            m.pipe(METAL, (wx, y - 0.45, wz + f * 0.08), (wx, 0.2, wz + f * 0.08), 0.05, 6)
 
 
 def gable_roof(m, x0, x1, z0, z1, y, rise, overhang=0.35, role=SLATE):
@@ -140,6 +181,7 @@ def gable_roof(m, x0, x1, z0, z1, y, rise, overhang=0.35, role=SLATE):
     m.hull(role, [(a, y, c), (b, y, c), (a, y + rise, zm), (b, y + rise, zm), (a, y, zm), (b, y, zm)])
     m.hull(role, [(a, y, d), (b, y, d), (a, y + rise, zm), (b, y + rise, zm), (a, y, zm), (b, y, zm)])
     m.pipe("metal", (a, y + rise, zm), (b, y + rise, zm), 0.06, 6)
+    _rainwater(m, x0, x1, z0, z1, a, b, c, d, y)
 
 
 def flagpole(m, x, z, h=7.0):

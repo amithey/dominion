@@ -20,7 +20,9 @@ ONE = {
     "tankFactory": ["tank_factory"], "warehouse": ["warehouse"], "waterTreatment": ["water_treatment"],
     "tvStation": ["office_tower", "tv"], "techPark": ["office_tower", "tech"], "intelAgency": ["office_tower", "intel"],
     "lighthouse": ["civic_extra", "lighthouse"], "prison": ["civic_extra", "prison"], "embassy": ["civic_extra", "embassy"],
-    "stadium": ["leisure", "stadium"], "park": ["leisure", "park"], "fishingWharf": ["leisure", "wharf"],
+    "stadium": ["leisure", "stadium"], "fishingPlatform": ["fishing_platform"],
+    **{"fort_" + k: ["fortification", k] for k in ("trench", "dugout", "hedgehog", "atDitch")},
+    "park": ["leisure", "park"], "fishingWharf": ["leisure", "wharf"],
     **{"worship_" + k: ["worship", k] for k in ("church", "mandir", "mosque", "pagoda", "synagogue")},
 }
 STYLED = {

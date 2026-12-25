@@ -13,12 +13,15 @@ import random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
 from bl_parts import lattice, fence, truck, fan
+from bl_dress import *
+from bl_plant import gate_house, shed, pallets
+from bl_parts import watch_tower
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "ammo_depot.glb"
 m = Model("ammo_depot")
 rng = random.Random(21)
 CONC, CLAD, METAL, DARK, GLASS = "wall_concrete", "cladding", "metal", "steel_dark", "glass"
-GREEN = hexc("5a8a46")
+GREEN = (0.58, 0.66, 0.42)
 ORANGE = hexc("c8902a")
 OLIVE = hexc("5d6a4a")
 
@@ -151,6 +154,8 @@ for k in range(9):
 for i in range(3):
     magazine(-6.4 + i * 6.4, i + 1)
 
+for i in range(2):                                                                              # blast traverses between the magazines
+    hesco(m, -4.6 + i * 6.4, -1.9, 3, 0.0, rng=rng)
 # ------------------------------------------------------------------ the loading apron
 for k in range(3):                                                                              # stacks of crates and a row of drums
     sx = -8.2 + k * 1.6
@@ -177,8 +182,15 @@ for k in range(3):
     crate(-8.2 + k * 1.4, 0.14, 5.1, 1.0, 0.87, 0.6, hexc("7a6a42") if k != 1 else hexc("6f7a58"))
 
 # ------------------------------------------------------------------ the open missile shed
-m.box(CLAD, (2.8, 3.4, 4.0), (8.8, 3.6, 7.0), bevel=0.03, seg=1)
-m.box(CONC, (2.7, 3.6, 3.9), (8.9, 3.7, 7.1), bevel=0.03, seg=1)
+m.hull(CLAD, [(x, y, z) for x in (2.5, 9.0) for y, z in ((3.4, 3.7), (3.4, 7.3), (3.5, 3.7), (3.5, 7.3), (4.3, 5.5))], tint=hexc("8f9a90"))
+for k in range(14):                                                                              # sheeting ribs
+    x = 2.6 + k * 6.3 / 13
+    for z in (3.7, 7.3):
+        m.pipe(CLAD, (x, 3.53, z), (x, 4.33, 5.5), 0.025, 3, tint=hexc("7c877e"))
+for px in (3.0, 5.8, 8.6):                                                                       # trusses
+    m.pipe(DARK, (px, 3.4, 4.2), (px, 3.4, 6.8), 0.05, 5)
+    for z in (4.2, 6.8):
+        m.pipe(DARK, (px, 2.7, z), (px, 3.4, z + (0.7 if z < 5 else -0.7)), 0.035, 5)
 for px in (3.0, 5.8, 8.6):
     for pz in (4.2, 6.8):
         m.box(DARK, (px - 0.08, 0.14, pz - 0.08), (px + 0.08, 3.4, pz + 0.08), bevel=0.01, seg=1)
@@ -198,24 +210,15 @@ for mx, mz in ((-3.2, -8.6), (3.2, -8.6), (-9.0, -2.0), (9.0, -2.0)):
     m.cyl("glow_red", (mx, 9.0, mz), 0.05, 0.1, 6)
     for gx, gz in ((1.5, 1.5), (-1.5, 1.5), (0.0, -1.7)):
         m.wire(METAL, [(mx, 5.5, mz), (mx + gx, 0.1, mz + gz)], 0.007)
-lattice(m, 8.4, -3.4, 5.0, 1.0, 0.1, 0.045)
-m.box(CLAD, (7.7, 5.0, -4.1), (9.1, 6.3, -2.7), bevel=0.04, seg=1)
-m.box(GLASS, (7.75, 5.3, -2.72), (9.05, 6.1, -2.66))
-m.box(CONC, (7.5, 6.3, -4.3), (9.3, 6.45, -2.5), bevel=0.03, seg=1)
-m.box("glow_warm", (8.2, 6.1, -2.5), (8.6, 6.2, -2.4))
-m.box(CLAD, (-0.8, 0.1, 7.6), (0.8, 2.4, 8.8), bevel=0.04, seg=1)                                # the gate booth, barrier and signs
-m.box(CONC, (-0.9, 2.4, 7.5), (0.9, 2.52, 8.9), bevel=0.03, seg=1)
-m.box(GLASS, (-0.7, 1.1, 8.78), (0.7, 2.2, 8.84))
-m.pipe(METAL, (0.9, 1.0, 8.2), (2.8, 1.0, 8.2), 0.05, 6)
-for k in range(4):
-    m.box("paint", (0.9 + k * 0.48, 0.95, 8.15), (1.15 + k * 0.48, 1.05, 8.25), tint=hexc("c83a2e") if k % 2 == 0 else hexc("f0eee4"))
+watch_tower(m, 8.2, -3.2, 5.0)
+gate_house(m, -2.4, 8.0)
+barriers(m, 3.6, 8.2, 2, 0.1)
 fence(m, -9.2, 9.2, -8.8, 7.2, gap=(-0.8, 2.8, 7.2))
 for k, fx in enumerate((-6.0, -2.0, 4.0, 8.0)):
     m.box("paint", (fx - 0.3, 1.0, 7.17), (fx + 0.3, 1.5, 7.2), tint=hexc("c83a2e"))
-for p in ((-9.0, 6.0), (9.0, 5.4), (-9.0, -4.8), (9.0, -7.0), (-3.2, -8.6), (3.2, -8.6)):
-    m.pipe(METAL, (p[0], 0.1, p[1]), (p[0], 5.4, p[1]), 0.05, 8)
-    m.box(DARK, (p[0] - 0.45, 5.4, p[1] - 0.17), (p[0] + 0.45, 5.52, p[1] + 0.17), bevel=0.02, seg=1)
-    m.box("glow_warm", (p[0] - 0.4, 5.37, p[1] - 0.14), (p[0] + 0.4, 5.4, p[1] + 0.14))
+for p, a in (((9.0, 5.4), -2.2), ((-9.0, -4.8), 0.9)):
+    floodlight(m, p[0], p[1], 5.4, a)
+pallets(m, -1.6, 4.8, rng, 3)
 m.pipe(METAL, (-9.0, 0.1, 6.6), (-9.0, 6.6, 6.6), 0.05, 6)
 m.box("banner", (-8.98, 5.2, 6.6), (-8.96, 6.3, 7.6))
 

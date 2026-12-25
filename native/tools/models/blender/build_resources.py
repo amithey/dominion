@@ -20,6 +20,7 @@ out = args[0] if args else "resource.glb"
 VAR = args[1] if len(args) > 1 else "oil"
 m = Model("res_" + VAR)
 import zlib
+from bl_dress import *
 rng = random.Random(zlib.crc32(VAR.encode()) % 1000 + 11)      # (not hash(): that differs from run to run)
 CONC, CLAD, METAL, DARK, GLASS, PAINT = "wall_concrete", "cladding", "metal", "steel_dark", "glass", "paint"
 ORANGE = hexc("c8902a")
@@ -55,9 +56,20 @@ if VAR == "farm":
     # the barn: red, gambrel roof, white trim, a loft door and a cupola
     BX0, BX1, BZ0, BZ1 = -3.8, 3.8, -9.0, -3.4
     m.box("stone", (BX0 - 0.2, 0.1, BZ0 - 0.2), (BX1 + 0.2, 0.7, BZ1 + 0.2), bevel=0.03, seg=1)
-    m.box("wood", (BX0, 0.7, BZ0), (BX1, 4.4, BZ1), bevel=0.02, seg=1, tint=hexc("a8432f"))
-    for k in range(int((BX1 - BX0) / 0.3)):
-        m.box("wood", (BX0 + k * 0.3, 0.7, BZ1), (BX0 + k * 0.3 + 0.03, 4.4, BZ1 + 0.03), tint=hexc("8f3a2a"))
+    m.box("wood", (BX0, 0.7, BZ0), (BX1, 4.4, BZ1), bevel=0.02, seg=1, tint=(0.62, 0.34, 0.27))
+    for k in range(int((BX1 - BX0) / 0.3)):                                                # weatherboards, each faded in its own way
+        t = 0.82 + 0.3 * rng.random()
+        for zz, s in ((BZ1, 1), (BZ0, -1)):
+            m.box("wood", (BX0 + k * 0.3, 0.7, min(zz, zz + s * 0.035)), (BX0 + k * 0.3 + 0.28, 4.4, max(zz, zz + s * 0.035)), tint=(0.62 * t, 0.33 * t, 0.26 * t))
+    for k in range(int((BZ1 - BZ0) / 0.3)):
+        t = 0.82 + 0.3 * rng.random()
+        for xx, s in ((BX1, 1), (BX0, -1)):
+            m.box("wood", (min(xx, xx + s * 0.035), 0.7, BZ0 + k * 0.3), (max(xx, xx + s * 0.035), 4.4, BZ0 + k * 0.3 + 0.28), tint=(0.62 * t, 0.33 * t, 0.26 * t))
+    for sx, xx in ((1, BX1), (-1, BX0)):
+        for z in (BZ0 + 1.4, BZ0 + 4.0):
+            m.box("paint", (xx - 0.07, 1.9, z - 0.45), (xx + 0.07, 2.9, z + 0.45), tint=hexc("e4dfd2"))
+            m.box("dark", (xx - 0.085, 2.0, z - 0.35), (xx + 0.085, 2.8, z + 0.35))
+            m.box(GLASS, (xx - 0.095, 2.03, z - 0.32), (xx + 0.095, 2.77, z + 0.32))
     m.box("paint", (-1.6, 0.7, BZ1), (1.6, 3.8, BZ1 + 0.1), tint=hexc("8f3a2a"))
     m.box("paint", (-1.7, 3.8, BZ1), (1.7, 3.95, BZ1 + 0.14), tint=hexc("efe9dc"))
     for dx in (-0.8, 0.8):
@@ -72,7 +84,14 @@ if VAR == "farm":
     m.box("paint", (-0.6, 4.5, BZ1 - 0.05), (0.6, 5.5, BZ1 + 0.08), tint=hexc("8f3a2a"))
     # the farmhouse
     FX, FZ = -7.0, -2.0
-    m.box("plaster", (FX - 2.0, 0.1, FZ - 1.6), (FX + 2.0, 3.2, FZ + 1.6), bevel=0.03, seg=1, tint=hexc("efe4cc"))
+    m.box("stone", (FX - 2.05, 0.0, FZ - 1.65), (FX + 2.05, 0.5, FZ + 1.65), bevel=0.02, seg=1)
+    m.box("plaster", (FX - 2.0, 0.4, FZ - 1.6), (FX + 2.0, 3.2, FZ + 1.6), bevel=0.03, seg=1, tint=hexc("e2d8c4"))
+    for s in (-1, 1):                                                                       # gable ends up to the ridge
+        m.hull("plaster", [(FX + s * 2.0 + d, y, FZ + b) for d in (-0.06, 0.0) for y, b in ((3.1, -1.55), (3.1, 1.55), (4.75, 0.0))], tint=hexc("e2d8c4"))
+        with m.frame((FX + s * 2.0, 0, FZ), yaw=s * math.pi / 2):
+            m.box("dark", (-0.35, 1.4, -0.02), (0.35, 2.5, 0.02))
+            m.box(GLASS, (-0.31, 1.44, 0.0), (0.31, 2.46, 0.035))
+            m.box(CONC, (-0.42, 1.3, 0.0), (0.42, 1.4, 0.12))
     gable_roof(m, FX - 2.0, FX + 2.0, FZ - 1.6, FZ + 1.6, 3.2, 1.9, overhang=0.35, role="roof_tile")
     m.box("brick", (FX + 1.0, 3.3, FZ - 0.3), (FX + 1.7, 5.0, FZ + 0.3), bevel=0.02, seg=1)
     m.marker("Smoke_Home_0", (FX + 1.35, 5.2, FZ))
@@ -90,17 +109,31 @@ if VAR == "farm":
         for k in range(8):
             m.tube("cladding", (sx, 0.5 + k * 0.85, sz), 1.04, 0.98, 0.08, 20, tint=hexc("aab2b6"))
     WX, WZ = 7.2, -1.8
-    for k in range(4):
-        a = math.tau * k / 4 + math.pi / 4
-        m.pipe("paint", (WX + math.cos(a) * 0.9, 0.1, WZ + math.sin(a) * 0.9), (WX, 5.0, WZ), 0.06, 6, tint=hexc("b8bcbe"))
     m.box("paint", (WX - 0.4, 5.0, WZ - 0.4), (WX + 0.4, 5.6, WZ + 0.4), tint=hexc("b8bcbe"))
-    for k in range(6):
-        a = math.tau * k / 6
-        m.hull("paint", [(WX, 5.3, WZ + 0.5), (WX + math.cos(a) * 0.15, 5.3 + math.sin(a) * 0.15, WZ + 0.5), (WX + math.cos(a) * 2.0, 5.3 + math.sin(a) * 2.0, WZ + 0.5), (WX + math.cos(a + 0.3) * 1.9, 5.3 + math.sin(a + 0.3) * 1.9, WZ + 0.5),
-                                (WX, 5.3, WZ + 0.54), (WX + math.cos(a) * 2.0, 5.3 + math.sin(a) * 2.0, WZ + 0.54)], tint=hexc("efe9dc"))
+    pl.steel_tower(m, WX, WZ, 5.0, 1.7, 0.5, hexc("8f979b"), leg=0.05)
+    for k in range(16):
+        a = math.tau * k / 16
+        ca, sa = math.cos(a), math.sin(a)
+        m.hull(METAL, [(WX + ca * r_ - sa * w, 5.3 + sa * r_ + ca * w, WZ + 0.55 + w * 0.5) for r_, ww in ((0.42, 0.07), (1.45, 0.19)) for w in (-ww, ww)] + [(WX + ca * 0.9, 5.3 + sa * 0.9, WZ + 0.57)])
+    for r_ in (0.6, 1.3):
+        ringp = [(WX + math.cos(math.tau * k / 16) * r_, 5.3 + math.sin(math.tau * k / 16) * r_, WZ + 0.56) for k in range(17)]
+        for a_, b_ in zip(ringp, ringp[1:]):
+            m.pipe(METAL, a_, b_, 0.018, 3)
+    m.pipe(METAL, (WX, 5.3, WZ + 0.5), (WX, 5.3, WZ - 1.5), 0.045, 6)
+    m.hull(METAL, [(WX + d, y, z) for d in (-0.015, 0.015) for y, z in ((5.2, WZ - 1.0), (5.4, WZ - 1.0), (4.95, WZ - 1.9), (5.65, WZ - 1.9))])
+    m.tube("metal", (WX - 1.7, 0.05, WZ + 0.6), 0.75, 0.7, 0.7, 20)                                               # the stock tank it fills
+    m.cyl("glass", (WX - 1.7, 0.05, WZ + 0.6), 0.7, 0.55, 20, tint=(0.8, 0.85, 0.8))
+    pl.shed(m, 3.2, 7.4, 3.0, 5.6, 2.7, wall=hexc("8d9a93"), roof=hexc("8a5a44"), rise=0.9, door=5.3)            # the implement shed
+    pl.pallets(m, 0.6, 4.2, rng, 2)
+    hedge(m, (-9.2, 0.4), (-9.2, 4.6), 0.8, rng)
     for k in range(5):
         with m.frame((-7.4 + k * 1.3, 0.1, 3.0 + (k % 2) * 0.4), yaw=rng.uniform(-0.3, 0.3)):
-            m.pipe("paint", (-0.6, 0.55, 0), (0.6, 0.55, 0), 0.55, 14, tint=hexc("d8c470"))
+            m.pipe("sandbag", (-0.6, 0.55, 0), (0.6, 0.55, 0), 0.55, 16, tint=(1.0, 0.92, 0.66))
+            for q in (-0.3, 0.0, 0.3):
+                m.pipe("wood", (q - 0.012, 0.55, 0), (q + 0.012, 0.55, 0), 0.558, 16, tint=(0.9, 0.85, 0.7))
+            for sx in (-1, 1):
+                for r_ in (0.42, 0.28, 0.14):
+                    m.pipe("sandbag", (sx * 0.59, 0.55, 0), (sx * (0.605 + (0.42 - r_) * 0.05), 0.55, 0), r_, 12, tint=(0.82, 0.75, 0.52))
     # Toy tractor and micro-strip removed; district.gdshader renders full-hex ploughed soil & crops
     for k in range(18):                                                                                       # a post fence
         m.pipe("wood", (-9.2 + k * 1.1, 0.1, 8.0), (-9.2 + k * 1.1, 1.0, 8.0), 0.04, 5)

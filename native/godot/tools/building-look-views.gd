@@ -74,7 +74,7 @@ func run() -> void:
 		for i in range(some.size()):
 			if not BModels.has_blender(some[i]): print("no model ", some[i]); continue
 			var b: Node3D = BModels.build_blender(some[i], Color("3a6ea5"))
-			b.scale = Vector3.ONE * 0.76
+			b.scale = Vector3.ONE * (4.0 if some[i].begins_with("fort_") else 0.76)   # (field works are small: shown larger)
 			b.position = Vector3((i % columns - (columns - 1) * 0.5) * 25.0, 0, (i / columns - (rows - 1) * 0.5) * 27.0)
 			stage.add_child(b)
 			made.append(b)

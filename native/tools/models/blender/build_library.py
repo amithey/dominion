@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
 from bl_civic import *
 from bl_style import STYLE, apply_style, crown, forecourt
+from bl_dress import *
 
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "library.glb"
 m = Model("library")
@@ -70,6 +71,15 @@ for x in (-3.4, -1.1, 1.1, 3.4):
     with m.frame((x, 0, Z0), yaw=math.pi):
         arch_win(0.0, 2.2, 0.0, 1.0, 2.8)
 
+quoins(m, -X, X, Z0, Z1, 1.3, 6.5, tint=GR)
+cornice(m, -X, X, Z0, Z1, 6.6, tint=GR)
+deck(m, -X, X, Z0, Z1, 7.55, rng, units=0, vents=0, hatch=False, par=0)
+for sx in (-1, 1):
+    a, b = (4.6, 8.6) if sx > 0 else (-8.6, -4.6)
+    cornice(m, a, b, -8.5, -3.1, 4.4, step=0.36)
+    corners(m, a, b, -8.5, -3.1, 0.8, 4.3)
+hedge(m, (-8.4, -2.4), (-5.0, -2.4), 0.7, rng)
+hedge(m, (5.0, -2.4), (8.4, -2.4), 0.7, rng)
 # ------------------------------------------------------------------ the portico
 PZ = 0.0
 m.box(STONE, (-4.0, 1.2, Z1), (4.0, 1.4, PZ + 0.6), bevel=0.03, seg=1, tint=GR)

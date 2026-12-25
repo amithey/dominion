@@ -16,6 +16,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import Model, P, hexc
 from bl_parts import truck, fan, dish, radome, lattice, fence_poly, slats
 from bl_civic import *
+from bl_dress import *
+from bl_plant import gate_house, storage_tank, bullet, shed, air_unit, vent, pallets, ladder, rail, stockpile, bund, steel_tower
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 out = args[0] if args else "office_tower.glb"
@@ -24,38 +26,34 @@ m = Model("office_tower_" + VAR)
 rng = random.Random({"tv": 71, "tech": 72, "intel": 73}.get(VAR, 70))
 ground(m, lawns=False, pave=hexc("c8cacb"))
 CLAD, METAL, DARK = "cladding", "metal", "steel_dark"
-GL = {"tv": (1.5, 1.9, 2.3), "tech": (1.2, 2.0, 1.6), "intel": (0.55, 0.65, 0.75)}[VAR]
-FRAME = {"tv": hexc("d8dcde"), "tech": hexc("e4e8e2"), "intel": hexc("5b6268")}[VAR]
+GL = {"tv": (0.95, 1.05, 1.15), "tech": (0.85, 1.15, 1.05), "intel": (0.5, 0.56, 0.64)}[VAR]
+FRAME = {"tv": hexc("b9bcbb"), "tech": hexc("cdd2ca"), "intel": hexc("5b6268")}[VAR]
 ACC = {"tv": hexc("c0392b"), "tech": hexc("5a8a46"), "intel": hexc("2f6f9e")}[VAR]
-
-
-def curtain(x0, x1, z, y0, y1, face=1, cols=None, rows=None):
-    """A curtain-wall face: glass panes with a mullion grid, spandrels at each floor, on a wall facing `face` along z at z."""
-    cols = cols or int((x1 - x0) / 1.1)
-    rows = rows or int((y1 - y0) / 2.8)
-    cw, rh = (x1 - x0) / cols, (y1 - y0) / rows
-    for r in range(rows):
-        for c in range(cols):
-            t = 0.8 + rng.random() * 0.4
-            xa, ya = x0 + c * cw, y0 + r * rh
-            zz = z + 0.02 * face
-            m.box(GLASS, (xa + 0.03, ya + 0.55, min(z, zz)), (xa + cw - 0.03, ya + rh - 0.05, max(z, zz) + 0.0), tint=(GL[0] * t, GL[1] * t, GL[2] * t))
-        m.box("cladding", (x0, ya, min(z, z + 0.08 * face)), (x1, ya + 0.55, max(z, z + 0.08 * face)), tint=FRAME)       # spandrel band
-    for c in range(cols + 1):
-        xm = x0 + c * cw
-        m.box("cladding", (xm - 0.03, y0, min(z, z + 0.1 * face)), (xm + 0.03, y1, max(z, z + 0.1 * face)), tint=FRAME)
 
 
 # ------------------------------------------------------------------ the podium and the tower
 PX, PZ0, PZ1, PH = 8.0, -8.0, -1.4, 4.4
 m.box(CONC, (-PX - 0.2, 0.1, PZ0 - 0.2), (PX + 0.2, 0.5, PZ1 + 0.2), bevel=0.03, seg=1)
-m.box(CLAD, (-PX, 0.5, PZ0), (PX, PH, PZ1), bevel=0.04, seg=1, tint=FRAME)
-curtain(-PX + 0.3, PX - 0.3, PZ1, 1.6, PH - 0.4, 1, cols=12, rows=1)
-for sx in (-1, 1):
-    for z in (-6.8, -4.6, -2.8):
-        m.box(GLASS, (sx * PX - (0.0 if sx > 0 else 0.03), 1.6, z - 0.6), (sx * PX + (0.03 if sx > 0 else 0.0), PH - 0.4, z + 0.6), tint=GL)
+m.box(CONC, (-PX, 0.5, PZ0), (PX, PH, PZ1), bevel=0.04, seg=1, tint=FRAME)
+for side, (fr, length) in zip("flrb", sides(m, -PX, PX, PZ0, PZ1)):
+    with fr:
+        n = int(length / 1.55)
+        for k in range(n):                                                      # shop-height glazing between stone piers
+            a = -length / 2 + length * k / n
+            t = rng.uniform(0.75, 1.1)
+            if side == "f" and abs(a + length / n / 2) < 2.6:
+                continue
+            m.box("dark", (a + 0.24, 0.8, 0.0), (a + length / n - 0.24, PH - 0.5, 0.012))
+            m.box(GLASS, (a + 0.28, 0.85, 0.012), (a + length / n - 0.28, PH - 0.55, 0.03), tint=tuple(g * t for g in GL))
+            m.box(METAL, (a + 0.24, 3.0, 0.0), (a + length / n - 0.24, 3.06, 0.07))
+            m.box(METAL, (a + length / n / 2 - 0.025, 0.8, 0.0), (a + length / n / 2 + 0.025, PH - 0.5, 0.06))
+        for k in range(n + 1):
+            a = -length / 2 + length * k / n
+            m.box(CONC, (a - 0.2, 0.5, 0.0), (a + 0.2, PH, 0.18), bevel=0.02, seg=1, tint=tuple(c * 1.06 for c in FRAME))
 m.box(CONC, (-PX - 0.3, PH, PZ0 - 0.3), (PX + 0.3, PH + 0.3, PZ1 + 0.3), bevel=0.04, seg=1)
-m.box("gravel", (-PX, PH + 0.3, PZ0), (PX, PH + 0.34, PZ1), tint=(0.9, 0.9, 0.9))
+deck(m, -PX - 0.2, -5.3, PZ0 - 0.2, PZ1 + 0.2, PH + 0.3, rng, units=1, vents=3, hatch=False, par=0.4)
+deck(m, 5.3, PX + 0.2, PZ0 - 0.2, PZ1 + 0.2, PH + 0.3, rng, units=0 if VAR == "tv" else 1, vents=2, hatch=False, par=0.4)
+m.box("asphalt", (-5.3, PH + 0.3, PZ1 - 0.8), (5.3, PH + 0.35, PZ1 + 0.2), tint=FELT)
 # the lobby: a glazed entrance under a deep canopy
 m.box(CONC, (-2.6, 0.1, PZ1), (2.6, 0.5, PZ1 + 3.4), bevel=0.03, seg=1)
 for gx in range(5):
@@ -68,21 +66,31 @@ m.box(CLAD, (-3.2, 4.0, PZ1), (3.2, 4.3, PZ1 + 4.6), bevel=0.04, seg=1, tint=FRA
 m.box("paint", (-3.2, 4.0, PZ1 + 4.35), (3.2, 4.3, PZ1 + 4.6), tint=ACC)
 for sx in (-1, 1):
     m.pipe(METAL, (sx * 3.0, 0.1, PZ1 + 4.3), (sx * 3.0, 4.0, PZ1 + 4.3), 0.09, 8)
-m.box("glow_cyan", (-2.8, 3.95, PZ1 + 3.5), (2.8, 4.0, PZ1 + 4.2))
+for k in range(4):
+    m.box("glow_warm", (-2.4 + k * 1.5, 3.97, PZ1 + 3.7), (-2.1 + k * 1.5, 4.0, PZ1 + 4.0))
 m.box(DARK, (-0.9, 0.5, PZ1 + 3.4), (0.9, 2.4, PZ1 + 3.44))
 steps(m, -2.6, 2.6, PZ1 + 3.5, 2, 0.12, 0.35, role=CONC)
 TX, TZ0, TZ1, FL = 5.2, -7.4, -2.2, 2.8
 TB, NF = PH + 0.3, 5
 TT = TB + NF * FL
 m.box(CLAD, (-TX, TB, TZ0), (TX, TT, TZ1), bevel=0.04, seg=1, tint=FRAME)
-curtain(-TX + 0.15, TX - 0.15, TZ1, TB, TT, 1, cols=9, rows=NF)
-curtain(-TX + 0.15, TX - 0.15, TZ0, TB, TT, -1, cols=9, rows=NF)
-for sx in (-1, 1):
-    for r in range(NF):
-        for z in (-6.2, -4.7, -3.2):
-            t = 0.8 + rng.random() * 0.4
-            m.box(GLASS, (sx * TX - (0.0 if sx > 0 else 0.03), TB + r * FL + 0.55, z - 0.5), (sx * TX + (0.03 if sx > 0 else 0.0), TB + r * FL + FL - 0.05, z + 0.5), tint=(GL[0] * t, GL[1] * t, GL[2] * t))
+for side, (fr, length) in zip("flrb", sides(m, -TX, TX, TZ0, TZ1)):
+    with fr:
+        curtain(m, length - 0.7, TB, TT, FL, 1.05, GL, FRAME, rng, 0.26 if VAR != "intel" else 0.08)
+        if VAR == "intel":                                                      # deep precast fins: nobody sees in
+            for k in range(int(length / 1.05) + 1):
+                x = -length / 2 + 0.35 + k * 1.05
+                m.box(CONC, (x - 0.07, TB, 0.1), (x + 0.07, TT, 0.5), tint=(0.62, 0.64, 0.68))
+        elif VAR == "tv" and side in "lr":
+            m.box(PAINT, (-0.55, TB, 0.12), (0.55, TT, 0.2), tint=ACC)                                          # the station's colour up both ends
+            m.box(METAL, (-0.6, TB, 0.12), (-0.55, TT, 0.24))
+            m.box(METAL, (0.55, TB, 0.12), (0.6, TT, 0.24))
+for x in (-TX, TX):                                                                 # corner piers
+    for z in (TZ0, TZ1):
+        m.box(CONC, (x - 0.36, TB, z - 0.36), (x + 0.36, TT, z + 0.36), bevel=0.03, seg=1, tint=tuple(c * 1.04 for c in FRAME))
 m.box(CONC, (-TX - 0.2, TT, TZ0 - 0.2), (TX + 0.2, TT + 0.5, TZ1 + 0.2), bevel=0.04, seg=1)                  # the crown
+deck(m, -TX - 0.1, TX + 0.1, TZ0 - 0.1, TZ1 + 0.1, TT + 0.5, rng, units=0, vents=3, hatch=False, par=0.55)
+ladder(m, 3.4, (TZ0 + TZ1) / 2 - 0.9, TT + 0.5, TT + 2.6, math.pi / 2)
 m.box(CLAD, (-3.4, TT + 0.5, TZ0 + 0.8), (3.4, TT + 2.4, TZ1 - 0.8), bevel=0.04, seg=1, tint=FRAME)          # recessed plant room
 slats(m, -3.0, 3.0, TT + 0.9, TT + 2.0, TZ1 - 0.8, tint=hexc("dfe4e6"))
 for k in range(3):
@@ -92,11 +100,15 @@ m.box(DARK, (-0.8, TT + 0.5, TZ1 - 0.8), (0.8, TT + 1.1, TZ1 - 0.2), bevel=0.03,
 for q in (-0.5, 0.5):
     m.pipe(METAL, (q, TT + 0.5, TZ1 - 0.2), (q, TT - 3.0, TZ1 - 0.02), 0.012, 4)
 m.box(DARK, (-0.9, TT - 3.1, TZ1 - 0.1), (0.9, TT - 2.9, TZ1 + 0.2), bevel=0.02, seg=1)
-# a name band over the lobby, lit
-m.box("paint", (-3.4, PH + 0.4, PZ1 + 0.0), (3.4, PH + 1.3, PZ1 + 0.1), bevel=0.02, seg=1, tint=ACC)
-m.box("glow_warm", (-3.0, PH + 0.6, PZ1 + 0.1), (3.0, PH + 1.1, PZ1 + 0.14), tint=(0.9, 0.85, 0.7))
-
+sign(m, -2.9, 2.9, PH + 0.45, PH + 1.35, TZ1 + 0.95, ACC, {"tv": "TV 9 NEWS", "tech": "TECH PARK", "intel": "FEDERAL OFFICE"}[VAR])
+for x in (-2.4, 2.4):
+    m.box(DARK, (x - 0.05, PH + 0.3, TZ1 + 0.4), (x + 0.05, PH + 1.2, TZ1 + 0.95))
 # ------------------------------------------------------------------ the variants
+def roof_garden(z):
+    """A planted trough along the edge of the roof."""
+    m.box(CONC, (-TX + 0.4, TT + 0.5, z - 0.3), (TX - 0.4, TT + 0.95, z + 0.3), bevel=0.03, seg=1)
+    for k in range(12):
+        clump(m, (-TX + 0.8 + k * (2 * TX - 1.6) / 11, TT + 1.05, z), rng.uniform(0.3, 0.45), rng, (0.27, 0.37, 0.19), TT + 0.8, 0.8)
 if VAR == "tv":
     MX, MZ = 6.2, -6.0                                                      # a 12 m lattice mast with red and white bands
     lattice(m, MX, MZ, 22.0, 1.4, 0.5, 0.05)
@@ -113,9 +125,9 @@ if VAR == "tv":
         m.wire(METAL, [(MX, 18.0, MZ), (MX + gx, 0.5, MZ + gz)], 0.01, 4)
     m.box(CLAD, (-9.4, 0.1, -5.5), (-6.4, 3.4, -1.5), bevel=0.04, seg=1, tint=hexc("2a2f33"))                   # a black-box studio
     m.box("glow_red", (-9.0, 3.1, -1.45), (-8.4, 3.35, -1.42))
-    m.box("paint", (-9.4, 3.4, -5.6), (-6.3, 3.6, -1.4), bevel=0.03, seg=1, tint=ACC)
-    for k in range(3):
-        m.box("glow_warm", (-9.0 + k * 0.9, 1.6, -1.46), (-8.6 + k * 0.9, 1.9, -1.44))
+    deck(m, -9.4, -6.4, -5.5, -1.5, 3.4, rng, units=1, vents=1, hatch=False, par=0.25)
+    for k in range(2):                                                                                        # uplink dishes beside the studio
+        dish(m, (-8.4 + k * 1.5, 0.1, 0.4 + k * 0.4), 1.0, 0.7, 0.4)
 elif VAR == "tech":
     for k in range(3):                                                      # solar panels on the podium roof
         for j in range(5):
@@ -127,8 +139,8 @@ elif VAR == "tech":
             xx = -TX + 0.4 + c * (2 * TX - 0.8) / 9
             m.box(CLAD, (xx - 0.03, TB + r * FL + 0.2, TZ1), (xx + 0.03, TB + r * FL + FL - 0.2, TZ1 + 0.55), tint=hexc("e8efe4"))
         m.box(CLAD, (-TX, TB + r * FL + FL - 0.2, TZ1), (TX, TB + r * FL + FL - 0.12, TZ1 + 0.6), tint=hexc("e8efe4"))
-    for c in range(8):
-        m.dome("leaf", (-TX + 0.9 + c * 1.3, TT + 0.5, (TZ0 + TZ1) / 2 + 1.5), 0.55, 0.45, 8, 3, tint=hexc("4f8046"))
+    roof_garden(TZ1 - 0.35)
+    roof_garden(TZ0 + 0.35)
     for k in range(6):                                                      # a bike rack and EV chargers
         m.pipe(METAL, (-8.8 + k * 0.5, 0.13, 6.5), (-8.8 + k * 0.5, 0.8, 6.5), 0.025, 5)
         m.pipe(METAL, (-8.8 + k * 0.5, 0.8, 6.5), (-8.8 + k * 0.5, 0.8, 7.3), 0.025, 5)
@@ -138,12 +150,9 @@ elif VAR == "tech":
         m.box("glow_green", (3.3 + k * 2.2, 1.0, 6.8), (3.6 + k * 2.2, 1.2, 6.83))
 else:   # intel
     fence_poly(m, 11.0, gate=(-1.6, 1.6), hazard_every=4, h=2.0)
-    m.box(CLAD, (4.0, 0.1, 6.0), (6.2, 2.5, 8.0), bevel=0.04, seg=1, tint=hexc("3a4046"))               # a gate house
-    m.box(CONC, (3.9, 2.5, 5.9), (6.3, 2.65, 8.1), bevel=0.03, seg=1)
-    m.box(GLASS, (4.2, 1.1, 8.0), (6.0, 2.3, 8.04), tint=(0.6, 0.8, 1.0))
-    m.pipe(METAL, (3.9, 1.0, 7.4), (1.6, 1.0, 7.4), 0.05, 6)
-    for k in range(4):
-        m.box("paint", (3.8 - k * 0.55, 0.95, 7.35), (3.5 - k * 0.55, 1.05, 7.45), tint=hexc("c83a2e") if k % 2 == 0 else hexc("f0eee4"))
+    gate_house(m, 3.2, 6.8)
+    iron_fence(m, [(-8.0, 4.4), (-2.6, 4.4)], 2.0, pier=2.7)
+    iron_fence(m, [(2.6, 4.4), (8.0, 4.4)], 2.0, pier=2.7)
     for sx in (-1, 1):
         for k in range(4):
             m.cyl(METAL, (sx * (2.2 + k * 0.9), 0.13, 5.6), 0.11, 0.9, 10)
@@ -154,16 +163,17 @@ else:   # intel
     m.cyl("glow_red", (0.0, TT + 11.0, -5.0), 0.08, 0.18, 8)
     for a in (0.5, 2.6, 4.7):
         m.wire(METAL, [(0.0, TT + 9.0, -5.0), (math.cos(a) * 3.0, TT + 2.4, -5.0 + math.sin(a) * 3.0)], 0.008)
-    m.box(CLAD, (-9.4, 0.1, -5.5), (-6.4, 2.6, -1.5), bevel=0.04, seg=1, tint=hexc("3a4046"))               # a generator block
-    slats(m, -9.0, -6.8, 0.5, 2.0, -1.5, tint=hexc("dfe4e6"))
+    shed(m, -9.6, -8.3, -6.0, -2.4, 2.4, wall=hexc("4a5056"), rise=0.3, windows=False)
 for p in ((-8.8, 3.0), (9.0, 8.0), (-9.0, 8.5), (-5.0, 9.4), (5.0, 9.6)):
     tree(m, p[0], p[1], 2.2, 1.0)
 for sx in (-1, 1):
     lamp(m, sx * 4.0, 6.0)
 bench(m, -1.0, 6.2, 0.0)
 bench(m, 1.2, 6.2, 0.0)
-m.box(CONC, (-0.8, 0.13, 8.2), (0.8, 0.8, 9.2), bevel=0.04, seg=1)
-m.dome("leaf", (0.0, 0.8, 8.7), 0.6, 0.5, 10, 3, tint=hexc("3f6e3c"))
+bed(m, 0.0, 8.0, 3.4, 1.1, rng)
+bed(m, -5.6, 5.2, 1.1, 2.2, rng)
+if VAR == "tv":
+    bed(m, 5.6, 5.2, 1.1, 2.2, rng)
 flagpole(m, -3.4, 5.4, 7.5)
 for k in range(6):
     a = math.radians(30 + 60 * k)

@@ -29,7 +29,14 @@ def crown(m, cx, y, cz, w, d, corners_only=False):
     """What stands on the roof in this region: upturned eaves (East Asia), domes (Arab), chhatris (India), turrets (Africa), a rotunda
     (US), a belvedere (Mediterranean). (cx, cz) is the roof centre, y the ridge, w x d the footprint; corners_only keeps the middle free."""
     sx, sz = w / 2, d / 2
-    if STYLE == "asia":
+    if STYLE == "asia" and not str(m.name).startswith("homes_"):
+        from bl_dress import swept_roof
+        slate = (0.70, 0.74, 0.74)
+        if corners_only:
+            swept_roof(m, cx, cz, sx + 0.95, y - 0.25, 0.85, 0.75, "roof_slate", slate, 0.62, sz + 0.95)
+        else:
+            swept_roof(m, cx, cz, sx + 0.95, y - 1.75, 2.1, 0.85, "roof_slate", slate, 0.0, sz + 0.95)
+    elif STYLE == "asia":
         e = 0.9
         pts = []
         for (px, pz) in ((-sx - e, -sz - e), (sx + e, -sz - e), (sx + e, sz + e), (-sx - e, sz + e)):
@@ -95,6 +102,14 @@ def forecourt(m, z=9.0):
         for sx in (-1, 1):
             m.pipe("paint", (sx * 2.4, 0.13, z), (sx * 2.4, 3.6, z), 0.18, 10, tint=hexc("a8322a"))
         m.box("paint", (-3.0, 3.6, z - 0.15), (3.0, 4.0, z + 0.15), bevel=0.03, seg=1, tint=hexc("a8322a"))
+        if not str(m.name).startswith("homes_"):
+            m.box("paint", (-2.7, 3.1, z - 0.09), (2.7, 3.3, z + 0.09), tint=hexc("a8322a"))
+            m.hull("roof_slate", [(-3.3, 4.05, z - 0.65), (3.3, 4.05, z - 0.65), (-3.3, 4.05, z + 0.65), (3.3, 4.05, z + 0.65), (-2.7, 4.75, z), (2.7, 4.75, z)], tint=(0.70, 0.74, 0.74))
+            m.pipe("roof_slate", (-2.9, 4.8, z), (2.9, 4.8, z), 0.09, 6, tint=(0.55, 0.58, 0.58))
+            for sx in (-1, 1):
+                m.pipe("roof_slate", (sx * 2.85, 4.8, z), (sx * 3.15, 5.15, z), 0.07, 6, tint=(0.55, 0.58, 0.58))
+            m.box("gold", (-1.0, 3.65, z + 0.16), (1.0, 3.95, z + 0.19))
+            return
         m.hull("roof_slate", [(-3.4, 4.0, z - 0.6), (3.4, 4.0, z - 0.6), (-3.4, 4.0, z + 0.6), (3.4, 4.0, z + 0.6), (-3.7, 4.4, z - 0.8), (3.7, 4.4, z - 0.8), (-3.7, 4.4, z + 0.8), (3.7, 4.4, z + 0.8), (0.0, 4.7, z)])
         m.box("gold", (-1.0, 3.65, z + 0.16), (1.0, 3.95, z + 0.19))
     elif STYLE in ("arab", "africa"):                                                            # an octagonal fountain
