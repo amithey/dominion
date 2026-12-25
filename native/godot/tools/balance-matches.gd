@@ -1,0 +1,324 @@
+extends SceneTree
+## Plays one whole match for the balance work: the rivals as they are, and in your seat a steady player that pays for
+## everything (workers build, factories queue, research and eras as usual), defends its towns, answers letters, and goes
+## to war when it is strong enough. Nothing is given for free, so what it measures is what a player meets.
+## Writes build/balance/<name>.json: how the match ended, one row a minute for every nation, and the news.
+##   godot --headless --fixed-fps 10 --path . --script res://tools/balance-matches.gd -- name=a map=steppe players=4 level=normal seed=1 cap=3600
+## Options: style=standard|defence|frontline, attack=<seconds before it starts a war; 0 never>, speed of play is fixed at
+## 0.1 s a step. tools/balance_matches.py runs many side by side and adds them up.
+class QuietMenu extends "res://scripts/menu.gd":
+	func load_settings() -> void: world.apply_ui_scale()
+	func save_settings() -> void: pass
+
+const Policies := preload("res://scripts/national_policies.gd")
+const Powers := preload("res://scripts/faction_powers.gd")
+const Ladder := preload("res://scripts/progression.gd")
+const STEP := 3.0
+var args := {}
+var w: Node
+var me := {"id": 0, "age": 0.0, "level": "normal", "money": 0.0}
+var rows: Array = []
+var news: Array = []
+var said := 0
+var planned := ""
+var last_target = null
+var sent_at := -999.0
+var lost_units := {}
+var seen := {}
+var answers := {}
+
+func _initialize() -> void:
+	for a in OS.get_cmdline_user_args():
+		var kv := a.split("=", true, 1)
+		if kv.size() == 2: args[kv[0]] = kv[1]
+	call_deferred("run")
+
+func wait(seconds: float) -> void:
+	var until: float = w.game_time + seconds
+	var guard := 0
+	while w.game_time < until and guard < 20000 and w.game_over == "":
+		guard += 1
+		await process_frame
+		if paused: paused = false
+
+func mine(key := "") -> Array:
+	return w.buildings.filter(func(b): return b.owner == 0 and not b.dead and (key == "" or b.key == key))
+
+# ---------------------------------------------------------------- building
+
+## The next thing to build: a home when nobody can be recruited, what the next era asks for, else a rival's own plan.
+func next_building() -> String:
+	var eco: Node = w.economy
+	var waiting := func(key: String) -> bool: return mine(key).any(func(b): return not b.built)
+	var open := func(key: String) -> bool: return Ladder.building_blocked(w, 0, key) == "" and preload("res://scripts/national_variants.gd").builds(w, 0, key) and float(me.get("no_room", {}).get(key, 0.0)) <= w.game_time and not waiting.call(key)
+	# The market sells what the mines dig: that is a young nation's income.
+	for key in ["market", "extractor", "barracks", "school", "housing", "bank"]:
+		if mine(key).is_empty() and open.call(key): return key
+	if eco.rates.get("food", 0.0) < 0.0 and open.call("farm"): return "farm"
+	if eco.pop_used >= eco.pop_cap - 2 and open.call("housing"): return "housing"
+	if eco.civilians > eco.civ_cap * 0.93 and open.call("cottage"): return "cottage"
+	if mine("extractor").size() < 2 + w.research.era * 2 and open.call("extractor"): return "extractor"
+	for r in w.research.era_requirements(w.research.era + 1):
+		if float(r[1]) >= float(r[2]): continue
+		var want: String = {"Village Centres": "villageCenter", "City Centres": "cityCenter", "Chip Fabs": "chipFab", "Universities": "university"}.get(str(r[0]), "")
+		if str(r[0]).begins_with("Power"): want = "powerPlant"
+		if str(r[0]).begins_with("Citizens"): want = "residential" if open.call("residential") else "cottage"
+		if want != "" and open.call(want): return want
+	return w.ai.pick_building(me)
+
+func build() -> void:
+	var sites: Array = mine().filter(func(b): return not b.built)
+	for s in sites:
+		if not w.units.any(func(u): return not u.dead and is_same(u.build_site, s)): w.call_worker(s)
+	if sites.size() >= 3: return
+	if planned == "": planned = next_building()
+	if planned == "": return
+	var cost: Dictionary = w.building_defs[planned].cost
+	for res in cost:   # what no mine of ours digs is bought
+		if res != "money" and w.economy.res.get(res, 0.0) < float(cost[res]) and w.economy.res.money > float(cost.get("money", 0.0)) * 0.6 + 150.0: w.market.buy(res, 25)
+	if not w.economy.can_afford(cost): return
+	var home = w.ai.hq(0)
+	var spot = w.ai.find_spot(me, home, planned) if home != null else null
+	if spot == null or not w.build_site(planned, spot):
+		if not me.has("no_room"): me.no_room = {}
+		me.no_room[planned] = w.game_time + 90.0
+	planned = ""
+
+## What the stores hold beyond a reserve goes to the market; winter gas is bought.
+func trade() -> void:
+	var eco: Node = w.economy
+	for res in w.market.resources():
+		var over: float = eco.res.get(res, 0.0) - {"food": 220.0, "iron": 150.0, "oil": 120.0}.get(res, 80.0)
+		if over >= 25.0: w.market.sell(res, 25)
+	for i in range(1, w.diplomacy.n):
+		if w.diplomacy.defeated(i) or w.diplomacy.at_war(0, i): continue
+		var r: float = w.diplomacy.rel(0, i)
+		if not w.diplomacy.pact[0][i]:
+			if r >= 20.0: w.diplomacy.propose_pact(i)
+			elif r > -30.0 and eco.res.money > 900.0: w.diplomacy.gift(i)
+		elif eco.res.get("iron", 0.0) > 100.0 and w.market.route_problem(i, "iron") == "": w.market.open_route(i, "iron", "export", 25)
+
+func link_towns() -> void:
+	var home = w.ai.hq(0)
+	if home == null: return
+	for b in mine():
+		if b.built and b.def.get("settlement") != null and not b.get("supplied", true) and not is_same(b, home):
+			var route: Array = w.logistics.plan(w.logistics.world_hex(home.root.position), w.logistics.world_hex(b.root.position), 0, "road")
+			if route.size() > 1 and w.logistics.build(route, "road", 0): return
+
+# ---------------------------------------------------------------- troops
+
+func army() -> Array:
+	return w.units.filter(func(u): return u.owner == 0 and not u.dead and float(u.dmg) > 0.0 and not u.get("naval", false) and not u.get("stowed", false) and w.ai.available(u))
+
+func train() -> void:
+	var eco: Node = w.economy
+	var workers: int = w.units.filter(func(u): return u.owner == 0 and not u.dead and u.key == "worker").size()
+	var home = w.ai.hq(0)
+	if home != null and workers < mini(3 + mine().size() / 8, 8) and home.queue.is_empty(): w.queue_unit(home, "worker")
+	var men := army().size()
+	var war: bool = not w.diplomacy.enemies_of(0).is_empty()
+	var keep: float = 0.0 if men < (8 if war else 5) else float(w.building_defs.get(planned, {"cost": {}}).cost.get("money", 0.0))
+	if eco.pop_used >= eco.pop_cap: return
+	for b in mine():
+		if not b.built or b.queue.size() > 0 or is_same(b, home) or not b.get("supplied", true): continue
+		var can: Array = b.def.get("trains", []).filter(func(k): return k != "worker" and float(w.unit_defs[k].dmg) > 0.0 and w.unit_allowed(0, k) and w.research.unit_locked(k) == "" and Ladder.unit_blocked(w, 0, k) == "")
+		can = can.filter(func(k): return eco.can_afford(w.research.unit_cost(k, w.unit_defs[k].cost)) and eco.res.money - float(w.unit_defs[k].cost.get("money", 0.0)) >= keep)
+		if not can.is_empty(): w.queue_unit(b, can[randi() % can.size()])
+
+func reachable(from: Vector3, to: Vector3) -> bool:
+	var path: PackedVector3Array = w.path_between(from, to)
+	return not path.is_empty() and Vector2(path[-1].x - to.x, path[-1].z - to.z).length() < 30.0
+
+func fight() -> void:
+	var men := army()
+	if men.is_empty(): return
+	# At home first: whoever stands near a town of ours.
+	for hall in w.towns.halls(0):
+		for u in w.units:
+			if u.dead or u.owner == 0 or not w.hostile(0, u.owner) or not u.node.visible: continue
+			if u.node.position.distance_to(hall.root.position) > 75.0: continue
+			var near: Array = men.filter(func(m): return m.get("enemy") == null and m.node.position.distance_to(hall.root.position) < 260.0 and w.effectiveness(m, u) > 0.0)
+			if not near.is_empty(): w.order_move(near, u.node.position, true)
+			return
+	if w.modes.active():
+		if w.modes.style == "frontline" and men.size() >= 5 and w.game_time - sent_at > 40.0:
+			var goal: int = w.modes.next_for(0)
+			if goal >= 0: w.order_move(men, w.modes.sectors[goal].at, true)
+			sent_at = w.game_time
+		return
+	var foes: Array = w.diplomacy.enemies_of(0)
+	var start := float(args.get("attack", "900"))
+	if foes.is_empty() and start > 0.0 and w.game_time > start and men.size() >= 14:
+		var weak := -1
+		for i in range(1, w.diplomacy.n):
+			if w.diplomacy.defeated(i) or w.diplomacy.allied(0, i) or w.ai.hq(i) == null: continue
+			if w.diplomacy.army_strength(i) > men.size() or not reachable(men[0].node.position, w.ai.hq(i).root.position): continue
+			if weak < 0 or w.diplomacy.army_strength(i) < w.diplomacy.army_strength(weak): weak = i
+		if weak > 0: w.diplomacy.declare_war(0, weak)
+		return
+	if foes.is_empty() or w.game_time - sent_at < 60.0: return
+	if last_target != null and (last_target.dead or not int(last_target.owner) in foes): last_target = null
+	if last_target == null:
+		if men.size() < 10: return
+		var best := INF
+		for f in foes:
+			for h in w.towns.halls(f):
+				var d: float = h.root.position.distance_to(men[0].node.position)
+				if d < best and reachable(men[0].node.position, h.root.position):
+					best = d
+					last_target = h
+	if last_target != null:
+		if men.size() < 5:
+			last_target = null
+			w.order_move(men, w.start)
+		else: w.order_move(men, last_target.root.position, true)
+		sent_at = w.game_time
+
+func sue() -> void:
+	for f in w.diplomacy.enemies_of(0):
+		if w.standoffs.score(0, f) < -12.0 and randf() < 0.3: w.standoffs.offer(f, [])
+
+# ---------------------------------------------------------------- the desk
+
+func answer() -> void:
+	var box = w.hud._letter_box
+	if box == null or not is_instance_valid(box) or box.is_queued_for_deletion(): return
+	var text := ""
+	for l in box.find_children("*", "Label", true, false): text += l.text + " "
+	var pick := {}
+	for b in box.find_children("*", "Button", true, false): pick[b.text] = b
+	var strong := army().size()
+	var other := 0
+	for i in range(1, w.diplomacy.n):
+		if text.contains(w.diplomacy.name_of(i)): other = i
+	var weaker: bool = other > 0 and w.diplomacy.army_strength(other) > strong
+	var want: Array = []
+	if pick.has("Give way"): want = ["Offer half"] if weaker else ["Refuse"]
+	elif pick.has("Sign"): want = ["Sign"] if weaker or w.standoffs.score(0, other) < 10.0 else ["Fight on"]
+	elif pick.has("Keep order"): want = ["Keep order"]
+	elif text.contains("tribute"): want = ["Accept"] if weaker else ["Decline"]
+	elif text.contains("ceasefire"): want = ["Decline"] if not weaker and w.standoffs.score(0, other) > 20.0 else ["Accept"]
+	elif pick.has("Accept"): want = ["Accept"]
+	elif pick.has("Agree") and w.economy.res.money < 500.0: want = pick.keys().filter(func(k): return k != "Agree")
+	for k in want + pick.keys():
+		if pick.has(k):
+			var said_title := text.left(60)
+			answers[k] = int(answers.get(k, 0)) + 1
+			news.append([int(w.game_time), "ANSWER %s: %s" % [k, said_title]])
+			pick[k].pressed.emit()
+			return
+
+func study() -> void:
+	var r: Node = w.research
+	if r.queue.size() >= 2: return
+	var open: Array = r.discoveries.keys().filter(func(k): return not k in r.queue and not r.done(k) and r.blocker(k) == "")
+	open.sort_custom(func(a, b): return r.stage_points(a, 0) < r.stage_points(b, 0))
+	if not open.is_empty(): r.enqueue(open[0])
+
+# ---------------------------------------------------------------- the record
+
+func read_news() -> void:
+	# notice_log keeps the last 120 lines: remember the last one read.
+	var log: Array = w.hud.notice_log
+	var from := 0
+	if said != 0:
+		for i in range(log.size() - 1, -1, -1):
+			if hash(log[i]) == said:
+				from = i + 1
+				break
+	for i in range(from, log.size()): news.append([int(w.game_time), str(log[i]).substr(8)])
+	if not log.is_empty(): said = hash(log[-1])
+
+func count_losses() -> void:
+	for u in w.units:
+		if not u.dead: seen[u.node.get_instance_id()] = [u.owner, u.key, u]
+	for id in seen.keys():
+		if seen[id][2].dead:
+			lost_units[seen[id][0]] = int(lost_units.get(seen[id][0], 0)) + 1
+			seen.erase(id)
+
+func row() -> Dictionary:
+	var out := {"t": int(w.game_time), "nations": [], "policies": Policies.list(w).map(func(p): return [p.policy, p.by, p.at])}
+	var shares: PackedFloat64Array = w.victory._land_shares() if w.victory != null else PackedFloat64Array()
+	for id in range(w.map.nations.size()):
+		var n = null if id == 0 else w.market.ai_nation(id)
+		var halls: Array = w.towns.halls(id)
+		var r := {"id": id, "name": w.diplomacy.name_of(id) if id > 0 else "You", "level": "" if id == 0 else n.level, "out": id > 0 and w.diplomacy.defeated(id),
+			"army": w.diplomacy.army_strength(id), "buildings": w.buildings.filter(func(b): return b.owner == id and not b.dead).size(), "towns": halls.size(),
+			"occupied": halls.filter(func(b): return w.towns.occupied(b)).size(), "unrest": snappedf(w.towns.unrest(id), 0.1),
+			"blocks_held": w.buildings.filter(func(b): return b.owner == id and not b.dead and b.has("holder")).size(),
+			"money": int(w.economy.res.money if id == 0 else n.money), "era": Ladder.era_of(w, id), "land": snappedf(shares[id], 0.001) if id < shares.size() else 0.0,
+			"wars": w.diplomacy.enemies_of(id).size(), "power_income": snappedf(Powers.income_mult(w, id), 0.01), "power_production": snappedf(Powers.production_mult(w, id), 0.01),
+			"town_income": snappedf(w.towns.income_mult(id), 0.01), "support": snappedf(w.support.value(id), 0.1) if w.support != null else 0.0, "lost": int(lost_units.get(id, 0))}
+		if w.politics != null and w.politics.enabled:
+			var s: Dictionary = w.politics.state[id]
+			r.merge({"approval": snappedf(w.politics.approval(id), 0.1), "mood": s.mood.values().map(func(v): return int(v)), "politics_income": snappedf(w.politics.income_mult(id), 0.01),
+				"won": s.won, "fell": s.lost, "plot": int(s.plot), "laws": s.laws.values(), "capital": int(s.capital), "debt": int(s.debt)})
+		if w.standoffs != null: r.merge({"credibility": int(w.standoffs.credibility_of(id)), "influence": int(w.standoffs.influence[id])})
+		if id == 0: r.merge({"rate": snappedf(w.economy.rates.money, 0.01), "food": snappedf(w.economy.rates.food, 0.01), "citizens": int(w.economy.civilians), "happiness": int(w.economy.happiness), "pop": [w.economy.pop_used, w.economy.pop_cap], "res": w.economy.res.duplicate()})
+		out.nations.append(r)
+	if w.modes.active(): out.mode = {"wave": w.modes.wave, "attackers": w.modes.alive().size() if w.modes.style == "defence" else 0, "held": w.modes.held(0), "theirs": w.modes.held(w.modes.enemy)}
+	return out
+
+func run() -> void:
+	var lv := str(args.get("level", "normal"))
+	var cfg := {"map": args.get("map", "steppe"), "players": int(args.get("players", "4")), "nation": int(args.get("nation", "0")), "style": args.get("style", "standard"), "pace": 1.0, "levels": [lv, lv, lv, lv, lv, lv, lv]}
+	if cfg.style == "standard": cfg.merge({"opening": "light", "progression": true})   # as from the New Game screen
+	if args.get("politics", "1") == "0": cfg.politics = false
+	if args.has("rivals"): cfg.rivals = Array(str(args.rivals).split(",")).map(func(s): return int(s))
+	set_meta("match_config", cfg)
+	seed(int(args.get("seed", "1")))
+	change_scene_to_file("res://world.tscn")
+	for i in range(20000):
+		await process_frame
+		if current_scene != null and current_scene.get("menu") != null and current_scene.get("nav_ready") == true:
+			w = current_scene
+			break
+	if w == null:
+		print("BAL FATAL the world never became ready"); quit(2); return
+	var old = w.menu
+	w.menu = QuietMenu.new(); w.add_child(w.menu); w.menu.setup(w); old.queue_free()
+	w.start_match(lv)
+	w.menu.close()
+	w.saves.autosave_every = 0
+	Engine.time_scale = 1.0
+	Engine.physics_ticks_per_second = 10
+	seed(int(args.get("seed", "1")))
+	me.level = lv
+	var cap := float(args.get("cap", "3600"))
+	var began := Time.get_ticks_msec()
+	print("BAL START ", JSON.stringify(w.match_config), " ", w.ai.nations.map(func(n): return n.name))
+	var tick := 0
+	while w.game_time < cap and w.game_over == "":
+		await wait(STEP)
+		tick += 1
+		me.age = w.game_time
+		me.tech = w.research.era * 2.0
+		answer()
+		build()
+		train()
+		fight()
+		count_losses()
+		read_news()
+		if tick % 5 == 0:
+			link_towns()
+			study()
+			trade()
+		if tick % 10 == 0: sue()
+		if tick % 20 == 0:
+			rows.append(row())
+			var r: Dictionary = rows[-1]
+			print("BAL T ", r.t, " [", planned, " ", mine().filter(func(b): return not b.built).map(func(b): return b.key), " ", str(w.economy.missing(w.building_defs[planned].cost)) if planned != "" else "", "]", " wall ", (Time.get_ticks_msec() - began) / 1000, " ", r.nations.map(func(n): return "%s%s a%d b%d t%d $%d e%d" % [n.name.left(6), "X" if n.out else "", n.army, n.buildings, n.towns, n.money, n.era]))
+	rows.append(row())
+	read_news()
+	var end := ""
+	for l in w.hud._end_box.find_children("*", "Label", true, false) if w.hud.end_visible() else []: end += l.text + " "
+	var result := {"name": args.get("name", "match"), "config": cfg, "level": lv, "seed": int(args.get("seed", "1")), "result": w.game_over, "end": end, "t": int(w.game_time),
+		"wall": (Time.get_ticks_msec() - began) / 1000, "answers": answers, "rows": rows, "news": news}
+	var dir := ProjectSettings.globalize_path("res://../../build/%s" % args.get("out", "balance"))
+	DirAccess.make_dir_recursive_absolute(dir)
+	var f := FileAccess.open("%s/%s.json" % [dir, result.name], FileAccess.WRITE)
+	f.store_string(JSON.stringify(result)); f.close()
+	print("BAL RESULT %s at %d s (%s), wall %d s" % [result.result if result.result != "" else "open", result.t, end, result.wall])
+	quit(0)
