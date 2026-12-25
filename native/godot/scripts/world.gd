@@ -4990,8 +4990,8 @@ func begin_missile(key: String, platform = null) -> void:
 	if missiles.ready_platforms(key).is_empty():
 		if missiles.local_weapon(key):
 			var q_msg: String = missiles.quick_load_any_launcher(key, 0)
-			if q_msg != "" and (q_msg.begins_with("Loading ") or q_msg.begins_with("Moving ")):
-				hud.notice(q_msg + " Click Launch again once loaded.")
+			if q_msg == "":
+				hud.notice("Loading %s onto its launcher. Click Launch again once it is there." % missiles.def_of(key).name)
 				return
 		hud.notice(missiles.launcher_missing(key))
 		return
@@ -7499,7 +7499,9 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_TAB and hud != null:
 		hud.toggle_cabinet()   # the whole state at a glance
 		get_viewport().set_input_as_handled()
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_B:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_B and missile_aim != "" and wmd != null and wmd.ops.choosable(missile_aim):
+		wmd.ops.toggle_burst()  # while aiming a nuclear warhead: in the air or on the ground
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_B:
 		hud.toggle_build()  # the build list (the skirmish demo is --battle only)
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G:
 		hud.toggle_diplomacy()
