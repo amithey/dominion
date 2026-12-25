@@ -351,9 +351,21 @@ def launcher(m, kind):
 def extras(m, kind):
     if kind == "worker":
         m.bone = "chest"
-        m.box("hivis_orange", (-0.225, 1.3, -0.14), (0.225, 1.56, 0.14), bevel=0.03, seg=1)             # the hi-vis vest
-        m.box("reflect", (-0.226, 1.37, -0.141), (0.226, 1.4, 0.141))
-        m.box("reflect", (-0.226, 1.46, -0.141), (0.226, 1.49, 0.141))
+        # The hi-vis vest: cloth hung over the overalls, open at the throat, with a zip, two bands round it and one over each shoulder.
+        V = lambda p: {"spine": 1.0 - smooth(1.16, 1.3, p[1]), "chest": smooth(1.16, 1.3, p[1])}
+        hang = [(1.09, 0.194, 0.142), (1.13, 0.197, 0.145), (1.17, 0.199, 0.144), (1.21, 0.202, 0.144), (1.3, 0.21, 0.145), (1.34, 0.212, 0.145),
+                (1.385, 0.214, 0.145), (1.45, 0.206, 0.136), (1.5, 0.166, 0.118), (1.53, 0.118, 0.1)]
+        m.sleeve("hivis_orange", [(0, y, 0, a, b) for y, a, b in hang], V, 18, 0.01, 15.0, power=2.5)
+        for y in (1.15, 1.32):
+            m.sleeve("reflect", [(0, y, 0, 0.205 + (y - 1.15) * 0.08, 0.15), (0, y + 0.045, 0, 0.207 + (y - 1.15) * 0.08, 0.15)], V, 18, 0.004, power=2.5)
+        for sx in (-0.115, 0.115):
+            m.box("reflect", (sx - 0.02, 1.34, 0.12), (sx + 0.02, 1.47, 0.152), bevel=0.008, seg=1)
+            m.box("reflect", (sx - 0.02, 1.34, -0.152), (sx + 0.02, 1.47, -0.12), bevel=0.008, seg=1)
+        m.box("dark", (-0.006, 1.1, 0.13), (0.006, 1.46, 0.156), bevel=0.002, seg=1)
+        m.box("dark", (0.07, 1.215, 0.142), (0.13, 1.3, 0.162), bevel=0.006, seg=1)                     # a radio in its pocket
+        for sx in (-1, 1):
+            m.bone = "shin_L" if sx > 0 else "shin_R"
+            m.box("gear", (sx * 0.1 - 0.05, 0.44, 0.045), (sx * 0.1 + 0.05, 0.57, 0.095), bevel=0.02, seg=1)     # knee pads
         m.bone = "hand_R"                                                                              # a hammer
         m.pipe("wood", (-0.23, 0.9, 0.0), (-0.23, 0.9, 0.34), 0.017, 6)
         m.box("metal", (-0.27, 0.87, 0.3), (-0.19, 0.95, 0.38), bevel=0.01, seg=1)

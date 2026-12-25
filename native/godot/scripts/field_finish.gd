@@ -21,6 +21,25 @@ const VEHICLES := {
 	"uk": [BLOTCH, "474a30", "21221c", "21221c"],           # green and black
 	"steppe": [BANDS, "524f30", "2f301e", "6e6041"],
 }
+## Aircraft: [pattern, upper coat, second colour, third colour, underside]
+const AIRCRAFT := {
+	"ghost": [BLOTCH, "5e666d", "4c545c", "4c545c", "747c81"],            # two greys, darker over the back
+	"nato_grey": [PLAIN, "586067", "586067", "586067", "6e777c"],
+	"flanker": [BLOTCH, "5e6d78", "405262", "748188", "73828b"],          # blue-greys of the Russian fighter arm
+	"pla_grey": [PLAIN, "687276", "687276", "687276", "7f888a"],
+	"desert_air": [BLOTCH, "7a694d", "59442d", "4f5338", "717b81"],       # sand, brown and green over a pale grey belly
+	"asia_minor": [BLOTCH, "7e6e4f", "4e4b32", "5b422b", "747e83"],
+	"jungle": [BLOTCH, "424b32", "2f3927", "594c34", "707878"],
+	"island_blue": [BLOTCH, "4f6271", "394a59", "394a59", "747f85"],
+}
+const AIRCRAFT_SCHEME := {
+	"usa": "ghost", "blue": "ghost", "russia": "flanker", "ukraine": "flanker", "china": "pla_grey", "red": "pla_grey", "germany": "nato_grey",
+	"green": "nato_grey", "uk": "nato_grey", "italy": "nato_grey", "netherlands": "ghost", "france": "nato_grey", "australia": "ghost",
+	"south_korea": "ghost", "turkiye": "ghost", "india": "nato_grey", "pakistan": "ghost", "saudi": "nato_grey", "israel": "desert_air",
+	"iran": "asia_minor", "gold": "asia_minor", "egypt": "desert_air", "japan": "island_blue", "indonesia": "island_blue", "brazil": "jungle",
+	"north_korea": "jungle", "iraq": "asia_minor", "syria": "asia_minor", "ethiopia": "jungle", "sudan": "desert_air", "yemen": "asia_minor",
+	"houthis": "asia_minor", "nigeria": "jungle", "south_sudan": "jungle", "afghanistan": "asia_minor",
+}
 const VEHICLE_SCHEME := {
 	"usa": "desert", "blue": "desert", "china": "pla", "red": "pla", "germany": "nato", "green": "nato", "italy": "nato", "netherlands": "nato",
 	"france": "nato", "iran": "desert_brown", "gold": "desert_brown", "russia": "russian", "india": "olive", "japan": "jgsdf", "turkiye": "olive",
@@ -69,12 +88,24 @@ static func soil(w: Node) -> Color:
 	var dry: float = clampf(climate.x, 0.0, 1.0) if climate is Vector3 else 0.4
 	return Color("5a4e38").lerp(Color("a08c62"), smoothstep(0.3, 0.85, dry))
 
+const ARMOUR_SHEET := "res://assets/art/materials/units/armour_plates.png"    # made by native/tools/textures/make_plate_detail.py
+const AIRCRAFT_SHEET := "res://assets/art/materials/units/aircraft_skin.png"
+
+## Gives a painted vehicle.gdshader surface its seams, bolts and hatches. `size`: the metres one sheet covers on the unit as the game
+## scales it; `curve`: how tightly (1 / metres) a surface may bend and still carry them.
+static func metalwork(m: ShaderMaterial, sheet: String, size: float, curve: float, strength := 1.0) -> void:
+	m.set_shader_parameter("plate_tex", load(sheet))
+	m.set_shader_parameter("plates", strength)
+	m.set_shader_parameter("plate_size", size)
+	m.set_shader_parameter("plate_curve", curve)
+
 ## Paints a vehicle.gdshader material as `owner`'s ground equipment. `coat` false: only the dirt (rubber, canvas, bare metal).
 static func dress(m: ShaderMaterial, w: Node, owner: int, coat := true) -> void:
 	m.set_shader_parameter("dust_color", soil(w))
 	m.set_shader_parameter("dust_height", 1.25)
 	if not coat:
 		return
+	metalwork(m, ARMOUR_SHEET, 2.4, 3.0)
 	var scheme := vehicle_scheme(w, owner)
 	m.set_shader_parameter("paint", Color(scheme[1]))
 	m.set_shader_parameter("camo_kind", scheme[0])
@@ -88,6 +119,22 @@ static func dress_helicopter(m: ShaderMaterial, w: Node, owner: int) -> void:
 	m.set_shader_parameter("camo_kind", scheme[0])
 	m.set_shader_parameter("camo_b", Color(scheme[2]).darkened(0.15))
 	m.set_shader_parameter("camo_c", Color(scheme[3]).darkened(0.15))
+
+## Sheet metal: panel lines and rivets, and the film the airflow draws back over them.
+static func airframe(m: ShaderMaterial, streaks := 1.0) -> void:
+	metalwork(m, AIRCRAFT_SHEET, 2.4, 2.6)
+	m.set_shader_parameter("airflow", streaks)
+
+## A combat jet in its air force's colours, pale underneath.
+static func dress_jet(m: ShaderMaterial, w: Node, owner: int) -> void:
+	var scheme: Array = AIRCRAFT[AIRCRAFT_SCHEME.get(_identity(w, owner), ["ghost", "asia_minor", "nato_grey", "flanker"][posmod(owner, 4)])]
+	m.set_shader_parameter("paint", Color(scheme[1]))
+	m.set_shader_parameter("camo_kind", scheme[0])
+	m.set_shader_parameter("camo_scale", 0.7)
+	m.set_shader_parameter("camo_b", Color(scheme[2]))
+	m.set_shader_parameter("camo_c", Color(scheme[3]))
+	m.set_shader_parameter("belly", 1.0)
+	m.set_shader_parameter("belly_color", Color(scheme[4]))
 
 ## What people.gd needs to print `owner`'s uniform: the scheme, the ground's soil and the noise it is drawn from.
 static func soldier_dress(w: Node, owner: int) -> Dictionary:

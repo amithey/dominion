@@ -56,6 +56,7 @@ $tests = @(
     @('audit of every discovery: definition, tree walk, stated effects, effects seen in play, researched for real', @('--script', 'res://tools/audit-research.gd'), 'AUDIT_RESEARCH PASS', 900),
     @('audit of the world: 28 national powers, 16 espionage operations, UN measures, world events, crises, victory paths, diplomacy', @('--script', 'res://tools/audit-world.gd'), 'AUDIT_WORLD PASS', 1500),
     @('audit of every text: no years, British spelling, no leaked placeholders, lengths; 1,100 definitions and reasons and the scripts messages', @('--script', 'res://tools/audit-text.gd'), 'AUDIT_TEXT PASS', 900),
+    @('crew kit on the vehicles: every load in its place, off the panels, the commander ducks in a fight', @('--script', 'res://tools/stowage-check.gd'), 'STOWAGE PASS', 300),
     @('vehicle models (glb): found by the nations own name, turret, wheels, muzzle, real size, gun lift and kick, track pads, wreck, the kit tank for nations without one', @('--script', 'res://tools/vehicle-model-check.gd'), 'VEHICLE_MODEL PASS', 300),
     @('every armoured vehicle model of the roster: parts, wheels or tracks, size, muzzle, wreck, which nations have one', @('--script', 'res://tools/vehicle-roster-check.gd'), 'VEHICLE_ROSTER PASS', 900),
     @('filmed effects: every flipbook sheet loads, blasts on ground, air and sea, dust, looping wreck flames, frames run and end', @('--script', 'res://tools/fx-flipbook-check.gd'), 'FX_FLIPBOOK PASS', 300),

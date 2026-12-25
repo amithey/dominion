@@ -104,5 +104,24 @@ func run() -> void:
 		check(took >= 0.0 and short.is_empty(), "every unit gets %s" % t[0])
 		for u in group:
 			w.kill(u)
+	# A soldier on the edge of closed ground, just short of the corner his route turns round, walks on (he used to press against it
+	# until he gave the march up). Every such corner near the lake: a closed cell with open ground on two sides.
+	var pressed := 0
+	var held := 0
+	var goal: Vector3 = trials[0][2] if not trials.is_empty() else w.start
+	for x in range(-120, 121, 4):
+		for z in range(-120, 121, 4):
+			var corner := Vector3(x, 0, z)
+			if w.open_ground(corner + Vector3(-1, 0, 1)) or not w.open_ground(corner + Vector3(1, 0, 1)) or not w.open_ground(corner + Vector3(-1, 0, -1)) or w.height_at(x - 1.4, z + 0.4) < 0.3:
+				continue
+			var man: Dictionary = w.spawn_unit("soldier", corner + Vector3(-1.4, 0, 0.45), 0)
+			w.order_move([man], goal)
+			var from: Vector3 = man.node.position
+			for f in range(60 * 9): step(w)
+			if from.distance_to(goal) > 20.0:
+				pressed += 1
+				if man.node.position.distance_to(from) < 1.5: held += 1
+			w.kill(man)
+	check(pressed > 0 and held == 0, "no soldier is held at a corner (%d of %d)" % [held, pressed])
 	print("ROUTE_TEST PASS" if errors.is_empty() else "ROUTE_TEST FAIL: " + str(errors))
 	quit(0 if errors.is_empty() else 1)

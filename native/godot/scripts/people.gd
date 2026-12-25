@@ -48,7 +48,8 @@ static func skin_for(style: String, variation: float) -> Color:
 
 ## Cloth and kit that take the army's print: role -> [how strongly it shows, shine].
 const CLOTH := {"uniform": [1.0, 0.0], "pants": [1.0, 0.0], "camo": [1.0, 0.0], "gear": [0.35, 0.05], "dark_uniform": [0.0, 0.0],
-	"boot": [0.0, 0.5], "glove": [0.0, 0.2], "dark": [0.0, 0.6], "banner": [0.0, 0.0]}
+	"boot": [0.0, 0.5], "glove": [0.0, 0.2], "dark": [0.0, 0.6], "banner": [0.0, 0.0],
+	"work_uniform": [0.0, 0.0], "hivis_orange": [0.0, 0.1], "hivis_yellow": [0.0, 0.6], "reflect": [0.0, 0.6]}
 
 static func _cloth(role: String, nation: Color, dress: Dictionary) -> Material:
 	var m := ShaderMaterial.new()
@@ -66,6 +67,10 @@ static func _cloth(role: String, nation: Color, dress: Dictionary) -> Material:
 		"glove": c = Color(0.13, 0.12, 0.1)
 		"dark": c = Color(0.115, 0.115, 0.12)
 		"banner": c = nation
+		"work_uniform": c = Color(0.17, 0.2, 0.26)      # washed-out navy drill
+		"hivis_orange": c = Color(0.86, 0.3, 0.07)
+		"hivis_yellow": c = Color(0.8, 0.6, 0.1)
+		"reflect": c = Color(0.66, 0.67, 0.62)
 	m.set_shader_parameter("cloth", c)
 	m.set_shader_parameter("camo_kind", scheme[0] if CLOTH[role][0] > 0.0 else 0)
 	m.set_shader_parameter("camo_b", Color(scheme[2]))

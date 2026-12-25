@@ -23,6 +23,8 @@ const SOLDIER_SPEED := 5.2         # metres per second while running
 const RUN_CLIP_SPEED := 4.6        # speed the run clip was authored for (no foot sliding)
 const People := preload("res://scripts/people.gd")
 const FieldFinish := preload("res://scripts/field_finish.gd")
+const Stowage := preload("res://scripts/stowage.gd")
+const RobotLegs := preload("res://scripts/robot_legs.gd")
 const PEOPLE_RUN_CLIP_SPEED := People.RUN_SPEED * (SOLDIER_HEIGHT / 2.03) # and for the Blender-made people (people.gd)
 const Flight := preload("res://scripts/flight.gd")
 const Firepower := preload("res://scripts/firepower.gd")
@@ -1442,7 +1444,7 @@ func spawn_unit(key: String, at: Vector3, owner: int) -> Dictionary:
 		"axles": built.get("axles", []), "radar": built.get("radar"), "radar_lod1": built.get("radar_lod1"), "muzzle": built.get("muzzle", 4.2),
 		"gun": built.get("gun"), "gun_base": built.gun.position if built.get("gun") != null else Vector3.ZERO,
 		"gun_base_rot": built.gun.rotation if built.get("gun") != null else Vector3.ZERO,
-		"tracks": built.get("tracks", []), "track_loop": built.get("track_loop", 16.5), "wreck": built.get("wreck"),
+		"commander": built.get("commander"), "limbs": built.get("limbs", []), "tracks": built.get("tracks", []), "track_loop": built.get("track_loop", 16.5), "wreck": built.get("wreck"),
 	}
 	# Combat stats come from the browser's config.js via the map export.
 	var def: Dictionary = unit_defs.get(key, {"hp": 100, "dmg": 10, "range": 13, "cooldown": 1.0, "aggro": 24})
@@ -2239,6 +2241,8 @@ func _physics_process(delta: float) -> void:
 		update_combat(unit, delta)
 		if unit.vehicle:
 			FieldFinish.show_wear(unit)
+			Stowage.watch(unit, game_time)
+			RobotLegs.walk(unit, delta)
 		spent("  targeting and firing", t_fight)
 		var t_parts := clock()
 		if camera != null:
@@ -3304,7 +3308,14 @@ func steer_point(unit: Dictionary, goal: Vector3, chasing: bool, delta: float) -
 			unit.repath = 0.8
 			unit.path_serial = int(unit.get("path_serial", 0)) + 1
 	var pos: Vector3 = unit.node.position
-	while unit.path.size() > 1 and Vector2(unit.path[0].x - pos.x, unit.path[0].z - pos.z).length() < 1.5:
+	while unit.path.size() > 1:
+		var off := Vector2(unit.path[0].x - pos.x, unit.path[0].z - pos.z).length()
+		if off >= 1.5:
+			break
+		# A soldier wedged on the edge of closed ground (stalled there three times) first goes right up to the corner: short of it the next
+		# leg cuts through that ground, and he would press against it until he gave the march up. Nobody else: hugging corners makes jams.
+		if not unit.vehicle and int(unit.get("stuck", 0)) >= 3 and off > 0.4 and not open_ground(pos) and not clear_line(pos, unit.path[0].lerp(unit.path[1], minf(1.0, 4.0 / maxf(unit.path[0].distance_to(unit.path[1]), 0.01)))):
+			break
 		unit.path.remove_at(0)
 	if unit.vehicle and unit.path.size() > 1:
 		_cut_spur(unit, pos)
