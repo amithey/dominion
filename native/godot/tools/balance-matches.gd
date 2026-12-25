@@ -20,6 +20,7 @@ var me := {"id": 0, "age": 0.0, "level": "normal", "money": 0.0}
 var rows: Array = []
 var news: Array = []
 var said := 0
+var planned_at := 0.0
 var planned := ""
 var last_target = null
 var sent_at := -999.0
@@ -79,12 +80,16 @@ func build() -> void:
 	for s in sites:
 		if not w.units.any(func(u): return not u.dead and is_same(u.build_site, s)): w.call_worker(s)
 	if sites.size() >= 3: return
-	if planned == "": planned = next_building()
+	if planned == "":
+		planned = next_building()
+		planned_at = w.game_time
 	if planned == "": return
 	var cost: Dictionary = w.building_defs[planned].cost
 	for res in cost:   # what no mine of ours digs is bought
 		if res != "money" and w.economy.res.get(res, 0.0) < float(cost[res]) and w.economy.res.money > float(cost.get("money", 0.0)) * 0.6 + 150.0: w.market.buy(res, 25)
-	if not w.economy.can_afford(cost): return
+	if not w.economy.can_afford(cost):
+		if w.game_time - planned_at > 90.0: planned = ""   # out of reach: think again
+		return
 	var home = w.ai.hq(0)
 	var spot = null
 	for hall in ([home] if home != null else []) + w.towns.halls(0).filter(func(h): return h.built and not is_same(h, home)):   # a full capital: the next town

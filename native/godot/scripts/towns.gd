@@ -508,7 +508,7 @@ func output_of(town: Dictionary) -> float:
 ## A rival's income for the towns it has founded, taken and lost (it does not count them otherwise). Yours grows with your
 ## towns and citizens; without this a rival earned at the fortieth minute what it earned at the first.
 const TOWN_INCOME := 0.06      # for each town of its own beyond the capital
-const TOWN_INCOME_MAX := 0.60
+const TOWN_INCOME_MAX := 0.45
 func income_mult(owner: int) -> float:
 	if not enabled(): return 1.0
 	var m := 1.0

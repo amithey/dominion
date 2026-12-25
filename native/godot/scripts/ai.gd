@@ -33,6 +33,8 @@ const TRAINED_AT := {"soldier": "barracks", "rocketSoldier": "barracks", "comman
 	"tos1a": "tankFactory", "brahmos": "tankFactory", "aegisCruiser": "shipyard", "akinci": "airfield", "harop": "airfield"}
 ## Modern units rival armies field alongside the export's training pool.
 const MODERN_POOL := ["fpvTeam", "atgmTeam", "manpads", "medic", "mlrs", "aaVehicle", "himars", "ewVehicle", "laserAD", "abmLauncher", "gunship", "stealthFighter", "bomber", "raider", "submarine", "nuclearSub", "seaDrone", "railgunShip", "loiterer", "shahed", "raptor", "df17", "shahedLauncher", "irisT", "hpmVehicle", "orca", "sixthGen", "tos1a", "brahmos", "aegisCruiser", "akinci", "harop"]
+const GROWN := 90      # a nation of so many buildings builds on ever more slowly: before, it reached 200 to 270 in forty minutes
+const SLOWER := 0.7    # seconds more between two buildings for each one beyond
 ## Missiles a rival at war fires at the player, by its technology level.
 const STRIKE_TYPES := [[2.0, ["tactical", "cruise"]], [4.0, ["tactical", "cruise", "ballistic", "bunkerMissile", "antiRadar"]], [6.0, ["cruise", "ballistic", "hypersonic", "bunkerMissile", "antiRadar", "thermobaricMissile"]]]
 const STRIKE_TARGETS := ["hq", "cityCenter", "villageCenter", "airfield", "tankFactory", "barracks", "missileSilo", "powerPlant", "port", "samSite"]
@@ -193,7 +195,7 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 			built_or_skipped = true
 		if built_or_skipped:
 			var total: int = world.buildings.filter(func(b): return b.owner == n.id and not b.dead).size()
-			n.next_build = maxf(6.0, float(row(n).buildEvery) * randf_range(0.68, 1.03) - total * 0.3) / s
+			n.next_build = maxf(6.0, float(row(n).buildEvery) * randf_range(0.68, 1.03) - total * 0.3 + maxi(0, total - GROWN) * SLOWER) / s
 
 	# Land: a nation with money to spare buys some at its town halls (as the player does).
 	if n.money > 3500.0 and world.territory != null and randf() < delta * s * 0.02:
