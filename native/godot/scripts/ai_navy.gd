@@ -57,6 +57,10 @@ static func fleet_short(w: Node, ai: Node, n: Dictionary) -> bool:
 		return false
 	if w.diplomacy.enemies_of(n.id).is_empty() and float(n.get("tech", 0.0)) < 2.0:
 		return false
+	# An army that must cross water needs its landing ships even when the warships have filled the quota: they unlock later
+	# than corvettes, and a rival whose land army was full by then trained nothing more and never crossed.
+	if wants_transport(w, n.id) and w.unit_allowed(n.id, "landingShip") and preload("res://scripts/additional_factions.gd").ai_unlocked(w, n.id, "landingShip"):
+		return true
 	var wanted := roundi(2.0 + 10.0 * preload("res://scripts/war_tools.gd").navy(w, n.id))
 	return warships(w, n.id).size() + transports(w, n.id).size() < wanted
 
