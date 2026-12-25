@@ -22,6 +22,8 @@ const ICON := {"oil": "oil", "gas": "gas", "seaOil": "oil", "seaGas": "gas", "ir
 
 var world: Node
 var _meshes := {}
+# This builder lives only for the deposit pass, not the entire campaign.
+var _deposit_scenes := {}
 var _materials := {}
 var _disc: Texture2D
 var _site := Vector3.ZERO     # the site being built: rocks sit on its real ground
@@ -210,9 +212,16 @@ func _blender_body(type: String, at: Vector3) -> Node3D:
 	if not BLEND_VARIANTS.has(type):
 		return null
 	var model := "dep_%s_%d" % [type, 1 + int(absf(at.x * 7.0 + at.z * 13.0)) % int(BLEND_VARIANTS[type])]
-	if not ResourceLoader.exists(BLEND_DIR + model + ".glb"):
-		return null
-	var root: Node3D = (load(BLEND_DIR + model + ".glb") as PackedScene).instantiate()
+	var scene: PackedScene = _deposit_scenes.get(model)
+	if scene == null:
+		var path := BLEND_DIR + model + ".glb"
+		if not ResourceLoader.exists(path):
+			return null
+		scene = load(path)
+		if scene == null:
+			return null
+		_deposit_scenes[model] = scene
+	var root: Node3D = scene.instantiate()
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = (mi as MeshInstance3D).mesh
 		for k in range(mesh.get_surface_count()):

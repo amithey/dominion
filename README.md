@@ -31,12 +31,18 @@ From a source checkout on Windows, double-click `Start-Game.bat`, or run `dist/D
 - **Units with weight:** tanks take time to turn and to stop, reverse with their front to the enemy, and steer round
   corners. Wheels and tracks turn, helicopters circle their target, and soldiers move in a loose string.
 - **Real cities:** blocks of houses round courtyards in seven regional styles, streets that join from district to
-  district, traffic, and lit windows and street lamps at night.
+  district, traffic, and lit windows and street lamps at night. In war, houses fall one by one, are rebuilt inside
+  scaffolding, and troops take a town block by block.
+- **Guns, rockets and missiles:** bursts with tracers, and a flight path, motor and smoke of its own for every
+  missile, shell, bomb and torpedo. New strikes, ricochets, flares and sounds.
+- **Nuclear and tactical weapons:** stores you can see, lorry shipments that can be ambushed, a launch countdown you
+  can call off, air or ground bursts, warnings on screen, and a new mushroom cloud.
 - **Day, night and seasons:** four days a year with sunrise, moonlight and morning mist. Snow comes down from the
   heights, leaves turn on the hills first, and lakes freeze in cold lands.
 - **Every unit detailed:** plates, crew kit, commanders in their hatches, painted jets, weathered ships, and new
   robots.
 - **Every building remade:** roofs, windows, signs and yards, with rain streaks, rust, moss and snow.
+- **Steadier:** a damaged save is refused before the running match is touched, and memory is freed when a match ends.
 - **Fixes:** rivals no longer stop short of a landing at sea, soldiers no longer give up a march at the corner of a
   lake, and tanks no longer circle in a street.
 

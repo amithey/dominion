@@ -16,6 +16,7 @@ const SHOTS := {
 	"bomb": ["bank", 1500.0, [[0.2, "bomb", 420.0, 45.0]], [0.3, 0.6, 1.2, 3.0, 9.0], 27.0],
 	"burning": ["housing", 900.0, [[0.1, "missile", 200.0, 45.0], [0.8, "rocket_salvo", 200.0, 20.0]], [1.2, 6.0, 12.0], 30.0],
 	"collapse": ["apartments", 400.0, [[0.1, "missile", 150.0, 40.0], [0.8, "missile", 400.0, 50.0]], [0.9, 1.3, 1.8, 2.5, 4.0, 12.0], 32.0],
+	"block": ["residential", 1200.0, [[0.1, "missile", 260.0, 40.0], [0.8, "missile", 260.0, 60.0], [2.4, "shell", 160.0, 45.0], [3.2, "missile", 160.0, 20.0]], [0.05, 0.5, 1.6, 3.6, 7.0], 34.0],
 	"gun": ["", 0.0, [[0.2, "gun", 0.0, 40.0]], [0.27, 0.34, 0.5, 1.0], 20.0],
 	"craters": ["", 0.0, [[0.1, "shell_arc", 10.0, 0.0], [0.4, "bomb", 10.0, 0.0], [0.7, "shell", 10.0, 0.0]], [0.5, 0.9, 2.0, 9.0], 22.0],
 }
@@ -25,6 +26,8 @@ class Stage extends Node3D:
 	var units := []
 	var effects: Node
 	var wounds: Node
+	var houses: Node
+	var towns = null
 	var battle_scars: Node
 	var fortifications = null
 	var sitrep = null
@@ -113,6 +116,9 @@ func run() -> void:
 	if ResourceLoader.exists("res://scripts/building_wounds.gd"):
 		w.wounds = load("res://scripts/building_wounds.gd").new(w)
 		w.add_child(w.wounds)
+	if ResourceLoader.exists("res://scripts/houses.gd"):
+		w.houses = load("res://scripts/houses.gd").new(w)
+		w.add_child(w.houses)
 	cam = Camera3D.new()
 	cam.fov = 45
 	w.add_child(cam)

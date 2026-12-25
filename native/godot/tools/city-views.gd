@@ -1,7 +1,9 @@
 extends SceneTree
 ## A grown city, seen from the camera heights of real play, to judge whether it reads as one town
 ## (build/city-TAG/*.png, with frame times and draw counts).
-##   godot --path . --rendering-driver vulkan --script res://tools/city-views.gd -- TAG [map] [nation index] [views] [game time]
+##   godot --path . --rendering-driver vulkan --script res://tools/city-views.gd -- TAG [map] [nation index] [views] [game time] [scene]
+## scene: war (blocks at different stages of ruin), mend (the same town being rebuilt), rise (new blocks going up),
+## held (the enemy holds the near half of the town).
 var w: Node
 const KINDS := ["housing", "residential", "apartments", "cottage", "market", "school", "residential", "hospital", "housing", "park", "luxuryVillas",
 	"library", "workerHouse", "bank", "apartments", "worship", "residential", "policeStation", "cottage", "warehouse", "workerHouse", "housing", "farm", "powerPlant"]
@@ -60,8 +62,16 @@ func run() -> void:
 		w.set_process(false)
 		# (as ambience.gd does it in a running match)
 		preload("res://scripts/building_models.gd").set_window_glow_scale(lerpf(1.0, 2.35, w.weather.night))
+	if args.size() > 5:
+		RenderingServer.render_loop_enabled = false
+		await stage(args[5])
+		RenderingServer.render_loop_enabled = true
 	var c: Vector3 = w.logistics.hex_center(home)
 	var views := {"high": [c, 150.0, 0.95, 0.5], "play": [c, 85.0, 0.8, 0.84], "low": [c + Vector3(14, 0, 18), 46.0, 0.5, 2.3], "street": [c + Vector3(20, 0, 6), 30.0, 0.42, 3.6]}
+	var near: Array = w.buildings.filter(func(b): return b.owner == 0 and b.key in ["residential", "housing"])
+	if not near.is_empty():
+		views["close"] = [near[1 % near.size()].root.position, 33.0, 0.62, 2.3]        # one block, from over the roofs across the street
+		views["behind"] = [near[0].root.position, 33.0, 0.62, 5.2]
 	var only := args[3].split(",") if args.size() > 3 and args[3] != "all" else PackedStringArray()
 	for key in views:
 		if not only.is_empty() and key not in only:
@@ -84,3 +94,44 @@ func run() -> void:
 			" primitives ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 		root.get_texture().get_image().save_png(folder + "/" + key + ".png")
 	quit()
+
+func stage(scene: String) -> void:
+	if w.wounds == null:                               # (a match that has not been started has none yet)
+		w.wounds = preload("res://scripts/building_wounds.gd").new(w)
+		w.add_child(w.wounds)
+	if w.houses == null:
+		w.houses = preload("res://scripts/houses.gd").new(w)
+		w.add_child(w.houses)
+	var towns: RefCounted = w.towns if w.towns != null else preload("res://scripts/towns.gd").new(w)
+	var blocks: Array = w.buildings.filter(func(b): return b.owner == 0 and preload("res://scripts/houses.gd").of(b).size() > 1)
+	var shares := [0.55, 0.3, 0.75, 0.45, 0.9, 0.2, 0.62]
+	for i in range(blocks.size()):
+		var b: Dictionary = blocks[i]
+		match scene:
+			"war", "mend":
+				b.hp = float(b.max_hp) * shares[i % shares.size()]
+				if scene == "war" and i % 3 == 0: b.fire = 0.7
+				w.houses.settle(b)
+				preload("res://scripts/building_fires.gd").sync_damage_state(w, b)
+			"held":
+				if i % 2 == 0: towns.blocks.take(b, 1)
+			"rise":
+				var at: Vector3 = b.root.position
+				var key: String = b.key
+				w.buildings.erase(b)
+				w.district_hex.erase(b.hex)
+				b.root.queue_free()
+				await process_frame
+				var site: Dictionary = w.place_building(key, at, 0, false)
+				site.progress = [0.45, 0.62, 0.3, 0.8, 0.55][i % 5]
+				site.builders = 2
+	w.refresh_streets()
+	for i in range(30):
+		await process_frame
+		w.houses.step(0.15)
+	if scene == "mend":
+		for i in range(blocks.size()):
+			var b: Dictionary = blocks[i]
+			b.hp += float(b.max_hp) * 0.04
+			w.houses.settle(b)
+	for i in range(6): await process_frame

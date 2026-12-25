@@ -358,14 +358,21 @@ func _paint() -> void:
 	# Nothing the player can see has changed since the last repaint: the texture is already right.
 	if seen == _painted_seen and explored == _painted_explored:
 		return
-	_painted_seen = seen.duplicate()
-	_painted_explored = explored.duplicate()
-	var data := PackedByteArray()
-	data.resize(n * n * 2)
+	# Reuse the CPU image. Packed comparisons skip unchanged blocks in native
+	# code, while the first paint and dense changes still cover the full map.
+	var data := image.get_data()
+	var first := _painted_seen.size()!=seen.size() or _painted_explored.size()!=explored.size()
 	var dark := int(UNEXPLORED * 255.0)
 	var grey := int(EXPLORED * 255.0)
-	for i in range(n * n):
-		data[i * 2 + 1] = 0 if seen[i] == 1 else (grey if explored[i] == 1 else dark)
+	const BLOCK := 256
+	for start in range(0,n*n,BLOCK):
+		var end := mini(start+BLOCK,n*n)
+		if not first and seen.slice(start,end)==_painted_seen.slice(start,end) and explored.slice(start,end)==_painted_explored.slice(start,end):
+			continue
+		for i in range(start,end):
+			data[i*2+1] = 0 if seen[i]==1 else (grey if explored[i]==1 else dark)
+	_painted_seen = seen.duplicate()
+	_painted_explored = explored.duplicate()
 	image.set_data(n, n, false, Image.FORMAT_LA8, data)
 	texture.update(image)
 

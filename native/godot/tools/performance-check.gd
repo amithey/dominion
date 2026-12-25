@@ -71,6 +71,7 @@ func steps(count: int) -> Array:
 	return [total / times.size(), times[int(times.size() * 0.99) - 1], times[-1]]
 
 func run() -> void:
+	seed(412)
 	var windowed := DisplayServer.get_name() != "headless"
 	# 1-2: loading.
 	var small_s := await load_match({"map": "island", "players": 4, "nation": 0, "style": "standard"})
@@ -156,7 +157,7 @@ func run() -> void:
 		for i in range(60): await process_frame
 		var frames: Array[float] = []
 		var frame_start := Time.get_ticks_usec()
-		for i in range(300):
+		for i in range(1000):
 			await process_frame
 			var now := Time.get_ticks_usec()
 			frames.append((now - frame_start) / 1000.0)
@@ -166,7 +167,11 @@ func run() -> void:
 		for f in frames: mean += f / frames.size()
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("res://build/perf-battle.png")
-		check(1000.0 / mean >= 25.0, "the battle on screen runs at %d frames a second, the slowest 1%% at %d (budget 25)" % [int(1000.0 / mean), int(1000.0 / frames[int(frames.size() * 0.99) - 1])])
+		var slowest := 0.0
+		for j in 10:
+			slowest += frames[-1-j] / 10.0
+		print("RENDER mean=%.2f FPS, 1%% low=%.2f FPS, 0.1%% low=%.2f FPS, P99=%.2f ms" % [1000.0/mean,1000.0/slowest,1000.0/frames[-1],frames[989]])
+		check(1000.0 / mean >= 25.0, "the battle on screen runs at %d frames a second, P99 frame time equivalent to %d FPS (budget 25)" % [int(1000.0 / mean), int(1000.0 / frames[int(frames.size() * 0.99) - 1])])
 	print("\n" + "\n".join(report))
 	print("\nPERFORMANCE: %d passed, %d failed" % [passed, errors.size()])
 	for f in errors: print("  FAILED: " + f)

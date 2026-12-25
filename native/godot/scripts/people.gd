@@ -23,6 +23,9 @@ static func build(key: String, uniform: Color, pants: Color, nation: Color, skin
 		return null
 	var scene: PackedScene = load(DIR + "inf_%s.glb" % KIND[key])
 	var root: Node3D = scene.instantiate()
+	# Keep Godot's resource cache warm only while this model has live instances.
+	# The instantiated nodes and material overrides remain independent.
+	root.set_meta("_model_source", scene)
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = (mi as MeshInstance3D).mesh
 		for s in range(mesh.get_surface_count()):

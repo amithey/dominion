@@ -185,7 +185,7 @@ func _update_plumes() -> void:
 			if not is_instance_valid(m):
 				continue
 			var home: bool = m.name.begins_with("SmokeHome")
-			if home and not cold:
+			if home and (not cold or m.has_meta("cold") and m.get_meta("cold")):
 				continue
 			if not home and not b.get("supplied", true):
 				continue   # a cut-off works stands cold

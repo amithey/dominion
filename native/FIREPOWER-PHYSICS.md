@@ -71,6 +71,8 @@ patches left burning, a water column, and many small bursts over an area.
 |---|---|---|
 | `grenade` | grenades | a sharp flash, a puff of dust and grey smoke, fragments; hardly any fire |
 | `shell` | tank and ship guns | the ground burst, a short fireball, earth, dark smoke |
+| `autocannon` | automatic cannon and heavy machine guns | a snap of light, a spurt, a few sparks |
+| `sabot` | a tank's dart on armour | a white flash with no fireball, spall thrown wide |
 | `heat` | rockets, anti-tank missiles, FPV drones | a white-hot point, spall thrown back toward the shooter, thin grey smoke |
 | `mortar` | mortars | a tall spout of earth (it comes down steeply), fragments low and wide |
 | `artillery` | howitzers | a big ground burst, a fountain of earth, fragments, a dust ring, a standing column |
@@ -135,8 +137,8 @@ full effect at the centre, fragments reach farther than blast, a nuclear burst i
    `WARHEADS`, not a `match`; what a missile sets alight is its warhead's `fire`. New in play: a strategic burst
    has a blast wave (`shock`) that throws soldiers down and rocks vehicles, hardest near the centre, and a nuclear
    one hardest of all. The damage numbers are unchanged.
-3. **Flight**: each profile carries how its round flies (muzzle speed, drop, time of flight, arc), so a
-   mortar bomb, a tank shot and a bomb each fall the way they should; a bomb keeps the bomber's speed.
+3. **Flight** (done, 2026-12-25): `ordnance.gd` holds how every round flies (path, speed, how it gathers speed, how
+   long its motor burns), and a burst's damage lands with its rounds. See [GUNFIRE.md](GUNFIRE.md).
 4. **Armour and angle**: where a shot strikes a hull (front, side, rear, roof) for `kinetic` and `heat`.
 5. **Cover from the blast**: a building or a ridge between the burst and a man shields him.
 6. **Secondary explosions**: an ammunition depot, a fuel store or a loaded vehicle that is destroyed

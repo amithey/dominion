@@ -178,7 +178,7 @@ func _measure() -> Dictionary:
 			row.energy += value
 		if b.key in FOOD:
 			row.food += value
-		row.homes += float(b.def.get("provides", {}).get("civCap", 0.0)) + float(TOWN_PEOPLE.get(b.key, 0.0)) * 0.5
+		row.homes += float(b.def.get("provides", {}).get("civCap", 0.0)) * preload("res://scripts/houses.gd").share(b) + float(TOWN_PEOPLE.get(b.key, 0.0)) * 0.5
 	return m
 
 ## A nation's output as the statistics count it: what stands, with the capital, against the normal size
@@ -428,7 +428,7 @@ func building_lost(b: Dictionary) -> void:
 	if owner < 0:
 		return
 	var s := of(owner)
-	var people := float(b.def.get("provides", {}).get("civCap", 0.0)) + float(TOWN_PEOPLE.get(b.key, 0.0))
+	var people := float(b.def.get("provides", {}).get("civCap", 0.0)) * preload("res://scripts/houses.gd").share(b) + float(TOWN_PEOPLE.get(b.key, 0.0))
 	if b.get("built", true):
 		s.displaced = float(s.displaced) + people
 	var by: int = int(b.get("last_by", -1))

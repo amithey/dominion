@@ -242,6 +242,10 @@ func _towns() -> void:
 	var t: RefCounted = world.towns
 	if not t.enabled(): return
 	var font_px := 14 if ui.level == 1 else 13
+	if ui.level == 0:
+		for b in world.buildings:            # the block somebody is taking just now, and how far they are
+			if not b.has("holding") or b.dead or (b.owner != 0 and int(b.holding.by) != 0) or _screen(b.root.position) == Vector2.INF: continue
+			ring(b.root.position, 11.0, Color(world.map.nations[int(b.holding.by)].color).lightened(0.3), 4.0, clampf(float(b.holding.t) / t.TownBlocks.TAKE, 0.05, 1.0))
 	for b in t.halls():
 		if b.owner != 0 and world.fog != null and not world.fog.shows(b): continue
 		var siege: Dictionary = t.taking(b)
@@ -257,6 +261,9 @@ func _towns() -> void:
 			words(at, "%s · %s in %d s" % [r.name, "yours" if siege.by == 0 else "falls to %s" % world.diplomacy.name_of(siege.by), ceili(siege.left)], UI.GOOD if siege.by == 0 else UI.BAD, 15)
 			continue
 		words(at, r.name + (" · occupied" if t.occupied(b) else ""), tint, font_px)
+		if t.blocks.held > 0:
+			var streets: Dictionary = t.blocks.count(b)
+			if streets.held > 0: words(at - Vector2(0, 20), "%d of %d blocks taken" % [streets.held, streets.all], UI.BAD if b.owner == 0 else UI.GOOD, 12)
 		if t.occupied(b) and float(r.resistance) >= 25.0: words(at + Vector2(0, 22), "Resistance %d" % roundi(r.resistance), UI.BAD, 12)
 
 # ---------------------------------------------------------------- theatre

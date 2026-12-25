@@ -95,6 +95,7 @@ var _wing_sig := ""
 var _launch_sig := ""
 var _health_color := Color.TRANSPARENT
 var _notices: VBoxContainer
+var strategic: Control           # strategic_strip.gd: a missile being aimed, counted down or incoming
 var _sitrep_view: Control        # sitrep_view.gd: the alert banner and the report window's content
 var _dock: Control               # notification_dock.gd: the icons for what happens, and the cards that stay open
 var _log_button: Button
@@ -156,6 +157,9 @@ func setup(world_node: Node, economy_node: Node) -> void:
 	_sitrep_view = preload("res://scripts/sitrep_view.gd").new()
 	add_child(_sitrep_view)
 	_sitrep_view.setup(self)
+	strategic = preload("res://scripts/strategic_strip.gd").new()
+	add_child(strategic)
+	strategic.setup(self)
 	_build_help()
 	show_building(null)
 	_build_diplomacy_panel()
@@ -1717,6 +1721,11 @@ func _update_selection() -> void:
 				lines.append("Rail supplied: +25% production.")
 			if world.disabled(b):
 				lines.append("EMP: systems down.")
+			var homes: int = world.houses.of(b).size() if world.get("houses") != null else 0
+			if homes > 1 and world.houses.broken(b):
+				lines.append("%d of its %d houses stand. Repairs raise the others again." % [homes - b.fallen.size(), homes])
+			if world.towns != null and world.towns.holder_of(b) >= 0:
+				lines.append("Held by %s: it works for nobody. Troops alone beside it for %d seconds win it back." % ["your troops" if world.towns.holder_of(b) == 0 else world.diplomacy.name_of(world.towns.holder_of(b)), int(world.towns.TownBlocks.TAKE)])
 			var fire_info: String = preload("res://scripts/building_fires.gd").hud_status(world, b)
 			if fire_info != "":
 				lines.append(fire_info)

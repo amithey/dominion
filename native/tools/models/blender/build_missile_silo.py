@@ -1,6 +1,6 @@
 """The Missile Silo, modelled in Blender.   blender -b -P build_missile_silo.py -- <out.glb>
 
-Two launch cells (one open with its missile raised against a service tower, one closed under its sliding blast door),
+Two launch cells (one open beside its service tower, one closed under its sliding blast door),
 a hardened control centre banked with earth, cable trenches, fuel and oxidiser tanks with a pump house, a generator
 shed and transformer, a support truck, a guard tower and a double-wire security fence with a gate. Front is +z.
 """
@@ -20,7 +20,6 @@ out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "missile_silo.
 m = Model("missile_silo")
 rng = random.Random(3)
 CONC, CLAD, METAL, DARK, GLASS = "wall_concrete", "cladding", "metal", "steel_dark", "glass"
-WHITE = hexc("e8ecee")
 LIGHT = hexc("dfe4e6")
 
 
@@ -56,22 +55,12 @@ def silo_cell(cx, cz, open_):
         m.box(DARK, (dx - 0.4, 0.8, cz + sz - 0.25), (dx + 0.4, 0.95, cz + sz + 0.25), bevel=0.03, seg=1)
     if not open_:
         return
-    # the missile: white first stage, interstage bands, second stage, an ogive nose with a red tip
+    # The missile itself is not part of the model: the game stands the one in store in the shaft (nuclear_ops.gd: _stand).
     base = 0.72
-    m.tube(DARK, (cx, base, cz), 1.0, 0.8, 0.5, 24)                                   # the launch collar
+    m.tube(DARK, (cx, base, cz), 1.45, 1.25, 0.3, 24)                                 # the launch collar
     for k in range(4):
         a = math.tau * k / 4 + math.pi / 4
-        m.pipe(DARK, (cx + math.cos(a) * 1.3, base + 0.05, cz + math.sin(a) * 1.3), (cx + math.cos(a) * 0.85, base + 0.5, cz + math.sin(a) * 0.85), 0.07, 6)
-    m.cyl("paint", (cx, base, cz), 0.78, 3.9, 24, tint=WHITE)
-    for y, h, t in ((1.0, 0.18, hexc("1d252a")), (2.45, 0.3, hexc("c0392b")), (3.7, 0.3, hexc("1d252a"))):
-        m.cyl("paint", (cx, base + y, cz), 0.8, h, 24, tint=t)
-    m.cyl("paint", (cx, base + 3.9, cz), 0.8, 0.5, 24, r2=0.7, tint=hexc("5d6468"))
-    m.cyl("paint", (cx, base + 4.4, cz), 0.7, 1.7, 24, tint=WHITE)
-    m.cyl("paint", (cx, base + 6.1, cz), 0.7, 0.35, 24, tint=hexc("1d252a"))
-    for i, (r0, r1, h) in enumerate(((0.7, 0.58, 0.55), (0.58, 0.4, 0.5), (0.4, 0.2, 0.4), (0.2, 0.0, 0.25))):
-        y = base + 6.45 + sum(s[2] for s in ((0.7, 0.58, 0.55), (0.58, 0.4, 0.5), (0.4, 0.2, 0.4), (0.2, 0.0, 0.25))[:i])
-        m.cyl("paint", (cx, y, cz), r0, h, 24, r2=max(r1, 0.01), tint=hexc("5d6468") if i < 3 else hexc("c0392b"))
-    m.pipe("dark", (cx + 0.82, base + 0.6, cz), (cx + 0.82, base + 6.5, cz), 0.04, 5)   # an umbilical line up the side
+        m.pipe(DARK, (cx + math.cos(a) * 2.3, base + 0.05, cz + math.sin(a) * 2.3), (cx + math.cos(a) * 1.4, base + 0.25, cz + math.sin(a) * 1.4), 0.07, 6)
     # the service tower, two swing arms and a beacon
     tx = cx + 2.4
     lattice(m, tx, cz, 7.8, 1.0, 0.1)
@@ -79,8 +68,8 @@ def silo_cell(cx, cz, open_):
         m.box(DARK, (tx - 0.7, y - 0.05, cz - 0.7), (tx + 0.7, y + 0.05, cz + 0.7), bevel=0.01, seg=1)
         for sx in (-0.7, 0.7):
             m.pipe(DARK, (tx - 0.7, y + 0.5, cz + sx), (tx + 0.7, y + 0.5, cz + sx), 0.02, 4)
-        m.pipe(METAL, (tx - 0.5, y, cz), (cx + 0.85, y, cz), 0.07, 6)
-        m.box(DARK, (cx + 0.78, y - 0.1, cz - 0.3), (cx + 0.95, y + 0.1, cz + 0.3), bevel=0.02, seg=1)
+        m.pipe(METAL, (tx - 0.5, y, cz), (cx + 1.35, y, cz), 0.07, 6)
+        m.box(DARK, (cx + 1.28, y - 0.1, cz - 0.3), (cx + 1.45, y + 0.1, cz + 0.3), bevel=0.02, seg=1)
     m.box("glow_red", (tx - 0.15, 7.9, cz - 0.15), (tx + 0.15, 8.2, cz + 0.15))
 
 

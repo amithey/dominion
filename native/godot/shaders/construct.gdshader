@@ -23,31 +23,41 @@ uniform int surface = 0;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform float cut_y = -10000.0;
 uniform float finish_y = 10000.0;
+// A block of houses goes up house by house (construction.gd): a level of its own for each, in world metres.
+uniform bool by_house = false;
+uniform float house_cut[32];
+uniform float house_finish[32];
+#include "res://shaders/house.gdshaderinc"
+varying flat float cut_here;
+varying flat float finish_here;
 
 varying vec3 at;
 
 void vertex() {
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	UV = UV * uv_scale.xy + uv_offset.xy;
+	int h = by_house ? house_of(COLOR.a) : 0;
+	cut_here = h > 0 ? house_cut[h] : cut_y;
+	finish_here = h > 0 ? house_finish[h] : finish_y;
 }
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 void fragment() {
 	float ragged = surface == 2 ? 0.0 : hash(floor(at.xz * 1.7)) * 0.42;
-	if (at.y > cut_y - ragged) discard;
-	if (late && at.y < finish_y) discard;
+	if (at.y > cut_here - ragged) discard;
+	if (late && at.y < finish_here) discard;
 	vec3 done;
 	if (surface == 0) {
 		done = texture(albedo_tex, UV).rgb * albedo.rgb * (vertex_tint ? COLOR.rgb : vec3(1.0));
 	} else {
 		done = pow(COLOR.rgb, vec3(2.2)) * (0.86 + 0.24 * texture(noise_tex, at.xz * 0.35 + at.y * 0.17).r);
 	}
-	float skin = surface == 2 ? 1.0 : smoothstep(-0.12, 0.12, at.y - finish_y - ragged * 0.6);
+	float skin = surface == 2 ? 1.0 : smoothstep(-0.12, 0.12, at.y - finish_here - ragged * 0.6);
 	// Bare work: grey concrete, darker where it is freshest, with the joints of the shuttering.
 	float grain = texture(noise_tex, at.xz * 0.21 + vec2(at.y * 0.33, at.y * 0.11)).r;
 	float joint = smoothstep(0.045, 0.0, abs(fract(at.y / 1.15) - 0.5) * 1.15 - 0.0);
-	float damp = 1.0 - 0.30 * smoothstep(1.4, 0.0, cut_y - at.y);
+	float damp = 1.0 - 0.30 * smoothstep(1.4, 0.0, cut_here - at.y);
 	vec3 bare = vec3(0.345, 0.330, 0.300) * (0.72 + 0.5 * grain) * damp * (1.0 - 0.35 * joint);
 	if (opening) bare = vec3(0.022, 0.023, 0.025);
 	if (!FRONT_FACING && surface != 2) {

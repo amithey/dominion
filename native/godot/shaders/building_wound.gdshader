@@ -9,6 +9,7 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/weathering.gdshaderinc"
+#include "res://shaders/house.gdshaderinc"
 
 uniform vec4 albedo : source_color = vec4(1.0);
 uniform sampler2D texture_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
@@ -36,6 +37,11 @@ uniform vec4 wound_7 = vec4(0.0);
 uniform vec4 hot = vec4(0.0);       // the newest wound's middle, and how much its lip still glows (0..1)
 uniform vec4 ruin = vec4(1.0e6, 0.0, 0.0, 0.0);   // the world height it is broken off at, its raggedness in metres, how charred it is (0..1), the floor
 
+// Its houses one by one (scripts/houses.gd), metres over the floor: 0 stands, over 0 broken off there, under 0 new walls up to there
+uniform float house_cut[32];
+
+varying flat float cut_here;   // this house's height in the world, and
+varying flat float fresh;      // 1 when it is being raised again
 varying vec3 local;
 varying vec3 world;
 varying vec3 facing;
@@ -49,6 +55,9 @@ void vertex() {
 	snow_here = snow_line(NODE_POSITION_WORLD.y, 0.0);
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	UV = UV * uv1_scale.xy + uv1_offset.xy;
+	float cut = house_cut[house_of(COLOR.a)];
+	cut_here = cut == 0.0 ? 1.0e6 : ruin.w + abs(cut);
+	fresh = cut < 0.0 ? 1.0 : 0.0;
 }
 
 float hash(vec3 p) {
@@ -98,6 +107,8 @@ void fragment() {
 	wound(mat3(MODEL_MATRIX), wound_6, rough, near, soot, reach);
 	wound(mat3(MODEL_MATRIX), wound_7, rough, near, soot, reach);
 	float over = world.y - (ruin.x + ((big - 0.5) * 1.7 + (block - 0.5) * 0.5 + (value(world * 0.35) - 0.5) * 2.2) * ruin.y);
+	float ragged = (big - 0.5) * 1.7 + (block - 0.5) * 0.5 + (value(world * 0.35) - 0.5) * 2.2;
+	over = max(over, world.y - cut_here - mix(ragged * 0.75, (block - 0.5) * 0.3, fresh));
 	if (near < 0.8 || over > 0.0) {
 		discard;
 	}
@@ -127,7 +138,10 @@ void fragment() {
 		c = mix(c, vec3(0.022, 0.02, 0.018), stain * 0.86);
 		vec3 raw = core.rgb * (0.5 + 0.6 * mid + 0.35 * block);
 		c = mix(c, raw * mix(1.0, 0.45, ruin.z), lip);
-		r = mix(r, 0.97, max(stain, lip));
+		float bare = fresh * smoothstep(4.2, 2.6, cut_here - world.y);     // the courses laid last are not rendered yet
+		c = mix(c, vec3(0.345, 0.330, 0.300) * (0.72 + 0.5 * mid), bare);
+		light *= 1.0 - fresh;
+		r = mix(r, 0.97, max(max(stain, lip), bare));
 		metal *= 1.0 - max(stain, lip);
 		light *= 1.0 - clamp(max(stain * 1.6, ruin.z * 2.0), 0.0, 1.0);
 	} else {
@@ -135,7 +149,10 @@ void fragment() {
 		float storey = fract((world.y - ruin.w) / 3.1);
 		float slab = smoothstep(0.86, 0.88, storey) * (1.0 - smoothstep(0.97, 0.99, storey));
 		c = core.rgb * mix(0.05 + 0.09 * mid, 0.34, slab);
-		AO = 0.3;
+		// (A house that has fallen is open to the sky: daylight on the plaster and paper of its rooms.)
+		float open = cut_here < 1.0e5 ? 1.0 : 0.0;
+		c = mix(c, tex.rgb * albedo.rgb * mix(vec3(1.0), COLOR.rgb, vertex_colour) * (0.45 + 0.5 * mid) * mix(1.0, 0.75, slab), open);
+		AO = mix(0.3, 0.85, open);
 		AO_LIGHT_AFFECT = 0.8;
 		r = 0.98;
 		metal = 0.0;

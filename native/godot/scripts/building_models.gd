@@ -212,6 +212,9 @@ static func build_blender(model: String, owner_colour := Color.WHITE) -> Node3D:
 	if scene == null:
 		return null
 	var root: Node3D = scene.instantiate()
+	# Keep Godot's resource cache warm only while this model has live instances.
+	# The instantiated nodes and material overrides remain independent.
+	root.set_meta("_model_source", scene)
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = mi.mesh
 		if mesh == null:

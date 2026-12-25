@@ -32,8 +32,8 @@ const LAYERS := ["flash", "light", "book", "fire", "smoke", "sparks", "streaks",
 	"fires", "water", "pops", "sound", "shake", "mushroom", "emp", "classic"]
 ## Layers a warm-up burst leaves out: what would be heard, felt, left on the ground or shown far and wide.
 const NOT_IN_WARMUP := ["light", "scorch", "fires", "pops", "sound", "shake", "mushroom", "emp", "classic"]
-## Looks that make their own crater (they are the old explosion, or the mushroom has its own).
-const OWN_CRATER := ["classic", "nuclear", "pulse"]
+## Looks that make their own crater (they are the old explosion).
+const OWN_CRATER := ["classic", "pulse"]
 
 ## What smoke and fire are made of: [soot (the smoke's own colour), the film it is shown with, the tint of the fire's
 ## film]. The films are photographs of grey smoke and orange fire; the tint colours them.
@@ -84,6 +84,26 @@ const LOOKS := {
 		["smoke", {"pal": "smoke", "w": 4.2, "life": 3.6, "n": 6, "delay": 0.3}],
 		["ring", {}], ["scorch", {}],
 		["sound", {}], ["shake", {}],
+	],
+	# One small shell of an automatic gun: a snap of fire, a spurt of dust, splinters. Five of them walk along a wall.
+	"autocannon": [
+		["flash", {"s": 2.2, "life": 0.07}],
+		["book", {"kind": "dust", "w": 3.4, "life": 0.8}],
+		["fire", {"n": 1, "w": 1.7, "life": 0.24}],
+		["sparks", {"n": 10}],
+		["smoke", {"pal": "grey", "w": 2.6, "life": 1.6, "n": 3, "delay": 0.06}],
+		["scorch", {"s": 2.0}],
+		["sound", {"vol": -9.0}],
+	],
+	# A tank's solid shot on armour: a white-hot point and a spray of burning metal, a wisp of grey smoke. No earth, no crater.
+	"sabot": [
+		["flash", {"s": 3.0, "col": Color(1.0, 0.97, 0.9), "life": 0.08}],
+		["light", {"e": 11.0, "life": 0.2}],
+		["fire", {"n": 1, "w": 1.9, "life": 0.3, "up": 0.3}],
+		["streaks", {"n": 26, "speed": 1.5, "life": 0.4, "spread": 30.0, "dir": "back"}],
+		["sparks", {"n": 20}],
+		["smoke", {"pal": "smoke", "w": 2.8, "life": 2.6, "n": 4, "up": 0.5, "delay": 0.12}],
+		["sound", {"vol": -3.0}], ["shake", {"k": 0.2}],
 	],
 	# A shaped charge (a rocket, an anti-tank missile, an FPV drone's warhead): a white-hot point, a jet of spall
 	# thrown back the way it came, thin grey smoke. Little fire and little earth.
@@ -236,11 +256,9 @@ const LOOKS := {
 		["dust", {"n": 12, "reach": 3.0}],
 		["sound", {"vol": -6.0}], ["shake", {"k": 0.08}],
 	],
-	# A nuclear burst: the fireball and the cloud are effects.mushroom(); a blinding flash and the pressure wave go with it.
+	# A nuclear burst: the flash, the fireball, the cloud and the front along the ground are nuclear_fx.gd's.
 	"nuclear": [
 		["flash", {"s": 9.0, "life": 0.35, "col": Color(1.0, 1.0, 0.96)}],
-		["dome", {"reach": 16.0, "life": 0.9, "strength": 0.35}],
-		["classic", {}],
 		["mushroom", {}],
 		["dust", {"n": 40, "reach": 9.0, "delay": 0.3}],
 	],
@@ -313,7 +331,8 @@ func _low() -> bool:
 	return fx.world_ref != null and str(fx.world_ref.get("quality")) == "low"
 
 ## Plays `look` at `at` for a burst of `size`. opts: on_ground (default: by the height over the ground), crater
-## (default true), dir (the way the round was flying, for what is thrown back), radius (a strategic burst's radius).
+## (default true), dir (the way the round was flying, for what is thrown back), radius (a strategic burst's radius),
+## air (a nuclear burst high over the ground).
 func play(look: String, at: Vector3, size: float, opts := {}) -> void:
 	if not LOOKS.has(look):
 		push_error("blasts: no explosion look '%s' (add it to Blasts.LOOKS)" % look)
@@ -323,7 +342,7 @@ func play(look: String, at: Vector3, size: float, opts := {}) -> void:
 		played[look] = int(played.get(look, 0)) + 1
 	var ctx := {"size": size, "g": pow(maxf(size, 0.2), 0.85), "c": clampf(size, 0.4, 4.0), "ground": bool(opts.get("on_ground", true)), "sea": false,
 		"crater": bool(opts.get("crater", true)), "dir": Vector3(opts.get("dir", Vector3.ZERO)), "radius": float(opts.get("radius", size * 4.5)),
-		"low": _low(), "books": fx.books_on(), "warmup": warmup}
+		"air": bool(opts.get("air", false)), "low": _low(), "books": fx.books_on(), "warmup": warmup}
 	if fx.world_ref != null and not warmup:
 		var floor_y: float = fx.world_ref.height_at(at.x, at.z)
 		var sea_y: float = fx.world_ref.map.seaLevel
@@ -525,7 +544,7 @@ func _layer(layer: String, at: Vector3, p: Dictionary, ctx: Dictionary) -> void:
 		"shake":
 			fx.shake.emit(float(p.get("k", 0.25)) * size, at)
 		"mushroom":
-			fx.mushroom(at, minf(float(ctx.radius), 70.0))
+			fx.mushroom(at, minf(float(ctx.radius), 72.0), ctx.air, float(ctx.radius))
 		"emp":
 			fx.emp_flash(at, float(ctx.radius))
 		"classic":

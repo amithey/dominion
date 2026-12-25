@@ -35,6 +35,10 @@ const MUNITIONS := {
 	# --- direct fire
 	"bullet": {"kind": "kinetic", "radius": 0.0, "fx": 0.0, "shock": 0.0, "crater": false, "fire": -1.0, "roads": 0.0},
 	"shell": {"kind": "he", "radius": 3.5, "fx": 1.0, "shock": 1.0, "fire": -1.0, "structures": 0.0, "road_reach": 3.0, "look": "shell"},            # a tank or ship's gun, an autocannon burst
+	# What a burst of a gun's shells and a tank's solid shot look like (Ordnance.GUNS, world.shell_hit): the reach is the shell's.
+	"heavy_mg": {"kind": "he", "radius": 3.5, "fx": 0.35, "shock": 0.25, "crater": false, "fire": -1.0, "structures": 0.0, "road_reach": 3.0, "look": "autocannon"},
+	"autocannon": {"kind": "he", "radius": 3.5, "fx": 0.55, "shock": 0.45, "crater": false, "fire": -1.0, "structures": 0.0, "road_reach": 3.0, "look": "autocannon"},
+	"sabot": {"kind": "kinetic", "radius": 3.5, "fx": 0.9, "shock": 1.0, "crater": false, "fire": -1.0, "structures": 0.0, "road_reach": 3.0, "look": "sabot"},
 	"railgun": {"kind": "kinetic", "radius": 2.5, "fx": 1.2, "shock": 1.2, "fire": 0.32, "look": "railgun"},
 	"laser": {"kind": "beam", "radius": 0.0, "fx": 0.0, "shock": 0.0, "crater": false, "fire": 0.2, "roads": 0.0},
 	# --- shaped charges: a small burst, the damage is in the hit
@@ -153,7 +157,7 @@ static func plain(radius: float, size: float) -> Dictionary:
 
 ## The weapon a unit fires ("" for a plain gun or small arms): the one table of who carries what.
 static func weapon_of(w: Node, unit_key: String) -> String:
-	var own: String = {"recoillessTeam": "rocket", "wheeledHowitzer": "shell_arc", "shortRangeSAM": "sam", "mortarTeam": "mortar", "towedHowitzer": "shell_arc", "attackJet": "missile", "lightFighter": "missile", "missileBoat": "missile"}.get(unit_key, "")
+	var own: String = {"recoillessTeam": "rocket", "shaheenDrone": "fpv", "wheeledHowitzer": "shell_arc", "shortRangeSAM": "sam", "mortarTeam": "mortar", "towedHowitzer": "shell_arc", "attackJet": "missile", "lightFighter": "missile", "missileBoat": "missile"}.get(unit_key, "")
 	if own != "":
 		return own
 	return preload("res://scripts/war_tools.gd").WEAPON.get(unit_key, w.WEAPONS.get(unit_key, ""))

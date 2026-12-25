@@ -9,14 +9,20 @@
 #   -Quick     skips the long ones (the 12-minute match and the AI war)
 #   -Shard N -Shards M  runs only every M-th test starting at N (0-based), so M
 #              machines can split the list (the GitHub Actions workflow does this)
+#   -Only     comma-separated script names without .gd, e.g. save-integrity-check,grass-profile
 #   -Godot     path to the Godot console executable (default: .local-tools)
-param([switch]$Exported, [switch]$Quick, [switch]$WindowedChecks, [string]$TrafficSave, [int]$Shard = 0, [int]$Shards = 1, [string]$Godot = '')
+param([switch]$Exported, [switch]$Quick, [switch]$WindowedChecks, [string]$TrafficSave, [int]$Shard = 0, [int]$Shards = 1, [string]$Godot = '', [string]$Only = '')
 $ErrorActionPreference = 'Continue'
 $repo = Split-Path -Parent $PSScriptRoot
 $godot = if ($Godot) { $Godot } else { Join-Path $repo '.local-tools\godot\Godot_v4.7.2-stable_win64_console.exe' }
 $exe = Join-Path $repo 'dist\DOMINION.exe'
 
 $tests = @(
+    @('grass layout and terrain normals', @('--script', 'res://tools/grass-profile.gd'), 'GRASS_PROFILE PASS', 180),
+    @('climate fields across all maps', @('--script', 'res://tools/audit-landscape.gd'), 'LANDSCAPE PASS', 900),
+    @('weather, lighting, wildlife and photography', @('--script', 'res://tools/audit-nature.gd'), 'AUDIT_NATURE PASS', 300),
+    @('audio asset and channel coverage', @('--script', 'res://tools/audit-audio.gd'), 'AUDIT_AUDIO PASS', 300),
+    @('secondary orders across the unit roster', @('--script', 'res://tools/audit-unit-secondary.gd'), 'AUDIT_UNIT-SECONDARY PASS', 900),
     @('building cards: refinery, mountain mine, reactor, railway storage, bank ceiling, embassies, hospitals', @('--script', 'res://tools/building-cards-check.gd'), 'BUILDING_CARDS PASS', 180),
     @('queued orders, supply links, trade and national powers', @('--script', 'res://tools/gameplay-regressions-check.gd'), 'GAMEPLAY_REGRESSIONS PASS', 240),
     @('road and rail traffic: the Settings switch, Defaults and the world flag', @('--script', 'res://tools/road-traffic-setting-check.gd'), 'ROAD_TRAFFIC_SETTING PASS', 120),
@@ -84,6 +90,7 @@ $tests = @(
     @('artificial intelligence: compute, data centres, AI levels, autonomy doctrine and incidents, seekers, fusion cell, AI cyber, rivals, saves', @('--script', 'res://tools/ai-check.gd'), 'AI_CHECK PASS', 600),
     @('artificial intelligence 2: AI economy and retraining, chip controls, smuggling and the shortage, AI analysis, influence, model theft, loyal wingmen, battle management, treaties', @('--script', 'res://tools/ai2-check.gd'), 'AI2_CHECK PASS', 600),
     @('artificial intelligence 3: automated early warning and false alarms, the AGI project, safety, runaway AI, the race, sabotage, the victory', @('--script', 'res://tools/ai3-check.gd'), 'AI3_CHECK PASS', 600),
+    @('nuclear weapons in use: launch count, air and ground bursts, the travelling front, lost stores, convoys, warnings, saves', @('--script', 'res://tools/nuclear-ops-check.gd'), 'NUCLEAR_OPS PASS', 300),
     @('strategic logistics: flight range, rebase, production, local payloads, port loading, save migration', @('--script', 'res://tools/strategic-logistics-check.gd'), 'STRATEGIC_LOGISTICS PASS', 240),
     @('operational war costs: fuel, ammunition, interceptors, air sorties and saves', @('--script', 'res://tools/war-costs-check.gd'), 'WAR_COSTS PASS', 240),
     @('thirteen additional leader portraits: unique PNGs and face crops', @('--script', 'res://tools/additional-portraits-check.gd'), 'Additional portraits: 158 checks, 0 failures', 120),
@@ -96,6 +103,7 @@ $tests = @(
     @('local masking, wildlife, distance and voice limits', @('--script', 'res://tools/sound-priority-check.gd'), 'AUDIT_MASKING PASS', 300),
     @('how things move: turn rates and bank of aircraft, helicopter momentum, bounded climb, the fall of a shot-down craft, a ship''s mass and helm, tracked pivot against wheeled arc, missile speed', @('--script', 'res://tools/physics-check.gd'), 'PHYSICS_CHECK PASS', 900),
     @('firepower template: every weapon and missile has a munition profile, sound profiles, smooth fall-off, fragments, shove by warhead, air bursts and roads, custom bursts', @('--script', 'res://tools/firepower-check.gd'), 'FIREPOWER_CHECK PASS', 600),
+    @('gunfire: every armed unit fires a gun or a flight of its own with a sound that exists, every flight starts at its muzzle and ends on its mark, a burst does the damage of one shot, even trails, flares, clean-up', @('--script', 'res://tools/gunfire-check.gd'), 'GUNFIRE PASS', 600),
     @('explosion looks: every look built from known layers and films, every munition and warhead names one and plays it, craters, air and sea, spall direction, delays, clean-up, Low', @('--script', 'res://tools/explosion-check.gd'), 'EXPLOSION_CHECK PASS', 600),
     @('battle dynamics', @('--', '--battle-test'), 'BATTLE_TEST PASS', 300),
     @('armoured column driving', @('--', '--convoy-test'), 'CONVOY_TEST PASS', 240),
@@ -158,6 +166,7 @@ $tests = @(
     @('settings are saved and restored', @('--script', 'res://tools/settings-check.gd'), 'SETTINGS_TEST PASS', 180),
     @('edge, coastal and hemmed-in sites get built; shipyard counts for research', @('--script', 'res://tools/edge-build-check.gd'), 'EDGE_BUILD PASS', 400),
     @('town streets: joined between blocks, furnished, kept by units, nothing rolled on the war''s dice', @('--script', 'res://tools/town-streets-check.gd'), 'TOWN_STREETS PASS', 400),
+    @('town in war: houses fall, rise and are mended one by one, blocks change hands', @('--script', 'res://tools/town-war-check.gd'), 'TOWN_WAR PASS', 400),
     @('towns: land from residents, city accounts, roads between town halls, overland trade', @('--script', 'res://tools/towns-check.gd'), 'TOWNS_TEST PASS', 400),
     @('borders, passage and operational zones', @('--', '--border-test'), 'BORDER_TEST PASS', 400),
     @('clearing trees and resources for a building', @('--', '--site-test'), 'SITE_TEST PASS', 200),
@@ -219,6 +228,15 @@ foreach ($script in $additional) {
     $tests += ,@($script.BaseName, $arguments, $null, $limit)
 }
 
+if ($Only) {
+    if ($Exported) { throw '-Only requires source scripts' }
+    $tests = @(foreach ($scriptName in ($Only -split ',')) {
+        $resource = "res://tools/$($scriptName.Trim()).gd"
+        $matchesForScript = @($tests | Where-Object { $_[1] -contains $resource })
+        if (-not $matchesForScript.Count) { throw "No enabled test for $resource" }
+        foreach ($entry in $matchesForScript) { ,$entry }
+    })
+}
 if ($Shards -gt 1) { $tests = @(for ($i = $Shard; $i -lt $tests.Count; $i += $Shards) { ,$tests[$i] }) }
 $results = @()
 $runId = [guid]::NewGuid().ToString('N')
@@ -229,11 +247,14 @@ foreach ($t in $tests) {
     if ($Exported -and ($testArgs[0] -like 'res://*' -or $testArgs[0] -eq '--script')) { continue }  # alternate scenes and tools are not part of the release
     if ($Exported) { $runner = $exe; $argsList = @('--headless') }
     else { $runner = $godot; $argsList = @('--headless', '--path', ('"{0}"' -f (Join-Path $PSScriptRoot 'godot'))) }
-    if ($WindowedChecks -and $name -in $graphics) { $argsList = @($argsList | Where-Object { $_ -ne '--headless' }) }
+    if ($WindowedChecks -and ($name -in $graphics -or $testArgs -contains 'res://tools/performance-check.gd')) { $argsList = @($argsList | Where-Object { $_ -ne '--headless' }) }
     $argsList += $testArgs
-    $out = Join-Path $env:TEMP "dominion-test-$runId.log"
+    $out = Join-Path $testProfile "test-$($results.Count).log"
     $start = Get-Date
     $previousAppData = $env:APPDATA
+    if (-not $Exported) {
+        $argsList = @('--log-file', ('"{0}"' -f "$out.engine")) + $argsList
+    }
     try {
         $env:APPDATA = $testProfile
         $p = Start-Process -FilePath $runner -ArgumentList $argsList -RedirectStandardOutput $out -RedirectStandardError "$out.err" -PassThru -NoNewWindow -ErrorAction Stop
@@ -244,10 +265,10 @@ foreach ($t in $tests) {
     if (-not $p.WaitForExit($limit * 1000)) { $p.Kill(); $status = 'TIMEOUT' }
     else {
         $log = (Get-Content $out -Raw) + (Get-Content "$out.err" -Raw)
-        $errors = ([regex]::Matches($log, 'SCRIPT ERROR')).Count
+        $errors = ([regex]::Matches($log, 'SCRIPT ERROR|SHADER ERROR|Too many instances using shader instance variables|global_shader_uniforms\.instance_buffer_pos')).Count
         $completed = ($log -match '(?m)\b0 (failed|failures)\s*$') -or $(if ($pass) { $log -match [regex]::Escape($pass) } else { $log -match '\bPASS\b' })
         if ($p.ExitCode -ne 0 -or $log -cmatch '\bFAIL\b' -or -not $completed) { $status = 'FAIL' }
-        elseif ($errors -gt 0) { $status = "FAIL ($errors script errors)" }
+        elseif ($errors -gt 0) { $status = "FAIL ($errors script or shader errors)" }
         else { $status = 'PASS' }
     }
     $seconds = [int]((Get-Date) - $start).TotalSeconds
@@ -257,9 +278,13 @@ foreach ($t in $tests) {
         if (Test-Path "$out.err") { Get-Content "$out.err" -Tail 60 }
         '::endgroup::'
     }
-    $results += [pscustomobject]@{ Test = $name; Result = $status; Seconds = $seconds }
+    if ($status -ne 'PASS') { "Logs: $out and $out.err" }
+    $results += [pscustomobject]@{ Test = $name; Result = $status; Seconds = $seconds; Log = $out; Errors = "$out.err" }
     '{0,-40} {1,-22} {2,4}s' -f $name, $status, $seconds
 }
+$summaryPath = Join-Path $testProfile 'summary.json'
+ConvertTo-Json -InputObject $results -Depth 3 | Set-Content -LiteralPath $summaryPath -Encoding utf8
+"Test report: $summaryPath"
 $failed = @($results | Where-Object { $_.Result -ne 'PASS' })
 ''
 if ($failed.Count -eq 0) { "ALL $($results.Count) TEST SUITES PASSED" } else { "$($failed.Count) OF $($results.Count) FAILED: $(($failed | ForEach-Object Test) -join ', ')" }
