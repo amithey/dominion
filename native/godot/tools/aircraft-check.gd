@@ -134,10 +134,12 @@ func combat() -> void:
 	var tank: Dictionary = w.spawn_unit("tank", w.land_point(over + Vector3(40, 0, 60), 60.0), 1)
 	check(A.choose(w, u, foe) == "air" and A.choose(w, u, tank) == "ground", "missiles for the aircraft, bombs for the tank")
 	var before: Dictionary = A.stores(u).duplicate()
-	foe.hp = 1.0
+	foe.hp = 1.0; foe.dmg = 0.0
 	w.order_attack([u], foe)
-	var t := step(40.0, func(): return foe.dead)
-	check(foe.dead and int(A.stores(u).air) < int(before.air) and int(A.stores(u).ground) == int(before.ground), "it shoots the aircraft down with an air-to-air pass only (%.0f s)" % t)
+	var t := step(120.0, func():        # (a missile hits a turning fighter about one time in three)
+		A.stores(u).air = maxi(int(A.stores(u).air), 1)
+		return foe.dead)
+	check(foe.dead and int(A.stores(u).air) < int(before.air) and int(A.stores(u).ground) == int(before.ground), "it shoots the aircraft down with air-to-air missiles only (%.0f s, %d to %d)" % [t, int(before.air), int(A.stores(u).air)])
 	gone(u)
 	var hog := made("attackJet", 0, over)
 	var gun0: int = int(A.stores(hog).gun)

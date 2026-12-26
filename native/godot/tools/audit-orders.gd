@@ -135,6 +135,9 @@ func run() -> void:
 		var gap0: float = gap(u, enemy)
 		w.order_attack([u], enemy)
 		step(25.0 if not key in ["carrier"] else 14.0)
+		for more in range(3):   # a missile at an aircraft misses now and then (missile_data.connects): give it more shots
+			if best != "air" or enemy.dead or enemy.hp < hp0 - 0.5 or u.dead: break
+			step(15.0)
 		var hurt: bool = enemy.dead or enemy.hp < hp0 - 0.5 or (key == "carrier" and w.units.any(func(x): return not x.dead and is_same(x.get("carrier"), u)))
 		var spent: bool = u.dead and (key in ["suicideSquad", "harop", "loiterer", "seaDrone", "shahed", "coastalDrone", "fpvTeam", "shaheenDrone"] or def.get("desc", "").contains("One use") or def.get("desc", "").contains("one use"))
 		if hurt or spent:

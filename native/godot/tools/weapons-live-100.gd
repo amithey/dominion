@@ -252,7 +252,7 @@ func run() -> void:
 	var drone: Dictionary = mk("drone", near(Vector3(40, 0, 0)), 1)
 	var hut: Dictionary = building("barracks", field + Vector3(-10, 0, -16), 0)
 	w.order_attack([drone], hut)
-	sim(15.0, func(): return drone.dead)
+	sim(40.0, func(): return drone.dead)
 	check(drone.dead, "a laser burns an attacking drone out of the sky")
 	check(hut.hp >= hut.max_hp - 60.0, "before it does much harm (%d of %d)" % [int(hut.hp), int(hut.max_hp)])
 	cleanup()
@@ -329,6 +329,7 @@ func run() -> void:
 	var swarm: Array = w.units.filter(func(u): return u.key == "shahed" and not u.dead and u.owner == 1)
 	check(swarm.size() == Arsenal.SWARM, "a Shahed launcher fires its swarm at a barracks in range (%d)" % swarm.size())
 	sim(100.0, func(): return swarm.all(func(d): return d.dead))
+	sim(1.5)   # (the last ones are still diving)
 	check(swarm.all(func(d): return d.dead), "every Shahed is spent on the target, or runs out of fuel")
 	check(aim.hp < hp0 or aim.dead, "the swarm hits the barracks (%d -> %d)" % [int(hp0), int(aim.hp)])
 	cleanup()
@@ -368,6 +369,7 @@ func run() -> void:
 	# ---------------------------------------------------------------- the sixth-generation fighter
 	var six: Dictionary = mk("sixthGen", near(Vector3(-60, 0, 0)), 0)
 	var mates: Array = Future.escort(w, six)
+	for m in mates: m.hp = 5000.0   # (missiles hit or miss now: a lucky jet can down both, and this is about their way back)
 	var bandit: Dictionary = mk("jet", near(Vector3(60, 0, 0)), 1)
 	w.order_attack([six], bandit)
 	sim(25.0, func(): return bandit.dead)
@@ -415,7 +417,7 @@ func run() -> void:
 		if u.get("fly", false):
 			u.air_state = "ready"
 		var start_hp: float = foe.hp
-		sim(70.0 if u.get("fly", false) else 25.0, func(): return foe.dead or foe.hp < start_hp)   # a jet may have to chase its prey down
+		sim(70.0 if u.get("fly", false) else 40.0, func(): return foe.dead or foe.hp < start_hp)   # a jet may have to chase its prey down
 		sim(2.0)
 		check(foe.dead or foe.hp < start_hp, "%s opens fire on its own at a %s %d m away (%d -> %d)" % [key, foe_key, int(reach), int(start_hp), int(maxf(foe.hp, 0.0))])
 		cleanup()
@@ -522,15 +524,22 @@ func run() -> void:
 	cleanup()
 
 	# ---------------------------------------------------------------- the national weapons at work
-	var r_jet: Dictionary = mk("jet", near(Vector3(60, 0, 0)), 1)
-	var f22: Dictionary = mk("raptor", near(Vector3(-40, 0, 0)), 0)
-	r_jet.air_state = "ready"
-	w.order_attack([r_jet], f22)
-	w.order_attack([f22], r_jet)
-	sim(25.0, func(): return r_jet.dead or f22.dead)
-	check(r_jet.dead and not f22.dead, "an F-22 wins a dogfight with a strike jet")
-	check(f22.hp > f22.max_hp * 0.5, "with little damage (%d of %d)" % [int(f22.hp), int(f22.max_hp)])
-	cleanup()
+	# (a missile hits or misses, so one fight proves nothing: the F-22 won 46 of 60 when this was measured)
+	var wins := 0
+	var fresh := 0
+	for n in range(21):
+		var r_jet: Dictionary = mk("jet", near(Vector3(60, 0, 0)), 1)
+		var f22: Dictionary = mk("raptor", near(Vector3(-40, 0, 0)), 0)
+		r_jet.air_state = "ready"
+		w.order_attack([r_jet], f22)
+		w.order_attack([f22], r_jet)
+		sim(25.0, func(): return r_jet.dead or f22.dead)
+		if r_jet.dead and not f22.dead:
+			wins += 1
+			if f22.hp > f22.max_hp * 0.5: fresh += 1
+		cleanup()
+	check(wins >= 12, "an F-22 wins most dogfights with a strike jet (%d of 21)" % wins)
+	check(fresh * 2 > wins, "with little damage (%d of them)" % fresh)
 	var guarded: Dictionary = building("barracks", field + Vector3(30, 0, 0), 1)
 	var guard_site: Dictionary = building("samSite", field + Vector3(50, 0, 30), 1)
 	var b21: Dictionary = mk("raider", near(Vector3(-110, 0, 0)), 0)

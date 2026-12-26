@@ -170,6 +170,10 @@ func forecast(key: String, at: Vector3) -> String:
 	if from != null and not from.get("fly", false):
 		var def: Dictionary = ms.def_of(key)
 		var far := Vector2(from.node.position.x - at.x, from.node.position.z - at.z).length()
+		var km: float = ms.Data.missile_km(w, 0, key)
+		if not ms.in_reach(key, from, at):
+			return "OUT OF RANGE: the target is %s away and it reaches %s. Bring a launcher closer, use a ship or an aircraft, or a missile that flies farther." % [ms.Data.Scale.text(ms.Data.Scale.km(far)), ms.Data.Scale.text(km)]
+		out.append("%s of %s" % [ms.Data.Scale.text(ms.Data.Scale.km(far)), "any distance" if km >= ms.Data.INTERCONTINENTAL else ms.Data.Scale.text(km)])
 		var time: float = clampf(far / float(def.speed) * 1.25, 4.5, 12.0) if def.get("arc", false) else far / float(def.speed) + 1.0
 		out.append("lands in %d s" % roundi(time + ops.count_for(key, from, false)))
 	var stop := stopped(key, at)
@@ -180,11 +184,13 @@ func forecast(key: String, at: Vector3) -> String:
 ## The chance that the air defences you can see round `at` stop missile `key`.
 func stopped(key: String, at: Vector3) -> float:
 	var through := 1.0
+	var Data: GDScript = w.missiles.Data
+	var m := {"type": key, "owner": 0, "path": Data.path_of(w, 0, key)}
 	for d in Modern.defenders(w):
 		if not w.hostile(int(d.owner), 0) or (w.fog != null and w.fog.enabled and not w.fog.shows_now(d.ent)):
 			continue
-		if Vector2(d.node.position.x - at.x, d.node.position.z - at.z).length() <= Modern._reach(w, d):
-			through *= 1.0 - Modern.intercept_chance(w, d.kind, {"type": key, "owner": 0}, int(d.owner))
+		if Vector2(d.node.position.x - at.x, d.node.position.z - at.z).length() <= Data.defence_reach(w, int(d.owner), d.kind, Modern.class_of(m)):
+			through *= 1.0 - Modern.intercept_chance(w, d.kind, m, int(d.owner))
 	return 1.0 - through
 
 # ---------------------------------------------------------------- on the ground
@@ -220,7 +226,26 @@ func _draw_marks() -> void:
 	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	for s in spots:
 		_spot(s[0], s[1], s[2], s[3])
+	if w.missile_aim != "" and _point != null:
+		_reaches(w.missile_aim, _point)
 	_mesh.surface_end()
+
+## How far the armed missile reaches from each launcher that has it ready, and the way from the nearest one to the target.
+func _reaches(key: String, at: Vector3) -> void:
+	var ms: Node = w.missiles
+	var from: Array = ([w.missile_source] if w.missile_source != null else ms.ready_platforms(key)).filter(func(p): return not p.get("fly", false))
+	if from.is_empty():
+		return
+	from.sort_custom(func(a, b): return a.node.position.distance_squared_to(at) < b.node.position.distance_squared_to(at))
+	var reach: float = ms.Data.reach(w, 0, key)
+	var thick := clampf(w.cam_dist * 0.005, 0.35, 2.4)
+	var tint := Color(0.4, 0.85, 1.0, 0.8) if ms.in_reach(key, from[0], at) else Color(1.0, 0.32, 0.25, 0.9)
+	if is_finite(reach):
+		for p in from.slice(0, 4):
+			_ring(p.node.position, reach, thick, Color(tint, 0.75 if is_same(p, from[0]) else 0.3))
+	var far: float = from[0].node.position.distance_to(at)
+	for k in range(int(far / 9.0)):
+		_bar(from[0].node.position.lerp(at, k * 9.0 / far), from[0].node.position.lerp(at, (k * 9.0 + 5.0) / far), thick, Color(tint, 0.6))
 
 func _spot(at: Vector3, key: String, how: String, strength: float) -> void:
 	var ops = w.wmd.ops

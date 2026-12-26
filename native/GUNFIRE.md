@@ -11,7 +11,7 @@ the muzzle, the round on its way, and what it does to the thing it strikes in th
 | `scripts/gunfire.gd` (`effects.shots`) | What is seen: muzzle flashes, volleys, strikes on earth, water, armour, walls and men, ricochets, backblast, trails, foam, decoy flares |
 | `scripts/shot_fields.gd` (`effects.shots.air`) | Two MultiMeshes that hold every streak (1,536) and every puff (3,072). The shaders move them, so the processor touches a round once, when it is fired |
 | `shaders/fx_streak`, `fx_puff`, `fx_plume` | Tracers and sparks, smoke and dust, the flame of a motor |
-| `scripts/missiles.gd` (`MOTORS`, from `_lift_off` down) | The same for the conventional missiles of the silo. Nuclear and special ones have their own look |
+| `scripts/missiles.gd`, `scripts/missile_paths.gd` | The same for the missiles of the silo: see `MISSILES-2026-12-26.md`. Nuclear ones have their own look |
 
 ## How it behaves
 

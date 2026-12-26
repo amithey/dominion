@@ -66,7 +66,9 @@ static func pick_target(w: Node, unit: Dictionary, radius: float, engaged_with :
 	var best_score := INF
 	var ignore: Dictionary = unit.get("ignore", {})
 	var at: Vector3 = unit.node.position
-	var r2 := radius * radius
+	# Another aircraft is seen and shot at from as far as the air-to-air missiles reach (missile_data.gd).
+	var far := maxf(radius, float(unit.get("air_range", 0.0)))
+	var r2 := far * far
 	var lists: Array = []
 	if w.perf_opts and not (unit.get("fly", false) or unit.get("naval", false)):
 		var span := ceili(radius / w.GRID)
@@ -107,7 +109,10 @@ static func pick_target(w: Node, unit: Dictionary, radius: float, engaged_with :
 			if not ignore.is_empty() and float(ignore.get(other.node.get_instance_id(), -1.0)) > w.game_time:
 				continue
 			var d := sqrt(d2)
-			if d > unit.range and not reachable(unit, other):
+			if d > radius and not w.airborne(other):
+				continue
+			var reach: float = w.reach_of(unit, other)
+			if d > reach and not reachable(unit, other):
 				continue
 			# Fog of war: the player's units fire on what their side sees, or what
 			# is within their own sight (fog_of_war.gd).
@@ -121,10 +126,10 @@ static func pick_target(w: Node, unit: Dictionary, radius: float, engaged_with :
 			var eff: float = w.effectiveness(unit, other)
 			if eff <= 0.01:
 				continue
-			if (other.get("fly", false) or other.get("naval", false)) and _Modern.hidden(w, other, d, radius, own):
+			if (other.get("fly", false) or other.get("naval", false)) and _Modern.hidden(w, other, d, far, own):
 				continue  # a stealth aircraft or submarine is seen only close in
-			var score: float = d / maxf(unit.range, 1.0) - eff * 0.5 - (1.0 - other.hp / maxf(other.max_hp, 1.0)) * 0.4
-			if d <= unit.range:
+			var score: float = d / maxf(reach, 1.0) - eff * 0.5 - (1.0 - other.hp / maxf(other.max_hp, 1.0)) * 0.4
+			if d <= reach:
 				score -= 1.0
 			if int(other.get("escorted", 0)) > 0:
 				score += 1.5   # its loyal wingmen draw the fire (future_weapons.command)
@@ -191,12 +196,13 @@ static func keep_target(w: Node, unit: Dictionary, delta: float) -> bool:
 		drop(unit)
 		return false
 	var gap: float = w.gap_to(unit, enemy)
-	if gap > unit.range and not reachable(unit, enemy):
+	var reach: float = w.reach_of(unit, enemy)
+	if gap > reach and not reachable(unit, enemy):
 		drop(unit)
 		return false
 	# A jet pulls out 80 to 120 m to turn for a new pass (world.move_craft): it
 	# keeps its target through the turn instead of forgetting it half way.
-	var leash: float = maxf(unit.aggro, unit.range) * 1.6 + (maxf(100.0, float(unit.speed) * 5.5) if unit.key in w.FIXED_WING else 0.0)
+	var leash: float = maxf(unit.aggro, reach) * 1.6 + (maxf(100.0, float(unit.speed) * 5.5) if unit.key in w.FIXED_WING else 0.0)
 	if unit.key == "carrier":
 		leash = maxf(leash, _WarTools.strike_reach(w, unit) * 1.2)   # its aircraft reach far
 	if not unit.get("forced", false) and gap > leash:
@@ -204,7 +210,7 @@ static func keep_target(w: Node, unit: Dictionary, delta: float) -> bool:
 		return false
 	# A chase that does not close the distance is given up for a while.
 	# Aircraft are exempt: they fly through, turn and come back by design.
-	if gap > unit.range and not unit.get("fly", false) and not (unit.key == "carrier" and gap <= _WarTools.strike_reach(w, unit)):   # (a carrier stands off on purpose)
+	if gap > reach and not unit.get("fly", false) and not (unit.key == "carrier" and gap <= _WarTools.strike_reach(w, unit)):   # (a carrier stands off on purpose)
 		if not is_same(unit.get("chase_of"), enemy) or gap < float(unit.get("chase_best", INF)) - 1.5:
 			unit.chase_of = enemy
 			unit.chase_best = gap
@@ -220,7 +226,7 @@ static func keep_target(w: Node, unit: Dictionary, delta: float) -> bool:
 	if unit.retarget <= 0.0 and not unit.get("forced", false):
 		unit.retarget = RETARGET
 		var better = pick_target(w, unit, maxf(unit.aggro, unit.range))
-		if better != null and not is_same(better, enemy) and w.gap_to(unit, better) <= unit.range and (gap > unit.range or better.hp < enemy.hp * 0.5):
+		if better != null and not is_same(better, enemy) and w.gap_to(unit, better) <= w.reach_of(unit, better) and (gap > reach or better.hp < enemy.hp * 0.5):
 			unit.enemy = better
 	return true
 

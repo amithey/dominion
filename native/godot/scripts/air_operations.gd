@@ -597,7 +597,7 @@ static func _burn(world: Node, u: Dictionary, delta: float) -> bool:
 	u.fuel_position = position
 	if framed(u):
 		burn *= 1.0 + 3.0 * float(u.get("burner", 0.0)) * (0.3 if u.air_state == "takeoff" else 1.0)   # a lit afterburner drinks four times as much
-		travel *= _going(u)
+		travel *= _going(world, u)
 	u.sortie_left = maxf(0.0, float(u.sortie_left) - delta * burn - travel * travel_burn(u))
 	if u.sortie_left > 0.0:
 		return false
@@ -619,13 +619,13 @@ static func _burn(world: Node, u: Dictionary, delta: float) -> bool:
 
 ## How much of the ground it covers counts as going somewhere: all of it on a leg, a third in a fight (its circling is not
 ## distance), none on a holding pattern, where only the time counts.
-static func _going(u: Dictionary) -> float:
+static func _going(world: Node, u: Dictionary) -> float:
 	if u.air_state == "refuel" and u.get("tanker") != null and is_instance_valid(u.tanker.get("node")):
 		return clampf((distance(u.node.position, u.tanker.node.position) - 60.0) / 60.0, 0.0, 1.0)   # in the tanker's circle only the time counts
 	if u.air_state != "ready":
 		return 1.0
 	if u.get("enemy") != null and not u.enemy.dead and is_instance_valid(u.enemy.get("node")):
-		return 0.3 if distance(u.node.position, u.enemy.node.position) < float(u.range) * 1.5 + 35.0 else 1.0
+		return 0.3 if distance(u.node.position, u.enemy.node.position) < world.reach_of(u, u.enemy) * 1.5 + 35.0 else 1.0
 	if u.has("patrol") and bool(u.patrol.on_station):
 		return 0.0
 	return 1.0 if u.get("target") != null else 0.0
@@ -695,6 +695,8 @@ static func _ready_orders(world: Node, u: Dictionary, delta: float, check_due: b
 	if check_due and not bingo_hit and not base_lost:
 		var point: Vector3 = target.node.position if target != null and not target.dead else u.get("target", null) if u.get("target") != null else u.node.position
 		var release := attack_release_range(u) if target != null else 0.0
+		if target != null and u.has("air_range") and is_same(u.get("enemy"), target) and world.airborne(target):
+			release = world.reach_of(u, target) * 0.75   # (its air-to-air missiles go farther than what it drops on the ground)
 		if u.has("payload_order"):
 			release = world.missiles.release_range(u.payload_order.key, u)
 		var plan := mission(world, u, point, 4.0, release)

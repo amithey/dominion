@@ -277,6 +277,7 @@ func run() -> void:
 	check(w.diplomacy.rel(0, 2) <= rels[0] - 29.0 and w.diplomacy.rel(0, 3) <= rels[1] - 29.0, "a nuclear strike costs 30 relations with every nation")
 	# Launching.
 	var shots0: int = ms.stored()
+	w.map.nations[0].missile_km = {"tactical": 20000.0}   # (its real range: missiles-real-check.gd)
 	var said: String = ms.launch("tactical", hq(1).root.position)
 	check(ms.stored() == shots0 - 1 and not ms.flying.is_empty(), "a stored missile launches from the silo (%s)" % said)
 	var flight: Dictionary = ms.flying[-1]
@@ -553,6 +554,7 @@ func run() -> void:
 		var boomer: Dictionary = w.spawn_unit("nuclearSub", sea2, 0)
 		check(w.missiles.launch_ships(0).has(boomer), "a nuclear submarine counts as a launcher")
 		w.missiles.stock["cruise"] = 1
+		w.map.nations[0].missile_km = {"cruise": 20000.0}   # (its real range: missiles-real-check.gd)
 		var fired: String = w.missiles.launch("cruise", hq(1).root.position, boomer)
 		check(not w.missiles.flying.is_empty() and w.missiles.flying[-1].from.distance_to(boomer.node.position) < 5.0, "and fires from the sea (%s)" % fired)
 		for m in w.missiles.flying: m.node.queue_free()

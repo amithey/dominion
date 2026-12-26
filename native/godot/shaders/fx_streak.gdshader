@@ -65,7 +65,7 @@ void fragment() {
 		core = smoothstep(0.34, 0.08, r);
 		halo = pow(clamp(1.0 - r, 0.0, 1.0), 2.2);
 	} else {
-		float body = smoothstep(1.0, 0.86, UV.y) * smoothstep(0.0, 0.04, UV.y);
+		float body = smoothstep(1.0, 0.86, UV.y) * smoothstep(0.0, 0.04, UV.y - 0.05 * x * x);   // (a rounded head)
 		float behind = pow(1.0 - UV.y, 0.8);      // brightest at its head
 		core = smoothstep(0.5, 0.05, abs(x)) * body * behind;
 		halo = pow(clamp(1.0 - abs(x), 0.0, 1.0), 2.0) * body * behind;

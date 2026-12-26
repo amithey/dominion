@@ -122,7 +122,7 @@ static func throttle(w: Node, unit: Dictionary, goal_gap: float, holding: bool, 
 static func threaten(unit: Dictionary, from: Vector3, seconds := EVADE_SECONDS) -> void:
 	if not unit.get("fly", false) or not unit.has("load") or unit.get("air_state") not in ["ready", "returning"]:
 		return
-	unit.evading = 1.0
+	unit.evading = maxf(float(unit.get("evading", 0.0)), 0.3)   # (the first missile finds it before the turn has built up)
 	unit.evade_left = seconds
 	var way: Vector3 = unit.node.position - from
 	var across := atan2(way.x, way.z) + PI * 0.5
@@ -135,7 +135,7 @@ static func evade(unit: Dictionary, want: float, delta: float) -> float:
 	if float(unit.get("evade_left", 0.0)) <= 0.0:
 		return want
 	unit.evade_left = float(unit.evade_left) - delta
-	unit.evading = clampf(float(unit.evade_left) / 0.6, 0.0, 1.0)
+	unit.evading = minf(move_toward(float(unit.get("evading", 0.0)), 1.0, delta * 0.8), clampf(float(unit.evade_left) / 0.6, 0.0, 1.0))
 	return float(unit.evade_heading)
 
 ## The point an aeroplane holding over `centre` steers for: a little ahead of it on its own circle, so that it flies round at the

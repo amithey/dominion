@@ -204,6 +204,7 @@ func run() -> void:
 		enemy_silo.queue_prog = 0.999
 		world.update_training(10.0)
 		check(ms.local_count(enemy_silo, "tactical") == 1, "rival's completed order goes into its own local stock")
+		world.map.nations[1].missile_km = {"tactical": 20000.0}   # (its real range: missiles-real-check.gd)
 		var rival: Dictionary = ms.launch_from("tactical", home, 1, enemy_silo)
 		check(not rival.has("error") and ms.local_count(enemy_silo, "tactical") == 0, "rival launch consumes its own inventory")
 	else:

@@ -177,7 +177,19 @@ static func update(w: Node, delta: float) -> void:
 				command(w, u)
 
 ## Fries every hostile drone within reach of `hpm`. Returns how many.
+## With more of a swarm close behind, it holds its pulse until they are all within reach, or the first is nearly on it.
 static func pulse(w: Node, hpm: Dictionary) -> int:
+	var inside := 0
+	var coming := 0
+	var nearest := INF
+	for other in w.units:
+		if other.dead or not other.key in HPM_KILLS or not w.hostile(hpm.owner, other.owner): continue
+		var gap := Vector2(other.node.position.x - hpm.node.position.x, other.node.position.z - hpm.node.position.z).length()
+		nearest = minf(nearest, gap)
+		if gap < HPM_RADIUS: inside += 1
+		elif gap < HPM_RADIUS * 1.6 and not hpm.moving: coming += 1
+	if inside == 0 or (coming > 0 and nearest > HPM_RADIUS * 0.5):
+		return 0
 	var fried := 0
 	var paid := false
 	for other in w.units:
