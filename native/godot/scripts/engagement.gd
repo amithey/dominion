@@ -72,6 +72,7 @@ func begin(id: int, mode: String) -> void:
 	open(id)
 	incidents[str(id)] = int(incidents.get(str(id),0))+1
 	world.diplomacy.change(0,id,-18.0)
+	if world.get("disputes") != null: world.disputes.note(0,id,"strike")
 	for grid in [world.diplomacy.alliance,world.diplomacy.pact,world.diplomacy.nap]:
 		world.diplomacy.set_flag(grid,0,id,false)
 	world.hud.notice("Limited operation against %s. Relations -18; their forces may defend themselves." % world.diplomacy.name_of(id))
@@ -135,6 +136,7 @@ func raid(id: int) -> void:
 	open(id)
 	incidents[str(id)] = int(incidents.get(str(id),0))+1
 	d.change(0,id,-12.0)
+	if world.get("disputes") != null: world.disputes.note(id,0,"strike")
 	for grid in [d.alliance,d.pact,d.nap]:
 		d.set_flag(grid,0,id,false)
 	punish(id)

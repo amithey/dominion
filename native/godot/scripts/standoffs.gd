@@ -274,6 +274,7 @@ func answer(how: String) -> void:
 				trust(0, 6.0, "you stood your ground")
 				w.hud.notice("%s backs down. The world saw it." % w.diplomacy.name_of(from))
 				if w.get("politics") != null: w.politics.please("nationalists", 10.0)
+				if w.get("disputes") != null: w.disputes.settle(from, 0)
 				crisis = {}
 
 func _refused() -> void:
@@ -296,6 +297,7 @@ func go_to_war() -> void:
 
 func back_down() -> void:
 	if crisis.is_empty(): return
+	if w.get("disputes") != null: w.disputes.settle(0, int(crisis.to))
 	crisis = {}
 	trust(0, -12.0, "you made a threat and did not mean it")
 	if w.get("politics") != null:
@@ -322,6 +324,7 @@ func _settle(how: String) -> void:
 	else:
 		for k in demands: _grant(k, from, to)
 	trust(from, 5.0 if how == "yield" else 1.0, "your demands were met" if from == 0 and how == "yield" else "")
+	if w.get("disputes") != null: w.disputes.settle(from, to)
 	w.diplomacy.change(from, to, -8.0)
 	if w.get("politics") != null:
 		w.politics.please("nationalists", 12.0 if how == "yield" else 3.0, from)
@@ -404,7 +407,7 @@ func _war(a: int, b: int) -> Dictionary:
 func war_declared(a: int, b: int, reason: String) -> void:
 	_war(a, b)
 	if not enabled() or (w.modes != null and w.modes.active()): return
-	var ok: bool = float(just.get("%d:%d" % [a, b], -1.0)) > w.game_time or reason.contains("ally") or reason.contains("coalition") or w.diplomacy.rel(a, b) < -75.0 \
+	var ok: bool = float(just.get("%d:%d" % [a, b], -1.0)) > w.game_time or reason.contains("ally") or reason.contains("coalition") or (w.disputes.cause(a, b) != "" if w.get("disputes") != null else w.diplomacy.rel(a, b) < -75.0) \
 		or grudges.get(a, {}).get("against", -1) == b or red_lines.any(func(r): return int(r.by) == a and int(r.on) == b and r.get("crossed", false))
 	if not ok:
 		trust(a, -14.0, "war without warning on %s" % w.diplomacy.name_of(b) if a == 0 else "")
@@ -645,6 +648,7 @@ func _rival_demand() -> void:
 	var d: Node = w.diplomacy
 	for id in range(1, d.n):
 		if d.at_war(0, id) and randf() < 0.5 and rival_terms(id): return
+	if w.get("disputes") != null: return   # demands come out of a quarrel (disputes.gd)
 	var able: Array = range(1, d.n).filter(func(i): return not d.defeated(i) and not d.at_war(0, i) and not d.allied(0, i) and not d.nap[0][i] and d.rel(0, i) < -10.0 and not deters(i, 0) and (w.support == null or w.support.value(i) > 40.0))
 	if able.is_empty(): return
 	var id: int = able[randi() % able.size()]

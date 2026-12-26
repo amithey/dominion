@@ -151,6 +151,20 @@ func _nation_card(id: int) -> void:
 	var score: float = d.rel(0, id)
 	var colour := Color("c0564a").lerp(Color("8a9396"), clampf((score + 100.0) / 100.0, 0.0, 1.0)) if score < 0.0 else Color("8a9396").lerp(Color("5fae63"), clampf(score / 100.0, 0.0, 1.0))
 	hud._meter(info, score + 100.0, 200.0, colour, "%+d  ·  %s" % [int(score), hud._relation_word(score)])
+	if hud.world.disputes != null and hud.world.disputes.enabled():   # its policies, and what is between you
+		var Doctrine := preload("res://scripts/national_doctrine.gd")
+		for row in [[Doctrine.of(hud.world, id), "Abroad"], [Doctrine.home(hud.world, id), "At home"]]:
+			var policy: Label = hud._text("%s: %s. %s" % [row[1], row[0].name, row[0].words], 13, hud.UI.TEXT)
+			policy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			card.add_child(policy)
+		if not d.at_war(0, id):
+			var quarrel: Label = hud._text(hud.world.disputes.state_text(id), 13, hud.UI.BAD if hud.world.disputes.heat(0, id) >= hud.world.disputes.TENSE else hud.UI.MUTED)
+			quarrel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			card.add_child(quarrel)
+			if hud.world.disputes.heat(0, id) >= 1.0:
+				var settle: HBoxContainer = hud._row(card, 6)
+				hud._button(settle, "Settle it (%d%%)" % roundi(hud.world.disputes.talks_chance(id) * 100.0), hud.world.disputes.talks.bind(id), hud.world.disputes.talks_blocked(id) == "", "good").tooltip_text = "Talks: %d influence. %s" % [int(hud.world.disputes.TALK_COST), hud.world.disputes.talks_blocked(id)]
+				hud._button(settle, "Give way ($%d)" % int(hud.world.disputes.CONCESSION), hud.world.disputes.concede.bind(id), float(hud.world.economy.res.money) >= hud.world.disputes.CONCESSION)
 	# Whom they fight and whom they stand with, among the other nations.
 	var fights := PackedStringArray()
 	var friends := PackedStringArray()

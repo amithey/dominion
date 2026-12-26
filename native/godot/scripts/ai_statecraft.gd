@@ -3,7 +3,7 @@ extends RefCounted
 ## The tools are the player's own (standoffs.gd, national_policies.gd, projection.gd, towns.gd), at the player's prices, and
 ## each government thinks about them in turn, a clever one more often than a dull one. Called by ai.gd.
 ##
-##   Sanctions, export controls   on whoever it is at war with, and in peace on whoever it cannot stand (one government
+##   Sanctions, export controls   on whoever it is at war with, and in peace over a quarrel that has grown tense (one government
 ##                                at a time in peace, and one nation's export controls at a time in war)
 ##   Guarantees                   to a friend that is weaker than those who hate it, and honoured, or not, when the day comes
 ##   Red lines                    against a neighbour that makes war; crossed, they are answered with sanctions or with war
@@ -16,7 +16,6 @@ const Command := preload("res://scripts/ai_command.gd")
 const Policies := preload("res://scripts/national_policies.gd")
 const EVERY := 45.0
 const FIRST := 300.0           # nobody reaches for these in the opening minutes
-const HATED := -45.0
 const AT_ONCE := 2             # nations one government keeps under sanctions of its own
 const ARMS := 350.0
 
@@ -50,8 +49,8 @@ static func _foreign(w: Node, n: Dictionary) -> void:
 	if _guarantee(w, id, purse) or _line(w, id, purse): return
 	var worst := -1
 	for other in range(w.diplomacy.n):
-		if other == id or w.diplomacy.defeated(other) or w.diplomacy.rel(id, other) > HATED or w.diplomacy.nap[id][other] or w.diplomacy.pact[id][other] or _under(w, "sanction", other): continue
-		if worst < 0 or w.diplomacy.rel(id, other) < w.diplomacy.rel(id, worst): worst = other
+		if other == id or w.diplomacy.defeated(other) or w.disputes.heat(id, other) < w.disputes.TENSE or w.disputes.causes(id, other).is_empty() or w.diplomacy.nap[id][other] or w.diplomacy.pact[id][other] or _under(w, "sanction", other): continue
+		if worst < 0 or w.disputes.heat(id, other) > w.disputes.heat(id, worst): worst = other
 	if worst >= 0 and w.game_time * float(n.speed) > FIRST * 2.0 and purse >= s.TOOLS.sanction + 8.0 and Policies.list(w).filter(func(p): return p.policy == "sanction" and p.by == id).size() < AT_ONCE: s.sanction(worst, id)
 
 ## Whether anybody has done this to `on` already: rivals do not pile on, or a nation nobody likes could never rise.

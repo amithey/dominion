@@ -173,8 +173,10 @@ var politics: RefCounted = null   # home_politics.gd: blocs, ministers, laws, bu
 var standoffs: RefCounted = null  # standoffs.gd: crises, peace terms, influence, credibility
 var rings: RefCounted = null      # spy_rings.gd: sources, staged operations, evidence, double agents
 ## The systems of the theatre and world levels, in the order they are made, saved and restored.
-const LEVEL_SYSTEMS := {"quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command"}
+const LEVEL_SYSTEMS := {"quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups"}
 var reach: RefCounted = null     # projection.gd: divisions by sea and air, bases abroad, blockades
+var disputes: RefCounted = null  # disputes.gd: why nations fall out, and what comes before a war
+var cells: RefCounted = null     # armed_groups.gd: armed groups, more violent than any state
 var joint: RefCounted = null     # joint_command.gd: an ally's troops under your orders
 var line_draw := {}   # a line being drawn with the right button: {men, from, to, screen, on}
 var quarters: RefCounted = null   # close_quarters.gd: walls by side and floor, rounds, a unit led by hand, facing lines

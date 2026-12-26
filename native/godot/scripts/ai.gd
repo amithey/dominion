@@ -5,14 +5,14 @@ extends Node
 ## adaptively, self-builds (no workers), trains from the pool its buildings
 ## allow, rushes every unit home when its capital is threatened, and launches
 ## attack waves at the nearest player asset once it is at war.
-## War and peace come from diplomacy.gd: an AI starts a war when its attack
-## timer comes up and it wants one (relations below -35, or its aggression
-## roll against a player it dislikes), and at once if the player attacks it.
+## War and peace come from disputes.gd: a rival goes to war only over a quarrel
+## that has a cause and has come to a head, and at once if it is attacked.
 ## Attack waves go at the nearest building of any nation it is at war with.
 
 const ForceCatalog := preload("res://scripts/force_catalog.gd")
 const ArsenalCatalog := preload("res://scripts/arsenal_catalog.gd")
 const Command := preload("res://scripts/ai_command.gd")          # its wars on land
+const Doctrine := preload("res://scripts/national_doctrine.gd")    # its policies, foreign and at home
 const Statecraft := preload("res://scripts/ai_statecraft.gd")    # its influence, its word, its occupied towns
 var world: Node
 var _hq_cache := {}
@@ -68,6 +68,12 @@ func row_of(id: int) -> Dictionary:
 		if n.id == id:
 			return row(n)
 	return cfg
+
+## Its difficulty by name.
+func level_name(id: int) -> String:
+	for n in nations:
+		if n.id == id: return str(n.get("level", ""))
+	return ""
 
 func aggression_of(id: int) -> float:
 	return float(row_of(id).get("aggression", 0.35))
@@ -149,6 +155,7 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 	n.next_build -= delta * (1.0 + preload("res://scripts/additional_powers.gd").bonus(world, n.id, "buildPct"))
 	n.next_train -= delta * preload("res://scripts/faction_powers.gd").production_mult(world, n.id) * (world.un.production_mult(n.id) if world.get("un") != null and world.un != null else 1.0) * maxf(0.1, 1.0 + float(preload("res://scripts/additional_factions.gd").profile(world, n.id).get("bonus", {}).get("prodPct", 0.0)) + preload("res://scripts/additional_powers.gd").bonus(world, n.id, "prodPct"))
 	n.next_attack -= delta
+	if world.get("disputes") != null: n.money += float(row(n).income) * world.disputes.income_bonus(n.id) * delta * s   # what it built in years of peace
 	n.next_defend -= delta
 
 	# Construction: fixed opening, then whatever the economy lacks.
@@ -278,27 +285,11 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 	if spies and n.next_attack > 0.0 and n.next_attack * s < 30.0 and not n.get("warned", false) and world.diplomacy.at_war(0, n.id):
 		n.warned = true
 		spies.warn_attack(n.id)
+	if not world.diplomacy.enemies_of(n.id).is_empty(): n.next_attack = minf(n.next_attack, float(row(n).firstAttack) * 0.35 / s)   # (a war does not wait for the next round of peace)
 	if n.next_attack <= 0.0 and not (spies and spies.paralyzed(n.id)):
 		n.warned = false
 		n.next_attack = float(row(n).firstAttack) * randf_range(0.55, 1.05) / s
 		var d: Node = world.diplomacy
-		if d.enemies_of(n.id).is_empty() and randf() < float(row(n).aggression):
-			# Pick the most hated neighbour it is willing to fight.
-			var worst := -1
-			for i in range(d.n):
-				if i != n.id and not d.defeated(i) and d.ai_wants_war(n.id, i) and (worst < 0 or d.rel(n.id, i) < d.rel(n.id, worst)):
-					worst = i
-			if worst == 0:
-				# A government does not go to war over every grievance. Unless
-				# relations have collapsed it strikes across the border first
-				# and calls it a limited operation, and waits to see how the
-				# player's cabinet answers.
-				if world.engagement != null and d.rel(n.id, 0) > -70.0 and not world.engagement.active(0, n.id) and randf() < 0.6:
-					world.engagement.raid(n.id)
-				else:
-					declare_war(n.id, false)
-			elif worst > 0:
-				Statecraft.ultimatum(world, n.id, worst)
 		var enemies: Array = d.enemies_of(n.id)
 		if not enemies.is_empty() and not Command.wave(world, self, n, home):
 			var army: Array = world.units.filter(func(u): return u.owner == n.id and available(u) and not u.get("naval",false))
@@ -458,7 +449,7 @@ func pick_building(n: Dictionary) -> String:
 			military += 1
 	var total := maxi(mine.size(), 1)
 	var share := float(military) / total
-	var want_military: float = 0.45 if world.diplomacy != null and not world.diplomacy.enemies_of(n.id).is_empty() else 0.3
+	var want_military: float = 0.45 if world.diplomacy != null and not world.diplomacy.enemies_of(n.id).is_empty() else (0.2 + 0.15 * world.disputes.tension(n.id) / 100.0 if world.get("disputes") != null else 0.3)
 	# A state spreads: a new town for roughly every seven buildings it owns, a city for every
 	# two villages, before anything else (unless there was no room for it lately).
 	var villages := int(counts.get("villageCenter", 0))
@@ -516,7 +507,7 @@ func pick_building(n: Dictionary) -> String:
 				continue
 			if not preload("res://scripts/national_variants.gd").builds(world, n.id, key) or preload("res://scripts/progression.gd").building_blocked(world, n.id, key) != "":
 				continue
-			var target := maxi(1, int(ceil(total / 10.0 * float(goal[1]))))
+			var target := maxi(1, int(ceil(total / 10.0 * float(goal[1]) * Doctrine.leaning(world, n.id, key))))
 			if int(counts.get(key, 0)) < target:
 				short.append(key)
 		if not short.is_empty():
