@@ -42,6 +42,8 @@ const FATIGUE := 0.018        # a point a minute or so for each war, in a democr
 const RECOVERY := 0.03        # back toward its level in peace, per second
 const RALLY := 12.0
 const AGGRESSOR := 6.0        # a democracy that starts a war unprovoked
+const GREAT_ARMY := 25.0      # above this many units one loss weighs less
+const VICTORY := 0.25         # what an enemy loss gives back, of what it cost them
 const CEASEFIRE_AFTER := 120.0
 const BESIEGED := 50.0        # in Defence and Front line there is no peace to ask for: support does not fall below this
 
@@ -167,9 +169,14 @@ func lost(unit: Dictionary) -> void:
 	if unit.get("stowed", false) or unit.key in ["worker", "drone", "seaDrone", "orca", "decoy", "shahed", "loiterer", "wingman", "interceptorDrone", "harop", "akinci", "heavyBomberDrone", "carrierDrone"] + preload("res://scripts/war_tools.gd").ROBOTS or unit.get("foreign_recruit", false):
 		return   # a drone or a hired foreigner is not a son or daughter of the nation
 	var amount := 0.9 if unit.get("fly", false) or unit.get("naval", false) else (0.5 if unit.get("vehicle", false) else 0.25)
-	change(owner, -amount * sensitivity(owner))
+	change(owner, -amount * sensitivity(owner) * weight(owner))
 	for enemy in w.diplomacy.enemies_of(owner):
-		change(enemy, amount * 0.15)
+		change(enemy, amount * VICTORY)
+
+## What one loss weighs: all of it to a small nation, half to one with an army of a hundred. Without this every great
+## democracy sat at nothing after a quarter of an hour of war, winning or not, and its parliament ended the war every two minutes.
+func weight(owner: int) -> float:
+	return 1.0 / sqrt(maxf(1.0, float(w.diplomacy.army_strength(owner)) / GREAT_ARMY))
 
 ## A soldier counted lost was brought back alive (soldiers.gd): the grief is lifted.
 func saved(unit: Dictionary) -> void:

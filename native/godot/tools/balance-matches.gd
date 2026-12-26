@@ -60,6 +60,7 @@ func next_building() -> String:
 		if mine("tankFactory").is_empty() and open.call("tankFactory"): return "tankFactory"
 		if w.modes.style == "defence" and mine("bunker").size() < mini(2 + w.modes.wave / 2, 5) and open.call("bunker"): return "bunker"
 	if eco.rates.get("food", 0.0) < 0.0 and open.call("farm"): return "farm"
+	if eco.res.money > 5000.0 and mine("hospital").is_empty() and open.call("hospital"): return "hospital"   # towns, trade, schools, health and a reserve: the economic victory
 	if eco.pop_used >= eco.pop_cap - 2 and open.call("housing"): return "housing"
 	if eco.civilians > eco.civ_cap * 0.93 and open.call("cottage"): return "cottage"
 	if mine("extractor").size() < 2 + w.research.era * 2 and open.call("extractor"): return "extractor"
@@ -170,6 +171,8 @@ func fight() -> void:
 			if goal >= 0: w.order_move(men, w.modes.sectors[goal].at, true)
 			sent_at = w.game_time
 		return
+	var home = w.ai.hq(0)
+	var from: Vector3 = home.root.position if home != null else men[0].node.position
 	var foes: Array = w.diplomacy.enemies_of(0)
 	var start := float(args.get("attack", "900"))
 	# An enemy across the water keeps nobody busy: a large idle army looks for a war it can walk to.
@@ -178,7 +181,7 @@ func fight() -> void:
 		var weak := -1
 		for i in range(1, w.diplomacy.n):
 			if w.diplomacy.defeated(i) or i in foes or w.diplomacy.allied(0, i) or w.ai.hq(i) == null: continue
-			if w.diplomacy.army_strength(i) > men.size() or not reachable(men[0].node.position, w.ai.hq(i).root.position): continue
+			if w.diplomacy.army_strength(i) > men.size() or not reachable(from, w.ai.hq(i).root.position): continue
 			if weak < 0 or w.diplomacy.army_strength(i) < w.diplomacy.army_strength(weak): weak = i
 		if weak > 0: w.diplomacy.declare_war(0, weak)
 		if foes.is_empty(): return
@@ -189,8 +192,9 @@ func fight() -> void:
 		var best := INF
 		for f in foes:
 			for h in w.towns.halls(f):
-				var d: float = h.root.position.distance_to(men[0].node.position)
-				if d < best and reachable(men[0].node.position, h.root.position):
+				var d: float = h.root.position.distance_to(from)
+				if men.size() >= 40 and h.key == "hq": d *= 0.3   # strong enough for the capital itself
+				if d < best and reachable(from, h.root.position):
 					best = d
 					last_target = h
 	if last_target != null:
