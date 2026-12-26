@@ -103,7 +103,7 @@ func run() -> void:
 	check(v.land_since.has(0), "holding 40%% of the land starts a dominance countdown (%d%%)" % roundi(v.land_share(0) * 100))
 	w.game_time += v.LAND_HOLD + 1.0
 	v.update(5.0)
-	check(w.game_over == "victory", "held for 3 minutes, it is a victory")
+	check(w.game_over == "victory", "held for 5 minutes, it is a victory")
 	check_civil_victories(home)
 	print("\nREVIEW_FIXES: %d passed, %d failed" % [passed, errors.size()])
 	for f in errors: print("  FAILED: " + f)

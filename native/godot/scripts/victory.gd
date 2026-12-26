@@ -1,6 +1,6 @@
 extends RefCounted
 ## Paths to victory besides conquest (every rival capital taken):
-##   Dominance   hold 40% of the land for 3 minutes;
+##   Dominance   hold 40% of the land for 5 minutes;
 ##   Technology  reach the Future era and complete four of its discoveries
 ##               (a rival: technology at its height, held for 5 minutes).
 ## Prosperity rewards a supplied civilian economy. Diplomacy rewards lasting
@@ -14,7 +14,7 @@ const SECTORS := {"farm": "Food", "fishingWharf": "Food", "market": "Commerce", 
 	"school": "Education", "university": "Education", "hospital": "Health"}
 const SERVICES := {"Food": "farm or fishing wharf", "Commerce": "market or bank", "Education": "school or university", "Health": "hospital"}
 const LAND_SHARE := 0.4
-const LAND_HOLD := 180.0
+const LAND_HOLD := 300.0        # time for the others to march: a quiet neighbour won with 40% and 21 soldiers
 const FUTURE_ERA := 5
 const FUTURE_DISCOVERIES := 4
 const TECH_HOLD := 300.0
@@ -173,7 +173,7 @@ func standings() -> Array:
 			leader_tech = owner
 	var capitals: int = w.buildings.filter(func(b): return b.owner > 0 and b.key == "hq" and not b.dead).size()
 	var out := [{"path": "Conquest", "you": "%d rival capital%s left" % [capitals, "" if capitals == 1 else "s"], "rival": ""}]
-	out.append({"path": "Dominance", "you": "%d%% of the land (%d%% needed, 3 min)%s" % [roundi(shares[0] * 100), roundi(LAND_SHARE * 100), _left(0, land_since, LAND_HOLD)],
+	out.append({"path": "Dominance", "you": "%d%% of the land (%d%% needed, 5 min)%s" % [roundi(shares[0] * 100), roundi(LAND_SHARE * 100), _left(0, land_since, LAND_HOLD)],
 		"rival": "" if leader_land < 0 else "%s %d%%%s" % [d.name_of(leader_land), roundi(shares[leader_land] * 100), _left(leader_land, land_since, LAND_HOLD)]})
 	out.append({"path": "Technology", "you": "%s, %d of %d Future discoveries%s" % [w.research.eras[w.research.era].name, future_done(), FUTURE_DISCOVERIES, _left(0, tech_since, TECH_HOLD)],
 		"rival": "" if leader_tech < 0 else "%s technology %d/10%s" % [d.name_of(leader_tech), int(w.research.ai_tech(leader_tech)), _left(leader_tech, tech_since, TECH_HOLD)]})

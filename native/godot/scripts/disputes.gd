@@ -55,6 +55,7 @@ const STANDING := {            # words, what is demanded for it
 	"enmity": ["an old enmity", "reparations"],
 }
 const PROGRAMME_COST := 900.0
+const SCIENCE := 0.06            # of a technology level, for the smallest science programme; the last levels cost more (research.gd)
 const PROGRAMME_EVERY := 170.0
 const TALK_COST := 8.0
 const CONCESSION := 300.0
@@ -585,7 +586,7 @@ func programme(n: Dictionary) -> String:
 	var news := ""
 	match what:
 		"science":
-			n.tech = minf(10.0, float(n.get("tech", 0.0)) + 0.1 * size)
+			n.tech = minf(10.0, float(n.get("tech", 0.0)) + SCIENCE * size / w.research.rival_climb(n))
 			news = "%s opens a national science programme." % name
 		"economy":
 			growth[id] = minf(0.3, income_bonus(id) + 0.04 * size)

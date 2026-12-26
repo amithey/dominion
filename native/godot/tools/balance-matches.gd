@@ -100,6 +100,13 @@ func build() -> void:
 	if spot == null or not w.build_site(planned, spot):
 		if not me.has("no_room"): me.no_room = {}
 		me.no_room[planned] = w.game_time + 90.0
+		if planned == "hospital":   # every plot is taken: something the nation has twice makes way
+			for key in ["park", "library", "warehouse", "cottage", "housing", "barracks"]:
+				var spare: Array = mine(key).filter(func(b): return b.built)
+				if spare.size() < 2: continue
+				w.demolish(spare[-1], true)
+				me.no_room.erase(planned)
+				break
 	planned = ""
 
 ## What the stores hold beyond a reserve goes to the market; winter gas is bought.
@@ -181,6 +188,7 @@ func fight() -> void:
 	if (foes.is_empty() or idle) and start > 0.0 and w.game_time > start and men.size() >= 14:
 		seek_war(from, men.size(), foes)
 		if foes.is_empty(): return
+	if stop_winner(from, men.size(), foes): foes = w.diplomacy.enemies_of(0)
 	if foes.is_empty() or w.game_time - sent_at < 60.0: return
 	if last_target != null and (last_target.dead or not int(last_target.owner) in foes): last_target = null
 	if last_target == null:
@@ -218,6 +226,24 @@ func seek_war(from: Vector3, men: int, foes: Array) -> void:
 		asked_at = w.game_time
 		news.append([int(w.game_time), "BOT demand on %s" % w.diplomacy.name_of(quarrel)])
 		w.standoffs.demand(quarrel, ["reparations"])
+
+## A rival's countdown to victory is a reason to march on its capital, whatever else is going on.
+func stop_winner(from: Vector3, men: int, foes: Array) -> bool:
+	if peaceful() or men < 30 or start_never(): return false
+	for since in [w.victory.land_since, w.victory.tech_since, w.victory.economic_since]:
+		for i in since:
+			if int(i) == 0 or w.diplomacy.defeated(i) or w.ai.hq(i) == null or not reachable(from, w.ai.hq(i).root.position): continue
+			if not i in foes:
+				news.append([int(w.game_time), "BOT war on %s to stop its victory" % w.diplomacy.name_of(i)])
+				w.diplomacy.declare_war(0, i)
+			if last_target == null or not is_same(last_target, w.ai.hq(i)):
+				last_target = w.ai.hq(i)
+				sent_at = 0.0
+			return true
+	return false
+
+func start_never() -> bool:
+	return float(args.get("attack", "900")) <= 0.0
 
 func peaceful() -> bool:
 	return str(args.get("temper", "war")) == "peace"
@@ -368,7 +394,7 @@ func run() -> void:
 		if tick % 20 == 0:
 			rows.append(row())
 			var r: Dictionary = rows[-1]
-			print("BAL T ", r.t, " [", planned, " ", mine().filter(func(b): return not b.built).map(func(b): return b.key), " ", str(w.economy.missing(w.building_defs[planned].cost)) if planned != "" else "", "]", " wall ", (Time.get_ticks_msec() - began) / 1000, " ", r.nations.map(func(n): return "%s%s a%d b%d t%d $%d e%d" % [n.name.left(6), "X" if n.out else "", n.army, n.buildings, n.towns, n.money, n.era]))
+			print("BAL T ", r.t, " [", planned, " ", mine().filter(func(b): return not b.built).map(func(b): return b.key), " ", str(w.economy.missing(w.building_defs[planned].cost)) if planned != "" else "", "]", " civil ", w.victory._civil_accounts()[0].services.keys(), " wall ", (Time.get_ticks_msec() - began) / 1000, " ", r.nations.map(func(n): return "%s%s a%d b%d t%d $%d e%d" % [n.name.left(6), "X" if n.out else "", n.army, n.buildings, n.towns, n.money, n.era]))
 	rows.append(row())
 	read_news()
 	var end := ""
