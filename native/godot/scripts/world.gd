@@ -72,6 +72,7 @@ const NAVAL := ["gunboat", "corvette", "destroyer", "submarine", "nuclearSub", "
 const AIR := ["helicopter", "gunship", "jet", "bomber", "drone", "loiterer", "stealthFighter", "raptor", "raider", "shahed", "sixthGen", "wingman", "akinci", "harop", "superTucano", "interceptorDrone", "jf17", "attackJet", "lightFighter", "scoutHelicopter"] + preload("res://scripts/war_tools.gd").AIR
 const FIXED_WING := ["jet", "bomber", "drone", "loiterer", "stealthFighter", "raptor", "raider", "shahed", "sixthGen", "wingman", "akinci", "harop", "superTucano", "interceptorDrone", "jf17", "attackJet", "lightFighter"] + preload("res://scripts/war_tools.gd").FIXED_WING
 const AirOperations := preload("res://scripts/air_operations.gd")
+const AirLooks := preload("res://scripts/air_looks.gd")
 # (The low flyers clear the tallest trees, about 19 m: helicopters used to fly through the crowns of the woods.)
 const ALTITUDE := {"helicopter": 21.0, "gunship": 20.0, "jet": 26.0, "bomber": 30.0, "drone": 21.0, "loiterer": 20.0, "stealthFighter": 28.0, "raptor": 30.0, "raider": 34.0, "shahed": 19.0, "sixthGen": 31.0, "wingman": 28.0, "akinci": 24.0, "harop": 20.0, "superTucano": 22.0, "interceptorDrone": 21.0, "jf17": 26.0}
 const SHIP_LENGTH := {"gunboat": 7.5, "corvette": 10.5, "destroyer": 15.0, "submarine": 11.0, "nuclearSub": 14.0, "seaDrone": 4.5, "railgunShip": 16.5, "orca": 9.0, "aegisCruiser": 17.0, "type45": 15.0, "kcr60": 10.5}
@@ -1560,7 +1561,7 @@ func display_model(key: String) -> Node3D:
 			model = parts.container
 			# Only the building: the district's props (lamps, trees, fences) spread
 			# over the whole hex and would shrink it to a speck in the frame.
-			if not key in ["airfield", "helipad", "extractor"]:
+			if not key in ["airfield", "helipad", "forwardBase", "extractor"]:
 				for child in model.get_children():
 					if child is MeshInstance3D and is_same(child.material_override, districts.props_material):
 						child.free()
@@ -1746,7 +1747,7 @@ func spawn_craft(key: String, at: Vector3, owner: int) -> Dictionary:
 		"engine": null, "orbit": at,
 	}
 	if key in AIR:
-		AirOperations.initialize(unit)
+		AirOperations.initialize(unit, self)
 	place_on_ground(unit, at)
 	if research:
 		research.equip(unit)
@@ -1926,8 +1927,10 @@ func order_move(selected: Array, point: Vector3, attack := false) -> void:
 	# Aircraft sent onto one of their nation's air bases land there and stay.
 	var landed := []
 	var base_orders := []
-	for b in buildings:
-		if AirOperations.is_base(b) and b.built and not b.dead and AirOperations.distance(b.root.position, point) < 11.0:
+	var airmen := selected.filter(func(u): return u.get("fly", false))
+	var fields: Array = [] if airmen.is_empty() else AirOperations.bases(self, int(airmen[0].owner))
+	for b in fields:
+		if b.get("built", true) and AirOperations.distance(b.node.position, point) < (7.0 if AirOperations.is_deck(b) else 11.0):
 			for u in selected:
 				if not u.get("fly", false) or u.owner != b.owner or u.key in AirOperations.TUBE_LAUNCHED or u.get("carrier") != null:
 					continue
@@ -2295,9 +2298,10 @@ func _physics_process(delta: float) -> void:
 		# Engines run down on the apron (parked, being rearmed) and spool up again to taxi out.
 		var spin := 1.0
 		if unit.get("fly", false):
-			var resting: bool = str(unit.get("air_state", "ready")) in ["parked", "rearming", "standby"]
+			var resting: bool = str(unit.get("air_state", "ready")) in ["parked", "rearming", "standby", "field"]
 			spin = move_toward(float(unit.get("rotor_spin", 1.0)), 0.0 if resting else 1.0, delta * (0.35 if resting else 0.8))
 			unit.rotor_spin = spin
+			AirLooks.update(self, unit, delta)
 		var y_rotors: Array = unit.get("y_rotors", [])
 		if not y_rotors.is_empty():
 			for yr in y_rotors:
@@ -5428,6 +5432,21 @@ func open_navigation(at: Vector3, footprint: float) -> void:
 				nav_open[r * (nav_n - 1) + c] = 1
 	rebuild_nav_tiles(r0, r1, c0, c1)
 
+## Ground beyond the border on which `owner` may lay a forward air base: nobody's, or an enemy's in war, with two of its own
+## fighting units within 45 m and none of an enemy's.
+func forward_ground(at: Vector3, owner: int, land_owner: int) -> bool:
+	if land_owner >= 0 and not diplomacy.at_war(owner, land_owner):
+		return false
+	var held := 0
+	for u in units:
+		if u.dead or u.get("fly", false) or u.get("naval", false) or float(u.get("dmg", 0.0)) <= 0.0 or Vector2(u.node.position.x - at.x, u.node.position.z - at.z).length() > 45.0:
+			continue
+		if int(u.owner) == owner:
+			held += 1
+		elif diplomacy.at_war(owner, int(u.owner)):
+			return false
+	return held >= 2
+
 func site_problem(key: String, at: Vector3, owner: int) -> String:
 	var def: Dictionary = building_defs[key]
 	var ladder: String = preload("res://scripts/progression.gd").building_blocked(self, owner, key)
@@ -5514,8 +5533,10 @@ func site_problem(key: String, at: Vector3, owner: int) -> String:
 	# only in its narrow territorial waters (territory.zone_owner).
 	if def.get("water", false) and land_owner < 0 and territory != null:
 		land_owner = territory.zone_owner(at)
-	if land_owner == owner:
+	if land_owner == owner or (key == "forwardBase" and forward_ground(at, owner, land_owner)):
 		in_district = true
+	elif key == "forwardBase":
+		return "Bring ground forces here first" if land_owner < 0 or diplomacy.at_war(owner, land_owner) else "Inside %s's land" % diplomacy.name_of(land_owner)
 	elif land_owner < 0 and def.get("coastal", false) and not def.get("water", false) and def.get("settlement") == null:
 		# A harbour is built where you are sovereign: unclaimed coast is not yours to build on.
 		return "Outside your territory"   # (buy the coast first: Buy land at a town hall)
@@ -5849,12 +5870,14 @@ func move_craft(unit: Dictionary, delta: float) -> void:
 		# A carrier stands off at its air wing's reach and lets its aircraft strike (war_tools.standoff).
 		var reach: float = WarTools.standoff(self, unit) if unit.key == "carrier" else unit.range * 0.8
 		goal = unit.enemy.node.position if (gap > reach or fixed) else null
-		if fixed and unit.get("egress") == null and gap < 45.0:
+		# (the room a pass needs goes with how wide it turns: a jet's circle is several times a drone's)
+		var wide: float = clampf(float(unit.get("air_speed", unit.speed)) / float(Flight.class_of(unit, true)[0]) / 14.0, 1.0, 2.0) if fixed else 1.0
+		if fixed and unit.get("egress") == null and gap < 45.0 * wide:
 			var approach: Vector3 = unit.enemy.node.position - pos
 			if absf(angle_difference(unit.heading, atan2(approach.x, approach.z))) > 1.0:
 				# A close target behind the wing needs a new approach, not an endless tight orbit.
 				# Another aircraft does not wait for that: a long run-out only loses it.
-				var run_out: float = 25.0 if unit.enemy.get("fly", false) else 80.0
+				var run_out: float = 25.0 if unit.enemy.get("fly", false) else maxf(80.0, 60.0 * wide)
 				unit.egress = pos + Basis(Vector3.UP, unit.heading) * Vector3.BACK * run_out
 	if unit.get("naval",false) and goal != null:
 		sea_lanes()
@@ -5872,7 +5895,7 @@ func move_craft(unit: Dictionary, delta: float) -> void:
 			unit.egress_since = game_time
 		var out: Vector3 = unit.egress - node.position
 		var flat_out := Vector2(out.x, out.z).length()
-		var passed: bool = flat_out < 40.0 and absf(angle_difference(unit.heading, atan2(out.x, out.z))) > 1.6
+		var passed: bool = flat_out < maxf(40.0, float(unit.get("air_speed", 0.0)) * 1.5) and absf(angle_difference(unit.heading, atan2(out.x, out.z))) > 1.6
 		if flat_out < 12.0 or passed or game_time - float(unit.egress_since) > 8.0:
 			unit.egress = null
 		else:
@@ -5880,9 +5903,13 @@ func move_craft(unit: Dictionary, delta: float) -> void:
 	var in_formation: bool = goal == null and fixed and not servicing and unit.get("slot_goal") != null
 	if in_formation:
 		goal = unit.slot_goal   # a wingman holding its slot off its fighter's wing (future_weapons.follow)
-	if goal == null and fixed:
-		var t: float = game_time * 0.35 + unit.phase   # game time: the circle pauses and speeds up with the game
-		goal = unit.orbit + Vector3(cos(t), 0, sin(t)) * 30.0
+	var holding: bool = goal == null and fixed
+	if holding:
+		if unit.has("load"):
+			goal = Flight.holding_point(unit, unit.orbit)
+		else:
+			var t: float = game_time * 0.35 + unit.phase   # game time: the circle pauses and speeds up with the game
+			goal = unit.orbit + Vector3(cos(t), 0, sin(t)) * 30.0
 	if goal == null and unit.get("fly", false) and unit.enemy != null and not servicing:
 		# In reach of its target: it slides round it with its nose on it (flight.gd), it does not hang still.
 		pos += Flight.strafe(self, unit, unit.enemy.node.position, unit.range * 0.8, delta)
@@ -5906,7 +5933,7 @@ func move_craft(unit: Dictionary, delta: float) -> void:
 	to.y = 0
 	if in_formation and to.length() < 6.0:
 		to = Basis(Vector3.UP, unit.heading) * Vector3.BACK * 10.0   # on its slot: hold the heading
-	if to.length() < (6.0 if fixed else 1.0) and not in_formation:   # (a slot is held, not flown through)
+	if to.length() < (6.0 if fixed else 1.0) and not in_formation and not holding:   # (a slot is held, not flown through)
 		if not fixed:
 			unit.target = null
 			unit.attack_move = false
@@ -5927,14 +5954,14 @@ func move_craft(unit: Dictionary, delta: float) -> void:
 		# It banks into the turn and holds the turn rate its class can sustain (flight.gd). A helicopter near its
 		# mark keeps the heading it has: it slides on to the spot rather than spinning to face it.
 		if fixed:
-			unit.heading = Flight.turn(unit, Flight.steer(unit, to, want), true, delta)
+			unit.heading = Flight.turn(unit, Flight.evade(unit, Flight.steer(unit, to, want), delta), true, delta)
 		elif to.length() > 2.5:
 			unit.heading = Flight.turn(unit, want, false, delta)
 		else:
 			unit.yaw_rate = move_toward(float(unit.get("yaw_rate", 0.0)), 0.0, 5.0 * delta)
 	else:
 		unit.heading = lerp_angle(unit.heading, want, minf(1.0, delta * 0.9))
-	var speed: float = unit.speed * (1.0 if fixed or unit.fly else 0.8)
+	var speed: float = Flight.throttle(self, unit, to.length(), holding, delta) if fixed else unit.speed * (1.0 if unit.fly else 0.8)
 	var step := Basis(Vector3.UP, unit.heading) * Vector3.BACK * minf(to.length() + (20.0 if fixed else 0.0), speed * delta)
 	if unit.fly and not fixed:
 		step = Flight.hover_step(unit, to, delta)   # a helicopter carries momentum: it eases away and flares to a stop
@@ -6069,7 +6096,7 @@ const AIR_DEFENCE := ["samSite", "samLauncher", "aaVehicle", "shortRangeSAM", "m
 func airborne(u: Dictionary) -> bool:
 	if not u.get("fly", false):
 		return false
-	if String(u.get("air_state", "")) in ["parked", "rearming", "standby"]:
+	if String(u.get("air_state", "")) in ["parked", "rearming", "standby", "field", "rollout", "taxi_in", "taxi_out"]:
 		return false
 	return u.node.position.y - height_at(u.node.position.x, u.node.position.z) > 1.5
 
@@ -6171,7 +6198,7 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 	if unit.has("payload_order") or unit.has("patrol") or unit.get("unload_go") != null or unit.get("pickup_go") != null:
 		return
 	var air_st := String(unit.get("air_state", "ready"))
-	if unit.get("fly", false) and (unit.get("ammo", 0) <= 0 or not air_st in ["ready", "standby"]):
+	if unit.get("fly", false) and (not AirOperations.armed(unit) or not air_st in ["ready", "standby", "field"]):
 		return
 	if unit.dmg <= 0.0 or disabled(unit):
 		return  # workers do not fight; EMP-struck machines are dead weight
@@ -6231,6 +6258,9 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 			unit.reload *= soldiers.reload_mult(unit)
 		if drills != null:
 			unit.reload *= drills.reload_mult(unit) * (quarters.reload_mult(unit) if quarters != null else 1.0)
+		if unit.has("next_pass"):
+			unit.reload = maxf(unit.reload, float(unit.next_pass))
+			unit.erase("next_pass")
 		unit.last_fire = game_time
 		shots_fired += 1
 	else:
@@ -6249,21 +6279,55 @@ const WEAPONS := {"bomber": "bomb", "jet": "missile", "drone": "missile", "helic
 ## is not over its target), so the reload is not spent.
 func fire(unit: Dictionary, enemy: Dictionary) -> bool:
 	if ForceCatalog.ROLES.has(unit.key) and effectiveness(unit, enemy) <= 0.0: return false
+	var store := ""
 	if unit.get("fly", false):
-		if unit.ammo <= 0 or unit.air_state != "ready":
+		if unit.air_state != "ready":
 			return false
+		store = AirOperations.choose(self, unit, enemy)
+		if store == "":
+			return false
+		if store == "gun":
+			if not _gun_pass(unit, enemy):
+				return false
+			AirOperations.consume(unit, "gun")
+			return true
 		if unit.key in FIXED_WING:
 			var direction: Vector3 = enemy.node.position-unit.node.position
 			if absf(angle_difference(unit.heading,atan2(direction.x,direction.z))) > 0.65:
 				return false
 	var weapon: String = Firepower.weapon_of(self, unit.key)   # (who carries what: firepower.gd)
+	if unit.key == "gunship" and store in ["ground", "air"]:
+		# Guided anti-tank missiles, two at a time: each pair is worth several salvos of rockets, and takes longer to lay.
+		var guns: float = unit.dmg
+		unit.dmg = guns * 3.0
+		var sent := fire_weapon(unit, enemy, "missile")
+		unit.dmg = guns
+		if sent:
+			AirOperations.consume(unit, store)
+			unit.next_pass = 2.2
+		return sent
 	if weapon != "":
 		var fired := fire_weapon(unit, enemy, weapon)
 		if fired and unit.get("fly", false) and not unit.dead:
-			AirOperations.consume(unit)
+			AirOperations.consume(unit, store)
 		return fired
 	if not WarCosts.shot(self, unit, ""): return false
 	_fire_gun(unit, enemy)
+	return true
+
+## A pass with the cannon: an attack helicopter's on men and soft vehicles, a fighter's when its missiles are gone. It hurts less
+## than a missile and only from close in.
+func _gun_pass(unit: Dictionary, enemy: Dictionary) -> bool:
+	var reach := minf(float(unit.range), 15.0 if unit.key in FIXED_WING else 21.0)
+	if gap_to(unit, enemy) > reach:
+		return false
+	if unit.key in FIXED_WING:
+		var direction: Vector3 = enemy.node.position - unit.node.position
+		if absf(angle_difference(unit.heading, atan2(direction.x, direction.z))) > 0.35:
+			return false
+	if not WarCosts.shot(self, unit, ""):
+		return false
+	_fire_gun(unit, enemy, 0.9 if unit.key in FIXED_WING else 1.8)   # (a missile pass is 2.5 times its figure: fire_weapon)
 	return true
 
 ## Bombs, missiles, rocket salvos, torpedoes and artillery shells: each a
@@ -6314,9 +6378,11 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 		"missile":
 			# From under one wing, then the other.
 			unit["rail"] = -float(unit.get("rail", -1.0))
+			Flight.threaten(enemy, from)
 			var rail: Vector3 = from + dir.cross(Vector3.UP) * float(unit.rail) * (1.8 if unit.get("fly", false) else 0.5)
 			effects.projectile("missile", rail, target, func(at): Firepower.detonate(self, unit, "missile", at, dmg), 0.0, enemy.node if (enemy.get("fly", false) or enemy.vehicle) and not wild else null, Callable(), {"flight": _flight_of(unit, weapon, enemy), "ahead": laid, "flares": enemy if airborne(enemy) and not enemy.key in Modern.DRONES else null})
 		"sam":
+			Flight.threaten(enemy, unit.node.position)
 			effects.projectile("missile", unit.node.position + Vector3.UP * (1.7 if unit.key == "manpads" else 3.0), target, func(at): Firepower.detonate(self, unit, "sam", at, dmg), 0.0, null if wild else enemy.node, Callable(), {"flight": _flight_of(unit, weapon), "ahead": target - unit.node.position, "flares": enemy if airborne(enemy) and not enemy.key in Modern.DRONES else null})
 		"atgm":
 			# Top attack: the missile climbs and dives onto the roof.
@@ -6475,7 +6541,7 @@ func guidance(unit: Dictionary) -> float:
 func jam_factor(unit: Dictionary) -> float:
 	return (space.jam_factor(int(unit.owner)) if space != null else 1.0) * (directorate.jam_factor(int(unit.owner)) if directorate != null else 1.0)
 
-func _fire_gun(unit: Dictionary, enemy: Dictionary) -> void:
+func _fire_gun(unit: Dictionary, enemy: Dictionary, power := 1.0) -> void:
 	var aim: Vector3 = enemy.node.position + Vector3.UP * (3.0 if enemy.get("is_building", false) else (1.3 if enemy.vehicle else 1.2))
 	if enemy.get("is_building", false):
 		# Aim at the near wall rather than the middle of the roof.
@@ -6534,7 +6600,7 @@ func _fire_gun(unit: Dictionary, enemy: Dictionary) -> void:
 	effects.gun_sound(gun, muzzle)
 	for i in range(rounds):
 		if i in landing:
-			effects.arrive(marks[i], lands[i], func(at: Vector3): shell_hit(unit, at, 1.0 / hits, enemy))
+			effects.arrive(marks[i], lands[i], func(at: Vector3): shell_hit(unit, at, power / hits, enemy))
 		elif not high:
 			effects.shots.strike(marks[i], marks[i] - muzzle, surface_of(enemy) if marks[i].distance_to(aim) < 1.5 else "earth", lands[i], 1.3, colour)
 
@@ -6720,6 +6786,17 @@ func kill(unit: Dictionary, expended := false) -> void:
 	unit.enemy = null
 	unit.erase("chase_of")
 	unit.dead_time = 0.0
+	if unit.get("fly", false):
+		AirLooks.clear(unit)
+		AirOperations.release(self, unit)
+	elif AirOperations.is_deck(unit):
+		for u in units:   # aircraft on her deck go down with her; those in the air look for another place to land
+			if not u.dead and is_same(u.get("air_base"), unit):
+				if AirOperations.on_ground(u) or u.air_state == "taxi_out":
+					kill(u)
+				else:
+					u.air_base = null
+					u.slot = -1
 	if unit.get("fly", false) or unit.get("naval", false):
 		if not expended:
 			effects.explosion(unit.node.position + Vector3.UP, 2.4, false)
@@ -7529,6 +7606,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				var point = ground_point(event.position)
 				if point != null:
 					passage.check_order(selected, point, func(): order_move(selected,point,true))
+			elif target == null and AirOperations.Tankers.under(self, selected, event.position) != null:
+				var sent: int = AirOperations.Tankers.order(self, selected, AirOperations.Tankers.under(self, selected, event.position))
+				hud.notice("%d aircraft on the way to the tanker." % sent if sent > 0 else "None of them can take fuel from it now: nearly full, or built for the other system (boom or hose).")
 			elif target == null and preload("res://scripts/airlift.gd").transport_under(self, selected, event.position) != null:
 				preload("res://scripts/airlift.gd").order_board(self, selected, preload("res://scripts/airlift.gd").transport_under(self, selected, event.position))   # board a helicopter or landing ship
 			elif target == null and not preload("res://scripts/airlift.gd").troops_under(self, selected, event.position).is_empty():

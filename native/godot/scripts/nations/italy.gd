@@ -36,6 +36,7 @@ const DATA := {
 		"asFrigate": "FREMM",
 		"ewJet": "Tornado ECR",
 		"aewc": "G550 CAEW",
+		"tanker": "KC-767A",
 		"maritimePatrol": "P-72A",
 		"landingShip": "San Giorgio-class",
 		"navalHelicopter": "NH90 NFH",

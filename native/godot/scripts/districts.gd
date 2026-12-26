@@ -17,7 +17,7 @@ const STYLE := {
 	"cottage": 1, "housing": 1, "residential": 1, "workerHouse": 1, "apartments": 1, "luxuryVillas": 1,
 	"warehouse": 2, "foodDepot": 2, "tankFactory": 2, "powerPlant": 2, "oilRefinery": 2,
 	"farm": 3,
-	"barracks": 4, "bunker": 4, "commandCenter": 4, "ammoDepot": 4, "helipad": 4, "airfield": 4, "missileSilo": 4,
+	"barracks": 4, "bunker": 4, "commandCenter": 4, "ammoDepot": 4, "helipad": 4, "forwardBase": 4, "airfield": 4, "missileSilo": 4,
 	"shipyard": 2, "port": 2, "park": 1, "stadium": 0, "samSite": 4, "museum": 0, "waterTreatment": 2,
 }
 const HOUSES := ["res://assets/House_A.glb", "res://assets/House_B.glb", "res://assets/House_C.glb", "res://assets/House_D.glb"]
@@ -25,7 +25,7 @@ const HOUSES := ["res://assets/House_A.glb", "res://assets/House_B.glb", "res://
 const BModels := preload("res://scripts/building_models.gd")   # the Blender-made buildings (assets/art/blender)
 const VERTICAL_SAM := ["uk", "germany", "france", "italy", "israel", "australia", "ukraine", "netherlands"]   # the nations that field a vertical-launch SAM system
 ## Buildings modelled in Blender, one glb each (assets/art/blender/KEY.glb), standing on their own hex slab.
-const BLENDER_MADE := ["bunker", "aiDataCenter", "missileSilo", "fusionCell", "ammoDepot", "helipad", "port", "shipyard", "strategicComplex", "samSite", "specialLab", "cityHall", "bank", "hospital", "school", "policeStation", "library", "market", "barracks", "tvStation", "techPark", "intelAgency", "tankFactory", "powerPlant", "warehouse", "commandCenter", "foodDepot", "waterTreatment", "courthouse", "cottage", "residential", "workerHouse", "luxuryVillas", "housing", "apartments", "villageCenter", "farm", "oilRefinery", "chipFab", "nuclearReactor", "solarFarm", "stadium", "park", "fishingWharf", "airfield", "fireStation", "railwayStation", "lighthouse", "worship", "prison", "embassy", "stockExchange", "hq", "cityCenter", "university", "museum", "mountainMine"]
+const BLENDER_MADE := ["bunker", "aiDataCenter", "missileSilo", "fusionCell", "ammoDepot", "helipad", "forwardBase", "port", "shipyard", "strategicComplex", "samSite", "specialLab", "cityHall", "bank", "hospital", "school", "policeStation", "library", "market", "barracks", "tvStation", "techPark", "intelAgency", "tankFactory", "powerPlant", "warehouse", "commandCenter", "foodDepot", "waterTreatment", "courthouse", "cottage", "residential", "workerHouse", "luxuryVillas", "housing", "apartments", "villageCenter", "farm", "oilRefinery", "chipFab", "nuclearReactor", "solarFarm", "stadium", "park", "fishingWharf", "airfield", "fireStation", "railwayStation", "lighthouse", "worship", "prison", "embassy", "stockExchange", "hq", "cityCenter", "university", "museum", "mountainMine"]
 ## Keys whose building is a complete composition (no yard props or landmarks added).
 const COMPLETE := ["extractor", "mountainMine", "oilRefinery", "chipFab", "aiDataCenter", "fusionCell", "strategicComplex", "specialLab", "nuclearReactor", "solarFarm", "shipyard",
 	"port", "fishingWharf", "ammoDepot", "missileSilo", "bunker", "samSite", "park", "stadium", "foodDepot", "powerPlant", "tvStation", "techPark", "intelAgency", "market", "library", "university", "museum", "cityHall", "hq", "cityCenter", "bank", "hospital", "school", "policeStation", "tankFactory", "warehouse", "commandCenter", "waterTreatment", "courthouse", "cottage", "residential", "workerHouse", "luxuryVillas", "housing", "apartments", "villageCenter", "fireStation", "railwayStation", "lighthouse", "worship", "prison", "embassy", "stockExchange"]
@@ -77,7 +77,7 @@ func build(key: String, centre: Vector3, seed: float, owner_id := 0, size := 0) 
 	var pad := make_pad(centre, floor_y)
 	pad.set_instance_shader_parameter("style", style_of(key))
 	pad.set_instance_shader_parameter("seed", seed)
-	pad.set_instance_shader_parameter("solid", 1.0 if key in ["port", "shipyard", "airfield", "helipad"] else 0.0)
+	pad.set_instance_shader_parameter("solid", 1.0 if key in ["port", "shipyard", "airfield", "helipad", "forwardBase"] else 0.0)
 	var container := Node3D.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(seed * 1000.0) + key.hash()
@@ -330,7 +330,7 @@ func main_building(key: String, container: Node3D, footprint: float, at := Vecto
 		# Modelled in Blender (native/tools/models/blender): a whole hex, placed at its own size.
 		var tint := Color(world.map.nations[owner].color) if owner < world.map.nations.size() else Color.WHITE
 		var made: Node3D = BModels.build_blender(blend_name, tint)
-		if not key in ["port", "shipyard", "airfield", "helipad", "lighthouse", "fishingWharf"]:
+		if not key in ["port", "shipyard", "airfield", "helipad", "forwardBase", "lighthouse", "fishingWharf"]:
 			made.scale = Vector3.ONE * 0.76
 		made.position = at
 		made.rotation.y = harbour_turn if key in ["port", "shipyard", "fishingWharf", "lighthouse"] else 0.0   # a harbour faces the water

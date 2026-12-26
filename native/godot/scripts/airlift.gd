@@ -368,7 +368,7 @@ static func order_return_home(w: Node, transports: Array, destination = null) ->
 					continue
 				if is_ship(t) and not b.key in ["port", "shipyard", "hq"]:
 					continue
-				if not is_ship(t) and not b.key in ["helipad", "airfield", "hq"]:
+				if not is_ship(t) and not b.key in ["helipad", "airfield", "forwardBase", "hq"]:
 					continue
 				var d := Vector2(b.root.position.x - t.node.position.x, b.root.position.z - t.node.position.z).length()
 				if d < best_d:

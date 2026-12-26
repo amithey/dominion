@@ -5,7 +5,7 @@ extends RefCounted
 const KEYS := ["hq", "villageCenter", "cottage", "residential", "workerHouse", "luxuryVillas", "housing", "apartments", "farm", "foodDepot", "warehouse",
 	"powerPlant", "nuclearReactor", "market", "cityCenter", "bank", "cityHall", "school", "library", "university", "hospital", "policeStation", "fireStation",
 	"courthouse", "tvStation", "techPark", "intelAgency", "chipFab", "aiDataCenter", "park", "stadium", "oilRefinery", "tankFactory", "railwayStation",
-	"barracks", "bunker", "samSite", "ammoDepot", "airfield", "helipad", "missileSilo", "commandCenter", "waterTreatment", "solarFarm", "worship", "prison", "embassy", "stockExchange"]
+	"barracks", "bunker", "samSite", "ammoDepot", "airfield", "helipad", "forwardBase", "missileSilo", "commandCenter", "waterTreatment", "solarFarm", "worship", "prison", "embassy", "stockExchange"]
 
 static func measure(w: Node, frames: int) -> Dictionary:
 	for i in range(20):

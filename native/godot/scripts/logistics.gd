@@ -129,7 +129,7 @@ func _hits_circles(a: Vector3, b: Vector3, circles: Array) -> bool:
 	return false
 
 static func has_district_streets(key: String) -> bool:
-	return key not in ["airfield", "helipad", "stadium", "bunker", "missileSilo", "samSite", "port", "shipyard", "fishingWharf", "mountainMine", "extractor", "solarFarm", "farm", "park"]
+	return key not in ["airfield", "helipad", "forwardBase", "stadium", "bunker", "missileSilo", "samSite", "port", "shipyard", "fishingWharf", "mountainMine", "extractor", "solarFarm", "farm", "park"]
 
 func passable(a: Vector2i, b: Vector2i, kind: String, rivals: Array, blocked := {}, solids := []) -> bool:
 	if blocked.has(b):
@@ -348,6 +348,10 @@ func update_supply() -> void:
 		# it is supplied while the nation has its capital.
 		if b.def.get("water", false):
 			supplied = not reachable.get(b.owner, {}).is_empty()
+		# A forward air base lives on what helicopters and lorries bring: it works without a road, only slower (air_operations.gd).
+		if b.key == "forwardBase":
+			b.by_road = supplied
+			supplied = true
 		if b.owner == 0 and b.built and b.def.get("settlement") != null and b.has("supplied") and b.supplied != supplied:
 			world.hud.notice("%s: %s" % [b.def.name, "supply restored" if supplied else ("supply cut — its lorries do not get through" if linked else "supply cut — reconnect roads or rails")])
 		b.supplied = supplied

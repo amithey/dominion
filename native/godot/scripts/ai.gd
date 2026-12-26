@@ -441,7 +441,7 @@ const CITY_PLAN := [
 	["fireStation", 0.35], ["policeStation", 0.3], ["fishingWharf", 0.3], ["oilRefinery", 0.2], ["techPark", 0.15],
 ]
 const MILITARY_PLAN := [["barracks", 0.8], ["housing", 1.2], ["tankFactory", 0.4], ["ammoDepot", 0.3],
-	["helipad", 0.2], ["airfield", 0.15], ["shipyard", 0.15], ["bunker", 0.3], ["samSite", 0.2], ["commandCenter", 0.1]]
+	["helipad", 0.2], ["airfield", 0.15], ["forwardBase", 0.1], ["shipyard", 0.15], ["bunker", 0.3], ["samSite", 0.2], ["commandCenter", 0.1]]
 
 func pick_building(n: Dictionary) -> String:
 	var mine: Array = world.buildings.filter(func(b): return b.owner == n.id and not b.dead)
@@ -507,6 +507,8 @@ func pick_building(n: Dictionary) -> String:
 			if float(n.get("no_room", {}).get(key, 0.0)) > float(n.get("age", 0.0)):
 				continue   # no room for it lately: the next goal instead
 			var def: Dictionary = world.building_defs[key]
+			if key == "forwardBase" and (world.diplomacy.enemies_of(n.id).is_empty() or not world.units.any(func(u): return not u.dead and int(u.owner) == int(n.id) and u.get("fly", false) and world.AirOperations.fits(u, {"key": "forwardBase"}))):
+				continue   # it serves a war, and helicopters or rough-field aircraft
 			if def.get("unique", false) and counts.get(key, 0) > 0:
 				continue
 			if not preload("res://scripts/national_variants.gd").builds(world, n.id, key) or preload("res://scripts/progression.gd").building_blocked(world, n.id, key) != "":
@@ -547,6 +549,8 @@ func find_spot(n: Dictionary, home: Dictionary, key: String):
 				continue
 			for d in world.logistics.DIRECTIONS:
 				options.append(hex + d)
+		if key == "forwardBase":
+			return _front_spot(n, options)
 		# By zone and in the nation's own style (city_planner.gd), not the first free hex.
 		var planned = preload("res://scripts/city_planner.gd").best(world, n.id, key, options)
 		if planned != null:
@@ -581,6 +585,26 @@ func find_spot(n: Dictionary, home: Dictionary, key: String):
 		var a := randf() * TAU
 		var at: Vector3 = world.snap_to_hex(centre + Vector3(cos(a), 0, sin(a)) * randf_range(18.0, 56.0))
 		if world.site_problem(key, at, n.id) == "":
+			return at
+	return null
+
+## Of the free hexes round its own districts, the one nearest an enemy's capital: a forward base belongs near the front.
+func _front_spot(n: Dictionary, options: Array):
+	var foes: Array = world.buildings.filter(func(b): return b.key == "hq" and not b.dead and world.diplomacy.at_war(int(n.id), int(b.owner)))
+	if foes.is_empty():
+		return null
+	var far := func(hex: Vector2i) -> float:
+		var at: Vector3 = world.logistics.hex_center(hex)
+		return foes.map(func(b): return at.distance_to(b.root.position)).min()
+	var ranked := {}
+	for hex in options:
+		if not ranked.has(hex):
+			ranked[hex] = far.call(hex)
+	var hexes: Array = ranked.keys()
+	hexes.sort_custom(func(a, b): return ranked[a] < ranked[b])
+	for hex in hexes.slice(0, 40):
+		var at: Vector3 = world.logistics.hex_center(hex)
+		if world.site_problem("forwardBase", at, n.id) == "":
 			return at
 	return null
 

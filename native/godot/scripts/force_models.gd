@@ -192,7 +192,7 @@ static func craft_model(c: RefCounted, key: String, owner: int) -> Dictionary:
 		carrier(c, st, parts, str(c.world.map.nations[owner].get("id", "")))
 	elif key == "landingShip":
 		landing_ship(c, st, parts)
-	elif key in ["aewc", "maritimePatrol"]:
+	elif key in ["aewc", "maritimePatrol", "tanker"]:
 		# A transport or airliner airframe: long fuselage, straight wings, two engines.
 		var l := 12.0
 		c.fuselage(st, l, [[0.0, 0.7, 0.75], [0.12, 0.85, 0.9], [0.6, 0.85, 0.9], [0.85, 0.55, 0.6], [1.0, 0.15, 0.2]], c.PAINT)

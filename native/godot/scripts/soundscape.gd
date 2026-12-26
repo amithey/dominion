@@ -184,7 +184,7 @@ static func facility(key: String) -> String:
 		"powerPlant","solarFarm","fusionCell","nuclearReactor","chipFab","aiDataCenter","techPark","specialLab","waterTreatment": return "grid"
 		"tankFactory","extractor","mountainMine","oilRefinery","railwayStation","warehouse","ammoDepot","foodDepot": return "works"
 		"airfield": return "jet"
-		"helipad": return "heli"
+		"helipad", "forwardBase": return "heli"
 		"farm","park": return "grove"
 	return "city"
 

@@ -28,7 +28,7 @@ const RTS_AIR_LENGTH := {
 	"superTucano": 7.2, "lightFighter": 7.6, "jf17": 7.8, "attackJet": 8.0,
 	"stealthFighter": 8.2, "raptor": 8.4, "carrierJet": 8.2, "jet": 8.5, "ewJet": 8.6,
 	"sixthGen": 8.8, "wingman": 5.4, "heavyLift": 10.2, "maritimePatrol": 10.4,
-	"aewc": 10.6, "bomber": 11.6, "raider": 10.2,
+	"aewc": 10.6, "tanker": 11.4, "bomber": 11.6, "raider": 10.2,
 }
 
 const Finish := preload("res://scripts/field_finish.gd")
@@ -73,7 +73,7 @@ static func _finish_for(key: String, is_ship: bool) -> String:
 			return "stealth"
 		"bomber":
 			return "bomber"
-		"aewc", "maritimePatrol":
+		"aewc", "maritimePatrol", "tanker":
 			return "patrol"
 		"drone", "loiterer", "carrierDrone", "akinci", "harop", "heavyBomberDrone", "interceptorDrone":
 			return "drone"
@@ -95,6 +95,8 @@ static func _search_dir(dir: String, key: String, text: String) -> String:
 ## Ships and aircraft without a model of their own that share one with their nearest relative.
 const RELATIVES := {
 	"ewJet": {"su_34ew": "jet__su_30mki", "g550_oron": "aewc__g550_oron"},
+	# One airframe under several flags (native/tools/models/blender/build_tankers.py).
+	"tanker": {"voyager_kc3": "tanker__a330_mrtt", "kc_30a": "tanker__a330_mrtt", "kc_330_cygnus": "tanker__a330_mrtt", "kc_767j": "tanker__kc_767a", "il_78m_90a": "tanker__il_78m", "il_78mki": "tanker__il_78m", "il_78mp": "tanker__il_78m"},
 	"heavyLift": {"ch_53k_king_stallion": "heavyLift__ch_53k_pereh"},
 	"carrier": {"nam_atlantico": "carrier__hyuga_class"},                            # a flat-decked helicopter carrier
 	"asFrigate": {"constellation_class": "asFrigate__fremm", "hetman_ivan_mazepa": "corvette__ada_class"},   # the designs they are built on

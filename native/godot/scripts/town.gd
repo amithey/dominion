@@ -19,7 +19,7 @@ const ROAD := 1.9            # half the width of a street, metres
 const PAVEMENT := 3.0        # house fronts stand this far from the middle of the street
 const LANE := 0.95
 ## Quays, runways, fields and bases behind wire have no street round them.
-const NO_RING := ["airfield", "helipad", "port", "shipyard", "fishingWharf", "lighthouse", "farm", "mountainMine", "missileSilo", "bunker", "samSite", "strategicComplex", "extractor"]
+const NO_RING := ["airfield", "helipad", "forwardBase", "port", "shipyard", "fishingWharf", "lighthouse", "farm", "mountainMine", "missileSilo", "bunker", "samSite", "strategicComplex", "extractor"]
 const PLANTED := [0, 1]      # district styles with trees along the pavement (districts.STYLE)
 const PAINT := ["e8e6df", "b9bcc0", "2b2d31", "8c1c1c", "1f3f73", "35523a", "c9b27c", "5d6770", "d8d4c8", "46505a"]
 const SEEN := 210.0          # cars drive within this distance of the point the camera looks at

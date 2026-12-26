@@ -278,7 +278,7 @@ static func production_blocked(w: Node, nation: int) -> bool:
 static func sea_closed(w: Node, nation: int) -> bool:
 	return w.power_effects.any(func(e): return Policies.closes_sea(w, e, nation))   # (and an insurance ban or a closed canal: additional_powers.gd)
 
-const MILITARY := ["barracks", "tankFactory", "airfield", "helipad", "shipyard", "missileSilo"]
+const MILITARY := ["barracks", "tankFactory", "airfield", "helipad", "forwardBase", "shipyard", "missileSilo"]
 
 ## Rival nations use their powers: mostly on the player when at war with it.
 static func update(w: Node, delta: float) -> void:

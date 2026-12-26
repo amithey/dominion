@@ -30,7 +30,7 @@ const CELL := 1.5              # metres: the grid the building's outline is meas
 const SEEN := 330.0            # beyond this distance from the camera a site has no moving parts
 const REPAIR_SEARCH := 60.0    # metres a worker looks for the next damaged building
 ## Buildings whose place on the hex is fixed: runways, quays and sown fields.
-const FIXED := ["airfield", "helipad", "port", "shipyard", "fishingWharf", "lighthouse", "farm"]
+const FIXED := ["airfield", "helipad", "forwardBase", "port", "shipyard", "fishingWharf", "lighthouse", "farm"]
 ## Roles of a model that are its structure (not yards, vehicles, trees or signs).
 const STRUCTURE := ["wall_concrete", "stone", "plaster", "brick", "cladding", "roof_slate", "roof_tile", "camo", "metal", "copper", "wood", "steel_dark"]
 const OPENINGS := ["glass", "glow_window", "glow_warm", "glow_cyan", "glow_dim", "dark"]

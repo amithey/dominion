@@ -29,10 +29,10 @@ extends RefCounted
 ## All figures are game balance.
 
 const VEHICLES := ["mineLayer", "mineClearer", "recoveryVehicle", "supplyTruck", "decoy", "counterBatteryRadar", "coastalASM", "combatUGV", "logisticsUGV", "robotDog"]
-const AIR := ["aewc", "ewJet", "maritimePatrol", "carrierJet", "carrierDrone", "heavyLift", "navalHelicopter", "heavyBomberDrone"]
-const FIXED_WING := ["aewc", "ewJet", "maritimePatrol", "carrierJet", "carrierDrone"]
+const AIR := ["aewc", "tanker", "ewJet", "maritimePatrol", "carrierJet", "carrierDrone", "heavyLift", "navalHelicopter", "heavyBomberDrone"]
+const FIXED_WING := ["aewc", "tanker", "ewJet", "maritimePatrol", "carrierJet", "carrierDrone"]
 const NAVAL := ["carrier", "asFrigate", "landingShip"]
-const ALTITUDE := {"aewc": 32.0, "ewJet": 27.0, "maritimePatrol": 21.0, "carrierJet": 24.0, "carrierDrone": 20.0, "heavyLift": 22.0, "navalHelicopter": 20.0, "heavyBomberDrone": 19.0}
+const ALTITUDE := {"aewc": 32.0, "tanker": 31.0, "ewJet": 27.0, "maritimePatrol": 21.0, "carrierJet": 24.0, "carrierDrone": 20.0, "heavyLift": 22.0, "navalHelicopter": 20.0, "heavyBomberDrone": 19.0}
 const SHIP_LENGTH := {"carrier": 30.0, "asFrigate": 13.0, "landingShip": 16.0}
 const WEAPON := {"coastalASM": "missile", "asFrigate": "missile", "maritimePatrol": "missile", "ewJet": "missile", "mineClearer": "rocket", "carrierJet": "missile", "carrierDrone": "missile", "navalHelicopter": "missile", "heavyBomberDrone": "bomb"}
 const NAVAL_ONLY := ["coastalASM", "maritimePatrol", "navalHelicopter"]
@@ -69,10 +69,18 @@ const EVAC_RATE := 6.0
 # The air wing (by class: force_models.CARRIER_STYLE): aircraft aboard, and what flies from the deck.
 const WING := {"usa": 5, "china": 5, "france": 5, "italy": 3, "uk": 4, "india": 4, "turkiye": 4, "japan": 4, "iran": 3, "russia": 4, "brazil": 3, "indonesia": 3}
 const WING_AIRCRAFT := {"usa": "F/A-18E Super Hornet", "china": "J-15T", "france": "Rafale M", "italy": "F-35B Lightning", "uk": "F-35B Lightning", "india": "MiG-29K", "japan": "F-35B Lightning", "turkiye": "Bayraktar TB3", "iran": "Shahed-129", "russia": "Su-33", "brazil": "AF-1 Skyhawk", "indonesia": "Carrier Drone"}
-## How far from the carrier its aircraft will fly to strike: far beyond the carrier's own guns (24 m), which only defend it.
-const STRIKE_REACH := 420.0
+## How far from the carrier its aircraft will fly to strike: the combat radius of the type she carries (airframes.gd), far beyond
+## the carrier's own guns (24 m), which only defend it.
+static func strike_reach(w: Node, carrier: Dictionary) -> float:
+	if not carrier.has("wing_reach"):
+		var frames = preload("res://scripts/airframes.gd")
+		carrier.wing_reach = frames.radius(frames.of_owner(w, int(carrier.owner), _wing_key(w, carrier)))
+	return carrier.wing_reach
+
+static func _wing_key(w: Node, carrier: Dictionary) -> String:
+	return "carrierDrone" if _id(w, int(carrier.owner)) in ["turkiye", "iran"] else "carrierJet"
+
 const LAUNCH_EVERY := 3.0
-const SORTIE := 240.0
 const REARM := 14.0
 const REPLACE_EVERY := 45.0    ## seconds for a replacement aircraft to arrive for one lost
 const HOLD := 30.0             ## seconds an automatic wing stays down after Recall (an order sends it up at once)
@@ -686,8 +694,8 @@ static func apply(w: Node) -> void:
 ## How far off a carrier ordered to attack stands from its target: inside its air wing's reach, never closer. It
 ## does not sail up to the enemy to use its own guns (they only defend it); with its aircraft gone it waits for
 ## replacements (REPLACE_EVERY) rather than steam into range of what it cannot fight.
-static func standoff(_w: Node, _carrier: Dictionary) -> float:
-	return STRIKE_REACH * 0.85
+static func standoff(w: Node, carrier: Dictionary) -> float:
+	return strike_reach(w, carrier) * 0.85
 
 static func wing_size(w: Node, carrier: Dictionary) -> int:
 	return int(WING.get(_id(w, int(carrier.owner)), 4))
@@ -746,13 +754,14 @@ static func _strike_target(w: Node, carrier: Dictionary) -> Variant:
 		var ord_node = ordered.get("root") if ordered.get("is_building", false) else ordered.get("node")
 		if is_instance_valid(ord_node):
 			var op: Vector3 = ord_node.position
-			return ordered if Vector2(op.x - carrier.node.position.x, op.z - carrier.node.position.z).length() <= STRIKE_REACH else null   # (out of reach: the carrier is closing)
+			return ordered if Vector2(op.x - carrier.node.position.x, op.z - carrier.node.position.z).length() <= strike_reach(w, carrier) else null   # (out of reach: the carrier is closing)
 	if not bool(_wing(w, carrier).get("auto", true)):
 		return null   # orders only: nothing goes up unless you point at something
 	var o := int(carrier.owner)
 	var at: Vector3 = carrier.node.position
 	var best = null
 	var score := INF
+	var reach := strike_reach(w, carrier)
 	# Distance first (a number), then who and what (dictionary lookups and strings): most of the world is out of reach.
 	for pool in [w.units, w.buildings]:
 		for e in pool:
@@ -760,7 +769,7 @@ static func _strike_target(w: Node, carrier: Dictionary) -> Variant:
 				continue
 			var p: Vector3 = e.node.position if not e.get("is_building", false) else e.root.position
 			var d := Vector2(p.x - at.x, p.z - at.z).length()
-			if d > STRIKE_REACH:
+			if d > reach:
 				continue
 			if int(e.owner) == o or int(e.owner) < 0 or not w.hostile(o, int(e.owner)):
 				continue
@@ -824,22 +833,25 @@ static func _air_wing(w: Node, carrier: Dictionary, dt: float) -> void:
 		return
 	wing.next = LAUNCH_EVERY
 	wing.aboard = int(wing.aboard) - 1
-	var key := "carrierDrone" if _id(w, int(carrier.owner)) in ["turkiye", "iran"] else "carrierJet"
-	var deck: Vector3 = carrier.node.position + Basis(Vector3.UP, float(carrier.get("heading", 0.0))) * Vector3(0, 3.0, 9.0)
+	var key := _wing_key(w, carrier)
+	var deck: Vector3 = w.AirOperations.Decks.lane_point(w, carrier, 0.35)
 	var plane: Dictionary = w.spawn_unit(key, deck, int(carrier.owner))
 	if plane.is_empty():
 		wing.aboard = int(wing.aboard) + 1
 		return
 	plane.carrier = carrier
-	plane.air_state = "ready"
+	plane.air_state = "takeoff"   # down the catapult, or up the ski-jump (air_operations.gd)
+	plane.takeoff_roll = 0.0
 	plane.heading = float(carrier.get("heading", 0.0))
-	plane.ammo = 2
-	plane.sortie_left = SORTIE
+	plane.node.position = deck
+	plane.node.basis = Basis(Vector3.UP, plane.heading) * Basis.from_scale(Vector3.ONE * w.AirOperations.Decks.scale_on(carrier))
+	plane.node.reset_physics_interpolation()
+	plane.fuel_position = deck
 	plane.enemy = target
 	plane.target = null
 	if int(carrier.owner) == 0 and w.hud != null and not carrier.get("wing_told", false):
 		carrier.wing_told = true
-		w.hud.notice("CARRIER: your air wing is launching against targets within %d m. Aircraft land back aboard to rearm; select the carrier to see the wing, recall it or set it to orders only." % int(STRIKE_REACH), carrier.node.position)
+		w.hud.notice("CARRIER: your air wing is launching against targets within %d m. Aircraft land back aboard to rearm; select the carrier to see the wing, recall it or set it to orders only." % int(strike_reach(w, carrier)), carrier.node.position)
 
 ## Deck aircraft shown while aboard (force_models._deck_planes).
 static func _show_deck(carrier: Dictionary, aboard: int) -> void:
@@ -857,9 +869,8 @@ static func _show_deck(carrier: Dictionary, aboard: int) -> void:
 		if is_instance_valid(planes[i]):
 			planes[i].visible = i < aboard
 
-## A carrier's aircraft in flight (air_operations.update hands it here). True
-## means this owns its movement. A plane whose carrier is gone looks for an
-## airfield like any other.
+## Where the carrier will be when an aircraft now at `from` gets back to her. (How it flies, strikes and lands aboard:
+## air_operations.gd, `_wing_orders` and the landing cycle.)
 static func recovery_point(carrier: Dictionary, u: Dictionary, from: Vector3) -> Vector3:
 	var deck: Vector3 = carrier.node.position
 	if not carrier.get("moving", false):
@@ -870,58 +881,6 @@ static func recovery_point(carrier: Dictionary, u: Dictionary, from: Vector3) ->
 	if carrier.get("target") != null:
 		advance = minf(advance, deck.distance_to(carrier.target))
 	return deck + course * advance
-
-static func carrier_flight(w: Node, u: Dictionary, delta: float) -> bool:
-	var carrier = u.get("carrier")
-	if carrier == null or carrier.dead or carrier.owner != u.owner or not is_instance_valid(carrier.get("node")):
-		u.carrier = null
-		u.air_state = "returning"
-		u.had_base = true
-		return false
-	u.sortie_left = float(u.get("sortie_left", SORTIE)) - delta
-	if u.sortie_left <= 0.0:
-		w.kill(u)
-		return true
-	if u.air_state == "ready":
-		var enemy = u.get("enemy")
-		var enemy_node = (enemy.get("root") if enemy.get("is_building", false) else enemy.get("node")) if enemy != null and not enemy.dead else null
-		var point: Vector3 = enemy_node.position if is_instance_valid(enemy_node) else (u.get("target") if u.get("target") != null else u.node.position)
-		var Air = load("res://scripts/air_operations.gd")
-		var returning: bool = Air.mission_blocked(w, u, point, 4.0, float(u.range) * 0.75) != ""
-		if (enemy == null or enemy.dead or not is_instance_valid(enemy_node)) and u.get("target") == null:
-			u.idle_air = float(u.get("idle_air", 0.0)) + delta
-		else:
-			u.idle_air = 0.0
-		if returning or int(u.get("ammo", 1)) <= 0 or float(u.idle_air) > 4.0:
-			u.air_state = "returning"
-		else:
-			return false
-	# Home to the deck: fly straight to the carrier, level wings, and land.
-	u.enemy = null
-	u.target = null
-	var deck: Vector3 = carrier.node.position
-	var at: Vector3 = u.node.position
-	var flat := Vector2(deck.x - at.x, deck.z - at.z)
-	if flat.length() < 6.0:
-		_recover(w, carrier, u)
-		return true
-	var step := minf(flat.length(), float(u.get("speed", 30.0)) * delta)
-	var dir := flat.normalized()
-	var next_pos: Vector3 = at + Vector3(dir.x, 0, dir.y) * step
-	var floor_y: float = maxf(w.height_at(next_pos.x, next_pos.z), float(w.map.seaLevel))
-	var cruise_y: float = floor_y + float(u.get("altitude", 22.0))
-	var deck_y: float = deck.y + 3.0
-	var rem_d := flat.length()
-	var want_y: float = lerpf(deck_y, cruise_y, clampf((rem_d - 6.0) / 34.0, 0.0, 1.0)) if rem_d < 40.0 else cruise_y
-	next_pos.y = maxf(move_toward(at.y, want_y, 12.0 * delta), floor_y + 1.5)
-	var dy := next_pos.y - at.y
-	u.node.position = next_pos
-	u.heading = atan2(dir.x, dir.y)
-	u.bank = move_toward(float(u.get("bank", 0.0)), 0.0, 2.4 * delta)
-	u.pitch = move_toward(float(u.get("pitch", 0.0)), clampf(-atan2(dy, maxf(step, 0.01)), -0.18, 0.18), 1.8 * delta)
-	u.node.basis = Basis(Vector3.UP, u.heading) * Basis(Vector3.RIGHT, float(u.pitch)) * Basis(Vector3.BACK, float(u.bank))
-	u.moving = true
-	return true
 
 ## Landed aboard: off the map (no wreck, no loss) and into the hangar to rearm.
 static func _recover(w: Node, carrier: Dictionary, u: Dictionary) -> void:
@@ -947,6 +906,16 @@ static func ai_pick(w: Node, owner: int, options: Array) -> String:
 	if "landingShip" in options and preload("res://scripts/ai_navy.gd").wants_transport(w, owner) and randf() < 0.6:
 		return "landingShip"
 	options = options.filter(func(k): return k != "landingShip")
+	if "tanker" in options:
+		# One tanker for every four combat aircraft that can use it, two at most.
+		var tankers := 0
+		var thirsty := 0
+		for u in w.units:
+			if u.dead or int(u.owner) != owner or not u.get("fly", false): continue
+			if u.key == "tanker": tankers += 1
+			elif u.has("load") and ("boom" in u.airframe.traits or "probe" in u.airframe.traits): thirsty += 1
+		if tankers >= mini(2, thirsty / 4):
+			options = options.filter(func(k): return k != "tanker")
 	if options.is_empty():
 		return ""
 	var ships: Array = options.filter(func(k): return w.unit_defs.get(k, {}).get("naval", false))

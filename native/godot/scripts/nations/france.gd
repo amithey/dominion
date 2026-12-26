@@ -40,6 +40,7 @@ const DATA := {
 	"force_names": {
 		"carrier": "Charles de Gaulle",
 		"aewc": "E-3F Sentry",
+		"tanker": "A330 MRTT Phénix",
 		"maritimePatrol": "Atlantique 2",
 		"asFrigate": "FREMM",
 		"landingShip": "Mistral-class",

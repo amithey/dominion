@@ -16,7 +16,7 @@ const UI := preload("res://scripts/ui_theme.gd")
 const BUILD_MENU := {
 	"Economy": ["villageCenter", "cityCenter", "farm", "cottage", "apartments", "luxuryVillas", "housing", "residential", "workerHouse", "warehouse", "foodDepot", "extractor", "offshoreRig", "fishingPlatform", "fishingWharf", "mountainMine", "market", "railwayStation", "stockExchange", "lighthouse", "port", "bank", "oilRefinery", "powerPlant", "solarFarm"],
 	"Civic & research": ["school", "library", "university", "techPark", "chipFab", "aiDataCenter", "hospital", "waterTreatment", "museum", "park", "stadium", "cityHall", "tvStation", "policeStation", "fireStation", "worship", "prison", "embassy", "courthouse", "intelAgency", "nuclearReactor"],
-	"Military": ["barracks", "tankFactory", "shipyard", "helipad", "airfield", "ammoDepot", "missileSilo", "fusionCell", "strategicComplex", "specialLab", "samSite", "bunker", "commandCenter"],
+	"Military": ["barracks", "tankFactory", "shipyard", "helipad", "airfield", "forwardBase", "ammoDepot", "missileSilo", "fusionCell", "strategicComplex", "specialLab", "samSite", "bunker", "commandCenter"],
 }
 ## The build list in groups under each tab, in the order a city grows.
 const BUILD_GROUPS := {
@@ -25,7 +25,7 @@ const BUILD_GROUPS := {
 		["Trade and industry", ["market", "port", "railwayStation", "stockExchange", "lighthouse", "bank", "oilRefinery", "powerPlant", "solarFarm"]]],
 	"Civic & research": [["Education and science", ["school", "library", "university", "techPark", "chipFab", "aiDataCenter"]],
 		["Public services", ["hospital", "waterTreatment", "museum", "park", "stadium", "cityHall", "tvStation", "policeStation", "fireStation", "courthouse", "worship", "prison", "embassy"]], ["State", ["intelAgency", "nuclearReactor"]]],
-	"Military": [["Training", ["barracks", "tankFactory", "shipyard", "helipad", "airfield"]], ["Defence", ["bunker", "commandCenter", "samSite"]],
+	"Military": [["Training", ["barracks", "tankFactory", "shipyard", "helipad", "airfield", "forwardBase"]], ["Defence", ["bunker", "commandCenter", "samSite"]],
 		["Strategic", ["ammoDepot", "missileSilo", "fusionCell"]], ["Weapons of mass destruction", ["strategicComplex", "specialLab"]]],
 }
 const RESOURCES := [
@@ -1768,7 +1768,7 @@ func _update_selection() -> void:
 		# Attack after research and the nation's own system; accuracy from its fire control.
 		# A carrier's numbers are its aircraft's: what a jet of the wing hits for, and how far the wing flies (its own guns only defend it).
 		var shown_attack: float = float(world.unit_defs.get("carrierJet", {}).get("dmg", lead.dmg)) if lead.key == "carrier" else float(lead.dmg)
-		var shown_range: float = preload("res://scripts/war_tools.gd").STRIKE_REACH if lead.key == "carrier" else float(lead.range)
+		var shown_range: float = preload("res://scripts/war_tools.gd").strike_reach(world, lead) if lead.key == "carrier" else float(lead.range)
 		_show_stats({"ATTACK": "%d" % int(round(shown_attack * world.research.damage_mult(lead))), "ACCURACY": "%d%%" % mini(100, int(round(100.0 * float(lead.get("accuracy", 1.0))))), "RANGE": "%d m" % int(shown_range),
 			"SPEED": "%.1f m/s" % float(lead.speed), "HEALTH": "%d%%" % int(round(100.0 * hp / maxf(max_hp, 1.0)))})
 		# A group is a small card: the numbers of one of them say little about the rest, and the ground is needed.
@@ -1808,6 +1808,10 @@ func _update_selection() -> void:
 				var home = u.get("carrier") if u.get("carrier") != null else u.get("air_base")
 				if home != null and not home.dead:
 					_sel_info.text += "\nRecovery: %s - ~%d m action radius" % [world.missiles.asset_name(home), roundi(world.AirOperations.action_radius(u))]
+				if u.has("load"):
+					_sel_info.text += "\n%s" % world.AirOperations.Frames.card(u.airframe)
+					if u.has("offload"):
+						_sel_info.text += "\nFuel to give: %d t" % roundi(float(u.offload))
 				_sel_fuel.add_theme_stylebox_override("fill", UI.plate(Color("d85a4a") if fuel < 20.0 else Color("e0a94a"), Color("8a2a22") if fuel < 20.0 else Color("9a6b22"), Color(0, 0, 0, 0), 0.0, Color(1, 1, 1, 0.25)))
 			if u.owner == 0:
 				var range_line := "Map point: hover battlefield"
@@ -1820,9 +1824,20 @@ func _update_selection() -> void:
 							var why: String = world.AirOperations.mission_blocked(world, u, point)
 							range_line = "Map point: " + ("within flight range" if why == "" else why)
 				_sel_info.text += "\n" + range_line
-			var state: String = "rearming %.0fs" % float(u.service_left) if u.air_state == "rearming" else str(u.air_state)
+			var state: String = "refuelling and rearming %.0fs" % float(u.service_left) if u.air_state == "rearming" else str({"field": "landed in the field", "settling": "landing in the field", "refuel": "taking fuel" if u.get("on_pipe", false) else "going to the tanker", "rollout": "landing", "taxi_in": "taxiing", "taxi_out": "taxiing"}.get(u.air_state, u.air_state))
 			if u.key == "scoutHelicopter":
 				_sel_info.text = "Unarmed scout - %s" % state
+			elif u.key == "tanker":
+				_sel_info.text += "\nUnarmed tanker - %s" % state
+			elif u.has("load"):
+				var left: Dictionary = world.AirOperations.stores(u)
+				var racks := []
+				for row in [["air", "air-to-air"], ["ground", "ground"], ["gun", "gun"]]:
+					if int(u.load[row[0]]) > 0:
+						racks.append("%s %d/%d" % [row[1], int(left[row[0]]), int(u.load[row[0]])])
+				if u.has("flares") and world.AirOperations.flares_of(u) > 0:
+					racks.append("flares %d" % int(u.flares))
+				_sel_info.text += ("\n" if _sel_info.text != "" else "") + "Passes: %s - %s" % [", ".join(racks) if not racks.is_empty() else "none", state]
 			elif world.AirOperations.CAPACITY.has(u.key):
 				_sel_info.text += ("\n" if _sel_info.text != "" else "") + "Ammo %d/%d - %s" % [u.ammo, world.AirOperations.CAPACITY[u.key], state]
 		elif units.any(func(u): return world.can_bombard(u)):
@@ -2334,7 +2349,7 @@ func _fill_wing(own: Array) -> void:
 		return
 	for c in carriers:
 		var info: Dictionary = WT.wing_info(world, c)
-		var head := _text("AIR WING  ·  strike reach %d m" % int(WT.STRIKE_REACH), 16, UI.GOOD, true)
+		var head := _text("AIR WING  ·  strike reach %d m" % int(WT.strike_reach(world, c)), 16, UI.GOOD, true)
 		head.tooltip_text = "How far from the carrier its aircraft fly to strike. The carrier's own guns (24 m) only defend it; the aircraft are its weapon."
 		_wing_row.add_child(head)
 		_wing_row.add_child(_text(WT.wing_text(world, c), 14, UI.CREAM))

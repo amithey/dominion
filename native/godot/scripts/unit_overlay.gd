@@ -189,7 +189,7 @@ func _rings(cam: Camera3D, view: Rect2) -> void:
 		if u.dead or not bool(u.get("selected", false)) or int(u.owner) != 0 or u.get("stowed", false):
 			continue
 		if u.key == "carrier":
-			_ring(u, preload("res://scripts/war_tools.gd").STRIKE_REACH, Color(0.45, 0.85, 1.0, 0.75), cam, view)   # the air wing's reach
+			_ring(u, preload("res://scripts/war_tools.gd").strike_reach(world, u), Color(0.45, 0.85, 1.0, 0.75), cam, view)   # the air wing's reach
 			drawn += 1
 		elif float(u.dmg) > 0.0 and float(u.range) >= RING_FROM and not u.get("fly", false):
 			_ring(u, float(u.range), Color(0.95, 0.8, 0.4, 0.6), cam, view)
@@ -331,7 +331,7 @@ static func _building_accent(key: String, def: Dictionary) -> Color:
 		return Color("68c466")
 	if key in ["powerPlant", "nuclearReactor", "oilRefinery", "solarFarm", "warehouse", "extractor", "mountainMine", "waterTreatment", "port", "railwayStation", "offshoreRig"]:
 		return Color("e29c45")
-	if def.get("cat", "") == "military" or key in ["barracks", "tankFactory", "airfield", "helipad", "samSite", "bunker", "missileSilo", "ammoDepot", "commandCenter", "shipyard", "fusionCell", "strategicComplex"]:
+	if def.get("cat", "") == "military" or key in ["barracks", "tankFactory", "airfield", "helipad", "forwardBase", "samSite", "bunker", "missileSilo", "ammoDepot", "commandCenter", "shipyard", "fusionCell", "strategicComplex"]:
 		return Color("b8c668")
 	return Color("64b8e8")
 

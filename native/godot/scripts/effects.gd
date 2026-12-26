@@ -738,7 +738,8 @@ func _move_projectiles(delta: float) -> void:
 		if p.flares != null and u > 0.45 and track_alive:
 			var decoy: Dictionary = p.flares
 			p.flares = null
-			if float(decoy.get("flared_at", -100.0)) < shots.air.clock - 2.5:
+			if float(decoy.get("flared_at", -100.0)) < shots.air.clock - 2.5 and int(decoy.get("flares", 1)) > 0:
+				if decoy.has("flares"): decoy.flares = int(decoy.flares) - 1
 				decoy["flared_at"] = shots.air.clock
 				shots.flares(p.to, Basis(Vector3.UP, float(decoy.get("heading", 0.0))) * Vector3.BACK * float(decoy.get("speed", 10.0)))
 		if f.get("whistle", false) and not p.get("whistled", false) and p.time - p.t < 0.7:

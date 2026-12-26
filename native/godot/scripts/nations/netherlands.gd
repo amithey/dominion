@@ -32,6 +32,7 @@ const DATA := {
 		"roster": {},
 	},
 	"force_names": {
+		"tanker": "A330 MRTT",
 		"reconVehicle": "Fennek",
 		"asFrigate": "De Zeven Provincien-class",
 		"landingShip": "Rotterdam-class",

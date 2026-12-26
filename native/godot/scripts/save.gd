@@ -172,7 +172,7 @@ func capture() -> Dictionary:
 			"key": u.key, "owner": u.owner, "pos": _v(u.node.position), "heading": u.heading, "hp": u.hp,
 			"equipment": {"max_hp": u.max_hp, "range": float(u.get("clear_range", u.get("pre_garrison_range", u.range))), "speed": u.speed, "cooldown": u.cooldown},
 			"target": _v(u.target) if u.target != null else null, "attack_move": u.attack_move,
-			"ammo": u.get("ammo", -1), "air_state": u.get("air_state", "ready"),
+			"ammo": u.get("ammo", -1), "stores": u.get("stores"), "offload": u.get("offload"), "flares": u.get("flares"), "fuel_due": u.get("fuel_due", 1.0), "air_speed": u.get("air_speed"), "deck": u.get("air_base") != null and u.air_base.get("naval", false), "air_state": u.get("air_state", "ready"),
 			"service_left": u.get("service_left", 0.0),
 			"sortie_left": u.get("sortie_left", 90.0),
 			"patrol": {"point": _v(u.patrol.point), "remaining": u.patrol.remaining, "on_station": u.patrol.on_station} if u.has("patrol") else null,
@@ -472,6 +472,18 @@ func _restore_landing_operation(ship: Dictionary, saved: Dictionary, restored_un
 			op.escorts.append(escort)
 	ship.op = op
 
+## Gives aircraft `u` its place back at the base that stood at `at`.
+func _rebase(u: Dictionary, at: Vector3, among: Array, within: float) -> void:
+	for b in among:
+		if b.node.position.distance_to(at) < within and b.owner == u.owner and world.AirOperations.is_base(b):
+			if u.key in world.AirOperations.TUBE_LAUNCHED:
+				u.air_base = b
+			else:
+				var slot: int = world.AirOperations.free_slot(world, b)
+				if slot >= 0:
+					world.AirOperations.assign(world, u, b, slot)
+			return
+
 func restore(data: Dictionary) -> void:
 	world.clear_match()
 	world.game_time = float(data.get("game_time", 0.0))
@@ -555,6 +567,8 @@ func restore(data: Dictionary) -> void:
 			if s.get("equipment", {}).has(stat):
 				if stat == "cooldown" and u.key == "heavyBomberDrone" and is_equal_approx(float(s.equipment[stat]), 2.6):
 					continue  # Older balance saved the obsolete base cooldown on the unit.
+				if stat == "speed" and u.has("load") and not s.has("stores"):
+					continue  # saved before aircraft flew at their real types' speeds
 				u[stat] = float(s.equipment[stat])
 		u.heading = float(s.heading)
 		u.hp = float(s.hp)
@@ -577,8 +591,19 @@ func restore(data: Dictionary) -> void:
 		for timer in ["disabled_until", "intercept_ready"]:
 			u[timer] = float(s.get(timer, 0.0))
 		if u.get("fly", false) and int(s.get("ammo", -1)) >= 0:
-			u.ammo = clampi(int(s.ammo),0,world.AirOperations.CAPACITY[u.key])
+			u.ammo = clampi(int(s.ammo),0,world.AirOperations.capacity(u))
 			u.air_state = s.get("air_state", "ready")
+			if s.get("stores") is Dictionary and u.has("load"):
+				u.stores = {"air": int(s.stores.get("air", 0)), "ground": int(s.stores.get("ground", 0)), "gun": int(s.stores.get("gun", 0))}
+			if s.get("flares") != null:
+				u.flares = int(s.flares)
+			if s.get("offload") != null:
+				u.offload = float(s.offload)
+			if s.get("air_speed") != null:
+				u.air_speed = float(s.air_speed)
+			u.fuel_due = float(s.get("fuel_due", 1.0))
+			if u.air_state == "refuel":
+				u.air_state = "ready"   # (it finds the tanker again by itself)
 			u.service_left = float(s.get("service_left",0.0))
 			u.sortie_left = maxf(0.0, float(s.get("sortie_left", 90.0)))
 			u.stay = bool(s.get("stay", u.air_state == "parked"))
@@ -594,16 +619,8 @@ func restore(data: Dictionary) -> void:
 				u.orbit = u.patrol.point
 			u.landing_start = _p(s.get("landing_start",s.pos))
 			u.landing_progress = float(s.get("landing_progress",0.0))
-			if s.get("air_base") != null:
-				for b in world.buildings:
-					if b.node.position.distance_to(_p(s.air_base)) < 0.5 and b.owner == u.owner and world.AirOperations.is_base(b):
-						if u.key in world.AirOperations.TUBE_LAUNCHED:
-							u.air_base = b
-						else:
-							var slot: int = world.AirOperations.free_slot(world, b)
-							if slot >= 0:
-								world.AirOperations.assign(world, u, b, slot)
-						break
+			if s.get("air_base") != null and not bool(s.get("deck", false)):
+				_rebase(u, _p(s.air_base), world.buildings, 0.5)
 		if s.get("target") != null:
 			u.target = _p(s.target)
 			u.attack_move = bool(s.get("attack_move",false))
@@ -637,6 +654,8 @@ func restore(data: Dictionary) -> void:
 	world.continuing_after_end = bool(data.get("continuing_after_end", world.game_over != ""))
 	world.game_time = float(data.get("game_time", 0.0))
 	for pair in restored_units:
+		if pair[0].get("air_base") != null and bool(pair[0].get("deck", false)):
+			_rebase(pair[1], _p(pair[0].air_base), world.AirOperations.bases(world, int(pair[1].owner)), 4.0)   # aboard a ship: she is there only now
 		var su: Dictionary = pair[0]
 		var cu: Dictionary = pair[1]
 		var orders: Dictionary = su.get("orders", {})

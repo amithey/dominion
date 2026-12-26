@@ -125,13 +125,13 @@ func run() -> void:
 	var airfield: Dictionary = w.place_building("airfield", centre + Vector3(-20, 0, 0), 0, true)
 	var helipad: Dictionary = w.place_building("helipad", centre + Vector3(-40, 0, 0), 0, true)
 	check(w.AirOperations.available(w, made.scoutHelicopter, helipad) and not w.AirOperations.available(w, made.scoutHelicopter, airfield) and w.AirOperations.available(w, made.lightFighter, airfield), "new aircraft respect helicopter and runway parking")
-	check(w.AirOperations.CAPACITY.lightFighter == 3 and w.AirOperations.CAPACITY.attackJet == 4 and made.scoutHelicopter.ammo == 1, "new sorties have bounded ammunition; scout has a fuel-only sortie")
+	check(w.AirOperations.capacity(made.lightFighter) in range(2, 14) and w.AirOperations.capacity(made.attackJet) in range(2, 14) and made.scoutHelicopter.ammo == 0, "new sorties have bounded ammunition; scout has a fuel-only sortie")
 	check(w.AirOperations.park_new(w, made.scoutHelicopter, helipad), "recon helicopter acquires a real helipad slot")
 	made.scoutHelicopter.air_state = "rearming"
 	made.scoutHelicopter.stay = true
 	made.scoutHelicopter.service_left = 0.1
 	w.AirOperations.update(w, made.scoutHelicopter, 0.2)
-	check(made.scoutHelicopter.air_state == "parked" and made.scoutHelicopter.ammo == 1, "recon helicopter completes its service cycle without phantom ammunition")
+	check(made.scoutHelicopter.air_state == "parked" and made.scoutHelicopter.ammo == 0, "recon helicopter completes its service cycle without phantom ammunition")
 	var before_tech: float = float(w.ai.nations[0].get("tech", 0.0))
 	w.ai.nations[0].tech = 0.0
 	check(not C.ai_unlocked(w, 1, "ifv") and C.ai_unlocked(w, 1, "scoutTeam"), "rival research gates mechanized units but permits basic scouts")

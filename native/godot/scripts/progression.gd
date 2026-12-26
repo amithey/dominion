@@ -31,7 +31,7 @@ const BUILDINGS := {
 	"cityCenter": 1, "railwayStation": 1, "lighthouse": 1, "worship": 1, "prison": 2, "embassy": 2, "stockExchange": 2, "residential": 1, "library": 1, "port": 1, "tvStation": 1, "intelAgency": 1, "fireStation": 1, "park": 1, "waterTreatment": 1,
 	"tankFactory": 1, "shipyard": 1, "airfield": 1, "samSite": 1,
 	"apartments": 2, "luxuryVillas": 2, "museum": 2, "stadium": 2, "university": 2, "hospital": 2, "cityHall": 2, "policeStation": 2, "courthouse": 2, "oilRefinery": 2, "techPark": 2,
-	"helipad": 2, "ammoDepot": 2, "missileSilo": 2, "commandCenter": 2,
+	"helipad": 2, "forwardBase": 2, "ammoDepot": 2, "missileSilo": 2, "commandCenter": 2,
 	"powerPlant": 3, "solarFarm": 3, "chipFab": 3,
 	"nuclearReactor": 4, "strategicComplex": 4, "specialLab": 4, "aiDataCenter": 4, "fusionCell": 4,
 }

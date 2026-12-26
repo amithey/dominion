@@ -268,7 +268,7 @@ func hand_over(b: Dictionary, by: int) -> void:
 	if w.AirOperations.is_base(b):
 		for u in w.units:
 			if u.dead or not is_same(u.get("air_base"), b): continue
-			if not u.get("ferrying", false) and String(u.get("air_state", "")) in ["parked", "rearming", "taxi_in", "taxi_out", "standby"]:
+			if not u.get("ferrying", false) and String(u.get("air_state", "")) in ["parked", "rearming", "taxi_in", "rollout", "taxi_out", "standby"]:
 				w.kill(u)
 			else:
 				u.air_base = null

@@ -104,13 +104,13 @@ func run() -> void:
 		for cls in profile:
 			if float(profile[cls]) > float(profile[best]): best = cls
 		var reach: float = float(def.get("range", 20))
-		if key == "carrier": reach = preload("res://scripts/war_tools.gd").STRIKE_REACH
 		tested += 1
 		# ---------------- A: inside reach
 		var u: Dictionary = w.spawn_unit(key, sea if naval else base, 0)
 		if u.is_empty():
 			K.fail("order-reach", key, "could not be spawned")
 			continue
+		if key == "carrier": reach = preload("res://scripts/war_tools.gd").strike_reach(w, u)
 		if fly: u.air_state = "ready"
 		var spot: Vector3 = u.node.position + Vector3(minf(reach * 0.6, 60.0), 0, 0)
 		if not naval or best != "naval":
