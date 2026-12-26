@@ -122,7 +122,7 @@ func check_civil_victories(home: Vector3) -> void:
 		var site = w.place_building(key, home + Vector3(24 * (sites.size() + 1), 0, 48), 0, true)
 		sites.append(site)
 		site.supplied = true
-	w.economy.res.money = v.RESERVE
+	w.economy.res.money = v.reserve()
 	v.update(2.0)
 	check(v.economic_since.has(0), "supplied towns, services and reserves start the economic countdown")
 	w.economy.res.money -= 1
@@ -153,6 +153,7 @@ func check_civil_victories(home: Vector3) -> void:
 	v.update(2.0)
 	v.restore(JSON.parse_string(JSON.stringify(v.capture())))
 	check(v.diplomatic_since.has(0), "diplomatic progress survives a JSON round trip")
+	check(v._partners_needed(1) == mini(v._partners_needed(0) + 1, d.n - 1), "a rival's coalition needs one partner more than yours")
 	w.game_time += v.CIVIL_HOLD + 1.0
 	v.update(2.0)
 	check(w.game_over == "victory", "the diplomatic coalition wins with all rivals still in play")

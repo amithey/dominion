@@ -8,7 +8,7 @@ extends RefCounted
 
 const CIVIL_HOLD := 180.0
 const PROSPERITY_HOLD := 300.0   # an economy is judged over a longer time than a coalition
-const RESERVE := 25000
+const RESERVES := {"easy": 25000, "normal": 30000, "hard": 45000}   # by the hardest rival still standing
 const TOWNS := 3
 const SECTORS := {"farm": "Food", "fishingWharf": "Food", "market": "Commerce", "bank": "Commerce",
 	"school": "Education", "university": "Education", "hospital": "Health"}
@@ -95,10 +95,19 @@ func _civil_accounts() -> Array:
 				accounts[other].partners += 1
 	return accounts
 
-func _partners_needed() -> int:
+## The treasury that economic victory takes: against hard rivals a race with their science, not a formality.
+func reserve() -> int:
+	var most: int = RESERVES.easy
+	for id in range(1, w.diplomacy.n):
+		if not w.diplomacy.defeated(id): most = maxi(most, int(RESERVES.get(str(w.ai.level_name(id)), RESERVES.normal)))
+	return most
+
+## Rivals make friends among themselves in the long years of peace, and one of them won by that alone while you looked on.
+## So a rival needs one partner more than you do: in a world of four nations that is everybody, you included.
+func _partners_needed(owner := 0) -> int:
 	# Keep the starting roster as the denominator so conquering a partner
 	# cannot lower the diplomatic goal.
-	return maxi(1, ceili((w.diplomacy.n - 1) * 0.6))
+	return mini(maxi(1, ceili((w.diplomacy.n - 1) * 0.6)) + (1 if owner > 0 else 0), w.diplomacy.n - 1)
 
 func update(delta: float) -> void:
 	_tick += delta
@@ -110,6 +119,7 @@ func update(delta: float) -> void:
 	var d: Node = w.diplomacy
 	var shares := _land_shares()
 	var accounts := _civil_accounts()
+	var need := reserve()
 	var winner := {}
 	for owner in range(w.map.nations.size()):
 		if owner > 0 and d.defeated(owner):
@@ -121,8 +131,8 @@ func update(delta: float) -> void:
 		_track(owner, shares[owner] >= LAND_SHARE, land_since, LAND_HOLD, "dominance", winner)
 		_track(owner, tech_ready(owner), tech_since, TECH_HOLD, "technology", winner)
 		var a: Dictionary = accounts[owner]
-		_track(owner, a.towns >= TOWNS and a.services.size() == SERVICES.size() and a.money >= RESERVE, economic_since, PROSPERITY_HOLD, "economic", winner)
-		_track(owner, a.embassy and a.peace and a.partners >= _partners_needed(), diplomatic_since, CIVIL_HOLD, "diplomatic", winner)
+		_track(owner, a.towns >= TOWNS and a.services.size() == SERVICES.size() and a.money >= need, economic_since, PROSPERITY_HOLD, "economic", winner)
+		_track(owner, a.embassy and a.peace and a.partners >= _partners_needed(owner), diplomatic_since, CIVIL_HOLD, "diplomatic", winner)
 
 	if not winner.is_empty(): _win(winner.owner, winner.path)
 
@@ -182,8 +192,8 @@ func standings() -> Array:
 	for service in SERVICES:
 		if not a.services.has(service): missing.append(SERVICES[service])
 	var services := "All four services supplied" if missing.is_empty() else "Still needed: " + ", ".join(missing)
-	out.append({"path": "Economic prosperity", "you": "%d/%d supplied towns (capital counts), $%d/$%d in reserve. %s. Maintain all for 5 minutes%s." % [a.towns, TOWNS, int(a.money), RESERVE, services, _left(0, economic_since, PROSPERITY_HOLD)], "rival": _civil_rival(economic_since, PROSPERITY_HOLD)})
-	out.append({"path": "Diplomatic coalition", "you": "%s; %s; %d/%d partners. Each needs +55 relations, a trade pact and either non-aggression or alliance. Maintain all for 3 minutes%s." % ["Embassy supplied" if a.embassy else "Supply an embassy", "At peace" if a.peace else "Make peace with every rival", a.partners, _partners_needed(), _left(0, diplomatic_since, CIVIL_HOLD)], "rival": _civil_rival(diplomatic_since)})
+	out.append({"path": "Economic prosperity", "you": "%d/%d supplied towns (capital counts), $%d/$%d in reserve. %s. Maintain all for 5 minutes%s." % [a.towns, TOWNS, int(a.money), reserve(), services, _left(0, economic_since, PROSPERITY_HOLD)], "rival": _civil_rival(economic_since, PROSPERITY_HOLD)})
+	out.append({"path": "Diplomatic coalition", "you": "%s; %s; %d/%d partners. Each needs +55 relations, a trade pact and either non-aggression or alliance; a rival needs one partner more. Maintain all for 3 minutes%s." % ["Embassy supplied" if a.embassy else "Supply an embassy", "At peace" if a.peace else "Make peace with every rival", a.partners, _partners_needed(), _left(0, diplomatic_since, CIVIL_HOLD)], "rival": _civil_rival(diplomatic_since)})
 	if w.get("directorate") != null and w.directorate != null:
 		out.append(w.directorate.standing())   # the AGI project (ai_directorate.gd)
 	return out
