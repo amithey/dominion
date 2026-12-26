@@ -395,6 +395,10 @@ func waiting() -> Array:
 	if world.disputes != null:
 		for i in range(1, world.diplomacy.n):
 			if world.disputes.heat(0, i) >= world.disputes.TENSE and not world.diplomacy.at_war(0, i) and not s.involves(i): out.append(["%s: %s, %d of 100" % [_who(i), world.disputes.matter(0, i), roundi(world.disputes.heat(0, i))], UI.BAD if world.disputes.heat(0, i) >= world.disputes.WAR else UI.GOLD, func(): _open(i, "talk"), "A quarrel that can end in war. Settle it, or give way."])
+	if world.operations != null:
+		for o in world.operations.list:
+			var foe: int = int(o.on) if int(o.by) == 0 else int(o.by)
+			if 0 in [int(o.by), int(o.on)]: out.append([world.operations.line(o), UI.GOLD if int(o.by) == 0 else UI.BAD, func(): _open(foe, "talk"), "One aim, short of war"])
 	if world.cells != null:
 		for g in world.cells.groups:
 			if int(g.host) == 0: out.append(["%s hides in your country" % ("The " + str(g.name).trim_prefix("the ")), UI.BAD, func(): world.world_view._say(world.cells.hunt(g)), "Hunt them: $%d" % int(world.cells.HUNT_COST)])

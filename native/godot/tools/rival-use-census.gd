@@ -91,6 +91,8 @@ func look() -> void:
 		var level := 0
 		for step in [w.disputes.DISPUTE, w.disputes.TENSE, w.disputes.WAR]: level += int(float(w.disputes.quarrels[k].heat) >= step)
 		for l in range(1, level + 1): mark("quarrel %d%s" % [l, " you" if str(k).begins_with("0:") else ""], "%s %d" % [k, now / 900])
+	for o in w.operations.list: mark("operation:%s%s" % [o.aim, " against you" if int(o.on) == 0 else ""], "%d" % o.id, "%s on %s, %s, over %s" % [w.diplomacy.name_of(int(o.by)), w.diplomacy.name_of(int(o.on)), o.target, str(o.why) + ("" if o.just else " (no cause)")])
+	for p in w.operations.past: mark("operation ended:%s" % p[4], str(p))
 	for g in w.cells.groups: mark("armed group", g.name, "in %s" % w.diplomacy.name_of(int(g.host)))
 	used["terror attacks"] = w.cells.attacks
 	var fighting := false

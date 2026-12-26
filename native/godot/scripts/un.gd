@@ -45,8 +45,9 @@ const LADDER := {
 	"war": ["ceasefire", "statement"],
 	"violation": ["economic", "targeted", "condemn"],
 	"test": ["targeted", "condemn", "statement"],
+	"operation": ["targeted", "condemn", "statement"],
 }
-const BASE := {"wmd": 0.8, "breakout": 0.7, "aggression": 0.3, "war": 0.45, "violation": 0.5, "test": 0.5, "player": 0.0}
+const BASE := {"wmd": 0.8, "breakout": 0.7, "aggression": 0.3, "war": 0.45, "violation": 0.5, "test": 0.5, "operation": 0.25, "player": 0.0}
 
 var w: Node
 var elected := {}              # member -> its term's end

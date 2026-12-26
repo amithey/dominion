@@ -47,7 +47,7 @@ const DEEDS := {               # [weight, seconds it is remembered, words, what 
 	"insult": [12.0, 480.0, "a demand refused", "reparations"],
 }
 ## What sours a quarrel, but is not worth a war by itself: there has to be something it is about.
-const THIN := ["tariffs", "fishing", "incident", "insult", "enmity", "power"]
+const THIN := ["tariffs", "fishing", "sanctions", "incident", "insult", "enmity", "power"]
 const FRICTION := ["border", "ore", "minority", "claim", "shipping", "fishing", "tariffs"]
 const STANDING := {            # words, what is demanded for it
 	"sanctions": ["sanctions", "sanctions"], "blockade": ["a blockade", "sanctions"], "troops": ["troops on its soil", "demilitarise"],
@@ -138,12 +138,12 @@ func causes(a: int, b: int) -> Array:
 	return out
 
 ## In a few words, what `a` could go to war with `b` for now; "" when it has no cause that would be believed.
-func cause(a: int, b: int) -> String:
+func cause(a: int, b: int, from := WAR) -> String:
 	if float(truce.get(key(a, b), -1.0)) > w.game_time: return ""
 	var list := causes(a, b).filter(func(c): return not c[0] in THIN)
 	if list.is_empty(): return ""
 	var strong: bool = list.any(func(c): return c[0] in ["strike", "blockade", "ally", "betrayal", "wmd"])
-	return words_of(list[0][0], list[0][1]) if strong or heat(a, b) >= WAR else ""
+	return words_of(list[0][0], list[0][1]) if strong or heat(a, b) >= from else ""
 
 func demand_for(a: int, b: int) -> String:
 	var list := causes(a, b)
@@ -367,7 +367,7 @@ func _turn(a: int, b: int, q: Dictionary) -> void:
 	elif r > 1.0 - _spark(a, b): incident(a, b)
 	else:
 		for pair in [[a, b], [b, a]]:   # some do not wait for a war
-			if pair[0] > 0 and not causes(pair[0], pair[1]).is_empty() and randf() < _strikes(pair[0]) and _may_strike(pair[0], pair[1]):
+			if pair[0] > 0 and not causes(pair[0], pair[1]).is_empty() and randf() < _strikes(pair[0]) and _may_strike(pair[0], pair[1]) and (w.operations == null or w.operations.just(pair[0], pair[1]) != "" or Doctrine.movement(w, pair[0])):   # (a state needs a cause for this too; a movement does not)
 				strike(pair[0], pair[1])
 				return
 
@@ -389,6 +389,7 @@ func strike(id: int, on: int) -> void:
 	if on == 0:
 		w.engagement.raid(id)   # (it notes the deed itself)
 		return
+	if w.operations != null and not w.operations.rival_open(id, on).is_empty(): return   # with soldiers, an aim and an end
 	note(id, on, "strike")
 	w.diplomacy.change(id, on, -15.0)
 	var target = w.espionage._random_building(on)
@@ -490,6 +491,7 @@ func would_fight(a: int, b: int) -> bool:
 
 ## At the brink. True when the quarrel came to a head, one way or the other.
 func _decide(a: int, b: int, q: Dictionary) -> bool:
+	if w.operations != null and w.operations.active(a, b): return false   # (first see how the operation ends: military_operations.gd)
 	var ready: Array = [[a, b], [b, a]].filter(func(p): return would_fight(p[0], p[1]))
 	if ready.is_empty():
 		# Neither will. It hangs over them for a while, and then somebody gives a little.
@@ -508,13 +510,14 @@ func _decide(a: int, b: int, q: Dictionary) -> bool:
 		w.standoffs.just["%d:%d" % [from, to]] = w.game_time + 30.0
 		w.diplomacy.declare_war(from, to, "%s goes to war with you over %s." % [w.diplomacy.name_of(from), why])
 		return true
+	# By its policy it may strike at one thing and go home, instead of going to war. Once in a quarrel: the next step is war.
+	if w.operations != null and int(q.get("struck", -1)) != from and randf() < w.operations.leaning(from) and not w.operations.rival_open(from, to).is_empty():
+		q.struck = from
+		q.hot = 0.0
+		return true
 	if to == 0:
 		if not w.standoffs.crisis.is_empty(): return false
 		q.hot = 0.0
-		# A government that is not sure of itself strikes across the border first, and calls it a limited operation.
-		if w.engagement != null and not w.engagement.active(0, from) and not q.causes.has("strike") and randf() < 0.25:
-			w.engagement.raid(from)
-			return true
 		w.standoffs._open(from, 0, [demand_for(from, 0)])
 		if randf() < 0.6: w.standoffs.crisis.edge.from = 12.0
 		return true
