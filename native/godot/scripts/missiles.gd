@@ -1135,30 +1135,41 @@ func fly(key: String, from: Vector3, target: Vector3, owner: int, ship := false,
 ## `hurt` from that building alone. No stock, launcher or diplomacy: whoever orders it has seen to those. False when nothing
 ## the nation has reaches the target.
 func salvo(owner: int, target: Dictionary, hurt: float, count := 3) -> bool:
-	if not _alive(target) or count <= 0:
+	var choice := _salvo_from(owner, target) if count > 0 else []
+	if choice.is_empty():
 		return false
+	var from: Vector3 = choice[0].node.position
+	var arm: Array = choice[1]
+	for i in range(count):
+		var aim: Vector3 = target.node.position + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
+		var m := fly(arm[0], from + Vector3(i * 2.5 - count, 3.0, 0.0), aim, owner, false, null, false, arm[2])
+		m.hurt = hurt / count
+		if arm[3] != "": m.label = arm[3]
+		m.t = -0.35 * i
+		m.node.visible = i == 0
+	return true
+
+## Whether `salvo` would find a weapon and a launch point for this target. Fires nothing.
+func salvo_reaches(owner: int, target: Dictionary) -> bool:
+	return not _salvo_from(owner, target).is_empty()
+
+## Where a salvo leaves from and with what: [building, [weapon, reach, path, name]], empty when nothing reaches.
+func _salvo_from(owner: int, target: Dictionary) -> Array:
+	if not _alive(target):
+		return []
 	var at: Vector3 = target.node.position
 	var sites: Array = world.buildings.filter(func(b): return b.owner == owner and not b.dead and b.built and b.key in ["missileSilo", "barracks", "tankFactory", "airfield", "ammoDepot", "hq"])
 	sites.sort_custom(func(a, b): return a.node.position.distance_squared_to(at) - (1.0e8 if a.key == "missileSilo" else 0.0) < b.node.position.distance_squared_to(at) - (1.0e8 if b.key == "missileSilo" else 0.0))   # (a silo first)
-	var arms := []     # [key, reach, how, name]
+	var rockets := Data.Scale.metres(Data.unit_km(preload("res://scripts/factions.gd").identity(world, owner), "mlrs"))
+	var arms := [["thermobaricMissile", rockets, "lob", "artillery rocket"]]     # (the plain rockets every army has)
 	for key in ["tactical", "ballistic", "cruise"]:
 		if available_to(owner, key):
 			arms.append([key, Data.reach(world, owner, key), "", ""])
-	var rockets := Data.Scale.metres(Data.unit_km(preload("res://scripts/factions.gd").identity(world, owner), "mlrs"))
-	arms.push_front(["thermobaricMissile", rockets, "lob", "artillery rocket"])     # (the plain rockets every army has)
 	for site in sites:
 		for arm in arms:
-			if Air.distance(site.node.position, at) > float(arm[1]):
-				continue
-			for i in range(count):
-				var aim := at + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
-				var m := fly(arm[0], site.node.position + Vector3(i * 2.5 - count, 3.0, 0.0), aim, owner, false, null, false, arm[2])
-				m.hurt = hurt / count
-				if arm[3] != "": m.label = arm[3]
-				m.t = -0.35 * i
-				m.node.visible = i == 0
-			return true
-	return false
+			if Air.distance(site.node.position, at) <= float(arm[1]):
+				return [site, arm]
+	return []
 
 ## What one missile of a salvo does: the burst, and its share of the harm to the building it was meant for.
 func _token_impact(m: Dictionary) -> void:
@@ -1508,10 +1519,13 @@ func _burn_on(m: Dictionary, at: Vector3, dir: Vector3, f: float, delta: float) 
 	var vel := (tail - was) / maxf(delta, 0.001)
 	var heat: float = smoothstep(float(look.get("heat", 2.0)), float(look.get("heat", 2.0)) + 0.14, f) * float(look.get("glow", 0.0))
 	if heat > 0.01:
-		# Faster than sound by far, the air itself glows round its nose, and a line of light hangs behind it.
-		var nose := at + dir * half
-		fx.shots.air.streak(nose, vel, Color(1.0, 0.72, 0.42), {"ball": true, "life": delta * 2.0, "flight": delta, "width": 1.5 * BODY_SCALE * minf(heat, 1.3), "glow": 3.0 * heat})
-		fx.shots.air.streak(at, vel, Color(1.0, 0.5, 0.2) if not look.get("sheath", false) else Color(1.0, 0.45, 0.32), {"life": delta * 2.0, "flight": delta, "len": 6.0 + 9.0 * heat, "width": 0.5, "glow": 2.2 * heat})
+		# Faster than sound by far, the air itself glows: a bow wave round the nose, a sheath along the body, a tail behind.
+		var sheath := node.get_node_or_null("Sheath") as Node3D
+		if sheath == null:
+			sheath = Ordnance.sheath()
+			node.add_child(sheath)
+		sheath.position.z = -half * 1.08
+		sheath.scale = Vector3(half * float({"warhead": 0.62, "hgv": 0.42}.get(body, 0.27)), heat, half * 2.0 * (2.2 + 0.9 * heat))
 		fx.shots.trail([1.8, 0.35, 1.6, 2.6, 0.22, 0.98], was, tail, delta, m)
 		if fposmod(clock, 0.1) < delta:
 			fx.shots.air.streak(at, vel * 0.35 + Vector3(randf_range(-3, 3), randf_range(-1, 3), randf_range(-3, 3)), Color(1.0, 0.62, 0.3), {"life": 0.5, "len": 1.4, "width": 0.09, "drag": 2.0, "glow": 2.4 * heat})
@@ -1539,7 +1553,7 @@ func _separate(m: Dictionary, look: Dictionary, at: Vector3, dir: Vector3) -> vo
 	if dir.length() > 0.5: piece.look_at(piece.global_position + dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT)
 	_spent.append({"node": piece, "vel": dir * 9.0, "spin": Vector3(randf_range(1.0, 2.6), 0.0, randf_range(-1.0, 1.0)), "t": 0.0})
 	if look.stage == "stage":
-		world.effects.shots.air.streak(at, dir * 4.0, Color(1.0, 0.85, 0.65), {"ball": true, "life": 0.3, "width": 3.2, "glow": 3.5})
+		world.effects.shots.air.streak(at, dir * 4.0, Color(1.0, 0.85, 0.65), {"ball": true, "life": 0.22, "width": 1.9, "glow": 1.8})
 		for k in range(8):
 			world.effects.shots.air.puff(at, Vector3(randf_range(-6, 6), randf_range(-6, 6), randf_range(-6, 6)), Color(0.9, 0.9, 0.92), {"life": 3.0, "s0": 0.8, "s1": 4.5, "density": 0.4, "drag": 2.0})
 

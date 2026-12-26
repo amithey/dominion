@@ -228,6 +228,23 @@ static func body(name: String) -> ArrayMesh:
 static func body_length(name: String) -> float:
 	return float(BODIES[name].line[-1][0])
 
+static var _sheath: QuadMesh
+## The glowing air around a body in hypersonic flight (shaders/fx_sheath.gdshader); its scale is radius, heat and length.
+static func sheath() -> MeshInstance3D:
+	if _sheath == null:
+		_sheath = QuadMesh.new()
+		_sheath.size = Vector2.ONE
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/fx_sheath.gdshader")
+		m.render_priority = 2
+		_sheath.material = m
+		_sheath.custom_aabb = AABB(Vector3(-1, -1, -0.1), Vector3(2, 2, 1.2))
+	var node := MeshInstance3D.new()
+	node.name = "Sheath"
+	node.mesh = _sheath
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
 static var _plume: QuadMesh
 ## The flame of a motor `size` metres long, to stand at the tail of a body.
 static func plume(size: float) -> MeshInstance3D:

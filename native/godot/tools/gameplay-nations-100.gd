@@ -347,7 +347,7 @@ func pangaea_checks() -> void:
 	# 23: peace.
 	w.diplomacy.set_score(0, foe.id, 60.0)
 	var offers := 0
-	while w.diplomacy.at_war(0, foe.id) and offers < 15:
+	while w.diplomacy.at_war(0, foe.id) and offers < 80:   # (a rival far stronger than you says yes one time in twenty)
 		w.diplomacy.offer_peace(foe.id)
 		offers += 1
 	check(not w.diplomacy.at_war(0, foe.id), "peace is made (%d offers)" % offers)
@@ -371,8 +371,8 @@ func pangaea_checks() -> void:
 	w.map.nations[0].missile_km = {"cruise": 20000.0}   # (its real range: missiles-real-check.gd)
 	var launched: String = w.missiles.launch("cruise", target_hq.root.position)
 	check(launched != "" and not launched.begins_with("No") and not launched.begins_with("Missiles launch"), "a cruise missile leaves the silo (%s)" % launched)
-	sim(40.0, false, func(): return w.missiles.flying.is_empty())
-	check(target_hq.hp < hp0 or target_hq.dead, "and strikes a far capital (%d -> %d)" % [int(hp0), int(maxf(target_hq.hp, 0.0))])
+	sim(160.0, false, func(): return w.missiles.flying.is_empty())   # (a cruise missile needs a minute or more across a continent)
+	check(target_hq.hp < hp0 or target_hq.dead, "and strikes a far capital (%d -> %d, %d still flying, intercepted: %s)" % [int(hp0), int(maxf(target_hq.hp, 0.0)), w.missiles.flying.size(), w.intercepts])
 	# 28: spies.
 	w.place_building("intelAgency", find_site("intelAgency", 1, 10), 0, true)
 	w.economy.recalculate()

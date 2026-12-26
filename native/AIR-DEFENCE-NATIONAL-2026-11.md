@@ -1,5 +1,7 @@
 # National air defence (2026-11-02)
 
+> Since 2026-12-26 the reach comes from real kilometres (`missile_data.gd`, `MISSILES-2026-12-26.md`); the Reach column below is the old one. The odds stand.
+
 Each nation fields its own ground-based air-defence system (`scripts/air_defence_systems.gd`). The SAM site a nation builds carries that system's name, its chances of stopping each missile class, its reach, its reload and its damage against aircraft. A nation with no battery in service has no SAM site to build (`national_industry.gd`).
 
 The odds are game balance, anchored to the generic SAM site (cruise 75%, ballistic 25%, hypersonic 8%, reach 140 m): raised for modern long-range systems (Patriot, S-400, HQ-9B, SAMP/T, David's Sling), lowered for short-range and older ones (Pantsir, Pechora, Mistral, KN-06). Published results used as anchors are in `modern_warfare.gd` (Patriot against Iskander and Kinzhal, Israel's layers against Iran's ballistic missiles, cruise missiles and drones).

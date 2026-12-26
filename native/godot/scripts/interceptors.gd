@@ -241,21 +241,27 @@ func broken(m: Dictionary, at: Vector3) -> void:
 	var f: float = w.missiles.share(m, m.t)
 	var way: Vector3 = (w.missiles.position_at(m, minf(f + 0.02, 1.0)) - at)
 	var big: bool = m.arc or str(m.get("path", "")) == "glide"
-	_burst(at, 1.9 if big else 1.3)
-	w.effects.shots.air.streak(at, Vector3.UP * 0.1, Color(1.0, 0.93, 0.8), {"ball": true, "life": 0.35, "width": 7.0 if big else 4.5, "glow": 5.0})
+	_burst(at, 3.0 if big else 2.0)
+	w.effects.shots.air.streak(at, Vector3.UP * 0.1, Color(1.0, 0.86, 0.62), {"ball": true, "life": 0.22, "width": 4.2 if big else 3.0, "glow": 3.0})
+	for i in range(14 if big else 8):      # the cloud it leaves, drawn out along its way
+		w.effects.shots.air.puff(at + way.normalized() * randf_range(-2, 5), way.normalized() * randf_range(0, 16) + Vector3(randf_range(-7, 7), randf_range(-4, 6), randf_range(-7, 7)), Color(0.42, 0.41, 0.4),
+			{"life": randf_range(3.0, 5.0), "s0": 1.2, "s1": 6.0, "density": 0.5, "drag": 1.8, "heat": 0.9})
 	_wreck(at, way, 9 if big else 6, 1.0)
 
 func _wreck(at: Vector3, way: Vector3, n: int, k: float) -> void:
-	var on := way.normalized() * 11.0
+	var on := way.normalized() * 13.0
 	var fall: float = sqrt(2.0 * maxf(at.y - w.height_at(at.x, at.z), 1.0) / 9.0)
 	for i in range(n):
-		var v := on * randf_range(0.2, 1.1) + Vector3(randf_range(-6, 6), randf_range(-1, 5), randf_range(-6, 6))
-		var life := minf(fall * randf_range(0.7, 1.1), 3.2)
-		w.effects.shots.air.streak(at, v, Color(1.0, randf_range(0.5, 0.75), 0.25), {"ball": true, "life": life, "width": randf_range(0.35, 0.8) * k, "gravity": 9.0, "drag": 0.35, "glow": 2.6})
-		for j in range(7):
-			var t := life * (j + 1) / 8.0
+		var v := on * randf_range(0.2, 1.1) + Vector3(randf_range(-7, 7), randf_range(-1, 6), randf_range(-7, 7))
+		var life := minf(fall * randf_range(0.7, 1.1), 3.6)
+		var size := randf_range(0.5, 1.2) * k
+		# (a burning piece: a bright core, and a longer flame behind it)
+		w.effects.shots.air.streak(at, v, Color(1.0, 0.72, 0.38), {"ball": true, "life": life, "width": size * 0.8, "gravity": 9.0, "drag": 0.35, "glow": 1.8})
+		w.effects.shots.air.streak(at, v, Color(1.0, 0.36, 0.1), {"life": life, "len": 2.4 * k, "width": size * 0.3, "gravity": 9.0, "drag": 0.35, "glow": 1.7})
+		for j in range(12):
+			var t := life * (j + 1) / 13.0
 			var there := at + v * (1.0 - exp(-0.35 * t)) / 0.35 + Vector3.DOWN * 4.3 * t * t
-			w.effects.shots.air.puff(there, Vector3(0.3, 0.2, 0.1), Color(0.3, 0.29, 0.28), {"life": 2.6, "s0": 0.25 * k, "s1": 1.5 * k, "density": 0.4, "delay": t})
+			w.effects.shots.air.puff(there, Vector3(0.3, 0.2, 0.1), Color(0.34, 0.33, 0.32), {"life": 3.4, "s0": size * 0.9, "s1": size * 3.2, "density": 0.5, "delay": t})
 
 # ---------------------------------------------------------------- artillery rockets
 

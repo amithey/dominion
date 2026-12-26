@@ -31,7 +31,7 @@ const LOOK := {
 	"lob": {"body": "mlrs", "boost": 0.3, "burn": 0.3, "flame": [4.2, 0.0], "trail": [1.2, 0.6, 3.4, 5.0, 0.6, 0.88], "haze": []},
 	"quasi": {"body": "iskander", "boost": 0.36, "burn": 0.36, "flame": [8.0, 0.0], "trail": [1.4, 1.2, 6.2, 9.0, 0.7, 0.93], "haze": [], "heat": 0.72, "glow": 0.8, "decoys": true},
 	"ballistic": {"body": "ballistic", "after": "warhead", "boost": 0.34, "burn": 0.34, "flame": [10.0, 0.0], "trail": [1.5, 1.4, 7.6, 11.0, 0.72, 0.93], "haze": [], "stage": "stage", "heat": 0.66, "glow": 1.6},
-	"glide": {"body": "hgvStack", "after": "hgv", "boost": 0.2, "burn": 0.2, "flame": [9.0, 0.0], "trail": [1.5, 1.3, 7.0, 10.0, 0.7, 0.93], "haze": [], "stage": "stage", "heat": 0.22, "glow": 1.1, "sheath": true},
+	"glide": {"body": "hgvStack", "after": "hgv", "boost": 0.2, "burn": 0.2, "flame": [9.0, 0.0], "trail": [1.5, 1.3, 7.0, 10.0, 0.7, 0.93], "haze": [], "stage": "stage", "heat": 0.22, "glow": 1.1},
 }
 
 ## What a new missile needs to know of its way, once.
