@@ -106,8 +106,11 @@ func run() -> void:
 			var qb: Dictionary = preload("res://scripts/unit_quality.gd").of("usa", c[1])
 			check(is_equal_approx(u.max_hp / baseline.max_hp, c[2] * profile_hp * qn.hp / qb.hp), "health owner %d " % owner + str(c))
 			check(is_equal_approx(w.research.damage_mult(u), c[3] * qn.damage), "damage " + str(c))
-			# (Guided weapons reach as far as the nation's own missile does: missile_data.gd, tools/missiles-real-check.gd.)
-			check(preload("res://scripts/missile_data.gd").UNITS.has(c[1]) or is_equal_approx(u.range / baseline.range, c[4] * qn.range / qb.range), "range " + str(c))
+			# A weapon with a real reach has its own nation's kilometres (missile_data.gd) in place of the doctrine's share.
+			var Reach := preload("res://scripts/missile_data.gd")
+			var km: float = Reach.unit_km(Factions.IDS[c[0]], c[1])
+			var expected: float = c[4] * qn.range / qb.range if km <= 0.0 else Reach.Scale.metres(km) / Reach.Scale.metres(Reach.unit_km("usa", c[1]))
+			check(is_equal_approx(u.range / baseline.range, expected), "range %s (%.3f, expected %.3f)" % [str(c), u.range / baseline.range, expected])
 			# (An aircraft flies as fast as its real type: airframes.gd, tools/aircraft-check.gd.)
 			check(u.has("airframe") or is_equal_approx(u.speed / baseline.speed, c[5] * qn.speed / qb.speed), "speed " + str(c))
 			check(is_equal_approx(u.cooldown / baseline.cooldown, c[6]), "reload " + str(c))
