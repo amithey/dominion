@@ -31,7 +31,7 @@ const POWERS := {
 	"blue": {"name": "Dollar Sanctions", "target": true, "cooldown": 300.0, "duration": 180.0,
 		"desc": "Cut a nation off from the dollar system: its income falls 30% until you lift it. Relations with it fall 15."},
 	"red": {"name": "Rare-Earth Export Controls", "target": true, "cooldown": 360.0, "duration": 90.0,
-		"desc": "Stop rare-earth exports to a nation: its factories, shipyards and airfields stand still for 90 seconds, then work 40% slower until you lift the controls. Relations with it fall 15."},
+		"desc": "Stop rare-earth exports to a nation: its factories, shipyards and airfields stand still for 90 seconds, then work 40% slower until you lift the controls. A nation stopped in the last 15 minutes is ready for it and only slows down. Relations with it fall 15."},
 	"green": {"name": "Sanctions Package", "target": true, "cooldown": 300.0, "duration": 240.0,
 		"desc": "A joint package: the nation's income falls 20% until you lift it, and every nation you have a pact or alliance with thinks less of it too. Relations with it fall 10."},
 	"gold": {"name": "Close the Strait of Hormuz", "target": false, "cooldown": 480.0, "duration": 120.0,
@@ -130,7 +130,7 @@ static func use(w: Node, owner: int, target := -1) -> String:
 		"red":
 			_effect(w, "production", target, 0.0, until, owner)
 			d.change(owner, target, -15.0)
-			text = "%s stopped rare-earth exports to %s: its factories stand still for 90 seconds, then work slower until the controls are lifted." % [me, who]
+			text = "%s stopped rare-earth exports to %s: its factories %s until the controls are lifted." % [me, who, "were ready for it, and only work slower" if Policies.prepared(w, target) else "stand still for 90 seconds, then work slower"]
 		"green":
 			_effect(w, "income", target, 0.8, until, owner)
 			d.change(owner, target, -10.0)

@@ -332,8 +332,9 @@ static func use(w: Node, owner: int, target: int) -> String:
 			use_forward_deterrence(w, owner, target)
 			return "%s extends its nuclear deterrent over %s: rivals will not start a war with it." % [me, who]
 		"netherlands":
+			var stops: String = "only work slower" if Policies.prepared(w, target) else "stand still for a minute, then work slower"
 			use_chip_embargo(w, owner, target)
-			return "%s withholds its chip tools from %s: its factories stand still for a minute, then work slower, and its income falls until the embargo is lifted." % [me, who]
+			return "%s withholds its chip tools from %s: its factories %s, and its income falls until the embargo is lifted." % [me, who, stops]
 		"italy":
 			use_energy_partnership(w, owner, target)
 			return "%s invests in %s's energy sector: contracts bring oil and gas home." % [me, who]

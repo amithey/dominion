@@ -172,14 +172,16 @@ func fight() -> void:
 		return
 	var foes: Array = w.diplomacy.enemies_of(0)
 	var start := float(args.get("attack", "900"))
-	if foes.is_empty() and start > 0.0 and w.game_time > start and men.size() >= 14:
+	# An enemy across the water keeps nobody busy: a large idle army looks for a war it can walk to.
+	var idle: bool = last_target == null and men.size() >= 40 and w.game_time - sent_at > 180.0
+	if (foes.is_empty() or idle) and start > 0.0 and w.game_time > start and men.size() >= 14:
 		var weak := -1
 		for i in range(1, w.diplomacy.n):
-			if w.diplomacy.defeated(i) or w.diplomacy.allied(0, i) or w.ai.hq(i) == null: continue
+			if w.diplomacy.defeated(i) or i in foes or w.diplomacy.allied(0, i) or w.ai.hq(i) == null: continue
 			if w.diplomacy.army_strength(i) > men.size() or not reachable(men[0].node.position, w.ai.hq(i).root.position): continue
 			if weak < 0 or w.diplomacy.army_strength(i) < w.diplomacy.army_strength(weak): weak = i
 		if weak > 0: w.diplomacy.declare_war(0, weak)
-		return
+		if foes.is_empty(): return
 	if foes.is_empty() or w.game_time - sent_at < 60.0: return
 	if last_target != null and (last_target.dead or not int(last_target.owner) in foes): last_target = null
 	if last_target == null:

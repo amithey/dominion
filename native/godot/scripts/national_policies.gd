@@ -49,13 +49,16 @@ static func adopt(w: Node, id: String, title: String, by: int, at: int, from: in
 		e.merge({"policy": id, "name": title, "at": at, "since": w.game_time}, true)
 		if row.get("renews", false): continue   # (its term ends and is paid for again: regional_powers.gd)
 		if row.get("then", {}).has(e.kind):
-			# A nation whose factories were stopped lately has found other suppliers: no second full stop for a while.
-			var ready: bool = e.kind == "production" and w.power_effects.any(func(o): return o.kind == "hardened" and int(o.nation) == at and float(o.until) > w.game_time)
+			var ready: bool = e.kind == "production" and prepared(w, at)
 			e.shock = w.game_time if ready else e.until
 			if e.kind == "production" and not ready: hardened.append({"kind": "hardened", "nation": at, "by": by, "value": 1.0, "until": w.game_time + HARDENED})
 			e.then = row.then[e.kind]
 		e.until = FOREVER
 	w.power_effects.append_array(hardened)
+
+## A nation whose factories were stopped lately has found other suppliers: no second full stop for a while.
+static func prepared(w: Node, nation: int) -> bool:
+	return w.power_effects.any(func(o): return o.kind == "hardened" and int(o.nation) == nation and float(o.until) > w.game_time)
 
 static func _live(w: Node, e: Dictionary) -> bool:
 	return e.has("policy") and float(e.until) > w.game_time and not e.get("settled", false)
