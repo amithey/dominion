@@ -26,9 +26,11 @@ static func metres(km: float) -> float:
 static func km(m: float) -> float:
 	return pow(maxf(m, 0.0) / AT_ONE_KM, 1.0 / POWER)
 
-## Game metres a second for a real speed in metres a second (a cruise missile's 240 m/s is 48; Mach 5 is 155).
+## Game metres a second for a real speed in metres a second: the same curve, so that flight times keep their order too:
+## whatever would arrive first in life arrives first here. A Shahed (50 m/s) is 15, a helicopter (75) 17, a jet or a
+## cruise missile (240) 28, Mach 3 51, Patriot's and Iskander's 2,000 m/s 68, a warhead from space (7,000) 115.
 static func speed(real: float) -> float:
-	return 48.0 * pow(maxf(real, 0.0) / 240.0, 0.6)
+	return 28.0 * pow(maxf(real, 0.0) / 240.0, POWER)
 
 ## A range in words, as people know it: "1,600 km", "4.5 km".
 static func text(kilometres: float) -> String:
