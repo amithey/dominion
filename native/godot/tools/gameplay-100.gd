@@ -250,6 +250,7 @@ func run() -> void:
 		var target: Dictionary = w.buildings.filter(func(b): return b.owner == 1 and b.key == "hq")[0]
 		var hp: float = target.hp
 		d.declare_war(0, 1)
+		w.map.nations[0].missile_km = {first: 20000.0}   # (its real range: missiles-real-check.gd)
 		var fired: String = ms.launch(first, target.root.position)
 		for s in range(60 * 60):
 			step()

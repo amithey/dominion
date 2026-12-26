@@ -4082,6 +4082,7 @@ func systems_test(capture: bool) -> void:
 		target = buildings.filter(func(b): return b.owner == 1)[0]
 	var hp_before: float = target.hp
 	d.set_flag(d.war, 0, 1, false)
+	map.nations[0].missile_km = {"tactical": 20000.0, "emp": 20000.0}   # (their real range: tools/missiles-real-check.gd)
 	print(missiles.launch("tactical", target.root.position))
 	if capture:
 		await capture_missile_flight(target.root.position)
@@ -4718,6 +4719,8 @@ func combat_test(capture := false) -> void:
 		["destroyer", "gunboat", open_sea, open_sea + out.rotated(Vector3.UP, 1.2) * 22.0, ""],
 		["corvette", "helicopter", open_sea, open_sea + out.rotated(Vector3.UP, 1.2) * 18.0, ""],
 	]
+	for u in units:
+		if u.owner == 0: u.dmg = 0.0   # (the ship you start with reaches the range from the sea: only the weapon under test may fire)
 	var failures := []
 	Engine.time_scale = 3.0
 	for c in cases:
