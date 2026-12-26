@@ -107,7 +107,8 @@ func run() -> void:
 			check(is_equal_approx(u.max_hp / baseline.max_hp, c[2] * profile_hp * qn.hp / qb.hp), "health owner %d " % owner + str(c))
 			check(is_equal_approx(w.research.damage_mult(u), c[3] * qn.damage), "damage " + str(c))
 			check(is_equal_approx(u.range / baseline.range, c[4] * qn.range / qb.range), "range " + str(c))
-			check(is_equal_approx(u.speed / baseline.speed, c[5] * qn.speed / qb.speed), "speed " + str(c))
+			# (An aircraft flies as fast as its real type: airframes.gd, tools/aircraft-check.gd.)
+			check(u.has("airframe") or is_equal_approx(u.speed / baseline.speed, c[5] * qn.speed / qb.speed), "speed " + str(c))
 			check(is_equal_approx(u.cooldown / baseline.cooldown, c[6]), "reload " + str(c))
 			var hp: float = u.max_hp
 			Factions.equip(w, u)

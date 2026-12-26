@@ -4705,7 +4705,7 @@ func combat_test(capture := false) -> void:
 		["bomber", "tank", land, land + Vector3(20, 0, 0), "bomb"],
 		["drone", "apc", land, land + Vector3(20, 0, 0), "missile"],
 		["helicopter", "tank", land, land + Vector3(15, 0, 0), "rocket"],
-		["gunship", "soldier", land, land + Vector3(15, 0, 0), "rocket"],
+		["gunship", "soldier", land, land + Vector3(15, 0, 0), ""],   # (one man: the chain gun, not a missile)
 		["artillery", "tank", land, land + Vector3(28, 0, 0), "shell_arc"],
 		["mlrs", "soldier", land, land + Vector3(34, 0, 0), "rocket"],
 		["rocketSoldier", "tank", land, land + Vector3(12, 0, 0), "rocket"],

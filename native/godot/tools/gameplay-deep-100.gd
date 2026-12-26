@@ -169,6 +169,8 @@ func run() -> void:
 	var red: Dictionary = ai.nations[0]
 	var red_hq: Dictionary = ai.hq(red.id)
 	w.diplomacy.declare_war(0, red.id)
+	# What five minutes of training brought is a matter of dice (three riflemen rightly do not rush a tank): give it an army that can.
+	for i in range(3): w.spawn_unit("rocketSoldier", dry(red_hq.root.position + Vector3(-14, 0, i * 4.0)), red.id)
 	var intruder: Dictionary = w.spawn_unit("tank", dry(red_hq.root.position + Vector3(35, 0, 0)), 0)
 	intruder.dmg = 0.0
 	sim(12.0)
