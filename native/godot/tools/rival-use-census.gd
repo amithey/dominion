@@ -84,6 +84,20 @@ func look() -> void:
 		if int(b.owner) <= 0 or b.dead: continue
 		if b.has("payloads"):
 			for key in b.payloads: if int(b.payloads[key]) > 0: mark("stored:" + str(key), "%d %d" % [b.owner, b.node.get_instance_id()])
+	for e in w.disputes.history:
+		var what := str(e[3])
+		mark(("ended:" if what.begins_with("settled") else "began:") + what.get_slice(":", 0) + (" you" if 0 in [int(e[1]), int(e[2])] else ""), str(e), "%s %s: %s" % [w.diplomacy.name_of(int(e[1])), w.diplomacy.name_of(int(e[2])), what])
+	for k in w.disputes.quarrels:
+		var level := 0
+		for step in [w.disputes.DISPUTE, w.disputes.TENSE, w.disputes.WAR]: level += int(float(w.disputes.quarrels[k].heat) >= step)
+		for l in range(1, level + 1): mark("quarrel %d%s" % [l, " you" if str(k).begins_with("0:") else ""], "%s %d" % [k, now / 900])
+	for g in w.cells.groups: mark("armed group", g.name, "in %s" % w.diplomacy.name_of(int(g.host)))
+	used["terror attacks"] = w.cells.attacks
+	var fighting := false
+	for a in range(w.diplomacy.n):
+		for b in range(a): fighting = fighting or w.diplomacy.war[a][b]
+	if fighting: used["seconds with a war somewhere"] = int(used.get("seconds with a war somewhere", 0)) + 1
+	if not w.diplomacy.enemies_of(0).is_empty(): used["seconds you are at war"] = int(used.get("seconds you are at war", 0)) + 1
 	for a in range(1, w.diplomacy.n):
 		for b in range(0, a):
 			if w.diplomacy.war[a][b]: mark("war with you" if b == 0 else "war of rivals", "%d %d %d" % [a, b, now / 600], "%d %d" % [a, b])
@@ -91,6 +105,7 @@ func look() -> void:
 func run() -> void:
 	var lv := str(args.get("level", "hard"))
 	var cfg := {"map": args.get("map", "island"), "players": int(args.get("players", "5")), "nation": int(args.get("nation", "0")), "style": "standard", "pace": 1.0, "levels": [lv, lv, lv, lv, lv, lv, lv]}
+	if args.has("rivals"): cfg.rivals = Array(str(args.rivals).split(",")).map(func(x): return preload("res://scripts/factions.gd").IDS.find(x))
 	set_meta("match_config", cfg)
 	seed(int(args.get("seed", "1")))
 	change_scene_to_file("res://world.tscn")
@@ -139,8 +154,9 @@ func run() -> void:
 				print("RU TL t=%d wall=%d units=%d %s" % [int(w.game_time), (Time.get_ticks_msec() - wall) / 1000, w.units.size(), str(w.ai.nations.map(func(n): return "%s%s $%d t%.1f a%d w%s" % [str(n.name).left(8), "X" if n.defeated else "", int(n.money), float(n.get("tech", 0.0)), w.diplomacy.army_strength(n.id), str(w.diplomacy.enemies_of(n.id))]))])
 	var keys: Array = used.keys()
 	keys.sort()
+	print("RU PROGRAMMES ", w.ai.nations.map(func(n): return "%s %d" % [n.name, int(n.get("programmes", 0))]))
 	print("RU ======== %s map=%s level=%s seed=%s" % [args.get("name", "census"), cfg.map, lv, args.get("seed", "1")])
-	for k in keys: print("RU USED %-34s %4d  first t=%d" % [k, used[k], first[k]])
+	for k in keys: print("RU USED %-34s %4d  first t=%d" % [k, used[k], int(first.get(k, 0))])
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://../../build/census"))
 	var f := FileAccess.open(ProjectSettings.globalize_path("res://../../build/census/%s.json" % args.get("name", "census")), FileAccess.WRITE)
 	f.store_string(JSON.stringify({"config": cfg, "used": used, "first": first, "lines": lines}, "  "))

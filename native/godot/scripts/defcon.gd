@@ -22,11 +22,13 @@ extends RefCounted
 ##
 ## Rival nuclear powers raise their posture as their wars grow. One fighting
 ## for its survival, at posture 2, may use a nuclear weapon on the player:
-## Russia twice as readily ("escalate to de-escalate"), and a third as readily
+## twice as readily when its doctrine allows first use, never when it is pledged against it (national_doctrine.gd),
+## and a third as readily
 ## when the player can strike back (nuclear missiles stored, or a nuclear
 ## submarine at sea). A nuclear power struck by the player's nuclear weapon
 ## strikes back within 20-40 seconds (a second strike), most of the time.
 
+const Doctrine := preload("res://scripts/national_doctrine.gd")
 const Variants := preload("res://scripts/national_variants.gd")
 const Arsenal := preload("res://scripts/national_arsenal.gd")
 const Factions := preload("res://scripts/factions.gd")
@@ -179,6 +181,8 @@ func nuclear_used(owner: int, owners_hit: Array) -> void:
 	used_by = owner
 	tension = 100.0
 	var d: Node = w.diplomacy
+	if w.get("disputes") != null:
+		for i in range(d.n): w.disputes.note(owner, i, "wmd")   # a cause for war in every capital
 	if owner > 0:
 		for i in range(d.n):
 			if i != owner and not d.defeated(i):
@@ -289,13 +293,17 @@ func _ai_nuclear() -> void:
 		posture[owner] = want if want < int(posture[owner]) or w.game_time - used_at > USED_LOCK else int(posture[owner])
 		if int(posture[owner]) != 2 or enemies.is_empty() or not existential(owner) or w.research.ai_tech(owner) < 6.0:
 			continue
+		# Its own rule for the bomb: one pledged never to use it first only answers (nuclear_used). The others use it when the
+		# state itself is being lost, and those that say they may go first do so sooner.
+		var rule: int = int(w.politics.state[owner].laws.nuclear) if w.get("politics") != null and w.politics.enabled else Doctrine.nuclear_rule(w, owner)
+		if rule == 0: continue
 		var key := "tacticalNuke" if Factions.identity(w, owner) == "russia" else "nuke"
 		if w.missiles.ready_platforms(key, owner).is_empty():
 			continue
 		if w.game_time - float(n.get("nuked_at", -1000.0)) < 240.0:
 			continue
 		var chance := 0.04
-		if Factions.identity(w, owner) == "russia": chance *= 2.0
+		if rule == 2: chance *= 2.0
 		if deterrent(0): chance *= 0.33
 		if w.get("tests") != null and w.tests != null and w.tests.believed(0): chance *= 0.5   # a tested deterrent
 		if w.get("directorate") != null and w.directorate != null and w.directorate.deters(): chance *= 0.6   # launch on warning (ai_directorate.gd)
@@ -304,7 +312,7 @@ func _ai_nuclear() -> void:
 		if not d.at_war(owner, 0):
 			# Between rivals: the same fear, of an enemy that can answer.
 			var foe: int = enemies[randi() % enemies.size()]
-			if randf() < (0.013 if nuclear(foe) else 0.04): _strike(owner, "facing defeat", key, foe)
+			if randf() < (0.013 if nuclear(foe) else 0.04) * (1.5 if rule == 2 else 1.0): _strike(owner, "facing defeat", key, foe)
 			continue
 		if randf() < chance:
 			_strike(owner, "facing defeat", key)

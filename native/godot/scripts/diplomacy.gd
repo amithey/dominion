@@ -4,8 +4,8 @@ extends Node
 ## trade pact and non-aggression pact. The player can declare war, offer
 ## peace, send a gift, and propose a trade pact, a non-aggression pact or an
 ## alliance, with the browser's thresholds and odds. Every 10 seconds: AI
-## pairs drift, feud into war and sign ceasefires; peacetime relations with the
-## player drift toward zero; trade pacts pay both sides $40. Declaring war
+## pairs drift and sign ceasefires (their wars come from quarrels: disputes.gd); peacetime
+## relations with the player go back to where they rest; trade pacts pay both sides $40. Declaring war
 ## ends every treaty between the two, and allies of the victim may join in.
 ## Foreign governments also write to the player with proposals to accept or
 ## decline.
@@ -94,6 +94,9 @@ func declare_war(a: int, b: int, reason := "") -> void:
 		world.un.war_declared(a, b, reason)   # an aggression goes before the Security Council
 	if world != null and world.get("standoffs") != null:
 		world.standoffs.war_declared(a, b, reason)   # was it announced? who had promised to help? (standoffs.gd)
+	if world != null and world.get("disputes") != null:
+		world.disputes.war_declared(a, b, reason.contains("ally") or reason.contains("coalition") or reason.contains("client state"))   # over what? (disputes.gd)
+		if broke_nap: world.disputes.note(a, b, "betrayal")
 	for grid in [alliance, pact, nap]:
 		set_flag(grid, a, b, false)
 	set_score(a, b, -100.0)
@@ -119,6 +122,7 @@ func make_peace(a: int, b: int) -> void:
 		world.engagement.end_between(a, b)
 	if world != null and world.get("power_effects") != null: Statecraft.war_over(world, a, b)
 	set_score(a, b, -30.0 if a == 0 or b == 0 else -40.0)
+	if world != null and world.get("disputes") != null: world.disputes.peace_made(a, b)   # a truce
 	changed.emit()
 
 func army_strength(id: int) -> int:
@@ -221,7 +225,9 @@ func ai_wants_war(id: int, other: int) -> bool:
 		return false   # a French nuclear guarantee over `other` (additional_powers.use_forward_deterrence)
 	if world != null and world.get("standoffs") != null and rel(id, other) > -85.0 and world.standoffs.deters(id, other):
 		return false   # a guarantee or a red line that is believed (standoffs.gd)
-	return rel(id, other) < -35.0 or (other == 0 and rel(id, 0) < 0.0 and randf() < aggression_of(id) * 0.5)
+	if world != null and world.get("disputes") != null and world.disputes.enabled() and world.disputes.cause(id, other) == "":
+		return false   # nobody goes to war for nothing (disputes.gd)
+	return rel(id, other) < -35.0
 
 ## A rival government's aggression: its own difficulty (ai.gd), else the match's.
 func aggression_of(id: int) -> float:
@@ -254,7 +260,7 @@ func tick() -> void:
 		for b in range(a + 1, n):
 			if defeated(b):
 				continue
-			change(a, b, (randf() - 0.5) * 4.0)
+			change(a, b, (randf() - 0.5) * 3.0 + (clampf((world.disputes.natural(a, b) - rel(a, b)) * 0.05, -1.5, 1.5) if world.get("disputes") != null and not war[a][b] else 0.0))
 			if not war[a][b] and rel(a, b) >= 55.0:
 				if not pact[a][b]: set_flag(pact, a, b, true)
 				elif not nap[a][b]: set_flag(nap, a, b, true)
@@ -262,18 +268,14 @@ func tick() -> void:
 				for owner in [a, b]:
 					var partner = world.market.ai_nation(owner)
 					if partner != null: partner.money += 40.0
-			if not war[a][b] and rel(a, b) < -75.0 and not nap[a][b] and randf() < 0.05 and not RegimeChange.restrains(world, a, b) and not RegimeChange.restrains(world, b, a):
-				var strong: bool = army_strength(a) >= army_strength(b)
-				Statecraft.ultimatum(world, a if strong else b, b if strong else a)   # demands first, and war if they are refused
-			elif war[a][b] and randf() < 0.04 + (maxf(0.0, 40.0 - minf(world.support.value(a), world.support.value(b))) / 200.0 if world.get("support") != null else 0.0):   # weary peoples make peace sooner
+			if war[a][b] and randf() < 0.04 + (maxf(0.0, 40.0 - minf(world.support.value(a), world.support.value(b))) / 200.0 if world.get("support") != null else 0.0):   # weary peoples make peace sooner
 				Statecraft.peace(world, a, b)
-		# Peacetime relations with the player drift toward zero, but an
-		# aggressive government (hard difficulty) keeps souring on its rival
-		# unless treaties hold it back.
+		# In peace relations with the player go back to where they rest: old ties and
+		# enmities, treaties, and any quarrel between the two (disputes.natural).
 		if not war[0][a]:
-			var drift := -0.3 if rel(0, a) > 0.0 else (1.2 if world.research and world.research.bonus("warmRelations") >= 1.0 else 0.5)
-			if not (pact[0][a] or nap[0][a] or alliance[0][a]):
-				drift -= aggression_of(a) * 0.9
+			var rest: float = world.disputes.natural(0, a) if world.get("disputes") != null else 0.0
+			var drift := clampf((rest - rel(0, a)) * 0.05, -1.2, 0.6)
+			if rel(0, a) < 0.0 and world.research and world.research.bonus("warmRelations") >= 1.0: drift += 0.7
 			# Embassies keep up relations with every nation at peace (two count), up to +50.
 			if world.economy != null and rel(0, a) < EMBASSY_CEILING:
 				drift += EMBASSY_WARMTH * mini(world.economy.owned("embassy"), 2)

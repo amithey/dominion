@@ -196,9 +196,11 @@ func _run() -> void:
 	s.influence[1] = 60.0
 	d.set_score(1, 0, -60.0)
 	d.set_score(1, 2, 0.0)
+	w.disputes.note(0, 1, "border")
+	w.disputes.of(0, 1).heat = 60.0
 	w.game_time = maxf(w.game_time, 700.0)
 	Statecraft._foreign(w, n)
-	ok(Policies.on(w, "sanction", 1, 0), "a government that cannot stand you puts you under sanctions in peace")
+	ok(Policies.on(w, "sanction", 1, 0), "a government whose quarrel with you has grown tense puts you under sanctions in peace")
 	d.set_score(1, 0, 0.0)
 	w.game_time += 200.0
 	Policies.reconsider(w)

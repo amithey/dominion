@@ -64,6 +64,7 @@ func run() -> void:
 	seed(20260928)
 	w.start_match("easy")
 	w.menu._root.hide()
+	for i in w.politics.state: w.politics.state[i].laws.merge({"economy": 1, "welfare": 1}, true)   # (home policies aside: this is about the powers)
 	w.set_physics_process(false)
 	w.effects.set_physics_process(false)
 	w.missiles.set_physics_process(false)

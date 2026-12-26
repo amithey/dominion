@@ -13,6 +13,7 @@ extends RefCounted
 ##
 ## Everything kept on a nation or a division is plain numbers and arrays, so the save service needs to know nothing of it.
 
+const Doctrine := preload("res://scripts/national_doctrine.gd")
 const Garrison := preload("res://scripts/urban_garrison.gd")
 const HALLS := ["hq", "cityCenter", "villageCenter"]
 ## What a raid is for: what feeds the war rather than the towns.
@@ -35,7 +36,7 @@ static func skill(n: Dictionary) -> float:
 ## The land army `n` wants now, of the most its difficulty allows.
 static func wanted_army(w: Node, ai: Node, n: Dictionary) -> int:
 	var grown := clampf(float(w.game_time) * float(n.speed) / FULL_ARMY_AT, 0.0, 1.0)
-	var share := lerpf(0.4, 1.0, grown) if not w.diplomacy.enemies_of(n.id).is_empty() else lerpf(0.2, 0.55, grown)
+	var share: float = lerpf(0.4, 1.0, grown) if not w.diplomacy.enemies_of(n.id).is_empty() else lerpf(0.2, 0.55, grown) * (float(Doctrine.of(w, n.id).arms) * (0.8 + w.disputes.tension(n.id) / 140.0) if w.get("disputes") != null else 1.0)   # it arms as a quarrel grows
 	return ceili(float(ai.row(n).maxArmy) * share * lerpf(0.75, 1.0, skill(n)))
 
 ## Whether this unit may be bought with the money that was being kept for the next building.
