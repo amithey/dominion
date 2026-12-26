@@ -77,7 +77,16 @@ const MISSILES := {
 	"tactical": {"cost_money": 290.0},
 }
 
+## Rivals by difficulty, tuned from whole matches (native/BALANCE-2026-12-25.md): over the export's own figures.
+const RIVALS := {
+	"easy": {"maxArmy": 16},
+	"normal": {"income": 15.0, "maxArmy": 30},
+	"hard": {"income": 18.0, "maxArmy": 32, "trainEvery": 14.0, "firstAttack": 540.0},
+}
+
 static func apply(w: Node) -> void:
+	for level in RIVALS:
+		w.map.ai.difficulty[level].merge(RIVALS[level], true)
 	for key in UNITS:
 		if not w.unit_defs.has(key) or w.unit_defs[key].get("balanced", false):
 			continue

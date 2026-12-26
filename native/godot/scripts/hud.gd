@@ -2811,7 +2811,8 @@ func _button(parent: Control, text: String, action: Callable, enabled := true, t
 		b.add_theme_stylebox_override("normal", UI.plate(Color("5a2a24"), Color("2a1210"), Color("b06a58"), 9.0))
 		b.add_theme_stylebox_override("hover", UI.plate(Color("7a382f"), Color("3a1a16"), UI.BRIGHT, 9.0, Color(1, 1, 1, 0.18)))
 	b.pressed.connect(func():
-		_say(action.call())
+		var said = action.call()   # what happened, for the player; an action with nothing to say returns nothing
+		if said is String: _say(said)
 		refresh_side())
 	parent.add_child(b)
 	return b

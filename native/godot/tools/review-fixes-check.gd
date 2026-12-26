@@ -103,7 +103,7 @@ func run() -> void:
 	check(v.land_since.has(0), "holding 40%% of the land starts a dominance countdown (%d%%)" % roundi(v.land_share(0) * 100))
 	w.game_time += v.LAND_HOLD + 1.0
 	v.update(5.0)
-	check(w.game_over == "victory", "held for 3 minutes, it is a victory")
+	check(w.game_over == "victory", "held for 5 minutes, it is a victory")
 	check_civil_victories(home)
 	print("\nREVIEW_FIXES: %d passed, %d failed" % [passed, errors.size()])
 	for f in errors: print("  FAILED: " + f)
@@ -122,7 +122,7 @@ func check_civil_victories(home: Vector3) -> void:
 		var site = w.place_building(key, home + Vector3(24 * (sites.size() + 1), 0, 48), 0, true)
 		sites.append(site)
 		site.supplied = true
-	w.economy.res.money = v.RESERVE
+	w.economy.res.money = v.reserve()
 	v.update(2.0)
 	check(v.economic_since.has(0), "supplied towns, services and reserves start the economic countdown")
 	w.economy.res.money -= 1
@@ -133,7 +133,7 @@ func check_civil_victories(home: Vector3) -> void:
 	var started: float = w.game_time
 	v.restore(JSON.parse_string(JSON.stringify(v.capture())))
 	check(is_equal_approx(float(v.economic_since.get(0, -1.0)), started), "economic progress survives a JSON round trip")
-	w.game_time += v.CIVIL_HOLD + 1.0
+	w.game_time += v.PROSPERITY_HOLD + 1.0
 	v.update(2.0)
 	check(w.game_over == "victory", "civilian prosperity wins with every rival capital standing")
 	w.game_over = ""
@@ -153,6 +153,7 @@ func check_civil_victories(home: Vector3) -> void:
 	v.update(2.0)
 	v.restore(JSON.parse_string(JSON.stringify(v.capture())))
 	check(v.diplomatic_since.has(0), "diplomatic progress survives a JSON round trip")
+	check(v._partners_needed(1) == mini(v._partners_needed(0) + 1, d.n - 1), "a rival's coalition needs one partner more than yours")
 	w.game_time += v.CIVIL_HOLD + 1.0
 	v.update(2.0)
 	check(w.game_over == "victory", "the diplomatic coalition wins with all rivals still in play")

@@ -595,10 +595,12 @@ func embargo(id: int, by := 0) -> String:
 	if sanctioning(id, "embargo", by): return Policies.lift(w, "embargo", by, id)
 	if w.diplomacy.allied(by, id): return "Not on an ally."
 	if not _spend(by, TOOLS.embargo): return "Export controls cost %d influence." % int(TOOLS.embargo)
+	var ready: bool = Policies.prepared(w, id)
 	w.power_effects.append({"kind": "production", "nation": id, "by": by, "value": 0.0, "until": w.game_time + 75.0})
 	Policies.adopt(w, "embargo", "Export controls", by, id, w.power_effects.size() - 1)
 	w.diplomacy.change(by, id, -16.0)
-	if id == 0: w.hud.notice("%s stops selling parts to you: your arms factories stand for 75 seconds, then work 25%% slower until it lifts its export controls." % w.diplomacy.name_of(by))
+	if id == 0: w.hud.notice("%s stops selling parts to you: your arms factories %s 25%% slower until it lifts its export controls." % [w.diplomacy.name_of(by), "were ready for it, and only work" if ready else "stand for 75 seconds, then work"])
+	if ready: return "%s was ready for it: its arms factories only work 25%% slower until you lift the controls." % w.diplomacy.name_of(id)
 	return "%s's arms factories wait 75 seconds for your parts, then work 25%% slower until you lift the controls." % w.diplomacy.name_of(id)
 
 const LOAN := 600.0

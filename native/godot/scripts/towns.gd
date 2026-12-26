@@ -25,6 +25,7 @@ const HOLD := 45.0
 const HOLD_CAPITAL := 90.0
 const GARRISON := 50.0
 const STEP := 1.0
+const SABOTAGE_EVERY := 80.0   # seconds between two acts in an unguarded town at full resistance
 ## Blown up by their own crews rather than handed over.
 const SCUTTLED := ["missileSilo", "strategicComplex", "specialLab", "nuclearReactor"]
 ## What each occupation policy does a second to resistance and compliance, its output, and its words.
@@ -58,6 +59,7 @@ var province_of := PackedInt32Array()
 var cut := {}               # nation -> {cell: true}: land no road, coast or neighbour hex joins to a town of its own
 var truces: Array = []      # local ceasefires: {a, b, at, r, until}
 var spare := true           # the player's troops leave town buildings standing
+var own_towns := {}         # nation -> how many towns it holds that nobody occupies (counted every two seconds)
 var taken := 0              # (statistics) towns the player has taken
 var _t := 0.0
 var _slow := 0.0
@@ -129,6 +131,7 @@ func update(delta: float) -> void:
 		_slow = 0.0
 		for b in halls():
 			if occupied(b): _occupation(b, slow)
+		_count_own()
 		_hold_provinces(slow)
 		_find_cut()
 	hall.update(dt)
@@ -449,7 +452,7 @@ func _occupation(b: Dictionary, dt: float) -> void:
 		if b.owner == 0: w.economy.res.money = maxf(0.0, w.economy.res.money - dt)
 	r.quiet = quiet
 	var risk: float = dt * (0.5 if hall.has_decree(r, "curfew") else 1.0) * (1.0 - 0.45 * minf(quiet, 1.0))
-	if float(r.resistance) >= 25.0 and randf() < risk * float(r.resistance) / 100.0 / 45.0:
+	if float(r.resistance) >= 25.0 and randf() < risk * float(r.resistance) / 100.0 / SABOTAGE_EVERY:
 		_sabotage(b, r)
 	if float(r.resistance) >= 50.0 and randf() < risk * float(r.resistance) / 100.0 / 90.0:
 		_cell(b, r, 2)
@@ -502,11 +505,15 @@ func output_of(town: Dictionary) -> float:
 	if str(r.policy) == "" and float(r.resistance) > 0.0: m *= 1.0
 	return m * hall.output(r)
 
-## A nation's income for what it has taken and lost (a rival's income does not count its towns otherwise).
+## A rival's income for the towns it has founded, taken and lost (it does not count them otherwise). Yours grows with your
+## towns and citizens; without this a rival earned at the fortieth minute what it earned at the first.
+const TOWN_INCOME := 0.06      # for each town of its own beyond the capital
+const TOWN_INCOME_MAX := 0.45
 func income_mult(owner: int) -> float:
 	if not enabled(): return 1.0
 	var m := 1.0
 	if owner > 0:
+		m += minf(TOWN_INCOME * maxi(0, int(own_towns.get(owner, 0)) - 1), TOWN_INCOME_MAX)
 		for k in info:
 			var r: Dictionary = info[k]
 			if int(r.owner) == owner and str(r.policy) != "": m += 0.12 * float(POLICIES[r.policy].out)
@@ -575,6 +582,11 @@ func province_at(at: Vector3) -> Dictionary:
 	if province_of.is_empty(): return {}
 	var i: int = w.territory.cell_of(at)
 	return provinces[province_of[i]] if i >= 0 and i < province_of.size() and province_of[i] >= 0 else {}
+
+func _count_own() -> void:
+	own_towns.clear()
+	for b in halls():
+		if not occupied(b): own_towns[int(b.owner)] = int(own_towns.get(int(b.owner), 0)) + 1
 
 func holder(p: Dictionary) -> int:
 	return w.territory.owner_of[int(p.cell)]
