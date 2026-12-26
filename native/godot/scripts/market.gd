@@ -455,6 +455,6 @@ func trade_ai() -> void:
 					stock[resource] += 30
 					pressure(resource, 30, true)
 			elif stock[resource] > 180.0:
-				nation.money += floori(quote(resource, 30, false) * preload("res://scripts/national_profile.gd").trade_mult(world, nation.id))
+				nation.money += floori(quote(resource, 30, false) * world.ai.earns(nation) * preload("res://scripts/national_profile.gd").trade_mult(world, nation.id))
 				stock[resource] -= 30
 				pressure(resource, 30, false)

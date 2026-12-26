@@ -7,7 +7,8 @@ extends RefCounted
 ## peaceful partnerships. Both can be pursued from the Cabinet without conquest.
 
 const CIVIL_HOLD := 180.0
-const RESERVE := 12000
+const PROSPERITY_HOLD := 300.0   # an economy is judged over a longer time than a coalition
+const RESERVE := 25000
 const TOWNS := 3
 const SECTORS := {"farm": "Food", "fishingWharf": "Food", "market": "Commerce", "bank": "Commerce",
 	"school": "Education", "university": "Education", "hospital": "Health"}
@@ -120,7 +121,7 @@ func update(delta: float) -> void:
 		_track(owner, shares[owner] >= LAND_SHARE, land_since, LAND_HOLD, "dominance", winner)
 		_track(owner, tech_ready(owner), tech_since, TECH_HOLD, "technology", winner)
 		var a: Dictionary = accounts[owner]
-		_track(owner, a.towns >= TOWNS and a.services.size() == SERVICES.size() and a.money >= RESERVE, economic_since, CIVIL_HOLD, "economic", winner)
+		_track(owner, a.towns >= TOWNS and a.services.size() == SERVICES.size() and a.money >= RESERVE, economic_since, PROSPERITY_HOLD, "economic", winner)
 		_track(owner, a.embassy and a.peace and a.partners >= _partners_needed(), diplomatic_since, CIVIL_HOLD, "diplomatic", winner)
 
 	if not winner.is_empty(): _win(winner.owner, winner.path)
@@ -181,17 +182,17 @@ func standings() -> Array:
 	for service in SERVICES:
 		if not a.services.has(service): missing.append(SERVICES[service])
 	var services := "All four services supplied" if missing.is_empty() else "Still needed: " + ", ".join(missing)
-	out.append({"path": "Economic prosperity", "you": "%d/%d supplied towns (capital counts), $%d/$%d in reserve. %s. Maintain all for 3 minutes%s." % [a.towns, TOWNS, int(a.money), RESERVE, services, _left(0, economic_since, CIVIL_HOLD)], "rival": _civil_rival(economic_since)})
+	out.append({"path": "Economic prosperity", "you": "%d/%d supplied towns (capital counts), $%d/$%d in reserve. %s. Maintain all for 5 minutes%s." % [a.towns, TOWNS, int(a.money), RESERVE, services, _left(0, economic_since, PROSPERITY_HOLD)], "rival": _civil_rival(economic_since, PROSPERITY_HOLD)})
 	out.append({"path": "Diplomatic coalition", "you": "%s; %s; %d/%d partners. Each needs +55 relations, a trade pact and either non-aggression or alliance. Maintain all for 3 minutes%s." % ["Embassy supplied" if a.embassy else "Supply an embassy", "At peace" if a.peace else "Make peace with every rival", a.partners, _partners_needed(), _left(0, diplomatic_since, CIVIL_HOLD)], "rival": _civil_rival(diplomatic_since)})
 	if w.get("directorate") != null and w.directorate != null:
 		out.append(w.directorate.standing())   # the AGI project (ai_directorate.gd)
 	return out
 
-func _civil_rival(since: Dictionary) -> String:
+func _civil_rival(since: Dictionary, hold := CIVIL_HOLD) -> String:
 	var first := -1
 	for owner in since:
 		if owner != 0 and not w.diplomacy.defeated(owner) and (first < 0 or since[owner] < since[first]): first = owner
-	return "" if first < 0 else w.diplomacy.name_of(first) + _left(first, since, CIVIL_HOLD)
+	return "" if first < 0 else w.diplomacy.name_of(first) + _left(first, since, hold)
 
 func _left(owner: int, since: Dictionary, hold: float) -> String:
 	if w.game_over != "" or not since.has(owner):

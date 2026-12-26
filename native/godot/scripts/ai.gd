@@ -153,13 +153,13 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 			world.missiles.deploy_rival_payload(n.id, nuclear)
 			world.missiles.queue_rival_payload(n.id, nuclear)
 	var spies: Node = world.espionage
-	n.money += float(row(n).income) * (HOARD_EARNS if float(n.money) > HOARD else 1.0) * delta * s * preload("res://scripts/additional_powers.gd").civic_income(world, n, delta) * (spies.income_mult(n.id) if spies else 1.0) * preload("res://scripts/faction_powers.gd").income_mult(world, n.id) * preload("res://scripts/national_profile.gd").ai_income(world, n.id) * (1.0 + 0.05 * floorf(float(n.get("tech", 0.0)))) * (world.support.ai_income_mult(n.id) if world.get("support") != null else 1.0) * (world.events.ai_income_mult(n.id) if world.get("events") != null else 1.0) * (world.wmd.ai_income_mult(n.id) if world.get("wmd") != null else 1.0) * (world.directorate.ai_income_mult(n.id) if world.get("directorate") != null and world.directorate != null else 1.0) * (world.crisis.ai_income_mult(n.id) if world.get("crisis") != null and world.crisis != null else 1.0)   # the home front; world events; sick towns; its AI economy; its crises
+	n.money += float(row(n).income) * earns(n) * delta * s * preload("res://scripts/additional_powers.gd").civic_income(world, n, delta) * (spies.income_mult(n.id) if spies else 1.0) * preload("res://scripts/faction_powers.gd").income_mult(world, n.id) * preload("res://scripts/national_profile.gd").ai_income(world, n.id) * (1.0 + 0.05 * floorf(float(n.get("tech", 0.0)))) * (world.support.ai_income_mult(n.id) if world.get("support") != null else 1.0) * (world.events.ai_income_mult(n.id) if world.get("events") != null else 1.0) * (world.wmd.ai_income_mult(n.id) if world.get("wmd") != null else 1.0) * (world.directorate.ai_income_mult(n.id) if world.get("directorate") != null and world.directorate != null else 1.0) * (world.crisis.ai_income_mult(n.id) if world.get("crisis") != null and world.crisis != null else 1.0)   # the home front; world events; sick towns; its AI economy; its crises
 	var cyber: bool = spies != null and spies.production_down(n.id) or preload("res://scripts/faction_powers.gd").production_blocked(world, n.id)
 	n.age = float(n.get("age", 0.0)) + delta   # (its own clock, for the buildings set aside)
 	n.next_build -= delta * (1.0 + preload("res://scripts/additional_powers.gd").bonus(world, n.id, "buildPct"))
 	n.next_train -= delta * preload("res://scripts/faction_powers.gd").production_mult(world, n.id) * (world.un.production_mult(n.id) if world.get("un") != null and world.un != null else 1.0) * maxf(0.1, 1.0 + float(preload("res://scripts/additional_factions.gd").profile(world, n.id).get("bonus", {}).get("prodPct", 0.0)) + preload("res://scripts/additional_powers.gd").bonus(world, n.id, "prodPct"))
 	n.next_attack -= delta
-	if world.get("disputes") != null: n.money += float(row(n).income) * world.disputes.income_bonus(n.id) * delta * s   # what it built in years of peace
+	if world.get("disputes") != null: n.money += float(row(n).income) * world.disputes.income_bonus(n.id) * earns(n) * delta * s   # what it built in years of peace
 	n.next_defend -= delta
 
 	# Construction: fixed opening, then whatever the economy lacks.
@@ -618,3 +618,8 @@ func nearest_enemy_asset(from: Vector3, enemies: Array, seeker := -1):
 				best_d = d
 				best = b
 	return best
+
+## What a rival makes of each dollar it earns, from taxes, land or sales abroad: little once the treasury is overfull.
+## Sales had escaped the rule: a rival with rich mines went from 900 to 24,000 dollars in ten minutes.
+func earns(n: Dictionary) -> float:
+	return HOARD_EARNS if float(n.money) > HOARD else 1.0

@@ -101,7 +101,7 @@ func answer(id: int) -> void:
 	pressure += float(int(d.army_strength(id))-int(d.army_strength(0)))*2.0 + randf()*30.0
 	# A first incident is never called a war: a government protests or answers
 	# in kind, and only a grievance it has already swallowed can become one.
-	if pressure>=105.0 and swallowed>0:
+	if pressure>=105.0 and swallowed>0 and _has_cause(id):
 		d.declare_war(id,0,"%s calls your operation an act of war!" % d.name_of(id))
 	elif pressure>=55.0:
 		open(id)
@@ -111,6 +111,10 @@ func answer(id: int) -> void:
 	else:
 		d.change(0,id,-8.0)
 		world.hud.notice("%s protests and contains the incident. Relations sour further." % d.name_of(id))
+
+## Soldiers who stray over a border just after a ceasefire are no reason for a new war: it takes a cause (disputes.gd).
+func _has_cause(id: int) -> bool:
+	return world.get("disputes") == null or not world.disputes.enabled() or world.disputes.cause(id,0) != ""
 
 ## The punitive column a government sends when it answers in kind: whatever it
 ## has to hand, at your nearest holding.
@@ -164,7 +168,7 @@ func ask_player(id: int) -> void:
 ## grievance, and a government that runs out of patience declares war itself.
 func punish_reply(id: int) -> void:
 	incidents[str(id)] = int(incidents.get(str(id),0))+1
-	if int(incidents[str(id)])>=4 and world.diplomacy.rel(0,id)<-70.0:
+	if int(incidents[str(id)])>=4 and world.diplomacy.rel(0,id)<-70.0 and _has_cause(id):
 		world.diplomacy.declare_war(id,0,"%s will swallow no more: it has declared war." % world.diplomacy.name_of(id))
 
 # ---------------------------------------------------------------- upkeep

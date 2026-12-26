@@ -133,7 +133,7 @@ func check_civil_victories(home: Vector3) -> void:
 	var started: float = w.game_time
 	v.restore(JSON.parse_string(JSON.stringify(v.capture())))
 	check(is_equal_approx(float(v.economic_since.get(0, -1.0)), started), "economic progress survives a JSON round trip")
-	w.game_time += v.CIVIL_HOLD + 1.0
+	w.game_time += v.PROSPERITY_HOLD + 1.0
 	v.update(2.0)
 	check(w.game_over == "victory", "civilian prosperity wins with every rival capital standing")
 	w.game_over = ""

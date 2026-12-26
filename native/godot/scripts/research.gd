@@ -548,8 +548,8 @@ func _check_era() -> void:
 ## Rival nations gain a tech level every few minutes (faster on harder
 ## difficulties); each level adds 5% income and 3% damage and armour.
 ## The summit is slow to climb: from level 3 each level takes longer than the one before, so a rival's technology victory
-## (victory.gd) comes after about 42 minutes on hard, 52 on normal and 56 on easy, not after 37 on all three.
-const RIVAL_LEVEL_CALM := 300.0    # seconds for a level at no aggression, and at full
+## (victory.gd) comes after about 45 minutes on hard and close to an hour on normal and easy, not after 37 on all three.
+const RIVAL_LEVEL_CALM := 360.0    # seconds for a level at no aggression, and at full
 const RIVAL_LEVEL_KEEN := 180.0
 const RIVAL_CLIMB_FROM := 3.0
 const RIVAL_CLIMB := 0.12

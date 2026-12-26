@@ -4,7 +4,7 @@ extends SceneTree
 ## to war when it is strong enough. Nothing is given for free, so what it measures is what a player meets.
 ## Writes build/balance/<name>.json: how the match ended, one row a minute for every nation, and the news.
 ##   godot --headless --fixed-fps 10 --path . --script res://tools/balance-matches.gd -- name=a map=steppe players=4 level=normal seed=1 cap=3600
-## Options: style=standard|defence|frontline, attack=<seconds before it starts a war; 0 never>, speed of play is fixed at
+## Options: style=standard|defence|frontline, attack=<seconds before it starts a war; 0 never>, temper=war|careful|peace, speed of play is fixed at
 ## 0.1 s a step. tools/balance_matches.py runs many side by side and adds them up.
 class QuietMenu extends "res://scripts/menu.gd":
 	func load_settings() -> void: world.apply_ui_scale()
@@ -21,6 +21,7 @@ var rows: Array = []
 var news: Array = []
 var said := 0
 var planned_at := 0.0
+var asked_at := -999.0
 var planned := ""
 var last_target = null
 var sent_at := -999.0
@@ -178,12 +179,7 @@ func fight() -> void:
 	# An enemy across the water keeps nobody busy: a large idle army looks for a war it can walk to.
 	var idle: bool = last_target == null and men.size() >= 40 and w.game_time - sent_at > 180.0
 	if (foes.is_empty() or idle) and start > 0.0 and w.game_time > start and men.size() >= 14:
-		var weak := -1
-		for i in range(1, w.diplomacy.n):
-			if w.diplomacy.defeated(i) or i in foes or w.diplomacy.allied(0, i) or w.ai.hq(i) == null: continue
-			if w.diplomacy.army_strength(i) > men.size() or not reachable(from, w.ai.hq(i).root.position): continue
-			if weak < 0 or w.diplomacy.army_strength(i) < w.diplomacy.army_strength(weak): weak = i
-		if weak > 0: w.diplomacy.declare_war(0, weak)
+		seek_war(from, men.size(), foes)
 		if foes.is_empty(): return
 	if foes.is_empty() or w.game_time - sent_at < 60.0: return
 	if last_target != null and (last_target.dead or not int(last_target.owner) in foes): last_target = null
@@ -203,6 +199,35 @@ func fight() -> void:
 			w.order_move(men, w.start)
 		else: w.order_move(men, last_target.root.position, true)
 		sent_at = w.game_time
+
+## War as the world expects it (disputes.gd): over a cause, or after a demand was refused. temper=peace never starts one, temper=careful only at two to one.
+func seek_war(from: Vector3, men: int, foes: Array) -> void:
+	if peaceful(): return
+	var weak := -1
+	var quarrel := -1
+	for i in range(1, w.diplomacy.n):
+		if w.diplomacy.defeated(i) or i in foes or w.diplomacy.allied(0, i) or w.ai.hq(i) == null: continue
+		if w.diplomacy.army_strength(i) * (2.0 if str(args.get("temper", "")) == "careful" else 1.3) > men or not reachable(from, w.ai.hq(i).root.position): continue
+		if w.disputes.cause(0, i) != "":
+			if weak < 0 or w.diplomacy.army_strength(i) < w.diplomacy.army_strength(weak): weak = i
+		elif w.standoffs.demand_blocked(i, ["reparations"]) == "" and (quarrel < 0 or w.disputes.heat(0, i) > w.disputes.heat(0, quarrel)): quarrel = i
+	if weak > 0:
+		news.append([int(w.game_time), "BOT war on %s over %s" % [w.diplomacy.name_of(weak), w.disputes.cause(0, weak)]])
+		w.diplomacy.declare_war(0, weak)
+	elif quarrel > 0 and men >= 20 and w.game_time > 1200.0 and w.game_time - asked_at > 300.0:
+		asked_at = w.game_time
+		news.append([int(w.game_time), "BOT demand on %s" % w.diplomacy.name_of(quarrel)])
+		w.standoffs.demand(quarrel, ["reparations"])
+
+func peaceful() -> bool:
+	return str(args.get("temper", "war")) == "peace"
+
+## A quarrel with somebody stronger is talked over; so is every quarrel of a peaceful government.
+func settle_quarrels() -> void:
+	if w.modes.active(): return
+	for i in range(1, w.diplomacy.n):
+		if w.diplomacy.defeated(i) or w.disputes.heat(0, i) < (22.0 if peaceful() else 40.0): continue
+		if (peaceful() or w.diplomacy.army_strength(i) > army().size()) and w.disputes.talks_blocked(i) == "": w.disputes.talks(i)
 
 func sue() -> void:
 	for f in w.diplomacy.enemies_of(0):
@@ -224,6 +249,9 @@ func answer() -> void:
 	var weaker: bool = other > 0 and w.diplomacy.army_strength(other) > strong
 	var want: Array = []
 	if pick.has("Give way"): want = ["Offer half"] if weaker else ["Refuse"]
+	elif pick.has("Go to war"): want = ["Back down"] if weaker or peaceful() else ["Go to war"]
+	elif text.contains("TALKS WITH"): want = ["Agree"] if weaker or peaceful() else ["Refuse"]
+	elif text.contains("non-aggression") and not peaceful() and not weaker: want = ["Decline"]
 	elif pick.has("Sign"): want = ["Sign"] if weaker or w.standoffs.score(0, other) < 10.0 else ["Fight on"]
 	elif pick.has("Keep order"): want = ["Keep order"]
 	elif text.contains("tribute"): want = ["Accept"] if weaker else ["Decline"]
@@ -268,7 +296,7 @@ func count_losses() -> void:
 			seen.erase(id)
 
 func row() -> Dictionary:
-	var out := {"t": int(w.game_time), "nations": [], "policies": Policies.list(w).map(func(p): return [p.policy, p.by, p.at])}
+	var out := {"t": int(w.game_time), "nations": [], "quarrels": w.disputes.quarrels.keys().map(func(k): return [k, int(w.disputes.quarrels[k].heat)]), "policies": Policies.list(w).map(func(p): return [p.policy, p.by, p.at])}
 	var shares: PackedFloat64Array = w.victory._land_shares() if w.victory != null else PackedFloat64Array()
 	for id in range(w.map.nations.size()):
 		var n = null if id == 0 else w.market.ai_nation(id)
@@ -334,7 +362,9 @@ func run() -> void:
 			link_towns()
 			study()
 			trade()
-		if tick % 10 == 0: sue()
+		if tick % 10 == 0:
+			sue()
+			settle_quarrels()
 		if tick % 20 == 0:
 			rows.append(row())
 			var r: Dictionary = rows[-1]
@@ -344,7 +374,7 @@ func run() -> void:
 	var end := ""
 	for l in w.hud._end_box.find_children("*", "Label", true, false) if w.hud.end_visible() else []: end += l.text + " "
 	var result := {"name": args.get("name", "match"), "config": cfg, "level": lv, "seed": int(args.get("seed", "1")), "result": w.game_over, "end": end, "t": int(w.game_time),
-		"wall": (Time.get_ticks_msec() - began) / 1000, "answers": answers, "rows": rows, "news": news}
+		"wall": (Time.get_ticks_msec() - began) / 1000, "answers": answers, "history": w.disputes.history, "rows": rows, "news": news}
 	var dir := ProjectSettings.globalize_path("res://../../build/%s" % args.get("out", "balance"))
 	DirAccess.make_dir_recursive_absolute(dir)
 	var f := FileAccess.open("%s/%s.json" % [dir, result.name], FileAccess.WRITE)

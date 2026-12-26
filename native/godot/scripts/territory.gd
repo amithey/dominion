@@ -600,7 +600,7 @@ func tick() -> void:
 		var pay := _land_pay(nations)
 		for nat in world.ai.nations:
 			if not nat.defeated and int(nat.id) < nations:
-				nat.money += pay[int(nat.id)] * TICK
+				nat.money += pay[int(nat.id)] * TICK * world.ai.earns(nat)
 	if flipped:
 		_dirty = true
 	if _dirty:
