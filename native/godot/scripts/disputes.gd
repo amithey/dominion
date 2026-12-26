@@ -417,6 +417,8 @@ func settle(a: int, b: int, news := "") -> void:
 	q.heat = minf(float(q.heat), 20.0)
 	q.hot = 0.0
 	q.told = 0
+	q.erase("struck")
+	if w.operations != null: w.operations.forget(a, b)
 	w.diplomacy.change(a, b, 10.0)
 	for pair in [[a, b], [b, a]]:   # rivals lift what they imposed
 		if pair[0] == 0: continue
@@ -543,12 +545,14 @@ func war_declared(a: int, b: int, joined: bool) -> void:
 func peace_made(a: int, b: int) -> void:
 	truce[key(a, b)] = w.game_time + YEAR / _pace()
 	base[key(a, b)] = clampf(float(base.get(key(a, b), 0.0)) - 8.0, -60.0, 60.0)
+	if w.operations != null: w.operations.forget(a, b)
 	var q := of(a, b)
 	if q.is_empty(): return
 	q.causes = {}
 	q.heat = 30.0
 	q.hot = 0.0
 	q.told = 1
+	q.erase("struck")
 
 # ---------------------------------------------------------------- what governments do in peace
 

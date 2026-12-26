@@ -217,6 +217,21 @@ func _run() -> void:
 	for b in w.hud._letter_box.find_children("*", "Button", true, false): if b.text == "Punitive strike": b.pressed.emit()
 	ok(given[0] and not ops.of(0, 3).is_empty() and not d.at_war(0, 3), "the operation goes ahead with the building you clicked as its aim")
 
+	# ---- blow after blow
+	calm()
+	ops.list.clear()
+	o = {"by": 1, "on": 3, "over": 0.0}
+	ops.blows = {"1:3": 1}
+	var first: float = ops.cooled(o, "met")
+	ops.blows = {"1:3": 2, "3:1": 1}
+	ok(first < w.disputes.TENSE + 10.0 and ops.cooled(o, "met") >= w.disputes.WAR and ops.cooled({"by": 1, "on": 2}, "failed") > first, "a first operation buys time, the third blow leaves the quarrel at the brink, and a failure settles less")
+	w.disputes.note(1, 3, "strike")
+	w.disputes.settle(1, 3)
+	ok(ops.blows.is_empty(), "a quarrel that is settled starts from nothing the next time")
+	calm()
+	ok(ops.rockets(3, barracks, 1.0) and w.missiles != null, "a state whose soldiers cannot get there has rockets")
+	ops.open(0, 3, "strike", {"at": barracks.root.position, "building": barracks, "target": "Barracks"})
+
 	# ---- saves
 	var kept = JSON.parse_string(JSON.stringify(ops.capture()))
 	ops.restore({})

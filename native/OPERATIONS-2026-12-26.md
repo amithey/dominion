@@ -60,7 +60,9 @@ opens one from World Affairs. The standing orders in Diplomacy can skip the oper
 
 ## Limits of this version
 
-- A rival with no soldiers that can get there hits its target with rockets that are not drawn. Missiles in flight are another thread's work.
+- A rival with no soldiers that can get there fires rockets. They are seen in the air, and can be intercepted, once the missile work
+  (branch claude/project-thread-5hs1vx, `missiles.salvo`) is joined with this; until then only the damage is seen. A rival whose missiles
+  do not reach the target then opens no operation against it.
 - While an operation runs, both sides' units shoot at each other everywhere, not only inside the circle.
 - Defence, front line and sandbox matches have no operations by rivals.
 
@@ -68,10 +70,18 @@ Check: `tools/operations-check.gd`. Pictures: `tools/operations-views.gd`. Measu
 
 ## Measured
 
-Four matches with an idle player, together with the balance of PR 34, one seed each. Three ran 39 minutes or more, one was cut off at 24.
-Ten operations: three by the Houthis, two each by Israel and Brazil, one each by Russia, India and Pakistan; three of the ten against the
-player. None became a war, and no other war broke out.
+Always with an idle player and the balance of PR 34, one seed for each match, 40 game minutes.
 
-Before the last changes (a quarrel cools after an operation that kept to its limits, no war is declared while one is running, sanctions
-alone are no cause) the same seeds gave three operations that turned into wars within three minutes. Whether the world is now too quiet
-needs more matches, and a person who plays.
+First round, four matches (the last one stopped at 28 minutes): ten operations by rivals, three of them against the player, and one war,
+India on Pakistan after 28 minutes. That was thought too quiet, so two rules changed:
+
+- One operation cools a quarrel to 52. Each earlier blow in the same quarrel, and a failure, leaves it 12 hotter, so the third blow
+  leaves it at the brink. A settlement or a peace starts the count again.
+- A government calls a blow a war at a pressure of 82, before 95. A first clean blow is still never called one.
+
+Second round, eight other matches (seeds 61 to 68): sixteen operations, five of them against the player. Four wars broke out in three of
+the matches, at 22, 34, 33 and 35 minutes: Israel on Iran, Russia on the player, India on Pakistan, Turkiye on Iran; Germany joined one
+as an ally. The first three came after an operation between the same two. Five matches had no war in 40 minutes. The seeds differ from
+the first round, so this shows where the game stands now, not exactly how much the two rules did.
+
+Nobody has played this by hand yet.

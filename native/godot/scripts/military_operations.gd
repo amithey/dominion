@@ -21,7 +21,9 @@ const Command := preload("res://scripts/ai_command.gd")
 const LENGTH := 180.0
 const LONGER := 90.0
 const EXTENSIONS := 2
-const COOLED := 52.0           # the heat of a quarrel after an operation that kept to its limits, at most (disputes.gd)
+const COOLED := 52.0           # the heat of a quarrel after a first operation that did its work within its limits, at most (disputes.gd)
+const EMBITTERED := 12.0       # and so much more for each blow already struck in this quarrel, or when it failed: one operation buys time, three do not
+const CASUS := 82.0            # the pressure at which a government calls a blow a war
 const REST := 90.0             # between two operations of one state against another
 const ANSWER_EVERY := 25.0
 const REACH := 75.0            # the circle
@@ -280,7 +282,7 @@ func send(o: Dictionary) -> void:
 		men = force_for(by, o.aim, at, target)
 		o.sent = true
 		if men.is_empty():   # out of reach of its soldiers: rockets from its own soil
-			if target != null and not target.dead: w.espionage.covert_damage(target, float(target.max_hp) * randf_range(0.35, 0.8))
+			if target != null and not target.dead and not rockets(by, target, float(target.max_hp) * randf_range(0.35, 0.8), 4): finish(o, "failed")
 			return
 		for u in men:
 			if int(u.get("division", 0)) > 0: w.divisions._loose(u)
@@ -298,6 +300,16 @@ func send(o: Dictionary) -> void:
 	else:
 		var out: Array = idle.filter(func(u): return u.node.position.distance_to(at) > 24.0)
 		if not out.is_empty(): w.order_move(out, w.divisions._ground(at + (out[0].node.position - at).normalized() * (4.0 if target == null else float(target.footprint) * 0.5 + 4.0)), true)
+
+## Rockets from the soil of `by` at a building: seen in the air, and open to interception, where the missiles can do that
+## (missiles.gd `salvo`). False when nothing it has reaches that far.
+func rockets(by: int, target: Dictionary, hurt: float, count := 3) -> bool:
+	if w.missiles != null and w.missiles.has_method("salvo"): return bool(w.missiles.call("salvo", by, target, hurt, count))
+	w.espionage.covert_damage(target, hurt)
+	return true
+
+func in_reach(by: int, target: Dictionary) -> bool:
+	return w.missiles == null or not w.missiles.has_method("salvo_reaches") or bool(w.missiles.call("salvo_reaches", by, target))
 
 ## Home again, all of them.
 func recall(o: Dictionary) -> void:
@@ -332,6 +344,7 @@ func step(dt: float) -> void:
 			continue
 		if w.support != null and w.game_time - float(o.since) > LENGTH: w.support.change(by, -0.012 * w.support.sensitivity(by) * dt)   # (it was to be over by now)
 		if by > 0 and int(w.game_time) % 8 < dt: send(o)
+		if not o in list: continue
 		if by > 0 and o.sent and w.game_time - float(o.since) > 60.0 and _men(o).is_empty() and float(o.done) < 0.4:
 			finish(o, "failed")
 			continue
@@ -426,7 +439,7 @@ func choose(o: Dictionary, luck: float) -> String:
 	var by := int(o.by)
 	var p := pressure(o) + luck * 25.0
 	var strong: bool = 1.0 + w.diplomacy.army_strength(on) >= (1.0 + w.diplomacy.army_strength(by)) * 0.5
-	if p >= 95.0 and (strong or float(o.over) >= 4.0) and (float(o.over) >= 2.0 or int(blows.get(key(by, on), 1)) > 1): return "war"   # (nobody calls the first clean blow a war)
+	if p >= CASUS and (strong or float(o.over) >= 4.0) and (float(o.over) >= 2.0 or int(blows.get(key(by, on), 1)) > 1): return "war"   # (nobody calls the first clean blow a war)
 	if p >= 55.0: return "kind"
 	return "token" if p >= 32.0 else "contain"
 
@@ -457,7 +470,11 @@ func answer(o: Dictionary) -> void:
 			if not news: w.hud.notice("%s answers in kind, and does not call it a war." % name)
 		"token":
 			var b = _nearest(w.buildings.filter(func(x): return int(x.owner) == by and not x.dead and x.built and military(x)), _home(on))
-			if b != null: w.espionage.covert_damage(b, minf(float(b.max_hp) * 0.25, float(b.hp) - 1.0))
+			if b != null and not rockets(on, b, minf(float(b.max_hp) * 0.25, float(b.hp) - 1.0)):
+				how = "contain"
+				o.answer = how
+				w.hud.notice("%s%s protests: it has nothing that reaches so far." % ["World news: " if news else "", name])
+				return
 			w.hud.notice("%s%s fires a few rockets at %s, and says beforehand when they will come. Honour is satisfied." % ["World news: " if news else "", name, "your " + str(b.def.name).to_lower() if by == 0 and b != null else ("you" if by == 0 else d.name_of(by))], b.root.position if b != null and by == 0 else Vector3.INF)
 		_:
 			d.change(by, on, -4.0)
@@ -526,7 +543,7 @@ func finish(o: Dictionary, how: String) -> void:
 	if w.disputes != null and float(o.over) < 3.0:
 		var q: Dictionary = w.disputes.of(by, on)
 		if not q.is_empty():
-			q.heat = minf(float(q.heat), COOLED)
+			q.heat = minf(float(q.heat), cooled(o, how))
 			q.hot = 0.0
 	if by == 0 or on == 0:
 		var side: String = "Your" if by == 0 else d.name_of(by) + "'s"
@@ -536,6 +553,11 @@ func finish(o: Dictionary, how: String) -> void:
 		w.disputes.settle(by, on, "%s gives way after the strike: %s." % [d.name_of(on), quarrel] if by == 0 else ("World news: %s gives way to %s." % [d.name_of(on), d.name_of(by)] if on > 0 else ""))
 	elif how == "met" and by == 0 and quarrel != "": w.hud.notice("The strike did not end the quarrel with %s. That takes talks, or a war." % d.name_of(on))
 	d.changed.emit()
+
+## What is left of the quarrel's heat.
+func cooled(o: Dictionary, how: String) -> float:
+	var before: int = int(blows.get(key(int(o.by), int(o.on)), 1)) + int(blows.get(key(int(o.on), int(o.by)), 0)) - 1
+	return COOLED + EMBITTERED * (maxi(0, before) + (1 if how == "failed" else 0))
 
 ## A blow rarely changes a government's mind: seldom more than one time in five.
 func settle_chance(o: Dictionary) -> float:
@@ -579,6 +601,11 @@ func war_declared(a: int, b: int) -> void:
 func end_between(a: int, b: int) -> void:
 	for o in list.duplicate(): if (int(o.by) == a and int(o.on) == b) or (int(o.by) == b and int(o.on) == a): _close(o, "stopped")
 
+## The matter between the two is closed (disputes.gd): the blows are not counted any more.
+func forget(a: int, b: int) -> void:
+	blows.erase(key(a, b))
+	blows.erase(key(b, a))
+
 # ---------------------------------------------------------------- governments that choose for themselves
 
 ## Whether `id` would sooner strike and go home than go to war, by its policy: 0 to 1.
@@ -599,7 +626,7 @@ func rival_open(by: int, on: int, only := "") -> Dictionary:
 	for aim in ([only] if only != "" else rival_aim(by, on)):
 		var mark := target_for(aim, by, on)
 		if mark.is_empty(): continue
-		if force_for(by, aim, mark.at, mark.get("building")).is_empty() and (on == 0 or mark.get("building") == null or aim == "raid"): continue
+		if force_for(by, aim, mark.at, mark.get("building")).is_empty() and (on == 0 or mark.get("building") == null or aim == "raid" or not in_reach(by, mark.building)): continue
 		return open(by, on, aim, mark)
 	return {}
 
