@@ -129,7 +129,7 @@ func run() -> void:
 	for i in range(int(5.0 / DT)):
 		Modern.update(w, DT)
 	check(hurt.hp >= 55.0 and hurt.hp <= 65.0, "a medic heals a wounded soldier (30 -> %d in 5 s)" % int(hurt.hp))
-	var aa: Dictionary = w.spawn_unit("aaVehicle", near(Vector3(-80, 0, -80)), 1)
+	var aa: Dictionary = w.spawn_unit("samLauncher", near(Vector3(-80, 0, -80)), 1)
 	var f35: Dictionary = w.spawn_unit("stealthFighter", aa.node.position + Vector3(50, 28, 0), 0)
 	f35.air_state = "ready"
 	var mig: Dictionary = w.spawn_unit("jet", aa.node.position + Vector3(0, 26, 55), 0)

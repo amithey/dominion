@@ -260,6 +260,8 @@ func _run() -> void:
 			if silo.is_empty() and w.site_problem("missileSilo", at, 1) == "": silo = w.place_building("missileSilo", at, 1, true)
 	ok(not silo.is_empty(), "(a silo to fire from)")
 	town(2, foe_home.root.position)
+	w.map.nations[1].missile_km = {}
+	for key in w.missiles.types(): w.map.nations[1].missile_km[key] = 20000.0   # (whom it chooses; how far it reaches: missiles-real-check.gd)
 	var shot := {}
 	for i in range(40):
 		n.money = 5000.0

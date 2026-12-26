@@ -595,6 +595,7 @@ func projectile(kind: String, from: Vector3, to: Vector3, on_hit: Callable, dela
 		ahead = (ahead * cos(float(f.up)) + Vector3.UP * sin(float(f.up))).normalized()
 	var p := {"kind": kind, "f": f, "node": node, "from": from, "to": to, "t": -delay, "time": time, "dist": dist, "speed": f.speed, "hit": on_hit,
 		"track": track_node, "track_unit": track_unit, "retarget": retarget, "ahead": ahead, "flares": opts.get("flares"), "lift": 0.0}
+	if opts.has("by"): p.by = opts.by   # an artillery rocket, which an Iron Dome may shoot down (interceptors.gd)
 	if f.path in ["arc", "top"] and from.y < to.y + 25.0:
 		p.lift = maxf(0.0, shots.clearance(from, to) - (float(f.arc) * dist * 0.8))
 	node.global_position = from
@@ -750,6 +751,15 @@ func _move_projectiles(delta: float) -> void:
 			node.queue_free()
 			_projectiles.remove_at(i)
 			p.hit.call(p.to)
+
+## A round destroyed on its way never arrives.
+func shoot_down(p: Dictionary) -> void:
+	for i in range(_projectiles.size()):
+		if is_same(_projectiles[i], p):
+			_motor(p, false)
+			p.node.queue_free()
+			_projectiles.remove_at(i)
+			return
 
 ## The motor lights or burns out: its flame, and its light while there are few of them.
 func _motor(p: Dictionary, burns: bool) -> void:

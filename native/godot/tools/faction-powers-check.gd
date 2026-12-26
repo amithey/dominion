@@ -130,7 +130,8 @@ func run() -> void:
 	var r_ball := rate(aegis, "ballistic", 1, 400)
 	var bonus: float = w.research.bonus("interceptPct")
 	check(absf(r_ball - (0.8 + bonus)) < 0.08, "an Aegis cruiser stops ~%d%% of ballistic missiles at sea (%.2f)" % [int((0.8 + bonus) * 100), r_ball])
-	check(Modern.REACH.aegisCruiser > Modern.REACH.abmLauncher, "farther out than a land battery")
+	var Reach := preload("res://scripts/missile_data.gd")
+	check(Reach.defence_reach(w, 0, "aegisCruiser", "ballistic") > Reach.defence_reach(w, 0, "saudiThaad", "ballistic"), "farther out than a land battery")
 	w.kill(aegis)
 	# Akinci: a heavy drone, not a jammer's toy.
 	var ak: Dictionary = w.spawn_unit("akinci", field, 0)

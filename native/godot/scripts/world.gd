@@ -325,6 +325,7 @@ const BuildingFires := preload("res://scripts/building_fires.gd")
 const Motion := preload("res://scripts/motion.gd")
 const RunningGear := preload("res://scripts/running_gear.gd")
 const Tactics := preload("res://scripts/tactics.gd")
+const MissileData := preload("res://scripts/missile_data.gd")
 const Modern := preload("res://scripts/modern_warfare.gd")
 const Arsenal := preload("res://scripts/national_arsenal.gd")
 const Future := preload("res://scripts/future_weapons.gd")
@@ -1518,6 +1519,7 @@ func spawn_unit(key: String, at: Vector3, owner: int) -> Dictionary:
 	if preload("res://scripts/additional_factions.gd").UNITS.has(key):
 		unit.speed *= float(preload("res://scripts/additional_factions.gd").UNITS[key].scale.get("speed", 1.0))
 	ForceCatalog.equip(self, unit)
+	MissileData.fit(self, unit)
 	if research:
 		research.equip(unit)  # discoveries and rival tech set health, range and speed
 	units.append(unit)
@@ -1748,6 +1750,7 @@ func spawn_craft(key: String, at: Vector3, owner: int) -> Dictionary:
 	if key in AIR:
 		AirOperations.initialize(unit)
 	place_on_ground(unit, at)
+	MissileData.fit(self, unit)   # how far its nation's own weapon reaches
 	if research:
 		research.equip(unit)
 	units.append(unit)
@@ -6167,6 +6170,18 @@ func nearest_enemy(unit: Dictionary, radius: float) -> Variant:
 func disabled(ent: Dictionary) -> bool:
 	return ent.get("disabled_until", 0.0) > game_time
 
+## How far `unit` reaches this target, in metres: a fighter's air-to-air missiles go much farther than what it drops on the
+## ground, and a radar on the ground sees no low flyer beyond its horizon (missile_data.gd).
+func reach_of(unit: Dictionary, target: Dictionary) -> float:
+	if not airborne(target):
+		return minf(unit.range, MissileData.SMALL_BOAT) if target.key == "seaDrone" else float(unit.range)
+	var seen: float = Arsenal.STEALTH.get(target.key, 1.0)
+	if unit.has("air_range"):
+		return unit.air_range * seen     # (no seeker locks a stealth aircraft from afar, whatever the pilot was ordered)
+	if seen < 1.0:
+		return unit.range * seen
+	return minf(unit.range, MissileData.horizon()) if unit.key == "samLauncher" and target.key in MissileData.LOW_FLYERS and not MissileData.radar_aloft(self, int(unit.owner), unit.node.position) else float(unit.range)
+
 func update_combat(unit: Dictionary, delta: float) -> void:
 	if unit.has("payload_order") or unit.has("patrol") or unit.get("unload_go") != null or unit.get("pickup_go") != null:
 		return
@@ -6213,7 +6228,7 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 		unit.reload = 0.3   # nothing to aim at in the smoke
 		return
 	var d := gap_to(unit, enemy)
-	if d > unit.range * TacticsTerrain.range_mult(self, unit) * 1.03:
+	if d > reach_of(unit, enemy) * TacticsTerrain.range_mult(self, unit) * 1.03:
 		return  # a unit holding at the edge of range still has its shot (high ground reaches further: tactics_terrain.gd)
 	if unit.vehicle and unit.turret != null:
 		# The gun only fires once the turret has swung onto the target.
@@ -6257,6 +6272,8 @@ func fire(unit: Dictionary, enemy: Dictionary) -> bool:
 			if absf(angle_difference(unit.heading,atan2(direction.x,direction.z))) > 0.65:
 				return false
 	var weapon: String = Firepower.weapon_of(self, unit.key)   # (who carries what: firepower.gd)
+	if unit.has("air_weapon") and airborne(enemy):
+		weapon = unit.air_weapon   # an anti-aircraft vehicle with missiles (missile_data.fit)
 	if weapon != "":
 		var fired := fire_weapon(unit, enemy, weapon)
 		if fired and unit.get("fly", false) and not unit.dead:
@@ -6315,9 +6332,9 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 			# From under one wing, then the other.
 			unit["rail"] = -float(unit.get("rail", -1.0))
 			var rail: Vector3 = from + dir.cross(Vector3.UP) * float(unit.rail) * (1.8 if unit.get("fly", false) else 0.5)
-			effects.projectile("missile", rail, target, func(at): Firepower.detonate(self, unit, "missile", at, dmg), 0.0, enemy.node if (enemy.get("fly", false) or enemy.vehicle) and not wild else null, Callable(), {"flight": _flight_of(unit, weapon, enemy), "ahead": laid, "flares": enemy if airborne(enemy) and not enemy.key in Modern.DRONES else null})
+			effects.projectile("missile", rail, target, _strike_air(unit, enemy, "missile", dmg), 0.0, enemy.node if (enemy.get("fly", false) or enemy.vehicle) and not wild else null, Callable(), {"flight": _flight_of(unit, weapon, enemy), "ahead": laid, "flares": enemy if airborne(enemy) and not enemy.key in Modern.DRONES else null})
 		"sam":
-			effects.projectile("missile", unit.node.position + Vector3.UP * (1.7 if unit.key == "manpads" else 3.0), target, func(at): Firepower.detonate(self, unit, "sam", at, dmg), 0.0, null if wild else enemy.node, Callable(), {"flight": _flight_of(unit, weapon), "ahead": target - unit.node.position, "flares": enemy if airborne(enemy) and not enemy.key in Modern.DRONES else null})
+			effects.projectile("missile", unit.node.position + Vector3.UP * (1.7 if unit.key == "manpads" else 3.0), target, _strike_air(unit, enemy, "sam", dmg), 0.0, null if wild else enemy.node, Callable(), {"flight": _flight_of(unit, weapon), "ahead": target - unit.node.position, "flares": enemy if airborne(enemy) and not enemy.key in Modern.DRONES else null})
 		"atgm":
 			# Top attack: the missile climbs and dives onto the roof.
 			effects.projectile("missile", unit.node.position + Vector3.UP * 1.7 + dir * 0.6, target, func(at): Firepower.detonate(self, unit, "atgm", at, dmg), 0.0, enemy.node if enemy.vehicle and not wild else null, Callable(), {"flight": "atgm"})
@@ -6373,7 +6390,7 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 			# Two GPS-guided rockets: no scatter, a tall climb and a steep dive.
 			var pods: Vector3 = unit.turret.global_position + Vector3.UP * 0.8 if turreted else from + Vector3.UP * 1.8
 			for i in range(2):
-				effects.projectile("rocket", pods + Basis(Vector3.UP, unit.heading) * Vector3((i - 0.5) * 0.6, 0, 0), target, func(at): Firepower.detonate(self, unit, "guided", at, dmg * 0.5), i * 0.35, null, Callable(), {"flight": "gmlrs"})
+				effects.projectile("rocket", pods + Basis(Vector3.UP, unit.heading) * Vector3((i - 0.5) * 0.6, 0, 0), target, func(at): Firepower.detonate(self, unit, "guided", at, dmg * 0.5), i * 0.35, null, Callable(), {"flight": "gmlrs", "by": int(unit.owner)})
 		"railgun":
 			# A Mach 6.5 slug: a flash, a streak and a hit almost at once.
 			var muzzle: Vector3 = (unit.turret.global_position if unit.turret != null else unit.node.position) + Vector3.UP * 0.6
@@ -6386,7 +6403,7 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 			for i in range(8):
 				var spot := target + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
 				spot.y = maxf(height_at(spot.x, spot.z), float(map.seaLevel))
-				effects.projectile("rocket", (unit.turret.global_position + Vector3.UP * 0.8) if turreted else from + Vector3.UP * 1.8, spot, func(at): Firepower.detonate(self, unit, "thermobaric", at, dmg * 0.45), i * 0.14, null, Callable(), {"flight": "tos"})
+				effects.projectile("rocket", (unit.turret.global_position + Vector3.UP * 0.8) if turreted else from + Vector3.UP * 1.8, spot, func(at): Firepower.detonate(self, unit, "thermobaric", at, dmg * 0.45), i * 0.14, null, Callable(), {"flight": "tos", "by": int(unit.owner)})
 		"brahmos":
 			missiles.fly("brahmos", unit.node.position + Vector3.UP * 3.0, enemy.node.position, unit.owner)
 		"hgv":
@@ -6435,8 +6452,18 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 			for i in range(6):
 				var spot := target + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4)) * spread
 				spot.y = maxf(height_at(spot.x, spot.z), float(map.seaLevel))
-				effects.projectile("rocket", (unit.turret.global_position + Vector3.UP * 0.8) if turreted else from + Vector3.UP * 1.5, spot, func(at): Firepower.detonate(self, unit, "rocket_salvo", at, dmg * 0.3), i * 0.16, null, Callable(), {"flight": "mlrs"})
+				effects.projectile("rocket", (unit.turret.global_position + Vector3.UP * 0.8) if turreted else from + Vector3.UP * 1.5, spot, func(at): Firepower.detonate(self, unit, "rocket_salvo", at, dmg * 0.3), i * 0.16, null, Callable(), {"flight": "mlrs", "by": int(unit.owner)})
 	return true
+
+## What a missile does when it arrives. Against an aircraft in flight it strikes or it does not (missile_data.connects):
+## a strike does more, so that in the long run the two come out even.
+func _strike_air(unit: Dictionary, enemy: Dictionary, weapon: String, dmg: float) -> Callable:
+	if not airborne(enemy):
+		return func(at): Firepower.detonate(self, unit, weapon, at, dmg)
+	if randf() < MissileData.connects(enemy):
+		var whole := dmg * MissileData.weight(str(enemy.key))
+		return func(at): Firepower.detonate(self, unit, weapon, at, whole)
+	return func(at): effects.blast("flak", at + Vector3(randf_range(-5, 5), randf_range(2, 6), randf_range(-5, 5)), 0.5, {"on_ground": false, "crater": false})
 
 ## How the missile, drone or rocket of `unit` flies (a row of Ordnance.FLIGHTS).
 func _flight_of(unit: Dictionary, weapon: String, enemy = null) -> String:

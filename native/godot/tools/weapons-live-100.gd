@@ -329,6 +329,7 @@ func run() -> void:
 	var swarm: Array = w.units.filter(func(u): return u.key == "shahed" and not u.dead and u.owner == 1)
 	check(swarm.size() == Arsenal.SWARM, "a Shahed launcher fires its swarm at a barracks in range (%d)" % swarm.size())
 	sim(100.0, func(): return swarm.all(func(d): return d.dead))
+	sim(1.5)   # (the last ones are still diving)
 	check(swarm.all(func(d): return d.dead), "every Shahed is spent on the target, or runs out of fuel")
 	check(aim.hp < hp0 or aim.dead, "the swarm hits the barracks (%d -> %d)" % [int(hp0), int(aim.hp)])
 	cleanup()

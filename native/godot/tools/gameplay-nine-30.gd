@@ -229,6 +229,7 @@ func run() -> void:
 				w.place_building("missileSilo", site, far, true)
 				break
 	var n_before: int = w.missiles.flying.size()
+	w.map.nations[far].missile_km = {"cruise": 20000.0, "ballistic": 20000.0, "hypersonic": 20000.0}   # (a real one reaches as far as it does in life: missiles-real-check.gd)
 	var strike: Dictionary = w.ai.missile_strike(rival, hq(far), 6.0)
 	check(not strike.is_empty() and w.missiles.flying.size() > n_before, "the farthest rival can strike your towns with missiles")
 	sim(40.0, func(): return not strike in w.missiles.flying)

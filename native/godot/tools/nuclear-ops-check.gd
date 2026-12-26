@@ -69,6 +69,7 @@ func run() -> void:
 	# --- the order
 	works.payload_owner = 0
 	works.payloads = {"nuke": 2, "tacticalNuke": 2}
+	w.map.nations[0].missile_km = {"tacticalNuke": 20000.0}   # (its real range: missiles-real-check.gd)
 	var said: String = ms.launch("nuke", aim, works)
 	check(ms.flying.size() == 1 and ms.flying[0].held and said.contains("8 s"), "an ordered nuclear missile waits for its crew (%s)" % said)
 	check(ms.local_count(works, "nuke") == 1 and not ms.flying[0].node.visible, "the warhead is out of the store and nothing is seen yet")

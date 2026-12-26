@@ -368,6 +368,7 @@ func pangaea_checks() -> void:
 	w.missiles.stock["cruise"] = 1
 	var target_hq = hq(w.ai.nations[2].id)
 	var hp0: float = target_hq.hp
+	w.map.nations[0].missile_km = {"cruise": 20000.0}   # (its real range: missiles-real-check.gd)
 	var launched: String = w.missiles.launch("cruise", target_hq.root.position)
 	check(launched != "" and not launched.begins_with("No") and not launched.begins_with("Missiles launch"), "a cruise missile leaves the silo (%s)" % launched)
 	sim(40.0, false, func(): return w.missiles.flying.is_empty())

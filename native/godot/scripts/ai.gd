@@ -339,8 +339,21 @@ func missile_strike(n: Dictionary, home: Dictionary, tech: float) -> Dictionary:
 	var targets: Array = world.buildings.filter(func(b): return b.owner == foe and (foe == 0 or b.key != "hq") and not b.dead and b.built and b.key in STRIKE_TARGETS and (world.fog == null or world.fog.rival_knows(n.id, b)))
 	if targets.is_empty():
 		return {}
-	var target: Dictionary = targets[randi() % targets.size()]
-	var key: String = kinds[randi() % kinds.size()]
+	# Of what it has, only what reaches: a missile ready on a launcher near enough to one of those targets.
+	targets.shuffle()
+	kinds.shuffle()
+	var reaches := func(k: String, b: Dictionary) -> bool: return world.missiles.ready_platforms(k, n.id).any(func(p): return world.missiles.in_reach(k, p, b.root.position))
+	var target: Dictionary = {}
+	var key: String = ""
+	for k in kinds:
+		for b in targets:
+			if reaches.call(k, b):
+				key = k
+				target = b
+				break
+		if key != "": break
+	if key == "":
+		return {}
 	# The anti-radiation missile only for an air-defence site it knows of.
 	if key == "antiRadar":
 		var sams: Array = targets.filter(func(b): return b.key == "samSite")
@@ -349,7 +362,7 @@ func missile_strike(n: Dictionary, home: Dictionary, tech: float) -> Dictionary:
 			key = "cruise"
 		else:
 			target = sams[randi() % sams.size()]
-	var platforms: Array = world.missiles.ready_platforms(key, n.id)
+	var platforms: Array = world.missiles.ready_platforms(key, n.id).filter(func(p): return world.missiles.in_reach(key, p, target.root.position))
 	if platforms.is_empty():
 		return {}
 	var source: Dictionary = platforms[randi() % platforms.size()]
@@ -520,6 +533,20 @@ func pick_building(n: Dictionary) -> String:
 	var fallback := ["farm", "cottage", "market", "barracks"].filter(func(key): return float(n.get("no_room", {}).get(key, 0.0)) <= float(n.get("age", 0.0)) and NV.builds(world, n.id, key) and preload("res://scripts/progression.gd").building_blocked(world, n.id, key) == "")
 	return "" if fallback.is_empty() else str(fallback.pick_random())
 
+## Its town nearest to any other nation's capital that is no ally of its own.
+func _front_town(n: Dictionary) -> Variant:
+	var capitals: Array = world.buildings.filter(func(b): return b.key == "hq" and not b.dead and b.owner != n.id and not world.diplomacy.allied(n.id, int(b.owner)))
+	var best = null
+	var least := INF
+	for town in world.buildings:
+		if town.dead or not town.built or town.owner != n.id or not town.key in ["hq", "cityCenter", "villageCenter"]: continue
+		for capital in capitals:
+			var d: float = town.root.position.distance_to(capital.root.position)
+			if d < least:
+				least = d
+				best = town
+	return best
+
 func find_spot(n: Dictionary, home: Dictionary, key: String):
 	var def: Dictionary = world.building_defs[key]
 	var centre: Vector3 = home.root.position
@@ -541,9 +568,10 @@ func find_spot(n: Dictionary, home: Dictionary, key: String):
 	# A city grows hex by hex: first try free hexes touching its own districts.
 	if def.get("settlement") == null:
 		var options := []
+		var front = _front_town(n) if key == "missileSilo" else null   # (a missile has its real range: the silo stands where it reaches)
 		for hex in world.district_hex:
 			var owned = world.district_hex[hex]
-			if owned.dead or owned.owner != n.id:
+			if owned.dead or owned.owner != n.id or (front != null and owned.root.position.distance_to(front.root.position) > 60.0):
 				continue
 			for d in world.logistics.DIRECTIONS:
 				options.append(hex + d)

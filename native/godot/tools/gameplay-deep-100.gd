@@ -275,6 +275,7 @@ func run() -> void:
 	check(w.diplomacy.rel(0, 2) <= rels[0] - 29.0 and w.diplomacy.rel(0, 3) <= rels[1] - 29.0, "a nuclear strike costs 30 relations with every nation")
 	# Launching.
 	var shots0: int = ms.stored()
+	w.map.nations[0].missile_km = {"tactical": 20000.0}   # (its real range: missiles-real-check.gd)
 	var said: String = ms.launch("tactical", hq(1).root.position)
 	check(ms.stored() == shots0 - 1 and not ms.flying.is_empty(), "a stored missile launches from the silo (%s)" % said)
 	var flight: Dictionary = ms.flying[-1]

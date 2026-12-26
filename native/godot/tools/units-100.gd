@@ -196,7 +196,7 @@ func run() -> void:
 	# ------------------------------------------------ the DF-17
 	var df: Dictionary = w.spawn_unit("df17", land(Vector3(-40, 0, -40)), 0)
 	var hex: float = float(w.map.logistics.hexRadius) * sqrt(3.0)
-	check(absf(df.range - hex * 6.0) < 1.0, "a DF-17 reaches six hexes (%d m)" % int(df.range))
+	check(absf(df.range - 365.4) < 1.0, "a DF-17 reaches its real 2,000 km (%d m)" % int(df.range))
 	var flying: int = w.missiles.flying.size()
 	var hall: Dictionary = w.place_building("barracks", land(Vector3(40, 0, -60)), 1, true)
 	w.fire_weapon(df, hall, "hgv")

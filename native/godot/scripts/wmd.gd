@@ -691,7 +691,7 @@ func _ai_use() -> void:
 		if target == Vector3.INF:
 			continue
 		n.wmd_at = w.game_time
-		if w.missiles.launch_from(key, target, owner, platforms[0]).has("error"):
+		if w.missiles.launch_from(key, target, owner).has("error"):
 			continue
 		w.hud.notice("%s%s has fired %s at %s %s." % ["" if foe == 0 else "World news: ", d.name_of(owner), MISSILES[key].name.to_lower(), "your" if foe == 0 else "the", ("town" if key == "bioweapon" else "troops") + ("" if foe == 0 else " of " + d.name_of(foe))])
 	# A threshold state at war may break out (cbrn_data.THRESHOLD).
