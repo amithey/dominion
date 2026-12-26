@@ -1,5 +1,10 @@
 # Working in parallel: Claude and Codex
 
+2026-12-26 Claude (aircraft as in life): every aircraft has a real type (airframes.gd) that sets its range, speed, turn and load, through
+real_scale.gd. Read native/AIRCRAFT-2026-12-26.md. New: tanker unit, forwardBase building, helicopters set down in the field, ships as
+bases (decks.gd), wheels that fold (node "Gear"), ships on the drawn waves (sea_swell.gd: the same waves as shaders/water.gdshader).
+A test must not count on one missile hitting an aircraft. Checks: tools/aircraft-check.gd; pictures: tools/aircraft-views.gd.
+
 2026-12-25 Claude (a town in war and after it): the houses of a block are now houses of their own. build_homes.py writes which house a
 face belongs to into the alpha of its vertex colours and leaves an empty House_<id>_<height>_<width>_<depth>_<facing> at its foot
 (shaders/house.gdshaderinc reads the id; every other model has alpha 1 = none). New houses.gd: as a block's hp falls its houses come

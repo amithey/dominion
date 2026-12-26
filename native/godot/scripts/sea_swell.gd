@@ -29,4 +29,4 @@ static func ride(w: Node, at: Vector3, heading: float, length: float) -> Vector3
 	var left := height(w, at.x + side.x * beam, at.z + side.z * beam)
 	var right := height(w, at.x - side.x * beam, at.z - side.z * beam)
 	var mean := (bow + stern + left + right) * 0.25
-	return Vector3(lerpf(mean, maxf(maxf(bow, stern), maxf(left, right)), 0.6), -atan2(bow - stern, reach * 2.0) * 0.8, atan2(left - right, beam * 2.0) * 0.4)
+	return Vector3(lerpf(mean, maxf(maxf(bow, stern), maxf(left, right)), 0.3), -atan2(bow - stern, reach * 2.0) * 0.8, atan2(left - right, beam * 2.0) * 0.4)

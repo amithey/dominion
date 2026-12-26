@@ -18,6 +18,7 @@ func step(seconds: float, until := Callable()) -> bool:
 		w._physics_process(DT)
 		w.effects._physics_process(DT)
 		w.game_time += DT
+		w.weather.clock_s += DT   # (the waves keep the game's time here, not the slow renderer's)
 		t += DT
 		if until.is_valid() and until.call(): return true
 	return false
@@ -33,6 +34,7 @@ func shot(name: String, about, eye: Vector3, aim := Vector3(0, 0.6, 0), fov := 4
 		w.cam_focus = pose.origin
 		if i < frames: step(DT * 0.5)
 		if i % 3 == 0 or i == frames: await process_frame
+	w.weather.apply(w.game_time)
 	for i in range(3): await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("%s/%s.png" % [folder, name])
@@ -72,6 +74,7 @@ func run() -> void:
 	w.start_match("easy"); w.menu.close(); w.saves.autosave_every = 0
 	preload("res://tools/test_kit.gd").quiet(w)
 	w.ai.set_physics_process(false); w.set_physics_process(false); w.effects.set_physics_process(false); w.set_process(false)
+	w.weather.set_process(false)
 	w.economy.grant_test_resources()
 	w.hud.hide(); w.info_layer.hide()
 	w.diplomacy.declare_war(0, 1)
@@ -114,8 +117,8 @@ func _forward() -> void:
 		var u := made(row[0], b.node.position, row[1])
 		A.park_new(w, u, b)
 	made("supplyTruck", w.land_point(b.node.position + Vector3(8, 0, 9), 3.0))
-	await shot("forward", b.node.position, Vector3(-19, 15, 20), Vector3(0, 0, 0), 42.0, 0.5)
-	await shot("forward-close", b.node.position, Vector3(-9, 4.5, 14), Vector3(1, 1, 0), 50.0, 0.1)
+	await shot("forward", b.node.position, Vector3(20, 15, 14), Vector3(0, 0, 0), 42.0, 0.5)
+	await shot("forward-close", b.node.position, Vector3(12, 4.5, 11), Vector3(0, 1, -1), 50.0, 0.1)
 
 func _runway() -> void:
 	var u := made("jet", airfield.node.position)

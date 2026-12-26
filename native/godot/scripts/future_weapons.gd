@@ -367,7 +367,7 @@ static func follow(w: Node, u: Dictionary) -> void:
 	var at: Vector3 = leader.node.position
 	var airborne: bool = leader.get("air_state", "ready") == "ready"
 	var leg = leader.get("egress") if leader.get("egress") != null else (leader.target if leader.target != null else (leader.enemy.node.position if leader.enemy != null and not leader.enemy.dead else null))
-	if airborne and leg != null:
+	if airborne and (leg != null or leader.has("load")):   # (a fighter that holds over a place flies a wide, steady circle: they keep station on it there too)
 		# A straight leg: hold the slot off the fighter's wing. It steers for a
 		# point 40 m beyond its slot (so it never turns back on an overshoot) and
 		# matches the fighter's speed, faster when behind its slot, slower ahead.

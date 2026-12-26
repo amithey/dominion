@@ -100,11 +100,16 @@ static func _flames(u: Dictionary, seen: bool) -> void:
 			_flame_mesh.material = mat
 		held = []
 		var twin: bool = u.get("airframe") != null and str(u.airframe.type) in TWIN
+		var y := 0.55
+		var legs = u.get("gear_nodes")
+		if legs != null and not legs.is_empty() and is_instance_valid(legs[0]):   # the wheels hang 0.3 m above the belly; the engines sit half a metre higher
+			var up: Transform3D = (u.node.global_transform as Transform3D).affine_inverse() * legs[0].get_parent().global_transform
+			y = (up * (legs[0].position + Vector3.UP * 0.5)).y
 		for x in ([-0.42, 0.42] if twin else [0.0]):
 			var node := MeshInstance3D.new()
 			node.mesh = _flame_mesh
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			node.position = Vector3(x, 0.55, _tail(u) + 0.35)
+			node.position = Vector3(x, y, _tail(u) + 0.35)
 			node.custom_aabb = AABB(Vector3(-2, -2, -6), Vector3(4, 4, 8))
 			u.node.add_child(node)
 			held.append(node)

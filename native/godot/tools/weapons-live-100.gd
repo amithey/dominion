@@ -260,7 +260,11 @@ func run() -> void:
 	var raid: Dictionary = mk("jet", near(Vector3(70, 0, 0)), 1)
 	var shed: Dictionary = building("barracks", field + Vector3(-6, 0, 18), 0)
 	w.order_attack([raid], shed)
-	sim(20.0, func(): return raid.dead)
+	sim(70.0, func(): return raid.dead)   # (a missile hits a turning fighter one time in two or three)
+	if not raid.dead:   # it dropped its load and got away: the next one comes
+		raid = mk("jet", near(Vector3(70, 0, 0)), 1)
+		w.order_attack([raid], shed)
+		sim(70.0, func(): return raid.dead)
 	check(raid.dead, "IRIS-T shoots down a strike jet")
 	cleanup()
 
@@ -376,7 +380,7 @@ func run() -> void:
 	check(bandit.dead, "a sixth-generation fighter and its wingmen shoot down a jet")
 	var gaps: Array = []
 	var closest := [INF, INF]
-	sim(20.0, func():
+	sim(40.0, func():   # (a jet's wide turn, and the leader's circle, take their time)
 		for i in range(2):
 			closest[i] = minf(closest[i], Vector2(mates[i].node.position.x - six.node.position.x, mates[i].node.position.z - six.node.position.z).length())
 		return false)
@@ -533,7 +537,7 @@ func run() -> void:
 		r_jet.air_state = "ready"
 		w.order_attack([r_jet], f22)
 		w.order_attack([f22], r_jet)
-		sim(25.0, func(): return r_jet.dead or f22.dead)
+		sim(75.0, func(): return r_jet.dead or f22.dead)   # (they turn and break for a while: 15 s on average)
 		if r_jet.dead and not f22.dead:
 			wins += 1
 			if f22.hp > f22.max_hp * 0.5: fresh += 1
