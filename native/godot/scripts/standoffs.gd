@@ -274,6 +274,7 @@ func answer(how: String) -> void:
 				trust(0, 6.0, "you stood your ground")
 				w.hud.notice("%s backs down. The world saw it." % w.diplomacy.name_of(from))
 				if w.get("politics") != null: w.politics.please("nationalists", 10.0)
+				if w.get("disputes") != null: w.disputes.settle(from, 0)
 				crisis = {}
 
 func _refused() -> void:
@@ -296,6 +297,7 @@ func go_to_war() -> void:
 
 func back_down() -> void:
 	if crisis.is_empty(): return
+	if w.get("disputes") != null: w.disputes.settle(0, int(crisis.to))
 	crisis = {}
 	trust(0, -12.0, "you made a threat and did not mean it")
 	if w.get("politics") != null:
@@ -322,6 +324,7 @@ func _settle(how: String) -> void:
 	else:
 		for k in demands: _grant(k, from, to)
 	trust(from, 5.0 if how == "yield" else 1.0, "your demands were met" if from == 0 and how == "yield" else "")
+	if w.get("disputes") != null: w.disputes.settle(from, to)
 	w.diplomacy.change(from, to, -8.0)
 	if w.get("politics") != null:
 		w.politics.please("nationalists", 12.0 if how == "yield" else 3.0, from)
@@ -404,7 +407,7 @@ func _war(a: int, b: int) -> Dictionary:
 func war_declared(a: int, b: int, reason: String) -> void:
 	_war(a, b)
 	if not enabled() or (w.modes != null and w.modes.active()): return
-	var ok: bool = float(just.get("%d:%d" % [a, b], -1.0)) > w.game_time or reason.contains("ally") or reason.contains("coalition") or w.diplomacy.rel(a, b) < -75.0 \
+	var ok: bool = float(just.get("%d:%d" % [a, b], -1.0)) > w.game_time or reason.contains("ally") or reason.contains("coalition") or (w.disputes.cause(a, b) != "" if w.get("disputes") != null else w.diplomacy.rel(a, b) < -75.0) \
 		or grudges.get(a, {}).get("against", -1) == b or red_lines.any(func(r): return int(r.by) == a and int(r.on) == b and r.get("crossed", false))
 	if not ok:
 		trust(a, -14.0, "war without warning on %s" % w.diplomacy.name_of(b) if a == 0 else "")
@@ -422,6 +425,16 @@ func war_declared(a: int, b: int, reason: String) -> void:
 				["Look away", "bad", func():
 					guarantees.erase(g)
 					trust(0, -22.0, "a guarantee broken"), "Credibility -22"]])
+		elif not w.diplomacy.at_war(int(g.by), a):   # a rival's word (ai_statecraft.gd)
+			guarantees.erase(g)
+			var by := int(g.by)
+			if load("res://scripts/ai_statecraft.gd").keeps_word(w, by, a):
+				just["%d:%d" % [by, a]] = w.game_time + 30.0
+				trust(by, 14.0, "")
+				w.diplomacy.declare_war(by, a, "%s keeps its word to %s and goes to war with you as its ally." % [w.diplomacy.name_of(by), w.diplomacy.name_of(b)] if a == 0 else "")
+			else:
+				trust(by, -22.0, "")
+				if 0 in [a, b]: w.hud.notice("%s guaranteed %s, and looks away." % [w.diplomacy.name_of(by), "your safety" if b == 0 else w.diplomacy.name_of(b)])
 	for r in red_lines:
 		if int(r.on) == a and r.kind == "war" and int(r.by) != a: _cross(r)
 
@@ -511,27 +524,30 @@ func rival_terms(other: int) -> bool:
 
 # ---------------------------------------------------------------- promises in public
 
-func guarantee(id: int) -> String:
-	if guarantees.any(func(g): return int(g.by) == 0 and int(g.of) == id): return "You have already guaranteed %s." % w.diplomacy.name_of(id)
-	if w.diplomacy.at_war(0, id): return "You are at war with %s." % w.diplomacy.name_of(id)
-	if not _spend(0, TOOLS.guarantee): return "A guarantee costs %d influence." % int(TOOLS.guarantee)
-	guarantees.append({"by": 0, "of": id, "until": w.game_time + 900.0})
-	w.diplomacy.change(0, id, 14.0)
+func guarantee(id: int, by := 0) -> String:
+	if guarantees.any(func(g): return int(g.by) == by and int(g.of) == id): return "You have already guaranteed %s." % w.diplomacy.name_of(id)
+	if w.diplomacy.at_war(by, id): return "You are at war with %s." % w.diplomacy.name_of(id)
+	if not _spend(by, TOOLS.guarantee): return "A guarantee costs %d influence." % int(TOOLS.guarantee)
+	guarantees.append({"by": by, "of": id, "until": w.game_time + 900.0})
+	w.diplomacy.change(by, id, 14.0)
+	if by > 0: w.hud.notice("%s guarantees %s for fifteen minutes: whoever attacks %s may have to fight both." % [w.diplomacy.name_of(by), "your safety" if id == 0 else w.diplomacy.name_of(id), "you" if id == 0 else "it"])
 	return "You guarantee %s for fifteen minutes. If it is attacked, the world will look at you." % w.diplomacy.name_of(id)
 
 ## kind "war": it must not attack anybody; "border": its troops must not enter your land.
-func draw_line(on: int, kind: String) -> String:
-	if red_lines.any(func(r): return int(r.by) == 0 and int(r.on) == on and r.kind == kind): return "That line is drawn."
-	if not _spend(0, TOOLS.red_line): return "A public warning costs %d influence." % int(TOOLS.red_line)
-	red_lines.append({"by": 0, "on": on, "kind": kind, "until": w.game_time + 900.0, "crossed": false})
+func draw_line(on: int, kind: String, by := 0) -> String:
+	if red_lines.any(func(r): return int(r.by) == by and int(r.on) == on and r.kind == kind): return "That line is drawn."
+	if not _spend(by, TOOLS.red_line): return "A public warning costs %d influence." % int(TOOLS.red_line)
+	if by > 0 and on == 0: w.hud.notice("%s warns you in public: no new wars for fifteen minutes. If you start one, expect sanctions or worse." % w.diplomacy.name_of(by))
+	red_lines.append({"by": by, "on": on, "kind": kind, "until": w.game_time + 900.0, "crossed": false})
 	return "You warn %s in public: %s. If it is crossed and you do nothing, your word is worth less." % [w.diplomacy.name_of(on), "no new wars" if kind == "war" else "keep your troops off our land"]
 
 func _lines(now: float) -> void:
 	for r in red_lines.duplicate():
 		if r.get("crossed", false):
-			if int(r.by) == 0 and (w.hostile(0, int(r.on)) or involves(int(r.on))):
+			var by := int(r.by)
+			if w.hostile(by, int(r.on)) or (involves(int(r.on)) if by == 0 else sanctioning(int(r.on), "sanction", by)):
 				red_lines.erase(r)
-				trust(0, 9.0, "you did what you said")
+				trust(by, 9.0, "you did what you said")
 			elif now > float(r.deadline):
 				red_lines.erase(r)
 				trust(int(r.by), -15.0, "a red line crossed, and you did nothing")
@@ -544,6 +560,7 @@ func _cross(r: Dictionary) -> void:
 	r.deadline = w.game_time + 75.0
 	r.until = maxf(float(r.until), w.game_time + 90.0)
 	if int(r.by) == 0: w.hud.notice("RED LINE CROSSED by %s. Answer within 75 seconds, by a crisis or by force, or your word means nothing." % w.diplomacy.name_of(int(r.on)))
+	elif int(r.on) == 0: w.hud.notice("You crossed the line %s drew. It has to answer, or lose face." % w.diplomacy.name_of(int(r.by)))
 
 ## Whether `id` thinks twice before attacking `other`: a believed guarantee or a red line (diplomacy.ai_wants_war).
 func deters(id: int, other: int) -> bool:
@@ -561,25 +578,27 @@ func army_cap(id: int) -> float:
 
 const Policies := preload("res://scripts/national_policies.gd")
 ## Sanctions and export controls stand until you lift them (national_policies.gd): the same order lifts them.
-func sanctioning(id: int, tool := "sanction") -> bool:
-	return Policies.on(w, tool, 0, id)
+func sanctioning(id: int, tool := "sanction", by := 0) -> bool:
+	return Policies.on(w, tool, by, id)
 
-func sanction(id: int) -> String:
-	if sanctioning(id): return Policies.lift(w, "sanction", 0, id)
-	if w.diplomacy.allied(0, id): return "Not on an ally."
-	if not _spend(0, TOOLS.sanction): return "Sanctions cost %d influence." % int(TOOLS.sanction)
-	w.power_effects.append({"kind": "income", "nation": id, "by": 0, "value": 0.85, "until": w.game_time + 240.0})
-	Policies.adopt(w, "sanction", "Sanctions", 0, id, w.power_effects.size() - 1)
-	w.diplomacy.change(0, id, -14.0)
+func sanction(id: int, by := 0) -> String:
+	if sanctioning(id, "sanction", by): return Policies.lift(w, "sanction", by, id)
+	if w.diplomacy.allied(by, id): return "Not on an ally."
+	if not _spend(by, TOOLS.sanction): return "Sanctions cost %d influence." % int(TOOLS.sanction)
+	w.power_effects.append({"kind": "income", "nation": id, "by": by, "value": 0.85, "until": w.game_time + 240.0})
+	Policies.adopt(w, "sanction", "Sanctions", by, id, w.power_effects.size() - 1)
+	w.diplomacy.change(by, id, -14.0)
+	if id == 0: w.hud.notice("%s puts you under sanctions: income -15%% until it lifts them. Peace, better relations or a crisis can end them." % w.diplomacy.name_of(by))
 	return "Sanctions on %s: its income falls 15%% until you lift them." % w.diplomacy.name_of(id)
 
-func embargo(id: int) -> String:
-	if sanctioning(id, "embargo"): return Policies.lift(w, "embargo", 0, id)
-	if w.diplomacy.allied(0, id): return "Not on an ally."
-	if not _spend(0, TOOLS.embargo): return "Export controls cost %d influence." % int(TOOLS.embargo)
-	w.power_effects.append({"kind": "production", "nation": id, "by": 0, "value": 0.0, "until": w.game_time + 75.0})
-	Policies.adopt(w, "embargo", "Export controls", 0, id, w.power_effects.size() - 1)
-	w.diplomacy.change(0, id, -16.0)
+func embargo(id: int, by := 0) -> String:
+	if sanctioning(id, "embargo", by): return Policies.lift(w, "embargo", by, id)
+	if w.diplomacy.allied(by, id): return "Not on an ally."
+	if not _spend(by, TOOLS.embargo): return "Export controls cost %d influence." % int(TOOLS.embargo)
+	w.power_effects.append({"kind": "production", "nation": id, "by": by, "value": 0.0, "until": w.game_time + 75.0})
+	Policies.adopt(w, "embargo", "Export controls", by, id, w.power_effects.size() - 1)
+	w.diplomacy.change(by, id, -16.0)
+	if id == 0: w.hud.notice("%s stops selling parts to you: your arms factories stand for 75 seconds, then work 25%% slower until it lifts its export controls." % w.diplomacy.name_of(by))
 	return "%s's arms factories wait 75 seconds for your parts, then work 25%% slower until you lift the controls." % w.diplomacy.name_of(id)
 
 const LOAN := 600.0
@@ -629,6 +648,7 @@ func _rival_demand() -> void:
 	var d: Node = w.diplomacy
 	for id in range(1, d.n):
 		if d.at_war(0, id) and randf() < 0.5 and rival_terms(id): return
+	if w.get("disputes") != null: return   # demands come out of a quarrel (disputes.gd)
 	var able: Array = range(1, d.n).filter(func(i): return not d.defeated(i) and not d.at_war(0, i) and not d.allied(0, i) and not d.nap[0][i] and d.rel(0, i) < -10.0 and not deters(i, 0) and (w.support == null or w.support.value(i) > 40.0))
 	if able.is_empty(): return
 	var id: int = able[randi() % able.size()]

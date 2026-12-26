@@ -10,6 +10,7 @@ extends RefCounted
 ## Democracies vote every two game years (24 minutes); a hybrid state can rig the vote and be caught; an autocracy that
 ## angers its army or its nationalists is overthrown. None of these ends the match: they change who governs with you.
 
+const Doctrine := preload("res://scripts/national_doctrine.gd")
 const Factions := preload("res://scripts/factions.gd")
 const STEP := 1.0
 const TERM := 1440.0
@@ -98,6 +99,11 @@ func _fresh(id: int) -> Dictionary:
 	elif kind == "autocracy":
 		s.laws.press = 2
 	for l in BUDGET: s.budget[l] = 0
+	if id > 0:   # a rival starts with the laws of its own home policy, and its own rule for the bomb
+		var policy: Dictionary = Doctrine.home(w, id)
+		for a in policy.laws: s.laws[a] = policy.laws[a]
+		if policy.budget != "": s.budget[policy.budget] = 1
+		s.laws.nuclear = Doctrine.nuclear_rule(w, id)
 	var order: Array = BLOCS.keys()
 	order.shuffle()
 	var k := 0
@@ -407,6 +413,7 @@ func _rival_law(id: int) -> void:
 	var best: Array = []
 	var gain := 2.0
 	for a in LAWS:
+		if a == "nuclear": continue   # (not a matter for a quiet afternoon)
 		for o in range(3):
 			var v := float(LAWS[a][1][o][2].get(weakest, 0)) - float(LAWS[a][1][int(s.laws[a])][2].get(weakest, 0))
 			if v > gain:

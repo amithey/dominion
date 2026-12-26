@@ -607,6 +607,7 @@ func _sync_panel() -> void:
 	var d: Node = world.diplomacy
 	var desk = world.hud.zoom_ui.state if world.hud.zoom_ui != null and world.hud.zoom_ui.made() else null
 	var signature: String = (desk.dossier_signature(picked) if desk != null else "") + str([picked, _said, sendable().size() if picked > 0 else 0, size.y])
+	if picked > 0 and world.disputes != null: signature += "%s %s" % [world.disputes.state_text(picked), world.disputes.talks_blocked(picked).left(12)]
 	for id in range(d.n):
 		signature += "|%s %d %.0f" % [standing(id), roundi(d.rel(0, id)) if id > 0 else 0, land_share(id)]
 	# (not under a held mouse button: a rebuilt button would lose the click)
@@ -696,6 +697,20 @@ func _nation_card(id: int) -> void:
 		elif d.allied(id, other): friends.append("you" if other == 0 else d.name_of(other))
 	var story := _text(_card, "At war with: %s\nAllied with: %s" % [", ".join(wars) if not wars.is_empty() else "no one", ", ".join(friends) if not friends.is_empty() else "no one"], 13)
 	story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if world.disputes != null and world.disputes.enabled() and not d.defeated(id):
+		var Doctrine := preload("res://scripts/national_doctrine.gd")
+		var abroad: Dictionary = Doctrine.of(world, id)
+		var home: Dictionary = Doctrine.home(world, id)
+		if id > 0:
+			for line in [["Abroad: %s" % abroad.name, abroad.words], ["At home: %s" % home.name, home.words]]:
+				var policy := _text(_card, line[0], 13, UI.CREAM)
+				policy.tooltip_text = line[1]
+				policy.mouse_filter = Control.MOUSE_FILTER_PASS
+			if world.defcon != null and world.defcon.nuclear(id): _text(_card, "The bomb: %s" % Doctrine.NUCLEAR_WORDS[int(world.politics.state[id].laws.nuclear)], 13, UI.MUTED).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			if not d.at_war(0, id):
+				var heat: float = world.disputes.heat(0, id)
+				var quarrel := _text(_card, world.disputes.state_text(id), 13, WAR if heat >= world.disputes.TENSE else (UI.GOLD if heat >= 1.0 else UI.MUTED))
+				quarrel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var pages = world.hud.zoom_ui.state if world.hud.zoom_ui != null and world.hud.zoom_ui.made() else null
 	if id > 0 and not d.defeated(id) and pages != null and world.politics.enabled:
 		pages.tabs(_card, id)   # demands and peace terms, pressure, secrets (zoom_world.gd)
@@ -708,6 +723,10 @@ func _nation_card(id: int) -> void:
 	grid.add_theme_constant_override("h_separation", 5)
 	grid.add_theme_constant_override("v_separation", 5)
 	_card.add_child(grid)
+	if id > 0 and not d.defeated(id):   # a quarrel comes first
+		if not d.at_war(0, id) and world.disputes != null and world.disputes.heat(0, id) >= 1.0:
+			_action(grid, "Settle it (%d%%)" % roundi(world.disputes.talks_chance(id) * 100.0), func(): _say(world.disputes.talks(id)), world.disputes.talks_blocked(id), ALLY)
+			_action(grid, "Give way $%d" % int(world.disputes.CONCESSION), func(): _say(world.disputes.concede(id)), "" if float(world.economy.res.get("money", 0.0)) >= world.disputes.CONCESSION else "Not enough money")
 	_action(grid, "Go there", func(): _visit(id))
 	if id == 0:
 		_action(grid, "Cabinet", func(): world.hud.toggle_cabinet())

@@ -66,6 +66,7 @@ func run() -> void:
 			break
 	if w == null: quit(1); return
 	w.start_match("easy")
+	for i in w.politics.state: w.politics.state[i].laws.merge({"economy": 1, "welfare": 1}, true)   # (home policies aside: this is about the powers)
 	w.saves.autosave_every = 0
 	paused = true
 	d = w.diplomacy

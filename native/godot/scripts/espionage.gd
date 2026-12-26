@@ -300,6 +300,7 @@ func _resolve(mission: Dictionary) -> String:
 					member.captured_by = nation
 					caught.append(member)
 		if not caught.is_empty():
+			if world.get("disputes") != null: world.disputes.note(0, nation, "spy")
 			d.change(0, nation, -25.0 - 10.0 * float(caught.size() - 1))
 			var names := ", ".join(PackedStringArray(caught.map(func(m): return "\"%s\"" % m.name)))
 			message = "Operation failed: %s %s CAPTURED by %s. Ransom: $%d each in the Intel panel." % [("Agent " + names) if caught.size() == 1 else ("agents " + names), "was" if caught.size() == 1 else "were", nat_name, int(cfg.ransom)]
@@ -528,6 +529,7 @@ func enemy_attempt(force_outcome := "") -> String:
 		return ""   # their officer met your double agent
 	if force_outcome == "caught" or (force_outcome == "" and randf() < clampf(defence, 0.1, 0.9)):
 		d.change(0, attacker, -8.0)
+		if world.get("disputes") != null: world.disputes.note(attacker, 0, "spy")
 		add_report(attacker, "counterintel", "Enemy agent from %s captured and interrogated" % name, 8.0)
 		world.research.add_points(40.0)
 		if world.get("rings") != null: world.rings.caught(attacker)
@@ -790,6 +792,7 @@ func _expose(nation: int, key: String) -> String:
 	var severe := key in ["assassinate", "armRebels", "falseFlag"]
 	if world.get("rings") != null: world.rings.exposed(nation, key)   # they hold the proof (spy_rings.gd)
 	world.diplomacy.change(0, nation, -40.0 if severe else -20.0)
+	if world.get("disputes") != null: world.disputes.note(0, nation, "spy")
 	for other in range(1, world.diplomacy.n):
 		if other != nation and not world.diplomacy.defeated(other):
 			world.diplomacy.change(0, other, -8.0 if severe else -3.0)

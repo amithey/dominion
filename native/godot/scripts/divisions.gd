@@ -14,6 +14,8 @@ extends RefCounted
 ## (spy_rings.gd), and send reserves to what they believe you are preparing to attack.
 
 const Generals := preload("res://scripts/generals.gd")
+const Command := preload("res://scripts/ai_command.gd")
+const RAID_TIME := 25.0        # how long a raid strikes before it turns for home
 const STEP := 1.0
 const FEWEST := 3
 const BASE_COUNT := 6
@@ -357,9 +359,11 @@ func _live(d: Dictionary, men: Array, dt: float) -> void:
 			d.reached = true
 			for u in men: u.erase("rail")
 			if d.order == "raid":
-				_carry(d, "withdraw", from)
+				d.strike_until = w.game_time + RAID_TIME
+				if d.owner > 0: _wreck(d, men)
 			elif d.owner == 0 and d.order in ["attack", "defend", "line"]:
 				w.hud.notice("%s has arrived." % d.name, d.goal)
+		if d.order == "raid" and d.get("reached", false) and w.game_time >= float(d.get("strike_until", 0.0)): _carry(d, "withdraw", from)
 		if d.get("reached", false) and d.order in ["defend", "line"]:
 			for u in men:
 				if u.target == null: u.dug_in = true
@@ -374,6 +378,13 @@ func _live(d: Dictionary, men: Array, dt: float) -> void:
 	if g != null and fighting == 0 and d.order in ["defend", "line"] and d.get("reached", false) and "reckless" in g.traits and float(d.org) > 60.0:
 		var prey = _nearest_foe(d.owner, from, 70.0)
 		if prey != null: w.order_move(men.slice(0, maxi(1, men.size() / 2)), prey, true)
+
+## A rival's raid sets about the works it came for. (Yours shoots at what you point it at, and at whoever is there.)
+func _wreck(d: Dictionary, men: Array) -> void:
+	for b in w.buildings:
+		if not b.dead and w.hostile(d.owner, int(b.owner)) and b.root.position.distance_to(d.goal) < 20.0:
+			w.order_attack(men.filter(func(u): return u.get("enemy") == null), b)
+			return
 
 func _still_there(d: Dictionary, id: int) -> bool:
 	return members(d).any(func(u): return u.node.get_instance_id() == id)
@@ -511,7 +522,7 @@ func speed_mult(u: Dictionary) -> float:
 # ---------------------------------------------------------------- the rivals
 
 ## An attack wave of ai.gd as a prepared division. False when it should simply march (too few, or no room on the staff).
-func ai_attack(owner: int, squad: Array, target: Dictionary) -> bool:
+func ai_attack(owner: int, squad: Array, target: Dictionary, kind := "attack") -> bool:
 	if not w.towns.enabled(): return false   # (defence and front line matches keep their own pace)
 	for d in of(owner):
 		if not d.plan.is_empty(): return true   # one attack in preparation at a time
@@ -521,18 +532,20 @@ func ai_attack(owner: int, squad: Array, target: Dictionary) -> bool:
 	if d.is_empty(): return false
 	d.auto = false
 	if w.reach != null and w.reach.ai_lift(d, target.root.position): return true   # across the water
-	var kind := "encircle" if squad.size() >= 10 and randf() < 0.35 else "attack"
 	if command(d, kind, target.root.position) != "":
 		disband(d)
 		return false
 	d.ready_at = w.game_time + 25.0
+	d.busy_until = w.game_time + Command.OPERATION
 	return true
 
 func _rivals_watch() -> void:
-	for d in all:
+	for d in all.duplicate():
 		if d.owner == 0 or d.has("joint") or d.has("lift"): continue
 		if not d.plan.is_empty() and w.game_time >= float(d.ready_at): execute(d)
 		elif d.plan.is_empty() and d.get("reached", false) and d.order == "attack" and float(d.org) < 40.0: _carry(d, "reserve", centre(d))
+		elif d.plan.is_empty(): Command.watch(w, d)
+	Command.offer_terms(w)
 	# They see your preparations, and strengthen what they think you mean to attack: a feint draws them as well as the truth.
 	var mine: Array = of(0).filter(func(d): return not d.plan.is_empty() and w.game_time - float(d.plan.since) > 35.0 and not d.plan.has("told"))
 	if mine.is_empty() or randf() > 0.35: return
