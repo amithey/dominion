@@ -11,6 +11,8 @@ const DUST := Color(0.62, 0.54, 0.42)
 const SPRAY := Color(0.88, 0.93, 0.96)
 const SEEN := 420.0        # metres from the camera past which none of it is made
 ## Two engines side by side (the rest have one, or carry them in pods that show no flame).
+## Drones on wheels that do not fold.
+const FIXED_GEAR := ["mohajer_6", "orion", "tb2", "bayraktar_tb2", "ch_4b"]
 const TWIN := ["f_15ex", "f_15i", "f_15sa", "f_15j", "f_22", "f_a_18", "ea_18g", "kf_21", "su_24", "su_30k", "su_30mki", "su_34", "su_35", "su_57", "su_33", "mig_29", "mig_29k", "su_25_mig_29se",
 	"rafale", "typhoon", "eurofighter", "tornado", "jaguar", "j_16", "j_16d", "j_15", "j_20", "j_36", "kaan", "amca", "gcap", "fcas", "scaf", "f_47", "tu_160", "f_5"]
 ## Ships whose catapults run on steam: a white cloud follows the shuttle. (USA's Ford class and China's Fujian use magnets.)
@@ -25,6 +27,8 @@ static func update(w: Node, u: Dictionary, delta: float) -> void:
 		return
 	var at: Vector3 = u.node.global_position
 	var seen: bool = w.camera.global_position.distance_squared_to(at) < SEEN * SEEN
+	if u.key in w.FIXED_WING:
+		_gear(w, u, delta)
 	_flames(u, seen)
 	if not seen:
 		return
@@ -41,6 +45,32 @@ static func update(w: Node, u: Dictionary, delta: float) -> void:
 			_downwash(w, u, delta, float(u.hover) * 1.2)
 	elif state in ["landing", "takeoff", "settling", "ready"] and float(u.get("rotor_spin", 1.0)) > 0.5:
 		_downwash(w, u, delta, 1.0)
+
+## The wheels: folded up into the belly soon after take-off, down again on the approach (a model without a part for them keeps
+## them down).
+static func _gear(w: Node, u: Dictionary, delta: float) -> void:
+	var legs = u.get("gear_nodes")
+	if legs == null:
+		legs = []
+		if not (u.get("airframe") != null and str(u.airframe.type) in FIXED_GEAR):
+			for part in u.node.find_children("Gear*", "Node3D", true, false):
+				if str(part.name) in ["Gear", "Gear_LOD1"]:
+					legs.append(part)
+		u.gear_nodes = legs
+	if legs.is_empty():
+		return
+	var state := str(u.get("air_state", "ready"))
+	var down := not state in ["ready", "returning", "refuel", "no base"]
+	if state == "takeoff":
+		down = u.node.global_position.y < maxf(w.height_at(u.node.global_position.x, u.node.global_position.z), float(w.map.seaLevel)) + 4.5
+	var now: float = move_toward(float(u.get("gear_down", 1.0 if down else 0.0)), 1.0 if down else 0.0, delta / 1.4)
+	if u.has("gear_down") and is_equal_approx(now, float(u.gear_down)):
+		return
+	u.gear_down = now
+	for part in legs:
+		if is_instance_valid(part):
+			part.visible = now > 0.02
+			part.scale.y = maxf(now, 0.02)
 
 static func _tail(u: Dictionary) -> float:
 	if not u.has("tail_z"):
@@ -116,7 +146,7 @@ static func _downwash(w: Node, u: Dictionary, delta: float, k: float) -> void:
 	var base = u.get("air_base")
 	if base != null and not wet and str(base.get("key", "")) in ["airfield", "helipad", "forwardBase"] and w.AirOperations.distance(at, base.node.position) < 9.0:
 		return   # swept concrete
-	u.wash_owed = float(u.get("wash_owed", 0.0)) + delta * 26.0 * k * (1.0 - up / 9.0)
+	u.wash_owed = float(u.get("wash_owed", 0.0)) + delta * 60.0 * k * (1.0 - up / 9.0)
 	while float(u.wash_owed) >= 1.0:
 		u.wash_owed = float(u.wash_owed) - 1.0
 		var a := randf() * TAU
@@ -124,7 +154,7 @@ static func _downwash(w: Node, u: Dictionary, delta: float, k: float) -> void:
 		var spot: Vector3 = at + out * randf_range(2.0, 3.6)
 		spot.y = maxf(w.height_at(spot.x, spot.z), sea) + 0.25
 		w.effects.shots.air.puff(spot, out * randf_range(5.0, 9.0) + Vector3.UP * randf_range(0.2, 1.3), SPRAY if wet else DUST,
-			{"life": 1.5, "s0": 0.5, "s1": 2.6, "density": 0.34 if wet else 0.3, "drag": 1.7, "rise": 0.5})
+			{"life": 1.3, "s0": 0.9, "s1": 3.4, "density": 0.13 if wet else 0.15, "drag": 1.9, "rise": 0.35})
 
 ## Navigation lights after dark: red to port, green to starboard, white at the tail (+x is the port side).
 static func _lamps(w: Node, u: Dictionary) -> void:
@@ -187,24 +217,26 @@ static func pipe(w: Node, t, u: Dictionary, way: String, connected: bool, out: f
 	if node == null or not is_instance_valid(node):
 		node = MeshInstance3D.new()
 		var tube := CylinderMesh.new()
-		tube.top_radius = 0.16 if way == "boom" else 0.07
-		tube.bottom_radius = 0.22 if way == "boom" else 0.07
+		tube.top_radius = 0.06 if way == "boom" else 0.045
+		tube.bottom_radius = 0.1 if way == "boom" else 0.045
 		tube.height = 1.0
 		tube.radial_segments = 6
 		tube.rings = 1
 		node.mesh = tube
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.86, 0.87, 0.88) if way == "boom" else Color(0.16, 0.16, 0.17)
+		mat.albedo_color = Color(0.52, 0.54, 0.56) if way == "boom" else Color(0.16, 0.16, 0.17)
 		mat.roughness = 0.6
 		node.material_override = mat
-		w.add_child(node)
+		node.top_level = true
+		t.node.add_child(node)   # (it goes with the tanker)
 		u.fuel_pipe = node
 	node.visible = u.get("on_pipe", false)
 	if not node.visible:
 		return
-	var turn := Basis(Vector3.UP, float(t.heading))
-	var side: float = (turn.inverse() * (u.node.position - t.node.position)).x
-	var from: Vector3 = t.node.position + turn * (Vector3(0, 0.5, -float(t.get("length", 14.0)) * 0.42) if way == "boom" else Vector3(clampf(side, -4.6, 4.6), 0.6, -1.0))
+	var frame: Transform3D = t.node.global_transform
+	var side: float = (frame.affine_inverse() * u.node.global_position).x
+	_tail(t)
+	var from: Vector3 = frame * (Vector3(0, 0.45, float(t.tail_z) * 0.62) if way == "boom" else Vector3(signf(side) * float(t.tip_x) * 0.7, 0.55, -1.5))
 	var nose: Vector3 = u.node.position + Basis(Vector3.UP, float(u.heading)) * (Vector3(0, 1.0, 1.0) if way == "boom" else Vector3(0.5, 0.8, 3.6))
 	var to: Vector3 = nose if connected else from.lerp(nose, 0.55 + 0.3 * out)
 	var along := to - from

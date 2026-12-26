@@ -521,7 +521,7 @@ func shipping_container(st: SurfaceTool, at: Vector3, yaw: float, paint: Color) 
 
 func barracks(key: String, container: Node3D, st: SurfaceTool, rng: RandomNumberGenerator) -> void:
 	main_building(key, container, 9.0)
-	if key in ["airfield", "helipad"] or key in COMPLETE:
+	if key in ["airfield", "helipad", "forwardBase"] or key in COMPLETE:
 		fence(st, Color("5d6264"), 1.8)
 		return  # a complete composition
 	# Sandbag emplacements.

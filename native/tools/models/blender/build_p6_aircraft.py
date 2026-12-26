@@ -437,14 +437,17 @@ def _build_fixed_wing_lod(s, lod=0):
                 ], seg=8 if lod else 16, subdiv=1)
 
     # ------------------------------------------------------------ 4. Landing Gear, Weapons & Fixed AEW Radars
+    # The gear is a node of its own, hung at the belly line: the game folds it up in flight (scripts/air_looks.gd).
+    gear = None
     if not d.get("landing_none") and not d.get("oneway"):
+        gear = bc.CraftPart("Gear", seed=59)
         if d.get("gear_layout"):
             for gs in d["gear_layout"]:
                 gx, gz = float(gs["x"]), float(gs["z"])
                 gr = float(gs.get("radius", 0.46))
                 hy = float(gs.get("hinge_y", b + 0.30))
-                fuse.pipe("metal_dark", (gx, hy, gz + 0.18), (gx, gr, gz), 0.085, seg=6 if lod else 10)
-                fuse.wheel_aircraft((gx, gr, gz), gr, lod=lod, dual=(int(gs.get("pairs", 2)) >= 2))
+                gear.pipe("metal_dark", (gx, hy, gz + 0.18), (gx, gr, gz), 0.085, seg=6 if lod else 10)
+                gear.wheel_aircraft((gx, gr, gz), gr, lod=lod, dual=(int(gs.get("pairs", 2)) >= 2))
         else:
             gtrack = float(d.get("gear_track", S * 0.24))
             wr = float(d.get("wheel_radius", 0.34))
@@ -453,8 +456,8 @@ def _build_fixed_wing_lod(s, lod=0):
                 hx = gx * 0.72
                 if unmanned:
                     hx = math.copysign(min(abs(hx), W * 0.38), gx) if gx != 0 else 0.0
-                fuse.pipe("metal_dark", (hx, b + 0.30, gz + 0.16), (gx, gr, gz), max(0.04, gr * 0.17), seg=6 if lod else 10)
-                fuse.wheel_aircraft((gx, gr, gz), gr, lod=lod, dual=(transport and gname != "N"))
+                gear.pipe("metal_dark", (hx, b + 0.30, gz + 0.16), (gx, gr, gz), max(0.04, gr * 0.17), seg=6 if lod else 10)
+                gear.wheel_aircraft((gx, gr, gz), gr, lod=lod, dual=(transport and gname != "N"))
 
     # Underwing Pylons & Ordnance (or Internal Stealth Weapon Bay Doors + A-10 GAU-8 Gatling)
     if d.get("gatling") or fam == "a10":
@@ -535,6 +538,8 @@ def _build_fixed_wing_lod(s, lod=0):
                      (sgn * 0.58 + 0.12, ry_d - rh * 0.32, rz_d + 0.85), bevel=0.03)
 
     rig.add("Fuselage", rig.root_name, (0, 0, 0), fuse)
+    if gear is not None:
+        rig.add("Gear", "Fuselage", (0, b + 0.30, 0), gear)
 
     # ------------------------------------------------------------ 5. Articulated Propellers & Rotating AEW Rotodome (`Radar`)
     if d.get("propellers"):
@@ -592,6 +597,8 @@ def main():
     specs = bc.load_specs()["P6"]
     only = [a for a in sys.argv[sys.argv.index("--") + 1:] if not a.startswith("-")] if "--" in sys.argv else []
     keys = [k for k in sorted(specs) if not only or any(o in k for o in only)]
+    if "--geared" in sys.argv:      # only the aircraft that stand on wheels
+        keys = [k for k in keys if not any(specs[k].get("details", {}).get(q) for q in ("landing_none", "oneway", "multirotor", "cruciform"))]
     print(f"Building {len(keys)} P6 fixed-wing & drone models in Blender 5.2 LTS...")
     for k in keys:
         build_one(specs[k])

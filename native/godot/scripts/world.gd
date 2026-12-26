@@ -72,6 +72,7 @@ const NAVAL := ["gunboat", "corvette", "destroyer", "submarine", "nuclearSub", "
 const AIR := ["helicopter", "gunship", "jet", "bomber", "drone", "loiterer", "stealthFighter", "raptor", "raider", "shahed", "sixthGen", "wingman", "akinci", "harop", "superTucano", "interceptorDrone", "jf17", "attackJet", "lightFighter", "scoutHelicopter"] + preload("res://scripts/war_tools.gd").AIR
 const FIXED_WING := ["jet", "bomber", "drone", "loiterer", "stealthFighter", "raptor", "raider", "shahed", "sixthGen", "wingman", "akinci", "harop", "superTucano", "interceptorDrone", "jf17", "attackJet", "lightFighter"] + preload("res://scripts/war_tools.gd").FIXED_WING
 const AirOperations := preload("res://scripts/air_operations.gd")
+const SeaSwell := preload("res://scripts/sea_swell.gd")
 const AirLooks := preload("res://scripts/air_looks.gd")
 # (The low flyers clear the tallest trees, about 19 m: helicopters used to fly through the crowns of the woods.)
 const ALTITUDE := {"helicopter": 21.0, "gunship": 20.0, "jet": 26.0, "bomber": 30.0, "drone": 21.0, "loiterer": 20.0, "stealthFighter": 28.0, "raptor": 30.0, "raider": 34.0, "shahed": 19.0, "sixthGen": 31.0, "wingman": 28.0, "akinci": 24.0, "harop": 20.0, "superTucano": 22.0, "interceptorDrone": 21.0, "jf17": 26.0}
@@ -1814,8 +1815,9 @@ func place_on_ground(unit: Dictionary, at: Vector3) -> void:
 		var bow := 0.0 if sub else -0.02 * clampf(way / maxf(float(unit.speed) * 0.8, 0.1), 0.0, 1.0) * clampf(12.0 / hull, 0.4, 1.6)
 		var heel_want := 0.0 if sub else clampf(float(unit.get("yaw_rate", 0.0)) * way * 0.035, -0.14, 0.14)
 		unit.heel = lerpf(float(unit.get("heel", 0.0)), heel_want, 1.0 - exp(-3.7 * get_physics_process_delta_time()))
-		node.position = Vector3(at.x, float(map.seaLevel) + sin(t * 0.9 * beat + unit.phase) * 0.12 * sway - (0.9 if sub else 0.0), at.z)
-		node.basis = Basis(Vector3.UP, unit.heading) * Basis(Vector3.RIGHT, sin(t * 0.7 * beat + unit.phase) * 0.02 * sway + bow) * Basis(Vector3.BACK, sin(t * 0.55 * beat + unit.phase * 2.0) * 0.03 * sway + float(unit.heel))
+		var ride := SeaSwell.ride(self, at, unit.heading, hull) * (0.3 if sub else 1.0)
+		node.position = Vector3(at.x, float(map.seaLevel) + ride.x + sin(t * 0.9 * beat + unit.phase) * 0.12 * sway - (0.9 if sub else 0.0), at.z)
+		node.basis = Basis(Vector3.UP, unit.heading) * Basis(Vector3.RIGHT, ride.y + sin(t * 0.7 * beat + unit.phase) * 0.02 * sway + bow) * Basis(Vector3.BACK, ride.z + sin(t * 0.55 * beat + unit.phase * 2.0) * 0.03 * sway + float(unit.heel))
 		return
 	var grounded := Vector3(at.x, height_at(at.x, at.z), at.z)
 	if node.position != grounded:

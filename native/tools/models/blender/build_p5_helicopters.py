@@ -189,6 +189,7 @@ def _build_heli_lod(s, lod=0):
         btz = tz + (float(s["tail_diameter"]) * 0.52 if d.get("fenestron") else 0.0)
         if d.get("fenestron"):
             by = ty - float(s["tail_diameter"]) * 0.32
+        boom_y = by      # the tail wheel hangs from here (`by` is used again for the bays below)
         fuse.loft_shell("paint", [
             (btz, by, W * 0.068, H * 0.078),
             (-L * 0.33, 0.5 * (by + sy), W * 0.135, H * 0.155),
@@ -417,7 +418,7 @@ def _build_heli_lod(s, lod=0):
             sp = float(d.get("gear_spread", 0.64))
             pts = [("L", -W * sp, wr, mz), ("R", W * sp, wr, mz), ("N", 0.0, wr * 0.78, L * 0.36)]
         for lbl, gx, gr, gz in pts:
-            ay = (by - 0.08) if lbl == "T" else (b + H * 0.20)
+            ay = (boom_y - 0.08) if lbl == "T" else (b + H * 0.20)
             ax0 = gx * 0.62
             gear_p.pipe("metal_dark", (ax0, ay, gz + (0.12 if lbl != "T" else 0.18)), (gx, gr, gz), max(0.045, gr * 0.20), seg=6 if lod else 10)
             gear_p.wheel_aircraft((gx, gr, gz), gr, lod=lod, dual=(L >= 19.0 and lbl != "T"))

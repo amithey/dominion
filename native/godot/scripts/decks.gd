@@ -12,7 +12,7 @@ extends RefCounted
 ## spots: where aircraft stand. lane: [x, z of its stern end, z of the bow]. scale: aircraft are drawn larger than ships in the
 ## game, so they shrink as they come aboard (a helicopter would hide a frigate's stern).
 const LAYOUT := {
-	"carrier": {"spots": [Vector3(-1.5, 0, -11.2), Vector3(-1.5, 0, 1.0)], "lane": [-0.4, -11.0, 14.0], "scale": 0.5},
+	"carrier": {"spots": [Vector3(-1.5, 0, -11.2), Vector3(-1.5, 0, 1.0)], "lane": [-0.4, -11.0, 14.0], "scale": 0.36},
 	"landingShip": {"spots": [Vector3(0, 0, -6.4)], "scale": 0.5},
 	"asFrigate": {"spots": [Vector3(0, 0, -5.6)], "scale": 0.42},
 	"destroyer": {"spots": [Vector3(0, 0, -6.6)], "scale": 0.42},

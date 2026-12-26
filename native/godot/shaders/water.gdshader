@@ -18,6 +18,7 @@ uniform float river_half = 0.0;
 uniform float tropical = .3;
 uniform float clarity = 0.20;          // how quickly colour saturates with depth
 uniform float swell = 0.32;            // wave height in metres
+uniform float clock_s = 0.0;            // the waves' clock (weather.gd); sea_swell.gd floats the ships by it
 uniform float foam_width = 0.52;
 
 varying vec3 world_pos;
@@ -68,9 +69,9 @@ vec2 channel(vec2 p) {
 
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	vec3 d = gerstner(w.xz, vec2(1.0, 0.35), 38.0, 0.16, TIME)
-		+ gerstner(w.xz, vec2(-0.4, 1.0), 23.0, 0.12, TIME)
-		+ gerstner(w.xz, vec2(0.7, -0.8), 13.0, 0.08, TIME);
+	vec3 d = gerstner(w.xz, vec2(1.0, 0.35), 38.0, 0.16, clock_s)
+		+ gerstner(w.xz, vec2(-0.4, 1.0), 23.0, 0.12, clock_s)
+		+ gerstner(w.xz, vec2(0.7, -0.8), 13.0, 0.08, clock_s);
 	// The waves die down over shallow ground and are flat over land and lakes, so
 	// the sea never rises through low land as a sheet of surf (open sea is deep).
 	vec2 luv = (w.xz - lake_rect.xy) / lake_rect.zw;

@@ -18,6 +18,7 @@ var night := 0.0
 var wet := 0.0
 var haze := 0.0
 var clock_s := 0.0
+var swell := 0.32   # height of the sea's waves (sea_swell.gd)
 var lightning := 0.0
 var strike := -100.0
 
@@ -134,7 +135,9 @@ func apply(t: float) -> void:
 	var zenith: Color = Daylight.DAY_ZENITH.lerp(Daylight.GOLD_ZENITH,gold).lerp(Daylight.DUSK_ZENITH,dusk).lerp(Daylight.NIGHT_ZENITH,night*(1.0-dusk*.5))
 	var horizon: Color = Daylight.DAY_HORIZON.lerp(Daylight.GOLD_HORIZON,gold*.8).lerp(Daylight.DUSK_HORIZON,dusk).lerp(Daylight.NIGHT_HORIZON,night*(1.0-dusk*.5))
 	RenderingServer.global_shader_parameter_set("sky_glow",Color(.37,.55,.70).lerp(Color(.78,.50,.32),gold*.7).lerp(Color(.50,.33,.40),dusk).lerp(Color(.10,.17,.32),night*(1.0-dusk*.5)))
-	w.sea_node.material_override.set_shader_parameter("swell",.32+.11*storm)
+	swell = .32+.11*storm
+	w.sea_node.material_override.set_shader_parameter("swell",swell)
+	w.sea_node.material_override.set_shader_parameter("clock_s",clock_s)
 	var tick := floori(t*2)
 	var options := int(w.weather_enabled)+2*int(w.night_enabled)+4*int(w.quality=="low")
 	if tick != sky_tick or sky_options != options:
