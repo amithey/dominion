@@ -5773,20 +5773,25 @@ func economy_test(capture: bool) -> void:
 	print("ECONOMY_TEST %s" % ("PASS" if ok else "FAIL"))
 	get_tree().quit(0 if ok else 1)
 
-# Fast-time check of the AI on hard: it must build, train, go to war and
+# Fast-time check of the AI on hard: it must build, train, go to war over a cause and
 # send an attack at the player's base; then every rival capital falls and the
 # game must report victory.
 func ai_test(capture: bool) -> void:
+	start_match("hard")   # with everything a real match has
 	Engine.time_scale = 1.0 if capture else 3.0
+	var struck := -INF
 	var home: Vector3 = buildings[0].root.position
 	var most_buildings := 0
 	var most_units := 0
 	var reached := false
 	var elapsed := 0.0
 	var shot := 0
-	while elapsed < (70.0 if capture else 140.0):
+	while elapsed < (70.0 if capture else 420.0):   # (an operation and an ultimatum take their three minutes each, whatever the pace)
 		await get_tree().process_frame
 		elapsed += get_process_delta_time()
+		if elapsed > struck + 60.0:   # no rival goes to war for nothing (disputes.gd): you strike across every border, again and again
+			struck = elapsed
+			for n in ai.nations: disputes.note(0, n.id, "strike")
 		for n in ai.nations:
 			most_buildings = maxi(most_buildings, buildings.filter(func(b): return b.owner == n.id and not b.dead).size())
 			most_units = maxi(most_units, units.filter(func(u): return u.owner == n.id and not u.dead).size())
@@ -5805,7 +5810,7 @@ func ai_test(capture: bool) -> void:
 				get_viewport().get_texture().get_image().save_png("res://build/ai-%d.png" % shot)
 				shot += 1
 				cam_focus = home + Vector3(0, 0, 20)
-		if reached and most_buildings >= 5 and not capture:
+		if reached and most_buildings >= 5 and not capture and ai.nations.any(func(n): return diplomacy.at_war(0, n.id)):   # (an operation alone may reach you too: military_operations.gd)
 			break
 	var wars: int = ai.nations.filter(func(n): return diplomacy.at_war(0, n.id)).size()
 	var ai_links: int = logistics.edges.values().filter(func(e): return e.owner > 0).size()

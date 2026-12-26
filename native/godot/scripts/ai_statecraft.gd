@@ -177,7 +177,7 @@ static func keeps_word(w: Node, by: int, a: int) -> bool:
 # ---------------------------------------------------------------- occupied towns
 
 static func _govern(w: Node, id: int, n: Dictionary) -> void:
-	if not w.towns.enabled(): return
+	if w.towns == null or not w.towns.enabled(): return
 	var free: bool = w.support != null and w.support.regime(id) == "democracy"
 	for b in w.towns.halls(id):
 		if not w.towns.occupied(b): continue
