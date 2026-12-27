@@ -43,6 +43,7 @@ static func can_pay(w: Node, owner: int, money: float, oil := 0.0) -> bool:
 	return false
 static func pay(w: Node, owner: int, money: float, oil := 0.0, kind := "") -> bool:
 	if not is_finite(money) or not is_finite(oil) or money < 0.0 or oil < 0.0: return false
+	if kind in ["shots", "intercepts"] and w.get("staff") != null: money *= 1.0 + w.staff.value(owner, "shotCost")
 	if owner == 0:
 		if w.economy == null: return false
 		var res: Dictionary = w.economy.res
@@ -74,6 +75,7 @@ static func travel(w: Node, u: Dictionary, from: Vector3, to: Vector3) -> bool:
 	var fm := fuel_per_metre(u)
 	if fm <= 0.0: return true
 	var oil := Vector2(to.x - from.x, to.z - from.z).length() * fm
+	if w.get("staff") != null: oil *= 1.0 + w.staff.value(int(u.owner), "fuelPct")   # the chief of logistics (high_command.gd)
 	if oil <= 0.0: return true
 	var upos: Vector3 = u.node.position if (u.has("node") and u.node != null and is_instance_valid(u.node)) else from
 	var supplied_field := _WarTools.near_supply_truck(w, int(u.owner), upos)

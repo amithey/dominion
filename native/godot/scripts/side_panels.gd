@@ -42,7 +42,7 @@ var diplomacy_tab := "nations"
 var stats_metric := "overview"
 var stats_hidden := {}
 var intel_tab := "operations"
-var defence_tab := "generals"
+var defence_tab := "command"
 var ordnance_tab := "warheads"
 var arsenal_country := ""
 var arsenal_domain := "land"
@@ -1127,12 +1127,14 @@ func _territory_yours() -> void:
 ## The Defence window: the general staff, the units' ranks, and the nuclear
 ## alert (generals.gd, veterancy.gd, defcon.gd).
 func defence() -> void:
-	_tabs([["Generals", "generals"], ["Veterans", "veterans"], ["Nuclear alert", "nuclear"], ["AI", "ai"], ["Arsenal", "arsenal"]], defence_tab, func(v): defence_tab = v)
+	_tabs([["High command", "command"], ["Field", "generals"], ["Veterans", "veterans"], ["Nuclear", "nuclear"], ["AI", "ai"], ["Arsenal", "arsenal"]], defence_tab, func(v): defence_tab = v)
 	match defence_tab:
 		"arsenal":
 			preload("res://scripts/arsenal_diversity_panel.gd").draw(self)
 		"ai":
 			preload("res://scripts/ai_panel.gd").draw(self)
+		"command":
+			preload("res://scripts/high_command_panel.gd").draw(self)
 		"veterans":
 			_veterans()
 		"nuclear":
@@ -1171,6 +1173,9 @@ func _generals() -> void:
 				hud.world.cam_focus = who.unit.node.position
 				return "")
 			hud._button(row, "Dismiss general", func(): return g.dismiss(who), true, "bad")
+		if int(gen.level) >= 2 and hud.world.staff != null:
+			var up: Button = hud._button(row, "Promote", func(): return hud.world.staff.promote(who))
+			up.tooltip_text = "Leaves the field and joins the high command as %s, without a fee." % hud.world.staff.POSTS[hud.world.staff.seat_for(who)[0]][0]
 	var offer: VBoxContainer = hud._card()
 	offer.add_child(hud._text("Candidates  ·  $%d an appointment  ·  new ones in %ds" % [int(g.hire_cost()), maxi(0, ceili(g._next_offer - hud.world.game_time))], 15, hud.UI.CREAM, true))
 	for i in range(g.candidates.size()):

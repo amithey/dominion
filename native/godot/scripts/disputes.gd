@@ -491,6 +491,7 @@ func would_fight(a: int, b: int) -> bool:
 	if w.support != null and w.support.regime(a) == "democracy" and w.support.value(a) < 45.0: return false
 	var theirs: float = d.army_strength(b)
 	if not d.enemies_of(b).is_empty(): theirs *= 0.75   # (busy elsewhere)
+	if w.get("staff") != null: theirs *= w.staff.nerve(a)   # what its generals tell it (high_command.gd)
 	return 1.0 + d.army_strength(a) >= theirs * float(policy.odds) * lerpf(1.15, 0.8, d.aggression_of(a))
 
 ## At the brink. True when the quarrel came to a head, one way or the other.

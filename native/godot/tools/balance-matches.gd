@@ -348,6 +348,22 @@ func count_losses() -> void:
 			lost_units[seen[id][0]] = int(lost_units.get(seen[id][0], 0)) + 1
 			seen.erase(id)
 
+## The high command (high_command.gd; staff=no leaves it to deputies): the first candidates, and the chief's measure when it can be had.
+## `command` notes every chief of every nation, and every measure.
+var command: Array = []
+var _chiefs := {}
+func _command() -> void:
+	var s: RefCounted = w.staff
+	if args.get("staff", "yes") == "yes":
+		for post in s.POSTS: if s.holder(0, post).is_empty() and s.price(s.offers[post][0]) <= w.economy.res.money * 0.3: s.appoint(post, 0)
+		if s.plan_blocked(0) == "" and w.economy.res.money > 3000.0: s.approve(0)
+	for id in s.desk:
+		var g: Dictionary = s.holder(id, "chief")
+		var now: String = "" if g.is_empty() else "%s, %s, skill %d, candour %d" % [g.name, g.school, g.skill, g.candour]
+		if s.plan_on(id): now += ", " + s.desk[id].plan + " measure"
+		if now != _chiefs.get(id, ""): command.append([int(w.game_time), id, now])
+		_chiefs[id] = now
+
 func row() -> Dictionary:
 	var out := {"t": int(w.game_time), "nations": [], "quarrels": w.disputes.quarrels.keys().map(func(k): return [k, int(w.disputes.quarrels[k].heat)]), "policies": Policies.list(w).map(func(p): return [p.policy, p.by, p.at])}
 	var shares: PackedFloat64Array = w.victory._land_shares() if w.victory != null else PackedFloat64Array()
@@ -405,6 +421,7 @@ func run() -> void:
 		await wait(STEP)
 		tick += 1
 		me.age = w.game_time
+		_command()
 		me.tech = w.research.era * 2.0
 		answer()
 		build()
@@ -429,7 +446,7 @@ func run() -> void:
 	var end := ""
 	for l in w.hud._end_box.find_children("*", "Label", true, false) if w.hud.end_visible() else []: end += l.text + " "
 	var result := {"name": args.get("name", "match"), "config": cfg, "level": lv, "seed": int(args.get("seed", "1")), "result": w.game_over, "end": end, "t": int(w.game_time),
-		"wall": (Time.get_ticks_msec() - began) / 1000, "answers": answers, "history": w.disputes.history, "rows": rows, "news": news}
+		"wall": (Time.get_ticks_msec() - began) / 1000, "answers": answers, "command": command, "history": w.disputes.history, "rows": rows, "news": news}
 	var dir := ProjectSettings.globalize_path("res://../../build/%s" % args.get("out", "balance"))
 	DirAccess.make_dir_recursive_absolute(dir)
 	var f := FileAccess.open("%s/%s.json" % [dir, result.name], FileAccess.WRITE)

@@ -411,6 +411,7 @@ func _succeed(op_key: String, nation: int, role: String) -> String:
 					_set_debuff(nation, "paralyzed", 60.0)
 					if world.get("generals") != null and world.generals != null:
 						world.generals.assassinated(nation)   # its most senior general (generals.gd)
+					if world.get("staff") != null: world.staff.assassinated(nation)   # and the chief of its staff (high_command.gd)
 					for u in world.units:
 						if u.owner == nation and not u.dead and u.attack_move:
 							u.target = null

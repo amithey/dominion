@@ -169,7 +169,7 @@ func lost(unit: Dictionary) -> void:
 	if unit.get("stowed", false) or unit.key in ["worker", "drone", "seaDrone", "orca", "decoy", "shahed", "loiterer", "wingman", "interceptorDrone", "harop", "akinci", "heavyBomberDrone", "carrierDrone"] + preload("res://scripts/war_tools.gd").ROBOTS or unit.get("foreign_recruit", false):
 		return   # a drone or a hired foreigner is not a son or daughter of the nation
 	var amount := 0.9 if unit.get("fly", false) or unit.get("naval", false) else (0.5 if unit.get("vehicle", false) else 0.25)
-	change(owner, -amount * sensitivity(owner) * weight(owner))
+	change(owner, -amount * sensitivity(owner) * weight(owner) * _borne(owner))
 	for enemy in w.diplomacy.enemies_of(owner):
 		change(enemy, amount * VICTORY)
 
@@ -178,11 +178,15 @@ func lost(unit: Dictionary) -> void:
 func weight(owner: int) -> float:
 	return 1.0 / sqrt(maxf(1.0, float(w.diplomacy.army_strength(owner)) / GREAT_ARMY))
 
+## A general who is known to spare lives, or one who is not (high_command.gd).
+func _borne(owner: int) -> float:
+	return maxf(0.3, 1.0 + w.staff.value(owner, "lossPct")) if w.get("staff") != null else 1.0
+
 ## A soldier counted lost was brought back alive (soldiers.gd): the grief is lifted.
 func saved(unit: Dictionary) -> void:
 	if unit.key == "worker" or unit.get("foreign_recruit", false):
 		return
-	change(int(unit.owner), 0.25 * sensitivity(int(unit.owner)))
+	change(int(unit.owner), 0.25 * sensitivity(int(unit.owner)) * _borne(int(unit.owner)))
 
 ## A building lost (world.destroy_building): a town or a capital weighs most.
 func building_lost(b: Dictionary) -> void:

@@ -188,6 +188,10 @@ func just(by: int, on: int) -> String:
 
 ## What the cabinet is told before it decides.
 func case_text(by: int, on: int) -> String:
+	var told: String = w.staff.verdict(on, by) if w.get("staff") != null else ""   # and what its generals say (high_command.gd)
+	return "\n\n".join(PackedStringArray([_case(by, on), told].filter(func(t): return t != "")))
+
+func _case(by: int, on: int) -> String:
 	if w.disputes == null or not w.disputes.enabled(): return ""
 	var why := just(by, on)
 	if w.disputes.cause(by, on) != "": return "You have a cause the world will accept, for an operation or a war: %s." % why
@@ -460,6 +464,7 @@ func destroyed(b: Dictionary) -> void:
 		if weight > 0.0: overreach(o, weight, str(b.def.name).to_lower())
 
 func overreach(o: Dictionary, weight: float, what: String) -> void:
+	if w.get("staff") != null: weight *= maxf(0.3, 1.0 + w.staff.value(int(o.by), "opOver"))   # a chief who keeps to the aim (high_command.gd)
 	o.over = float(o.over) + weight
 	if int(o.by) == 0: w.hud.notice("Beyond the operation's limits: a %s. The more you hit outside your aim, the closer this comes to war." % what)
 	if float(o.over) >= 3.0:
@@ -483,6 +488,7 @@ func pressure(o: Dictionary) -> float:
 	p += clampf((mine - theirs) / maxf(mine, theirs), -1.0, 1.0) * 25.0
 	if w.defcon != null and w.defcon.nuclear(by): p -= 18.0 if w.defcon.nuclear(on) else 14.0
 	if d.enemies_of(on).size() > 0: p -= 15.0
+	if w.get("staff") != null: p += w.staff.value(by, "opPress")
 	return p
 
 func choose(o: Dictionary, luck: float) -> String:
@@ -695,6 +701,7 @@ func finish(o: Dictionary, how: String) -> void:
 			w.standoffs.trust(by, 5.0, "an operation that did what it set out to do" if by == 0 else "")
 			w.standoffs.influence[by] = float(w.standoffs.influence[by]) + 6.0
 		if w.support != null: w.support.change(by, 4.0)
+		if w.get("staff") != null: w.staff.renown(by, 6.0, ["chief"])
 		_reward(o)
 		settled = w.disputes != null and of(on, by).is_empty() and not waiting(by, on) and randf() < settle_chance(o)
 	elif how == "failed":
@@ -723,7 +730,8 @@ func cooled(o: Dictionary, how: String) -> float:
 ## A blow rarely changes a government's mind: seldom more than one time in five.
 func settle_chance(o: Dictionary) -> float:
 	var word: float = (w.standoffs.credibility_of(int(o.by)) - 50.0) / 400.0 if w.standoffs != null else 0.0
-	return clampf(0.1 + float(Doctrine.of(w, int(o.on)).talk) * 0.1 + word - float(o.over) * 0.04, 0.02, 0.3)
+	var quiet: float = w.staff.value(int(o.by), "opSettle") if w.get("staff") != null else 0.0
+	return clampf(0.1 + float(Doctrine.of(w, int(o.on)).talk) * 0.1 + word - float(o.over) * 0.04 + quiet, 0.02, 0.3 + quiet)
 
 func _reward(o: Dictionary) -> void:
 	var by := int(o.by)
@@ -769,7 +777,7 @@ func forget(a: int, b: int) -> void:
 
 ## Whether `id` would sooner strike and go home than go to war, by its policy: 0 to 1.
 func leaning(id: int) -> float:
-	return float(Doctrine.of(w, id).limited)
+	return clampf(float(Doctrine.of(w, id).limited) + (w.staff.leaning(id) if w.get("staff") != null else 0.0), 0.0, 1.0)
 
 func rival_aim(by: int, on: int) -> Array:
 	var wants: Array = []
