@@ -5,7 +5,9 @@ extends RefCounted
 ##
 ##   Aim        one of `AIMS`, against one target. The aim met, the operation is over, and the soldiers go home.
 ##   Limits     a circle and three minutes, which may be stretched twice. What is hit beyond the aim is overreach: the
-##              capital and the towns weigh most. No town changes hands in an operation.
+##              capital and the towns weigh most. No town changes hands in an operation. Fire is kept to the circle
+##              (`barred`): beyond it soldiers shoot only at armed men who came into their land, or who shoot at them. You
+##              may order more; the cabinet asks first, the circle grows by a second one, and that is overreach.
 ##   Cause      with one (disputes.gd) it is reported to the United Nations as self-defence; without one it costs the word of
 ##              the state, and the Security Council takes it up.
 ##   Answer     is the other government's own: it contains it, strikes back for show, opens an operation of its own, or calls
@@ -27,6 +29,8 @@ const CASUS := 82.0            # the pressure at which a government calls a blow
 const REST := 90.0             # between two operations of one state against another
 const ANSWER_EVERY := 25.0
 const REACH := 75.0            # the circle
+const WIDER := 45.0            # a second circle, round what was ordered beyond the first
+const SELF_DEFENCE := 20.0     # whoever has just fired may be fired at, for so long
 const HALLS := ["hq", "cityCenter", "villageCenter"]
 const AIMS := {
 	"strike": {"name": "Punitive strike", "words": "Put one military site out of action, and stop.", "hold": 0.0},
@@ -190,7 +194,7 @@ func open(by: int, on: int, aim: String, mark := {}) -> Dictionary:
 	var fair: bool = why != "" or w.disputes == null or not w.disputes.enabled() or not of(on, by).is_empty()   # (an answer to a blow is self-defence)
 	var at: Vector3 = mark.at
 	var o := {"id": next_id, "by": by, "on": on, "aim": aim, "target": str(mark.target), "at": [at.x, at.y, at.z], "radius": REACH, "since": w.game_time, "until": w.game_time + LENGTH, "extended": 0,
-		"just": fair, "why": why, "done": 0.0, "sunk": 0, "over": 0.0, "lost": {str(by): 0.0, str(on): 0.0}, "answer": "", "next": w.game_time + 6.0, "sent": false, "warned": false, "hp": 1.0}
+		"wider": [], "just": fair, "why": why, "done": 0.0, "sunk": 0, "over": 0.0, "lost": {str(by): 0.0, str(on): 0.0}, "answer": "", "next": w.game_time + 6.0, "sent": false, "warned": false, "hp": 1.0}
 	next_id += 1
 	if mark.get("building") != null: o.hp = clampf(float(mark.building.hp) / float(mark.building.max_hp), 0.05, 1.0)
 	if mark.get("building") != null: _seen[o.id] = mark.building
@@ -211,7 +215,7 @@ func open(by: int, on: int, aim: String, mark := {}) -> Dictionary:
 		for i in range(d.n): if not i in [by, on] and not d.defeated(i) and not d.allied(i, by): d.change(i, by, -4.0)
 		_council(o, "its strike on %s" % (d.name_of(on)))
 	var what: String = AIMS[aim].name
-	if by == 0: w.hud.notice("%s against %s: %s. Three minutes, no declaration of war%s." % [what, d.name_of(on), o.target, "; reported to the Security Council as self-defence" if fair and why != "" else ""], at)
+	if by == 0: w.hud.notice("%s against %s: %s. Three minutes, inside the circle, no declaration of war%s." % [what, d.name_of(on), o.target, "; reported to the Security Council as self-defence" if fair and why != "" else ""], at)
 	elif on == 0: w.hud.notice("%s opens a military operation against you: %s, at %s. It is not a declaration of war." % [d.name_of(by), what.to_lower(), o.target], at)
 	else: w.hud.notice("World news: %s opens an operation against %s%s: %s, at %s." % [d.name_of(by), d.name_of(on), ", over " + str(o.why) if str(o.why) != "" else "", what.to_lower(), o.target])
 	if 0 in [by, on]: _ring(o)
@@ -243,6 +247,71 @@ func _ring(o: Dictionary) -> void:
 	w.add_child(ring)
 	ring.position = at_of(o) + Vector3.UP * 0.6
 	_rings[o.id] = ring
+	for p in o.get("wider", []): _ring_wider(o, Vector3(float(p[0]), 0.0, float(p[1])))
+
+# ---------------------------------------------------------------- where the fighting is
+
+func inside(o: Dictionary, at: Vector3) -> bool:
+	if Vector2(at.x - float(o.at[0]), at.z - float(o.at[2])).length() <= float(o.radius): return true
+	return o.get("wider", []).any(func(p): return Vector2(at.x - float(p[0]), at.z - float(p[1])).length() <= WIDER)
+
+func between(a: int, b: int) -> Array:
+	return list.filter(func(o): return (int(o.by) == a and int(o.on) == b) or (int(o.by) == b and int(o.on) == a))
+
+## The nations `id` may shoot at in an operation, theirs or its own (tactics.pick_target asks `barred` for each of them).
+func foes_of(id: int) -> Array:
+	var out := []
+	for o in list:
+		var other: int = int(o.on) if int(o.by) == id else (int(o.by) if int(o.on) == id else -1)
+		if other >= 0 and not other in out and not w.diplomacy.at_war(id, other): out.append(other)
+	return out
+
+## Whether the limits of an operation keep the soldiers of `owner` from firing at `foe`. `ordered`: they were told to.
+func barred(owner: int, foe: Dictionary, ordered := false) -> bool:
+	if list.is_empty(): return false
+	var other := int(foe.owner)
+	if other == owner or w.diplomacy.at_war(owner, other) or w.engagement.window(owner, other): return false
+	var ops := between(owner, other)
+	if ops.is_empty(): return false
+	var at: Vector3 = foe.node.position
+	if foe.get("is_building", false):
+		for o in ops:
+			if is_same(foe, target_of(o)) and (ordered or str(o.aim) != "raid"): return false
+			if inside(o, at) and (ordered or (military(foe) and str(o.aim) != "raid")): return false   # (nobody shells a farm unasked)
+		return true
+	for o in ops:
+		if inside(o, at) or (str(o.aim) == "sea" and foe.get("naval", false) and foe.dmg > 0.0): return false
+	if foe.dmg <= 0.0: return true
+	if w.territory.owner_at(at) == owner: return false            # an armed man in their land
+	var aim = foe.get("enemy")
+	return not (aim is Dictionary and int(aim.get("owner", -1)) == owner and w.game_time - float(foe.get("last_fire", -INF)) < SELF_DEFENCE)
+
+## Whether what you point at ({at, building, unit}) lies beyond every operation between you and `id`.
+func beyond(id: int, mark: Dictionary) -> bool:
+	if mark.is_empty() or not active(0, id) or w.diplomacy.at_war(0, id) or w.engagement.window(0, id): return false
+	var foe = mark.get("building") if mark.get("building") != null else mark.get("unit")
+	if foe != null: return barred(0, foe, true)
+	return not between(0, id).any(func(o): return inside(o, mark.at))
+
+## Your order: the operation takes in another place. The other side counts it.
+func widen(o: Dictionary, at: Vector3, what: String) -> void:
+	if not o in list: return
+	if not o.has("wider"): o.wider = []
+	o.wider.append([at.x, at.z])
+	overreach(o, 1.0, what)
+	_ring_wider(o, at)
+
+func _ring_wider(o: Dictionary, at: Vector3) -> void:
+	var ring = _rings.get(o.id)
+	if ring == null or not is_instance_valid(ring): return
+	var more: MeshInstance3D = ring.duplicate()
+	var mesh: TorusMesh = ring.mesh.duplicate()
+	mesh.inner_radius = WIDER - 0.7
+	mesh.outer_radius = WIDER + 0.7
+	more.mesh = mesh
+	for old in more.get_children(): old.free()
+	ring.add_child(more)
+	more.position = Vector3(at.x, w.height_at(at.x, at.z) + 0.6, at.z) - ring.position
 
 # ---------------------------------------------------------------- a rival's soldiers
 
@@ -405,7 +474,7 @@ func destroyed(b: Dictionary) -> void:
 		var weight := 0.0
 		if b.key in HALLS: weight = 4.0
 		elif not military(b): weight = 1.0
-		elif b.root.position.distance_to(at_of(o)) > float(o.radius): weight = 1.0
+		elif not inside(o, b.root.position): weight = 1.0
 		if weight > 0.0: overreach(o, weight, str(b.def.name).to_lower())
 
 func overreach(o: Dictionary, weight: float, what: String) -> void:

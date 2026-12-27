@@ -6148,7 +6148,7 @@ func nearest_enemy(unit: Dictionary, radius: float) -> Variant:
 			continue
 		var d: float = flat_distance(unit, other)
 		# Range is cheap; most nearby buckets still contain targets outside it.
-		if d >= radius or not hostile(unit.owner, other.owner) or effectiveness(unit, other) <= 0.01:
+		if d >= radius or not hostile(unit.owner, other.owner) or effectiveness(unit, other) <= 0.01 or (operations != null and operations.barred(unit.owner, other)):
 			continue
 		if Modern.hidden(self, other, d, radius, unit.owner):
 			continue
@@ -6162,7 +6162,7 @@ func nearest_enemy(unit: Dictionary, radius: float) -> Variant:
 		if b.dead or b.owner == unit.owner:
 			continue
 		var d := gap_to(unit, b)
-		if d >= best_d or not hostile(unit.owner, b.owner) or effectiveness(unit, b) <= 0.01:
+		if d >= best_d or not hostile(unit.owner, b.owner) or effectiveness(unit, b) <= 0.01 or (operations != null and operations.barred(unit.owner, b)):
 			continue
 		if d < best_d:
 			best_d = d
@@ -6184,6 +6184,8 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 	if unit.enemy != null and (not is_instance_valid(unit.enemy.get("node")) or unit.enemy.dead
 		or (not unit.has("ground_attack") and not hostile(unit.owner, unit.enemy.owner))):
 		Tactics.drop(unit)
+	if unit.enemy != null and operations != null and not operations.list.is_empty() and not unit.has("ground_attack") and operations.barred(unit.owner, unit.enemy, unit.get("forced", false)):
+		Tactics.drop(unit)   # beyond the limits of an operation (military_operations.gd)
 	if unit.enemy != null and towns != null and not towns.truces.is_empty() and towns.calm(unit, unit.enemy):
 		Tactics.drop(unit)   # a local ceasefire (towns.gd)
 	unit.reload -= delta

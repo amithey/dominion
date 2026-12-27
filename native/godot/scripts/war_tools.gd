@@ -762,7 +762,7 @@ static func _strike_target(w: Node, carrier: Dictionary) -> Variant:
 			var d := Vector2(p.x - at.x, p.z - at.z).length()
 			if d > STRIKE_REACH:
 				continue
-			if int(e.owner) == o or int(e.owner) < 0 or not w.hostile(o, int(e.owner)):
+			if int(e.owner) == o or int(e.owner) < 0 or not w.hostile(o, int(e.owner)) or (w.get("operations") != null and w.operations.barred(o, e)):
 				continue
 			if str(e.get("key", "")) in SUBMARINES or _base(str(e.get("key", ""))) in SUBMARINES:
 				continue

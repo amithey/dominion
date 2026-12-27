@@ -12,7 +12,7 @@ static func update(w: Node, delta: float) -> void:
 		# AI battle management: batteries share targets, no two shots at one aircraft (ai_directorate.gd).
 		var shared: bool = w.get("directorate") != null and w.directorate != null and w.directorate.coordinated(int(b.owner))
 		for u in w.units:
-			if u.dead or not w.airborne(u) or not w.hostile(b.owner, u.owner): continue  # only aircraft in flight
+			if u.dead or not w.airborne(u) or not w.hostile(b.owner, u.owner) or (w.get("operations") != null and w.operations.barred(int(b.owner), u)): continue  # only aircraft in flight
 			if shared and float(u.get("aa_claimed_until", 0.0)) > w.game_time and int(u.get("aa_claimed_by", -1)) == int(b.owner): continue
 			var gap: float = w.flat_distance(b, u)
 			if preload("res://scripts/modern_warfare.gd").hidden(w, u, gap, reach): continue  # stealth

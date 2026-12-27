@@ -232,6 +232,62 @@ func _run() -> void:
 	ok(ops.rockets(3, barracks, 1.0) and w.missiles != null, "a state whose soldiers cannot get there has rockets")
 	ops.open(0, 3, "strike", {"at": barracks.root.position, "building": barracks, "target": "Barracks"})
 
+	# ---- where the fighting is
+	calm()
+	w.hud._letters.clear()
+	if w.hud._letter_box != null:
+		w.hud._letter_box.free()
+		w.hud._letter_box = null
+	army(0, 1)
+	army(3, 1)
+	barracks.hp = barracks.max_hp
+	o = ops.open(0, 3, "strike", {"at": barracks.root.position, "building": barracks, "target": "Barracks"})
+	var mine: Dictionary = w.units.filter(func(u): return int(u.owner) == 0 and u.key == "tank")[0]
+	var theirs: Dictionary = w.units.filter(func(u): return int(u.owner) == 3 and u.key == "tank")[0]
+	var put := func(u: Dictionary, at: Vector3) -> void:
+		u.node.position = w.divisions._ground(at)
+		u.last_fire = -100.0
+		u.enemy = null
+	put.call(theirs, barracks.root.position + Vector3(24, 0, 0))
+	ok(not ops.barred(0, theirs) and not ops.barred(0, barracks), "inside the circle soldiers fire at soldiers and at the aim")
+	put.call(mine, barracks.root.position + Vector3(36, 0, 0))
+	var perf: bool = w.perf_opts
+	w.perf_opts = false
+	ok(w.Tactics.pick_target(w, mine, 60.0) == theirs and w.Tactics.pick_target(w, theirs, 60.0) == mine, "and of their own accord, both sides")
+	var away := Vector3.INF
+	for i in range(w.territory.owner_of.size()):
+		var c: Vector3 = w.territory.center(i)
+		if int(w.territory.owner_of[i]) != 0 and c.distance_to(barracks.root.position) > 120.0 and c.distance_to(ops._home(0)) > 60.0: away = c
+	put.call(theirs, away)
+	put.call(mine, away + Vector3(12, 0, 0))
+	ok(ops.barred(0, theirs) and ops.barred(3, mine) and w.Tactics.pick_target(w, mine, 60.0) == null, "far from it they let each other be")
+	mine.enemy = theirs
+	mine.forced = false
+	w.update_combat(mine, 0.03)
+	ok(mine.enemy == null, "and a soldier who had one in his sights lowers his rifle")
+	theirs.enemy = mine
+	theirs.last_fire = w.game_time
+	ok(not ops.barred(0, theirs), "whoever fires at them is fired at")
+	theirs.enemy = null
+	put.call(theirs, ops._home(0) + Vector3(20, 0, 20))
+	ok(not ops.barred(0, theirs) and ops.barred(0, site(3, "farm")), "so is an armed man in their own land; a farm is not a target")
+	w.perf_opts = perf
+	var far_off: Dictionary = {}
+	for b in w.buildings: if int(b.owner) == 3 and not b.dead and b.root.position.distance_to(barracks.root.position) > 80.0: far_off = b
+	if far_off.is_empty(): far_off = w.place_building("barracks", w.divisions._ground(away), 3, true)
+	var gave := [false]
+	w.engagement.authorize(3, func(): gave[0] = true, {"at": far_off.root.position, "building": far_off, "target": str(far_off.def.name)})
+	var asked: Array = w.hud._letter_box.find_children("*", "Button", true, false) if w.hud._letter_box != null else []
+	ok(not gave[0] and asked.any(func(b): return b.text == "Strike there too"), "an attack beyond the circle asks the cabinet")
+	var was: float = o.over
+	for b in asked: if b.text == "Strike there too": b.pressed.emit()
+	ok(gave[0] and float(o.over) == was + 1.0 and not ops.barred(0, far_off, true) and ops.inside(o, far_off.root.position), "it may be ordered: the circle grows, and it counts against you")
+	d.declare_war(0, 3)
+	ok(not ops.barred(0, theirs) and not ops.barred(3, mine), "in a war there is no circle")
+	calm()
+	w.perf_opts = perf
+	ops.open(0, 3, "strike", {"at": barracks.root.position, "building": barracks, "target": "Barracks"})
+
 	# ---- saves
 	var kept = JSON.parse_string(JSON.stringify(ops.capture()))
 	ops.restore({})
