@@ -69,6 +69,8 @@ static func pick_target(w: Node, unit: Dictionary, radius: float, engaged_with :
 	# Another aircraft is seen and shot at from as far as the air-to-air missiles reach (missile_data.gd).
 	var far := maxf(radius, float(unit.get("air_range", 0.0)))
 	var r2 := far * far
+	# An aeroplane that holds over a place flies a circle far wider than it looks: it guards the place, not where it happens to be.
+	var post = unit.get("orbit") if unit.has("load") and unit.get("target") == null and unit.key in w.FIXED_WING else null
 	var lists: Array = []
 	if w.perf_opts and not (unit.get("fly", false) or unit.get("naval", false)):
 		var span := ceili(radius / w.GRID)
@@ -100,6 +102,9 @@ static func pick_target(w: Node, unit: Dictionary, radius: float, engaged_with :
 				continue
 			var op: Vector3 = other.node.position
 			var d2 := (op.x - at.x) * (op.x - at.x) + (op.z - at.z) * (op.z - at.z)
+			var seen2 := d2
+			if post != null:
+				d2 = minf(d2, (op.x - post.x) * (op.x - post.x) + (op.z - post.z) * (op.z - post.z))
 			if d2 > r2:
 				continue
 			if engaged_with >= 0:
@@ -118,7 +123,7 @@ static func pick_target(w: Node, unit: Dictionary, radius: float, engaged_with :
 			# is within their own sight (fog_of_war.gd).
 			# (Its own sight first: the side's view is the costlier test, and is worked out
 			# once a tick per target however many units are looking: fog_of_war.shows_now.)
-			if fog_on and d > my_sight:
+			if fog_on and seen2 > my_sight * my_sight:
 				if own == 0 and not w.fog.shows_now(other):
 					continue
 				if own > 0 and int(other.owner) == 0 and not w.fog.rival_spots(own, other):
@@ -126,7 +131,7 @@ static func pick_target(w: Node, unit: Dictionary, radius: float, engaged_with :
 			var eff: float = w.effectiveness(unit, other)
 			if eff <= 0.01:
 				continue
-			if (other.get("fly", false) or other.get("naval", false)) and _Modern.hidden(w, other, d, far, own):
+			if (other.get("fly", false) or other.get("naval", false)) and _Modern.hidden(w, other, sqrt(seen2), far, own):
 				continue  # a stealth aircraft or submarine is seen only close in
 			var score: float = d / maxf(reach, 1.0) - eff * 0.5 - (1.0 - other.hp / maxf(other.max_hp, 1.0)) * 0.4
 			if d <= reach:
