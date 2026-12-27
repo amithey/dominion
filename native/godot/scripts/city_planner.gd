@@ -34,7 +34,8 @@ const ZONE := {"market": "civic", "railwayStation": "civic", "lighthouse": "civi
 	"powerPlant": "heavy", "nuclearReactor": "heavy", "oilRefinery": "heavy", "solarFarm": "farm", "farm": "farm", "fishingWharf": "farm",
 	"barracks": "army", "housing": "army", "tankFactory": "army", "ammoDepot": "army", "commandCenter": "civic", "samSite": "army", "bunker": "army",
 	"helipad": "army", "forwardBase": "army", "airfield": "airbase", "missileSilo": "airbase", "strategicComplex": "airbase", "specialLab": "heavy", "aiDataCenter": "industry", "fusionCell": "army", "shipyard": "army", "port": "industry",
-	"workRail": "home", "workWater": "industry", "workCapital": "home", "workFusion": "heavy", "workSpaceport": "airbase", "workShield": "army"}
+	"workRail": "home", "workWater": "industry", "workCapital": "home", "workFusion": "heavy", "workSpaceport": "airbase", "workShield": "army",
+	"workRoad": "industry", "workPort": "industry", "workAirport": "airbase", "workFarm": "farm", "workHomes": "home", "workDam": "heavy", "workNuclear": "heavy", "workEnergy": "heavy", "workSolar": "farm", "workMine": "heavy", "workIndustry": "industry"}
 const TOWNS := ["hq", "cityCenter", "villageCenter"]
 
 static func style_of(w: Node, owner: int) -> String:

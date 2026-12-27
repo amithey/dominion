@@ -23,6 +23,7 @@ ONE = {
     "stadium": ["leisure", "stadium"], "fishingPlatform": ["fishing_platform"],
     **{"fort_" + k: ["fortification", k] for k in ("trench", "dugout", "hedgehog", "atDitch")},
     **{"work" + k.capitalize(): ["great_works", k] for k in ("rail", "fusion", "spaceport", "shield", "water", "capital")},
+    **{"work" + k.capitalize(): ["national_projects", k] for k in ("dam", "nuclear", "energy", "solar", "port", "airport", "industry", "farm", "road", "homes", "mine")},
     "park": ["leisure", "park"], "fishingWharf": ["leisure", "wharf"],
     **{"worship_" + k: ["worship", k] for k in ("church", "mandir", "mosque", "pagoda", "synagogue")},
 }

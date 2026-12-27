@@ -5698,7 +5698,7 @@ func confirm_placement(keep: bool) -> void:
 	replace_target = null
 	var found := SiteClearing.conflicts(self, key, at)
 	var timber_gain := float(found.trees.size()) * SiteClearing.TIMBER
-	var lacking := _missing_with_credits(building_defs[key].cost, old, timber_gain)
+	var lacking := _missing_with_credits(building_defs[key].cost, old, timber_gain) if not GreatWorks.is_work(key) else ("money" if works.has(0) < float(building_defs[key].cost.money) else "")   # (a great work is paid out of its fund first)
 	if lacking != "":
 		hud.notice("Not enough %s" % lacking)
 		return
@@ -5723,7 +5723,7 @@ func confirm_placement(keep: bool) -> void:
 ## Pays for and lays out the player's building `key` at `at`, and sends a worker.
 func build_site(key: String, at: Vector3, turn := 0) -> bool:
 	var def: Dictionary = building_defs[key]
-	if not economy.pay(def.cost):
+	if not (works._pay(0, float(def.cost.money)) if GreatWorks.is_work(key) else economy.pay(def.cost)):
 		hud.notice("Not enough %s" % economy.missing(def.cost))
 		return false
 	var site := place_building(key, at, 0, false, turn)
