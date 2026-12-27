@@ -137,7 +137,9 @@ func combat() -> void:
 	foe.hp = 1.0; foe.dmg = 0.0
 	w.order_attack([u], foe)
 	var t := step(120.0, func():        # (a missile hits a turning fighter about one time in three)
-		A.stores(u).air = maxi(int(A.stores(u).air), 1)
+		var held: Dictionary = A.stores(u)
+		held.air = maxi(int(held.air), 1)
+		u.ammo = int(held.air) + int(held.ground)   # (the two must agree, or the stores are dealt out again: after five misses bombs became missiles)
 		return foe.dead)
 	check(foe.dead and int(A.stores(u).air) < int(before.air) and int(A.stores(u).ground) == int(before.ground), "it shoots the aircraft down with air-to-air missiles only (%.0f s, %d to %d)" % [t, int(before.air), int(A.stores(u).air)])
 	gone(u)
