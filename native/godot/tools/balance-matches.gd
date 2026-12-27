@@ -134,9 +134,12 @@ func spend_wealth() -> void:
 	if w.get("works") == null or args.get("works", "1") == "0" or not w.works.enabled(): return
 	var eco: Node = w.economy
 	var peace: bool = w.diplomacy.enemies_of(0).is_empty()
+	# Works fill half of the reserve an economic victory asks for; the other half it then keeps in the treasury.
+	var half: float = w.victory.reserve() * w.works.RESERVE_SHARE
+	var spare: float = eco.res.money - (half + 500.0 if w.works.invested(0) >= half else 0.0)
 	for s in w.recovery.needs(0):
 		if not s.lots.is_empty() and eco.res.money > float(s.cost) + 1000.0: w.recovery.start(s.town, 0)
-	if eco.res.money > 5000.0 and w.works.busy(0) < 2:
+	if spare > 5000.0 and w.works.busy(0) < 2:
 		for key in ["workWater", "workRail", "workSpaceport", "workCapital", "workFusion", "workShield"]:
 			if w.works.blocked(0, key) != "": continue
 			var spot = w.works.room_for(0, key)
@@ -144,14 +147,14 @@ func spend_wealth() -> void:
 				news.append([int(w.game_time), "BOT begins " + key])
 				return
 		for b in w.works.standing(0):
-			if w.works.extend_blocked(0, b.key) == "" and eco.res.money > w.works.extend_price(0, b.key) + 1500.0:
+			if w.works.extend_blocked(0, b.key) == "" and spare > w.works.extend_price(0, b.key) + 1500.0:
 				w.works.extend(0, b.key)
 				news.append([int(w.game_time), "BOT extends " + b.key])
 				return
-	if not peace or eco.res.money < 9000.0: return
+	if not peace or spare < 9000.0: return
 	if w.works.fair_blocked(0) == "": w.works.host(0)
 	for i in range(1, w.diplomacy.n):
-		if not w.diplomacy.defeated(i) and w.diplomacy.rel(0, i) > 10.0 and w.aid.blocked(0, i, "package") == "" and eco.res.money > 9000.0: w.aid.package(0, i)
+		if not w.diplomacy.defeated(i) and w.diplomacy.rel(0, i) > 10.0 and w.aid.blocked(0, i, "package") == "" and spare > 9000.0: w.aid.package(0, i)
 
 func link_towns() -> void:
 	var home = w.ai.hq(0)
