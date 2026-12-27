@@ -1856,7 +1856,7 @@ func _update_selection() -> void:
 			_sel_info.text += "\nHALTED (%d): %s. Buy it on the World market or restore your income." % [halted.size(), preload("res://scripts/unit_overlay.gd").shortage_text(str(halted[0].operating_shortage)).to_lower()]
 		# The men of the squads chosen, and their replacements (squads.gd).
 		var squads: Array = units.filter(func(u): return u.has("squad") and not u.dead)
-		if not squads.is_empty():
+		if not squads.is_empty() and world.squads != null:
 			_sel_info.text += "\n" + world.squads.describe(squads)
 		# Rank and general (veterancy.gd, generals.gd).
 		if units.size() == 1:

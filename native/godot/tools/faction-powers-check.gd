@@ -127,6 +127,7 @@ func run() -> void:
 	w.kill(bat)
 	# Aegis cruiser: missile defence at sea.
 	var aegis: Dictionary = w.spawn_unit("aegisCruiser", sea, 0)
+	w.economy.res.money = 1000000.0   # four hundred interceptors at a real price
 	var r_ball := rate(aegis, "ballistic", 1, 400)
 	var bonus: float = w.research.bonus("interceptPct")
 	check(absf(r_ball - (0.8 + bonus)) < 0.08, "an Aegis cruiser stops ~%d%% of ballistic missiles at sea (%.2f)" % [int((0.8 + bonus) * 100), r_ball])

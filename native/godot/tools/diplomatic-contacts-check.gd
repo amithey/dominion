@@ -103,11 +103,12 @@ func run() -> void:
 	w.market.ai_nation(1).money = 2000
 	var before: int = w.units.size()
 	funds = w.economy.res.money
+	var made: float = w.research.unit_cost("tank", w.unit_defs.tank.cost).money   # what this nation pays for its own
 	c.propose("arms")
-	check(c.exports.size() == 1 and w.units.size() == before and w.economy.res.money == funds - 250, "arms consume production resources and wait for delivery")
+	check(c.exports.size() == 1 and w.units.size() == before and w.economy.res.money == funds - made, "arms consume production resources and wait for delivery")
 	c.restore(JSON.parse_string(JSON.stringify(c.capture())))
 	c.advance(60)
-	check(c.exports.is_empty() and w.units.size() == before + 1 and w.economy.res.money == funds + 550, "saved export delivers one tank and settles payment")
+	check(c.exports.is_empty() and w.units.size() == before + 1 and w.economy.res.money == funds + 800 - made, "saved export delivers one tank and settles payment")
 	c.advance(1)
 	check(w.units.size() == before + 1, "delivery cannot repeat")
 	c.finish()
