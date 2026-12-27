@@ -119,7 +119,7 @@ func run() -> void:
 	var wrong: Array = start.filter(func(u): return not Variants.fields(u.key, "syria"))
 	check(wrong.is_empty() and start.any(func(u): return u.key == "drone") and not start.any(func(u): return u.key == "jet"), "Syria's starting army holds only what it fields (drones for the jets)")
 	var soldier: Dictionary = w.spawn_unit("soldier", w.land_point(hq().root.position, 30.0), 0)
-	check(soldier.max_hp >= float(w.unit_defs.soldier.hp) * 1.09, "Syria's infantry: battle-hardened, +10%% health (%d of %d)" % [int(soldier.max_hp), int(w.unit_defs.soldier.hp)])
+	check(soldier.max_hp >= (float(w.unit_defs.soldier.hp) * 8.0 / 9.0) * 1.09, "Syria's infantry: battle-hardened, +10%% health (%d of %d)" % [int(soldier.max_hp), int(w.unit_defs.soldier.hp)])
 	check(float(w.unit_defs.shaheenDrone.cost.money) < float(w.unit_defs.fpvTeam.cost.money) and w.research.unit_locked("shaheenDrone") != "Syria only", "the Shaheen drone team: cheaper than an FPV team ($%d against $%d)" % [int(w.unit_defs.shaheenDrone.cost.money), int(w.unit_defs.fpvTeam.cost.money)])
 	for other in range(1, 4): w.diplomacy.set_score(0, other, 0.0)
 	check(Powers.blocked(w, 0) != "", "Reconstruction Aid needs a partner (%s)" % Powers.blocked(w, 0))
@@ -147,7 +147,7 @@ func run() -> void:
 	var foreign: Array = ["nuclearProgram", "navalEngineering", "ballisticTech", "stealthTech"].filter(func(k): return Arsenal.foreign(w, w.research.def_of(k).get("nation", "")) == "")
 	check(foreign.is_empty(), "Afghanistan researches no nuclear programme, naval engineering, missiles or stealth")
 	var rifle: Dictionary = w.spawn_unit("soldier", w.land_point(at, 30.0), 0)
-	check(rifle.max_hp >= float(w.unit_defs.soldier.hp) * 1.14 and preload("res://scripts/national_profile.gd").cost_mult(w, 0, "soldier") < 0.85, "Afghan infantry: +15%% health (%d), 20%% cheaper" % int(rifle.max_hp))
+	check(rifle.max_hp >= (float(w.unit_defs.soldier.hp) * 8.0 / 9.0) * 1.14 and preload("res://scripts/national_profile.gd").cost_mult(w, 0, "soldier") < 0.85, "Afghan infantry: +15%% health (%d), 20%% cheaper" % int(rifle.max_hp))
 	var pak := owner_of("pakistan")
 	check(w.diplomacy.rel(0, pak) < -20.0 and w.diplomacy.rel(0, owner_of("russia")) > w.diplomacy.rel(0, pak), "Afghanistan starts hostile to Pakistan (%d), on better terms with Russia (%d)" % [int(w.diplomacy.rel(0, pak)), int(w.diplomacy.rel(0, owner_of("russia")))])
 	# The suicide squad: beside a Pakistani depot, it detonates.

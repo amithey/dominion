@@ -184,6 +184,7 @@ var joint: RefCounted = null     # joint_command.gd: an ally's troops under your
 var line_draw := {}   # a line being drawn with the right button: {men, from, to, screen, on}
 var quarters: RefCounted = null   # close_quarters.gd: walls by side and floor, rounds, a unit led by hand, facing lines
 var drills: RefCounted = null     # combat_drills.gd: squad drills, positions, fire orders, broken parts, retreat
+var squads: Node3D = null   # squads.gd: a foot unit is a squad; replacements, and the men one sees
 var soldiers: RefCounted = null   # soldiers.gd: cover, suppression, the wounded, prisoners
 var fortifications: RefCounted = null   # fortifications.gd: infantry-dug trenches & field dugouts
 var tree_nodes: Array[Node3D] = []
@@ -274,6 +275,7 @@ var traffic_ctrl: Node = null   # route_traffic.gd: ambient road, rail and shipp
 const GRID := 8.0
 const ForceCatalog := preload("res://scripts/force_catalog.gd")
 const WarCosts := preload("res://scripts/war_costs.gd")
+const Squads := preload("res://scripts/squads.gd")
 const WarTools := preload("res://scripts/war_tools.gd")
 const Bunker := preload("res://scripts/bunker.gd")
 const AdditionalPowers := preload("res://scripts/additional_powers.gd")
@@ -1430,6 +1432,12 @@ func deposit_near(at: Vector3, radius: float):
 
 # ---------------------------------------------------------------- units
 
+## A soldier's model in the uniform of `owner`'s army; `tone` (-1..1) tells one man's skin from the next.
+func dressed_person(key: String, owner: int, tone: float) -> Node3D:
+	var colours: Dictionary = UNIFORMS[owner % UNIFORMS.size()]
+	return People.build(key, Color(colours.main) * 1.0, Color(colours.pants), Color(map.nations[owner].color) if owner < map.nations.size() else Color.WHITE,
+		People.skin_for(districts.home_style(preload("res://scripts/factions.gd").identity(self, owner)), tone), FieldFinish.soldier_dress(self, owner))
+
 func spawn_unit(key: String, at: Vector3, owner: int) -> Dictionary:
 	if key in NAVAL or key in AIR:
 		return spawn_craft(key, at, owner)
@@ -1437,9 +1445,7 @@ func spawn_unit(key: String, at: Vector3, owner: int) -> Dictionary:
 	var person: Node3D = null
 	var person_key: String = key if key in INFANTRY else preload("res://scripts/additional_factions.gd").base(key)   # a national variant looks like the unit it is built on
 	if not vehicle:
-		var colours: Dictionary = UNIFORMS[owner % UNIFORMS.size()]
-		person = People.build(person_key if People.has(person_key) else "soldier", Color(colours.main) * 1.0, Color(colours.pants), Color(map.nations[owner].color) if owner < map.nations.size() else Color.WHITE,
-			People.skin_for(districts.home_style(preload("res://scripts/factions.gd").identity(self, owner)), fposmod(sin(at.x * 12.9898 + at.z * 78.233) * 43758.5453, 1.0) * 2.0 - 1.0), FieldFinish.soldier_dress(self, owner))
+		person = dressed_person(person_key if People.has(person_key) else "soldier", owner, fposmod(sin(at.x * 12.9898 + at.z * 78.233) * 43758.5453, 1.0) * 2.0 - 1.0)
 	var node := Node3D.new()
 	var built: Dictionary = preload("res://scripts/vehicle_models.gd").build(self, key, owner) if vehicle else {}
 	if built.is_empty() and vehicle and armor != null:
@@ -1525,6 +1531,7 @@ func spawn_unit(key: String, at: Vector3, owner: int) -> Dictionary:
 	MissileData.fit(self, unit)
 	if research:
 		research.equip(unit)  # discoveries and rival tech set health, range and speed
+	Squads.enlist(self, unit)   # a foot unit is a whole squad (squads.gd)
 	units.append(unit)
 	animate(unit, false)
 	node.reset_physics_interpolation() # newly spawned units do not streak from the origin
@@ -2201,6 +2208,9 @@ func _physics_process(delta: float) -> void:
 		tb = lap("  construction", tb)
 		update_training(delta)
 		tb = lap("  training", tb)
+		if squads != null:
+			squads.update(delta)  # replacements join the squads beside a barracks
+			tb = lap("  squads", tb)
 		preload("res://scripts/air_defence.gd").update(self, delta)
 		tb = lap("  air defence", tb)
 		Modern.update(self, delta)  # medics
@@ -2931,6 +2941,10 @@ func start_match(difficulty: String) -> void:
 	tests = preload("res://scripts/nuclear_tests.gd").new(self)
 	directorate = preload("res://scripts/ai_directorate.gd").new(self)
 	soldiers = preload("res://scripts/soldiers.gd").new(self)
+	if squads != null: squads.queue_free()
+	squads = Squads.new()
+	add_child(squads)
+	squads.setup(self)
 	if field_command != null:
 		field_command.clear()
 	field_command = preload("res://scripts/field_command.gd").new(self)
@@ -6650,6 +6664,8 @@ func _fire_gun(unit: Dictionary, enemy: Dictionary, power := 1.0) -> void:
 func _fire_small_arms(unit: Dictionary, enemy: Dictionary, aim: Vector3, gun: Dictionary, colour: Color) -> void:
 	var dir := Basis(Vector3.UP, unit.heading) * Vector3.BACK
 	var muzzle: Vector3 = unit.node.position + Vector3.UP * 1.45 + dir * 0.75
+	if squads != null and unit.has("squad"):
+		muzzle = squads.muzzle(unit, muzzle, dir)
 	# Accurate close in, poor at the edge of range or at a running man.
 	var reach := clampf(gap_to(unit, enemy) / maxf(unit.range, 1.0), 0.0, 1.0)
 	var hit: bool = randf() < (0.55 if enemy.vehicle else 0.7) * lerpf(1.1, 0.6, reach) * (0.75 if enemy.get("moving", false) else 1.0) * float(unit.get("accuracy", 1.0)) * (soldiers.aim_mult(unit) if soldiers != null else 1.0)
@@ -6721,6 +6737,7 @@ func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 	if research:
 		amount *= research.damage_mult(source) * research.armor_mult(unit)
 	amount *= Modern.jam_mult(self, source)  # a jammed drone flies blind
+	amount *= Squads.fire(source)   # a rifle squad short of men
 	amount *= Bunker.cover(self, unit, source)  # bunkers shield from ground fire
 	if fortifications != null:
 		amount *= fortifications.cover(unit, source)  # infantry-dug trenches & dugouts
@@ -6894,6 +6911,8 @@ func kill(unit: Dictionary, expended := false) -> void:
 		if unit.player:
 			unit.player.speed_scale = 0.15
 	if soldiers != null and not unit.vehicle:
+		if squads != null and unit.has("squad"):
+			squads.wiped_out(unit)
 		preload("res://scripts/soldier_stance.gd").hold(unit, 0.0, false)
 		soldiers.fallen(unit, expended)   # wounded, not dead, now and then: he lies there for help to come
 

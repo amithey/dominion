@@ -28,7 +28,7 @@ const HPM_RADIUS := 45.0
 const HPM_RELOAD := 6.0
 const HPM_KILLS := ["drone", "loiterer", "shahed", "seaDrone", "harop", "heavyBomberDrone", "carrierDrone", "interceptorDrone"]   # small/medium drones, not the large wingmen
 const WINGMEN := 2
-const DOME_COST := 150.0
+const DOME_COST := 311.0   # a space-based interceptor, about $12 million (prices.gd)
 ## Golden Dome's chance per missile, by class: built against ballistic missiles
 ## in their boost and mid-course, weaker against low cruise missiles.
 const DOME := {"cruise": 0.2, "seaSkimmer": 0.1, "shortBallistic": 0.4, "ballistic": 0.6, "hypersonic": 0.35, "supersonic": 0.25, "glide": 0.15, "underwater": 0.0, "icbm": 0.6}
@@ -197,7 +197,7 @@ static func pulse(w: Node, hpm: Dictionary) -> int:
 			continue
 		if Vector2(other.node.position.x - hpm.node.position.x, other.node.position.z - hpm.node.position.z).length() < HPM_RADIUS:
 			if not paid:
-				if not preload("res://scripts/war_costs.gd").pay(w, int(hpm.owner), 0.35, 0.0, "intercepts"): return 0
+				if not preload("res://scripts/war_costs.gd").pay(w, int(hpm.owner), 0.05, 0.0, "intercepts"): return 0
 				paid = true
 			w.damage(other, maxf(float(other.hp), float(other.max_hp)) * 4.0, hpm)
 			fried += 1
@@ -212,7 +212,7 @@ static func covered(w: Node, at: Vector3, owner: int) -> bool:
 		if u.dead or u.key != "hpmVehicle" or not w.hostile(owner, u.owner) or w.disabled(u):
 			continue
 		if Vector2(u.node.position.x - at.x, u.node.position.z - at.z).length() < HPM_RADIUS:
-			if preload("res://scripts/war_costs.gd").pay(w, int(u.owner), 0.35, 0.0, "intercepts"): return true
+			if preload("res://scripts/war_costs.gd").pay(w, int(u.owner), 0.05, 0.0, "intercepts"): return true
 	return false
 
 ## The battle group: one sixth-generation fighter and its loyal wingmen, each

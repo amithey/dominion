@@ -122,7 +122,7 @@ static func building_cost(w: Node, owner: int, key: String, cost: Dictionary) ->
 	return result
 static func train_mult(w: Node, owner: int, key: String) -> float:
 	var group := "drone" if base(key) in ["drone", "loiterer", "fpvTeam"] else ("infantry" if key in w.infantry_keys and key != "worker" else "")
-	return float(profile(w, owner).get("train", {}).get(group, 1.0))
+	return float(profile(w, owner).get("train", {}).get(group, 1.0)) * preload("res://scripts/prices.gd").pace(id_of(w, owner), key)
 static func road_mult(w: Node, owner: int, repair: bool) -> float:
 	var p := profile(w, owner)
 	return float(p.get("road_cost", 1.0)) * (float(p.get("repair_cost", 1.0)) if repair else 1.0)

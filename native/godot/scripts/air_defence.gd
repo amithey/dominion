@@ -23,7 +23,7 @@ static func update(w: Node, delta: float) -> void:
 				nearest = gap
 				enemy = u
 		if enemy == null: continue
-		if not preload("res://scripts/war_costs.gd").pay(w, int(b.owner), 5.0, 0.0, "intercepts"):
+		if not preload("res://scripts/war_costs.gd").pay(w, int(b.owner), preload("res://scripts/prices.gd").anti_air(w, int(b.owner), "samSite"), 0.0, "intercepts"):
 			preload("res://scripts/war_costs.gd").blocked(w, b, "interceptor budget")
 			continue
 		b.aa_reload = ADS.reload_time(w, int(b.owner))

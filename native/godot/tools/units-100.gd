@@ -348,6 +348,7 @@ func run() -> void:
 	w.research._recompute()
 	var after_gpi: float = Modern.intercept_chance(w, "abmLauncher", {"type": "hypersonic", "owner": 1}, 0)
 	check(absf(after_gpi - before_gpi - 0.3) < 0.001, "the Glide Phase Interceptor doubles hypersonic interception (%.2f -> %.2f)" % [before_gpi, after_gpi])
+	w.economy.res.money = 1000000.0   # five hundred interceptors at a real price
 	var r_gpi := rate(battery, "hypersonic", 1, 500)
 	check(absf(r_gpi - after_gpi) < 0.07, "measured: %.2f of hypersonic missiles stopped" % r_gpi)
 	w.kill(battery)
@@ -356,7 +357,7 @@ func run() -> void:
 	check(not Modern.dome(w, m0, lonely, 0.5), "without Golden Dome nothing fires from orbit")
 	w.research.progress.goldenDome.stage = 3
 	w.research._recompute()
-	w.economy.res.money = 100000.0
+	w.economy.res.money = 1000000.0
 	var cash: float = w.economy.res.money
 	var shots := 0
 	var kills := 0

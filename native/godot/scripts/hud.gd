@@ -12,6 +12,7 @@ extends CanvasLayer
 ## - bottom right, the minimap; notices appear as small cards at the top.
 ## Buttons call back into world.gd; the panels refresh four times a second.
 
+const Prices := preload("res://scripts/prices.gd")
 const UI := preload("res://scripts/ui_theme.gd")
 const BUILD_MENU := {
 	"Economy": ["villageCenter", "cityCenter", "farm", "cottage", "apartments", "luxuryVillas", "housing", "residential", "workerHouse", "warehouse", "foodDepot", "extractor", "offshoreRig", "fishingPlatform", "fishingWharf", "mountainMine", "market", "railwayStation", "stockExchange", "lighthouse", "port", "bank", "oilRefinery", "powerPlant", "solarFarm"],
@@ -664,7 +665,11 @@ func _bar(key: String, title: String, desc: String, cost: Dictionary, seconds: f
 	b.theme_type_variation = "RowButton"
 	b.focus_mode = Control.FOCUS_NONE
 	var instruction_help: String = "Pick a site on the map." if world.building_defs.has(key) else ""
-	if world.unit_defs.has(key): instruction_help = "Train one. The cost is paid now."
+	if world.unit_defs.has(key):
+		var men: int = Prices.men(Prices.id_of(world, 0), key)
+		instruction_help = "Train one. The cost is paid now." if men <= 1 else "Trains one squad: its %d men come out together. The cost is paid now." % men
+		var real: String = Prices.card(world, 0, key)
+		if real != "": instruction_help += "\n" + real
 	b.tooltip_text = "%s\n%s%s" % [instruction_help, desc, "\nUnavailable: " + locked if locked != "" else ""]
 	b.set_meta("cost", cost)
 	b.set_meta("locked", locked != "")
@@ -1600,7 +1605,8 @@ func _action_bars(b: Dictionary) -> void:
 			continue  # another nation's own weapon
 		var cost: Dictionary = world.research.unit_cost(u, def.cost) if world.research else def.cost
 		var locked: String = world.research.unit_locked(u) if world.research else ""
-		_bar(u, def.name, def.desc, cost, float(def.get("trainTime", 10)), locked, func(): world.queue_unit(_selected, u))
+		var men: int = Prices.men(Prices.id_of(world, 0), u)
+		_bar(u, def.name + (" · %d men" % men if men > 1 else ""), def.desc, cost, float(def.get("trainTime", 10)) / preload("res://scripts/additional_factions.gd").train_mult(world, 0, u), locked, func(): world.queue_unit(_selected, u))
 
 func _update_enabled() -> void:
 	for b in _list.find_children("*", "Button", true, false):
@@ -1848,6 +1854,10 @@ func _update_selection() -> void:
 		var halted: Array = units.filter(func(u): return u.owner == 0 and str(u.get("operating_shortage", "")) != "")
 		if not halted.is_empty():
 			_sel_info.text += "\nHALTED (%d): %s. Buy it on the World market or restore your income." % [halted.size(), preload("res://scripts/unit_overlay.gd").shortage_text(str(halted[0].operating_shortage)).to_lower()]
+		# The men of the squads chosen, and their replacements (squads.gd).
+		var squads: Array = units.filter(func(u): return u.has("squad") and not u.dead)
+		if not squads.is_empty():
+			_sel_info.text += "\n" + world.squads.describe(squads)
 		# Rank and general (veterancy.gd, generals.gd).
 		if units.size() == 1:
 			var V := preload("res://scripts/veterancy.gd")

@@ -58,11 +58,15 @@ func impact(units: float) -> float:
 
 ## What `qty` units fetch or cost now: the listed price, the dealer's margin,
 ## and half the move the order itself will cause (a big order walks the book).
-func quote(res: String, qty: int, buying: bool) -> float:
+func quote(res: String, qty: int, buying: bool, owner := 0) -> float:
 	var signed := float(qty) * (1.0 if buying else -1.0)
 	var slip := impact(float(flow.get(res, 0.0)) + signed) - impact(float(flow.get(res, 0.0)))
 	var avg := maxf(0.1, float(mult[res]) * (1.0 + slip * 0.5))
-	return qty * float(cfg.price[res]) * avg * float(cfg.instantBuy if buying else cfg.instantSell)
+	return qty * float(cfg.price[res]) * avg * float(cfg.instantBuy if buying else cfg.instantSell) * (local_price(res, owner) if buying else 1.0)
+
+## A nation's own market: cheaper for what its land gives, dearer for what must be shipped in (prices.gd).
+func local_price(res: String, owner := 0) -> float:
+	return preload("res://scripts/prices.gd").commodity(world, owner, res, float(cfg.instantBuy), float(cfg.instantSell)) if world != null and world.get("map") is Dictionary else 1.0
 
 ## An order joins the flow; the price answers over the next exchange steps.
 func pressure(res: String, qty: int, buying: bool) -> void:
@@ -446,7 +450,7 @@ func trade_ai() -> void:
 			stock[resource] = maxf(0.0, float(stock.get(resource, 100.0)) - use)
 			if desks == 0 or (world.un != null and world.un.market_closed(nation.id, resource)): continue
 			if stock[resource] < RIVAL_LOW:
-				var bill := ceili(quote(resource, 30, true))
+				var bill := ceili(quote(resource, 30, true, int(nation.id)))
 				# Topping up every resource every ten seconds used to eat the savings for a dear building (a shipyard,
 				# a helipad, a new city) as fast as they came in, and the nation built nothing more.
 				var kept: float = 0.0 if stock[resource] < RIVAL_BARE else world.ai.saving_for(nation)

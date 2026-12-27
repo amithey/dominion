@@ -45,6 +45,7 @@ $tests = @(
     @('eras ask nothing abroad (no trade routes, no share of the land); the Testing tools switch, Cheats button, screen and actions', @('--script', 'res://tools/cheat-tools-check.gd'), 'CHEAT_TOOLS PASS', 600),
     @('six new regional identities, escrow contracts, national research, restricted arsenals and old indices', @('--script', 'res://tools/regional-factions-check.gd'), 'REGIONAL_FACTIONS PASS', 600),
     @('troop transports: the landing ship, troops walking to a ship and boarding it, landing from the coast and from open water, Land at, helicopters taking a crowd, losses and saves', @('--script', 'res://tools/transports-check.gd'), 'TRANSPORTS PASS', 900),
+    @('real prices and squads: a market of its own for every nation, suppliers, interceptors, training, squads produced, thinned and replaced, the market window', @('--script', 'res://tools/prices-squads-check.gd'), 'PRICES_SQUADS PASS', 300),
     @('balance: value for price of every armed unit, the corrections hold and apply once', @('--script', 'res://tools/balance-check.gd'), 'BALANCE PASS', 300),
     @('rival towns: compact, no gaps or lone arms after fourteen minutes of building', @('--script', 'res://tools/ai-city-check.gd'), 'AI_CITY PASS', 900),
     @('order marks: the flag where units were sent, one per group, green red amber, going when they arrive', @('--script', 'res://tools/order-marks-check.gd'), 'ORDER_MARKS PASS', 300),

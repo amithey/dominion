@@ -10,6 +10,7 @@ extends RefCounted
 ## Nothing here is saved: a missile whose interceptor was on its way when the match was saved is engaged again on loading.
 const Data := preload("res://scripts/missile_data.gd")
 const Ordnance := preload("res://scripts/ordnance.gd")
+const Prices := preload("res://scripts/prices.gd")
 const LOOK_AHEAD := 9.0       # seconds: no battery plans an engagement farther off
 const EVERY := 0.1            # seconds between two looks at a missile
 ## body, its size, flame (m), how steeply it leaves (radians above the ground), its smoke (as in Ordnance.FLIGHTS).
@@ -114,7 +115,7 @@ func consider(m: Dictionary, at: Vector3, f: float) -> bool:
 			if cls in Data.LOW and gap > reach * 1.35: continue      # not over the horizon yet
 			when = meeting(d, m, reach, Data.interceptor_speed(w, int(d.owner), d.kind), Data.in_space(w, int(d.owner), d.kind))
 			if when < 0.0: continue
-		if not Costs.pay(w, int(d.owner), float(Costs.INTERCEPT.get(d.kind, 5.0)), 0.0, "intercepts"):
+		if not Costs.pay(w, int(d.owner), Prices.intercept(w, int(d.owner), d.kind, cls), 0.0, "intercepts"):
 			Costs.blocked(w, d.ent, "interceptor budget")
 			continue
 		m.engaged[id] = true
@@ -297,7 +298,7 @@ func _engage_rocket(d: Dictionary, p: Dictionary) -> bool:
 		var at: Vector3 = Ordnance.place(p.f, p, Ordnance.progress(p.f, (p.t + s) / p.time))
 		if Vector2(at.x - from.x, at.z - from.z).length() <= reach and (laser or 0.2 + from.distance_to(at) / speed <= s):
 			if laser and float(d.ent.get("intercept_ready", 0.0)) > w.game_time: return false
-			if not preload("res://scripts/war_costs.gd").pay(w, int(d.owner), 0.35 if laser else 0.8, 0.0, "intercepts"): return false
+			if not preload("res://scripts/war_costs.gd").pay(w, int(d.owner), Prices.LASER_SHOT if laser else Prices.rocket_round(), 0.0, "intercepts"): return false
 			if laser:
 				d.ent.intercept_ready = w.game_time + 0.5
 				w.effects.beam(from, at)

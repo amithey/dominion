@@ -269,7 +269,7 @@ static func formation(selected: Array, point: Vector3) -> Array:
 		var members: Array = groups[g]
 		if members.is_empty():
 			continue
-		var spacing := 8.5 if g != 1 else 2.8   # hulls keep 6.5 m apart: slots must be wider
+		var spacing := 8.5 if g != 1 else (5.6 if members.any(func(i): return selected[i].has("squad")) else 2.8)   # hulls keep 6.5 m apart: slots must be wider; a squad is five men across
 		var width := maxi(1, ceili(sqrt(members.size() * (1.0 if g != 1 else 2.2))))
 		# Hand out slots left to right in the order units already stand across
 		# the line of march, so nobody crosses a comrade's path.
@@ -341,7 +341,7 @@ static func crowd_push(w: Node, unit: Dictionary, at: Vector3, still := false) -
 				if passing and other.node.position.distance_to(other.target) > 5.0:
 					yield_share = 0.2   # a friend on its way hardly shoves one that stands: it steers round it
 				# Hulls are about seven metres long: two vehicles keep 6.5 m apart.
-				var clearance: float = (1.1 if not (unit.vehicle or other.vehicle) else 3.4) + (3.1 if unit.vehicle and other.vehicle else 0.0)
+				var clearance: float = ((2.6 if unit.has("squad") and other.has("squad") else 1.1) if not (unit.vehicle or other.vehicle) else 3.4) + (3.1 if unit.vehicle and other.vehicle else 0.0)
 				if d2 < clearance * clearance and passing and other.vehicle:
 					# A hull driving past is held off by hard_push at a shorter distance than this clearance, so pushed
 					# along the line between them the one standing was bulldozed ahead of it, at walking pace, all the

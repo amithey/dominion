@@ -194,6 +194,7 @@ static func apply(w: Node) -> void:
 	preload("res://scripts/air_defence_systems.gd").apply(w)   # each nation's own SAM system, its name and data
 	preload("res://scripts/regional_factions.gd").restrict(w, preload("res://scripts/factions.gd").ARSENALS)
 	Data.apply(w)   # how far everything reaches, from its real range
+	preload("res://scripts/prices.gd").apply(w)   # what everything costs, from its real price
 	var types: Dictionary = w.map.missiles.types
 	for key in types:
 		var odds: Dictionary = INTERCEPT[class_of({"type": key, "path": Data.path_of(w, 0, key)})]
@@ -326,7 +327,7 @@ static func intercept(w: Node, m: Dictionary, at: Vector3, f: float) -> bool:
 		var chance := intercept_chance(w, d.kind, m, d.owner)
 		if chance <= 0.0 or reloading(w, d):
 			continue   # (reloading: it may still get its shot while the missile is in reach)
-		if not preload("res://scripts/war_costs.gd").pay(w, int(d.owner), float(preload("res://scripts/war_costs.gd").INTERCEPT.get(d.kind, 5.0)), 0.0, "intercepts"):
+		if not preload("res://scripts/war_costs.gd").pay(w, int(d.owner), preload("res://scripts/prices.gd").intercept(w, int(d.owner), d.kind, class_of(m)), 0.0, "intercepts"):
 			preload("res://scripts/war_costs.gd").blocked(w, d.ent, "interceptor budget")
 			continue
 		m.engaged[id] = true

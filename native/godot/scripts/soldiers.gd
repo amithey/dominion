@@ -213,7 +213,7 @@ func _taken(u: Dictionary, spot: Vector3) -> bool:
 	for other in _near(spot, 1.6):
 		if not is_same(other, u) and is_foot(other):
 			return true
-		if not is_same(other, u) and other.get("cover") != null and other.cover.spot.distance_to(spot) < 1.4:
+		if not is_same(other, u) and other.get("cover") != null and other.cover.spot.distance_to(spot) < 2.8:
 			return true
 	return false
 

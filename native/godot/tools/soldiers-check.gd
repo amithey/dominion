@@ -117,6 +117,7 @@ func _run() -> void:
 	wipe()
 
 	# The wounded: a comrade, then a medic.
+	w.squads._tick = -9999.0   # (no replacements from the barracks beside them: squads.gd)
 	for helper_key in ["soldier", "medic"]:
 		var man: Dictionary = w.spawn_unit("rocketSoldier", at, 0)
 		w.Vet.set_xp(man, 40.0)

@@ -9,10 +9,10 @@ extends RefCounted
 
 const BRIEFS := {
 	"worker": ["Builds, mines and clears forests", ["Right-click a building site to build it", "Right-click a deposit to mine it"]],
-	"soldier": ["Basic infantry: cheap, everywhere", ["Best in numbers and in towns"]],
+	"soldier": ["A rifle squad with its machine gun and rocket man", ["Its fire thins as men fall; replacements join beside a barracks"]],
 	"rocketSoldier": ["Infantry that kills tanks", ["Strong against armour and helicopters", "Weak against infantry"]],
-	"sniper": ["Very long-range rifle", ["Keep it hidden behind your lines"]],
-	"commando": ["Elite infantry for raids", ["Fast and deadly in small squads; expensive"]],
+	"sniper": ["A marksman and his spotter", ["Keep it hidden behind your lines"]],
+	"commando": ["A special forces team for raids", ["Fast and deadly; more than a year of training a man"]],
 	"tank": ["Main battle tank", ["Heavy armour and gun: leads an attack", "Weak against rocket squads and aircraft"]],
 	"apc": ["Fast armoured car", ["Kills infantry; screens your tanks", "Does not carry troops"]],
 	"ifv": ["Armoured fighting vehicle", ["Strong against infantry and light vehicles", "Does not carry troops"]],
@@ -45,7 +45,7 @@ const BRIEFS := {
 	"loiterer": ["Loitering munition", ["Circles, then dives on a target. One use"]],
 	"fpvTeam": ["FPV kamikaze drone team", ["Deadly to vehicles within 30 m", "Jammers stop most drones"]],
 	"atgmTeam": ["Anti-tank missile team", ["Kills armour from cover"]],
-	"medic": ["Combat medic", ["Heals infantry around it"]],
+	"medic": ["Two combat medics", ["Heals infantry around it"]],
 	"aewc": ["Flying radar", ["Reveals enemy aircraft and ships far around it", "Unarmed: escort it"]],
 	"tanker": ["Refuels aircraft in the air", ["Put it on patrol behind the front", "Aircraft low on fuel come to it", "Unarmed: escort it"]],
 	"ewJet": ["Radar-jamming jet", ["Blinds enemy air defence near it", "Helps your strike aircraft get through"]],

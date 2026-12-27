@@ -861,6 +861,46 @@ func _exchange(m: Node) -> void:
 			market_res = pick
 			hud.refresh_side())
 		hud._side_rows.add_child(b)
+	_arms_market()
+
+## What this nation pays for its soldiers, its arms and its interceptors, and to whom (prices.gd).
+func _arms_market() -> void:
+	var w: Node = hud.world
+	var Prices := preload("res://scripts/prices.gd")
+	var id: String = Prices.id_of(w, 0)
+	if not Prices.SOLDIERS.has(id): return
+	hud._heading("Arms market · %s" % w.map.nations[0].name)
+	var rows := [["Rifle squad", "%d men, %d weeks of training" % [Prices.men(id, "soldier"), roundi(Prices.weeks(id, "soldier"))], "soldier"]]
+	for key in ["tank", "artillery", "jet", "stealthFighter", "drone", "samLauncher", "destroyer"]:
+		if w.unit_defs.has(key) and w.unit_allowed(0, key): rows.append([w.unit_defs[key].name, Prices.source(w, 0, key), key])
+	var card: VBoxContainer = hud._card(hud.UI.EDGE)
+	for r in rows:
+		var cost: Dictionary = w.research.unit_cost(r[2], w.unit_defs[r[2]].cost)
+		_arms_row(card, r[0], "%s · in life about %s" % [r[1], Prices.text(Prices.millions(id, r[2]))], "$%d" % int(cost.get("money", 0)))
+	hud._heading("Interceptors · price of one shot")
+	var shots: VBoxContainer = hud._card(hud.UI.EDGE)
+	for r in [["Air defence missile", "samSite"], ["Missile defence interceptor", "abmLauncher"], ["Shoulder-launched missile", "manpads"]]:
+		_arms_row(shots, r[0], "in life about %s" % Prices.text(Prices.round_millions(id, r[1])), "$%d" % roundi(Prices.intercept(w, 0, r[1])))
+	_note(shots, "Against aircraft and helicopters a shot costs half. A price follows the seller: it rises when your relations with him are bad, and most of all in war.")
+	var dear := []
+	for res in hud.world.market.resources():
+		var local: float = w.market.local_price(res)
+		if absf(local - 1.0) > 0.02: dear.append("%s %+d%%" % [res, roundi((local - 1.0) * 100.0)])
+	if not dear.is_empty(): _note(shots, "Your buying price against the world price: %s." % ", ".join(dear))
+
+func _arms_row(parent: Control, title: String, line: String, price: String) -> void:
+	var row: HBoxContainer = hud._row(parent, 8)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override("separation", 0)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(words)
+	words.add_child(hud._text(title, 14, hud.UI.CREAM))
+	var small: Label = hud._text(line, 12, hud.UI.MUTED)
+	small.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.add_child(small)
+	var amount: Label = hud._text(price, 15, hud.UI.CREAM, true)
+	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(amount)
 
 ## A grey hint that wraps to the window's width.
 func _note(parent: Control, text: String) -> void:
