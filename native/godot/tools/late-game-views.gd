@@ -53,6 +53,7 @@ func run() -> void:
 	w.research.era = 5
 	for n in w.hud.find_children("*", "Control", true, false):
 		if n.name == "BeginnerGuide" or (n.get_script() != null and n.get_script().resource_path.ends_with("beginner_guide.gd")): n.hide()
+	if what == "nation": w.economy.set_process(false)
 	if what == "nation":   # one country's own list, its budget and its loans (24: Ethiopia)
 		w.economy.res.money = 9400.0
 		w.economy.rates.money = 38.0
@@ -70,6 +71,7 @@ func run() -> void:
 		w.refresh_streets()
 		w.works.update(1.1)
 		w.economy.recalculate()
+		w.economy.rates.money = 38.0
 		await look(first.root.position, 60.0)
 		w.hud.open_works("works")
 		for i in range(10): await process_frame
