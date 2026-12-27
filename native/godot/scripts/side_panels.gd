@@ -877,6 +877,7 @@ func _arms_market() -> void:
 	for r in rows:
 		var cost: Dictionary = w.research.unit_cost(r[2], w.unit_defs[r[2]].cost)
 		_arms_row(card, r[0], "%s · in life about %s" % [r[1], Prices.text(Prices.millions(id, r[2]))], "$%d" % int(cost.get("money", 0)))
+	_note(card, "Money only; the training list also shows the materials.")
 	hud._heading("Interceptors · price of one shot")
 	var shots: VBoxContainer = hud._card(hud.UI.EDGE)
 	for r in [["Air defence missile", "samSite"], ["Missile defence interceptor", "abmLauncher"], ["Shoulder-launched missile", "manpads"]]:

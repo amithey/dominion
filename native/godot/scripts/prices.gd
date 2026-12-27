@@ -87,7 +87,7 @@ const LEVEL := {"usa": 1.0, "china": 0.62, "germany": 0.78, "iran": 0.3, "russia
 
 ## group (or one unit) -> the seller. "": bought here and there, from no one state. What is not named is made at home.
 const IMPORTS := {
-	"uk": {"stealthFighter": "usa", "gunship": "usa", "heavyLift": "usa", "maritimePatrol": "usa", "aewc": "usa", "tanker": "france"},
+	"uk": {"drone": "usa", "mlrs": "usa", "himars": "usa", "stealthFighter": "usa", "gunship": "usa", "heavyLift": "usa", "maritimePatrol": "usa", "aewc": "usa", "tanker": "france"},
 	"germany": {"stealthFighter": "usa", "heavyLift": "usa", "maritimePatrol": "usa", "samLauncher": "usa", "abmLauncher": "israel", "drone": "israel"},
 	"france": {"aewc": "usa", "drone": "usa"},
 	"italy": {"stealthFighter": "usa", "heavyLift": "usa", "drone": "usa", "aewc": "israel", "artillery": "germany"},
@@ -340,4 +340,5 @@ static func source(w: Node, owner: int, key: String) -> String:
 	return "bought from %s%s" % [_name(str(from)), " through other hands, for you are at war: dearer" if mood == NO_LICENCE else (", which sells unwillingly: dearer" if mood == COLD else "")]
 
 static func _name(id: String) -> String:
-	return str(preload("res://scripts/nation_registry.gd").data(id).get("name", id))
+	var name := str(preload("res://scripts/nation_registry.gd").data(id).get("name", id))
+	return ("the " if id in ["usa", "uk", "netherlands"] and not name.begins_with("the ") else "") + name
