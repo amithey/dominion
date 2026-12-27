@@ -136,12 +136,17 @@ func spend_wealth() -> void:
 	var peace: bool = w.diplomacy.enemies_of(0).is_empty()
 	for s in w.recovery.needs(0):
 		if not s.lots.is_empty() and eco.res.money > float(s.cost) + 1000.0: w.recovery.start(s.town, 0)
-	if eco.res.money > 5000.0 and w.works.under_way(0).size() < 2:
+	if eco.res.money > 5000.0 and w.works.busy(0) < 2:
 		for key in ["workWater", "workRail", "workSpaceport", "workCapital", "workFusion", "workShield"]:
 			if w.works.blocked(0, key) != "": continue
 			var spot = w.works.room_for(0, key)
 			if spot != null and w.build_site(key, spot):
 				news.append([int(w.game_time), "BOT begins " + key])
+				return
+		for b in w.works.standing(0):
+			if w.works.extend_blocked(0, b.key) == "" and eco.res.money > w.works.extend_price(0, b.key) + 1500.0:
+				w.works.extend(0, b.key)
+				news.append([int(w.game_time), "BOT extends " + b.key])
 				return
 	if not peace or eco.res.money < 9000.0: return
 	if w.works.fair_blocked(0) == "": w.works.host(0)

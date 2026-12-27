@@ -144,7 +144,7 @@ func construction_markers() -> Array:
 		var screen: Vector2 = world.camera.unproject_position(at)
 		if not get_viewport_rect().has_point(screen): continue
 		var status := "BUILDING"
-		if world.GreatWorks.is_work(b.key):
+		if preload("res://scripts/great_works.gd").is_work(str(b.get("key", ""))):
 			var r: Dictionary = world.works.book(0, b.key)
 			status = "STOPPED" if r.get("hold", false) else ("WAITING FOR MONEY" if r.get("waiting", false) else "CONTRACTORS")
 		elif int(b.get("builders", 0)) == 0 and not b.def.get("water", false):

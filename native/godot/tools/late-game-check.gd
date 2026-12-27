@@ -251,6 +251,26 @@ func _run() -> void:
 	ok(w.aid.rate(0, 1) == 0, "no aid to an enemy")
 	calm()
 
+	# ---- a work that stands is extended, twice
+	for b in works.under_way(0): b.dead = true
+	eco.res.money = 100000.0
+	if works.site(0, "workWater") == null: lay(0, "workWater")
+	works.refresh()
+	var had: float = works.bonus(0, "foodPct")
+	var first: float = works.extend_price(0, "workWater")
+	works.extend(0, "workWater")
+	ok(absf(100000.0 - first - eco.res.money) < 200.0 and works.busy(0) == 1, "an extension is paid when it begins ($%d)" % int(first))
+	ok(works.extend_blocked(0, "workWater") != "", "one at a time on the same work")
+	seconds(works, 130)
+	ok(works.bonus(0, "foodPct") > had + 0.15, "and it gives more when it is done (%.2f, then %.2f)" % [had, works.bonus(0, "foodPct")])
+	ok(works.extend_price(0, "workWater") > first, "the second one is dearer")
+	works.extend(0, "workWater")
+	var copy: Dictionary = JSON.parse_string(JSON.stringify(works.capture()))
+	works.restore(copy)
+	seconds(works, 130)
+	ok(int(works.book(0, "workWater").extended) == 2, "a saved match keeps an extension under way")
+	ok(works.extend_blocked(0, "workWater") != "", "and two are the most")
+
 	# ---- the rivals
 	for n in w.ai.nations:
 		n.tech = 9.0

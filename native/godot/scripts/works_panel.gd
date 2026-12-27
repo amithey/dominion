@@ -73,7 +73,7 @@ func _with_picture(card: Control, key: String, size := 92.0) -> VBoxContainer:
 
 func _great_works() -> void:
 	var works: RefCounted = w.works
-	_line(hud._side_rows, "One of each, %d under way at most. Contractors build them, and each stage is paid as it starts. Most cost more than was promised." % Works.MOST, UI.MUTED)
+	_line(hud._side_rows, "One of each, %d under way at most. Contractors build them, and each stage is paid as it starts. Most cost more than was promised. One that stands can be extended twice." % Works.MOST, UI.MUTED)
 	var keys: Array = Works.WORKS.keys()
 	var rank := func(k: String) -> int:
 		var b = works.site(0, k)
@@ -111,9 +111,17 @@ func _work_card(key: String) -> void:
 		hud._button(row, "Show", func(): w.cam_focus = b.root.position)
 	elif b != null:
 		var row: HBoxContainer = hud._row(card, 6)
+		if int(r.get("extended", 0)) > 0: hud._pill(head, "EXTENDED" if int(r.extended) == 1 else "EXTENDED TWICE", accent)
 		var words := "%s went into it." % _money(r.get("paid", 0.0)) + (" It was cut back, and gives %d%%." % roundi(float(r.share) * 100.0) if float(r.get("share", 1.0)) < 1.0 else "")
 		_line(row, words, UI.MUTED)
 		hud._button(row, "Show", func(): w.cam_focus = b.root.position)
+		if r.has("extend"): hud._meter(card, float(r.extend), Works.EXTEND_TIME, accent, "%s: %d%%" % [Works.EXTENSIONS[key].name, int(100.0 * float(r.extend) / Works.EXTEND_TIME)])
+		elif int(r.get("extended", 0)) < Works.EXTEND.size():
+			var no: String = works.extend_blocked(0, key)
+			var cost: float = works.extend_price(0, key)
+			var bigger: HBoxContainer = hud._row(card, 8)
+			_line(bigger, "%s: %s" % [Works.EXTENSIONS[key].name, Works.EXTENSIONS[key].text], UI.TEXT)
+			hud._button(bigger, "Extend  " + _money(cost), works.extend.bind(0, key), no == "" and float(w.economy.res.money) >= cost, "good").tooltip_text = no
 	else:
 		var full := float(Works.WORKS[key].cost) * (1.0 if not r.get("ruined", false) else float(Works.SHARES[0]) + (1.0 - float(Works.SHARES[0])) * Works.AGAIN)
 		var first := float(w.building_defs[key].cost.money)

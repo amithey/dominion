@@ -9,6 +9,9 @@ extends RefCounted
 ## Nearly all of what they give is not money (a treasury that grows by spending would only move the problem). What stands
 ## counts toward the reserve of an economic victory, up to half of it (victory.gd).
 ##
+## A work that stands can be extended twice, as the real ones are: the next line, the next reactor. By then the builders know
+## what it costs, so an extension does not run over.
+##
 ## A World Expo or the Games can be held again and again, each dearer than the last: friends for money.
 ##
 ## Rivals set money aside for all this in years of peace (`fund`), and choose by their policy at home.
@@ -44,6 +47,17 @@ const WORKS := {
 	"workShield": {"name": "National Air Shield", "cost": 12000.0, "over": 0.6, "era": 4, "hp": 1900,
 		"gives": {"interceptPct": 0.08, "rounds": 0.5},
 		"text": "One command for every battery: each missile you fire at has 8 points more chance of being hit, and interceptors come at half the price."},
+}
+## Extensions: the first and the second, as a part of what the work was promised for. Each adds `gives` once more.
+const EXTEND := [0.7, 1.1]
+const EXTEND_TIME := 120.0
+const EXTENSIONS := {
+	"workRail": {"name": "Next line", "gives": {"prodPct": 0.04, "admin": 0.04}, "text": "Production +4%, and the administration reaches 4% more of the taxes."},
+	"workWater": {"name": "Next plant", "gives": {"foodPct": 0.2, "happiness": 2.0, "health": 4.0}, "text": "Farms yield 20% more. Health +4, happiness +2."},
+	"workCapital": {"name": "Next quarter", "gives": {"homes": 500.0, "happiness": 3.0, "admin": 0.03}, "text": "Homes for 500 more. Happiness +3, and 3% more of the taxes come in."},
+	"workFusion": {"name": "Next reactor", "gives": {"prodPct": 0.06, "buildPct": 0.08}, "text": "Production +6%, construction +8%."},
+	"workSpaceport": {"name": "Next launch pad", "gives": {"researchPct": 0.1, "launch": 0.1}, "text": "Research +10%, and satellites go up for another tenth less."},
+	"workShield": {"name": "Next layer", "gives": {"interceptPct": 0.04, "rounds": 0.1}, "text": "Another 4 points of chance to hit each missile, and interceptors a tenth cheaper."},
 }
 ## What nations call theirs. Names of real programmes; a nation without one builds under the plain name.
 const NAMES := {
@@ -116,6 +130,10 @@ func site(owner: int, key: String):
 func under_way(owner: int) -> Array:
 	return w.buildings.filter(func(b): return WORKS.has(b.key) and b.owner == owner and not b.dead and not b.built)
 
+## Sites and extensions together: what the contractors have on their hands.
+func busy(owner: int) -> int:
+	return under_way(owner).size() + standing(owner).filter(func(b): return book(owner, b.key).has("extend")).size()
+
 func standing(owner: int) -> Array:
 	return w.buildings.filter(func(b): return WORKS.has(b.key) and b.owner == owner and not b.dead and b.built)
 
@@ -124,7 +142,7 @@ func blocked(owner: int, key: String) -> String:
 	if not enabled(): return "Not in this kind of match"
 	if Ladder.on(w) and Ladder.era_of(w, owner) < int(WORKS[key].era): return "Opens in the %s" % Ladder._name(w, int(WORKS[key].era))
 	if site(owner, key) != null: return "You have it" if owner == 0 else "Built"
-	if under_way(owner).size() >= MOST: return "%d works are under way already" % MOST
+	if busy(owner) >= MOST: return "%d works are under way already" % MOST
 	return ""
 
 # ---------------------------------------------------------------- what they give
@@ -142,6 +160,8 @@ func refresh() -> void:
 		var mine: Dictionary = _sum.get_or_add(int(b.owner), {})
 		var share := float(book(b.owner, b.key).get("share", 1.0))
 		for stat in WORKS[b.key].gives: mine[stat] = float(mine.get(stat, 0.0)) + float(WORKS[b.key].gives[stat]) * share
+		var more: Dictionary = EXTENSIONS[b.key].gives
+		for stat in more: mine[stat] = float(mine.get(stat, 0.0)) + float(more[stat]) * int(book(b.owner, b.key).get("extended", 0))
 		if b.key == "workRail" and b.owner > 0: mine.prodPct = float(mine.get("prodPct", 0.0)) + 0.15 * share   # (a rival has no factories by rail: ai.gd counts one pace for all)
 
 ## Paid into works that stand: part of a nation's wealth (victory.gd).
@@ -159,7 +179,7 @@ func begun(b: Dictionary, paid: float) -> void:
 	var again: bool = mine.get(b.key, {}).get("ruined", false)
 	# Nine in ten run over, and some by far more than the average.
 	var over := 0.0 if randf() < 0.1 else float(a.over) * randf_range(0.45, 1.55)
-	mine[b.key] = {"stage": 0, "bought": 1, "paid": paid, "share": 1.0, "over": over * (0.5 if again else 1.0), "again": again, "told": false, "hold": false, "waiting": false, "done": false, "ruined": false}
+	mine[b.key] = {"stage": 0, "bought": 1, "paid": paid, "share": 1.0, "over": over * (0.5 if again else 1.0), "again": again, "told": false, "hold": false, "waiting": false, "done": false, "ruined": false, "extended": 0}
 	var name := name_for(b.owner, b.key)
 	if b.owner == 0: w.hud.notice("%s begins: %s. Contractors build it; each stage is paid from the treasury as it starts." % [name, STAGES[0].to_lower()], b.root.position)
 	else: w.hud.notice("World news: %s begins a great work, %s." % [w.diplomacy.name_of(b.owner), name])
@@ -215,6 +235,46 @@ func cut_back(owner: int, key: String) -> String:
 	r.share = CUT
 	return "%s is cut back: no more overruns, and %d%% of what was promised." % [name_for(owner, key), roundi(CUT * 100.0)]
 
+# ---------------------------------------------------------------- extending one that stands
+
+func extend_price(owner: int, key: String) -> float:
+	var i := int(book(owner, key).get("extended", 0))
+	return roundf(float(WORKS[key].cost) * float(EXTEND[mini(i, EXTEND.size() - 1)]) / 10.0) * 10.0
+
+func extend_blocked(owner: int, key: String) -> String:
+	if not enabled(): return "Not in this kind of match"
+	var b = site(owner, key)
+	if b == null or not b.built: return "Build it first"
+	var r := book(owner, key)
+	if r.has("extend"): return "Being extended"
+	if int(r.get("extended", 0)) >= EXTEND.size(): return "As large as it gets"
+	if busy(owner) >= MOST: return "%d works are under way already" % MOST
+	return ""
+
+func extend(owner: int, key: String) -> String:
+	var why := extend_blocked(owner, key)
+	if why != "": return why + "."
+	var cost := extend_price(owner, key)
+	if not _pay(owner, cost): return "The extension costs $%d." % int(cost)
+	var r: Dictionary = books.get_or_add(owner, {}).get_or_add(key, {"stage": STAGES.size(), "bought": STAGES.size(), "paid": 0.0, "share": 1.0, "over": 0.0, "told": true, "done": true, "extended": 0})   # (one taken in a war has no book of ours)
+	r.extend = 0.0
+	r.laid = cost
+	if owner > 0: w.hud.notice("World news: %s extends %s." % [w.diplomacy.name_of(owner), name_for(owner, key)])
+	return "%s is being extended: it takes two minutes." % name_for(owner, key)
+
+func _extend(b: Dictionary, dt: float) -> void:
+	var r := book(b.owner, b.key)
+	if not r.has("extend") or w.disabled(b): return
+	r.extend = float(r.extend) + dt * _skill(b.owner)
+	if float(r.extend) < EXTEND_TIME: return
+	r.erase("extend")
+	r.extended = int(r.get("extended", 0)) + 1
+	r.paid = float(r.paid) + float(r.get("laid", 0.0))
+	r.laid = 0.0
+	refresh()
+	if w.support != null: w.support.change(b.owner, 3.0)
+	if b.owner == 0: w.hud.notice("%s has grown. %s" % [name_for(0, b.key), EXTENSIONS[b.key].text], b.root.position)
+
 func update(delta: float) -> void:
 	if not enabled() or w.match_stopped(): return
 	_t += delta
@@ -224,7 +284,9 @@ func update(delta: float) -> void:
 	refresh()
 	if w.hud != null and w.hud.side_mode == "works": w.hud._mark_side_dirty()
 	for b in w.buildings.duplicate():
-		if WORKS.has(b.key) and not b.dead and not b.built: _raise(b, dt)
+		if not WORKS.has(b.key) or b.dead: continue
+		if b.built: _extend(b, dt)
+		else: _raise(b, dt)
 	_fairs(dt)
 	if not told and float(w.economy.res.money) >= 8000.0 and WORKS.keys().any(func(k): return blocked(0, k) == ""):
 		told = true
@@ -234,6 +296,10 @@ func update(delta: float) -> void:
 		_slow = 0.0
 		for n in w.ai.nations:
 			if not n.defeated: _rival(n)
+
+func _skill(owner: int) -> float:
+	if owner == 0: return 1.0 + w.research.bonus("prodPct") + w.research.bonus("buildPct") + w.economy.plant_bonus()
+	return maxf(0.4, float(w.market.ai_nation(owner).speed)) * (1.0 + preload("res://scripts/additional_powers.gd").bonus(w, owner, "buildPct"))
 
 func _raise(b: Dictionary, dt: float) -> void:
 	var owner: int = b.owner
@@ -256,11 +322,8 @@ func _raise(b: Dictionary, dt: float) -> void:
 		r.bought = int(r.stage) + 1
 	r.waiting = false
 	b.builders = 1   # (the cranes turn: construction.gd)
-	var skill := 1.0
-	if owner == 0: skill += w.research.bonus("prodPct") + w.research.bonus("buildPct") + w.economy.plant_bonus()
-	else: skill = maxf(0.4, float(w.market.ai_nation(owner).speed)) * (1.0 + preload("res://scripts/additional_powers.gd").bonus(w, owner, "buildPct"))
 	var goal := (int(r.stage) + 1.0) / STAGES.size()
-	b.progress = minf(goal, float(b.progress) + dt * skill / (STAGE_TIME * STAGES.size()))
+	b.progress = minf(goal, float(b.progress) + dt * _skill(owner) / (STAGE_TIME * STAGES.size()))
 	if b.progress < goal: return
 	r.stage = int(r.stage) + 1
 	if int(r.stage) == 2: _audit(owner, b.key, r, b)
@@ -297,7 +360,8 @@ func _open(b: Dictionary, r: Dictionary) -> void:
 func destroyed(b: Dictionary) -> void:
 	if not WORKS.has(b.key): return
 	var r := book(b.owner, b.key)
-	r.merge({"ruined": int(r.get("stage", 0)) >= 2, "done": false, "bought": 0, "stage": 0}, true)
+	r.merge({"ruined": int(r.get("stage", 0)) >= 2, "done": false, "bought": 0, "stage": 0, "extended": 0}, true)
+	r.erase("extend")
 	refresh()
 	if w.support != null: w.support.change(b.owner, -6.0)
 	if w.politics != null and w.politics.enabled: w.politics.please("citizens", -8.0, b.owner)
@@ -381,12 +445,17 @@ func _rival(n: Dictionary) -> void:
 		var put := minf((float(n.money) - keep) * 0.3, FUND_MOST - saved)
 		n.money -= put
 		fund[id] = saved + put
-	if not under_way(id).is_empty(): return
+	if busy(id) >= (MOST if has(id) > 5000.0 else 1): return
 	var key := choose(id) if not war else ("workShield" if blocked(id, "workShield") == "" and float(n.get("no_work", {}).get("workShield", 0.0)) <= w.game_time else "")   # in a war, only what protects
 	if war and key == "": return
 	if key != "":
 		if has(id) >= float(WORKS[key].cost) * (float(SHARES[0]) + float(SHARES[1])): _begin(n, key)
 	elif fair_blocked(id) == "" and has(id) >= fair_price(id): host(id)
+	else:
+		for b in standing(id):
+			if extend_blocked(id, b.key) == "" and has(id) >= extend_price(id, b.key):
+				extend(id, b.key)
+				return
 
 ## The work a rival's policy at home asks for next, or "".
 func choose(id: int) -> String:
@@ -446,7 +515,7 @@ func restore(data: Dictionary) -> void:
 	for id in data.get("books", {}):
 		books[int(id)] = data.books[id].duplicate(true)
 		for key in books[int(id)]:
-			for k in ["stage", "bought"]: books[int(id)][key][k] = int(books[int(id)][key].get(k, 0))
+			for k in ["stage", "bought", "extended"]: books[int(id)][key][k] = int(books[int(id)][key].get(k, 0))
 	for id in data.get("fairs", {}):
 		fairs[int(id)] = data.fairs[id].duplicate(true)
 		fairs[int(id)].held = int(fairs[int(id)].held)
