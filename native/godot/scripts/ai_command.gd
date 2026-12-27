@@ -118,7 +118,7 @@ static func soldiers(w: Node, ai: Node, owner: int) -> Array:
 
 ## An attack is due (ai.think). True when something was set in motion, or put off for a reason.
 static func wave(w: Node, ai: Node, n: Dictionary, home: Dictionary) -> bool:
-	if w.divisions == null or not w.towns.enabled(): return false
+	if w.divisions == null or w.towns == null or not w.towns.enabled(): return false
 	var owner: int = n.id
 	var army := soldiers(w, ai, owner)
 	var free: Array = army.filter(func(u): return not busy(w, u))

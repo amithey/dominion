@@ -97,6 +97,7 @@ func declare_war(a: int, b: int, reason := "") -> void:
 	if world != null and world.get("disputes") != null:
 		world.disputes.war_declared(a, b, reason.contains("ally") or reason.contains("coalition") or reason.contains("client state"))   # over what? (disputes.gd)
 		if broke_nap: world.disputes.note(a, b, "betrayal")
+	if world != null and world.get("operations") != null: world.operations.war_declared(a, b)
 	for grid in [alliance, pact, nap]:
 		set_flag(grid, a, b, false)
 	set_score(a, b, -100.0)
@@ -120,6 +121,7 @@ func make_peace(a: int, b: int) -> void:
 	set_flag(war, a, b, false)
 	if world != null and world.get("engagement") != null:
 		world.engagement.end_between(a, b)
+	if world != null and world.get("operations") != null: world.operations.end_between(a, b)
 	if world != null and world.get("power_effects") != null: Statecraft.war_over(world, a, b)
 	set_score(a, b, -30.0 if a == 0 or b == 0 else -40.0)
 	if world != null and world.get("disputes") != null: world.disputes.peace_made(a, b)   # a truce

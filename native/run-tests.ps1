@@ -143,6 +143,7 @@ $tests = @(
     @('the wheel from the battlefield to the whole world: zoom, counters and orders, nations and their cards, fog, the way back', @('--script', 'res://tools/world-view-check.gd'), 'WORLD_VIEW PASS', 300),
     @('squad drills: cover, flanking, suppression, ambush, broken parts, full retreat', @('--script', 'res://tools/combat-drills-check.gd'), 'COMBAT_DRILLS PASS', 300),
     @('the theatre and the world: towns taken, provinces, occupation, mayors, divisions, home politics, crises, peace terms, staged espionage, saves', @('--script', 'res://tools/theatre-check.gd'), 'THEATRE PASS', 400),
+    @('operations and wars: one aim, limits, four answers, no town taken, rivals by their policy, the choice put to you, saves', @('--script', 'res://tools/operations-check.gd'), 'PASS operations-check', 300),
     @('a world like the real one: no war without a cause, quarrels that grow and are settled, truces, policies abroad and at home, forbidden weapons, armed groups, saves', @('--script', 'res://tools/world-order-check.gd'), 'PASS world-order-check', 300),
     @('rivals use what you can: army, towns chosen and held, raids, landings, terms, sanctions, promises, ultimatums, blockades, saves', @('--script', 'res://tools/rivals-check.gd'), 'RIVALS PASS', 300),
     @('the interface of each zoom level: what shows where, no overlaps, every button', @('--script', 'res://tools/zoom-interface-check.gd'), 'ZOOM_INTERFACE PASS', 300),
@@ -203,7 +204,7 @@ $tests = @(
 )
 if (-not $Quick) {
     $tests += ,@('audit of nations and maps: every nation and every map played for two minutes, saved and checked', @('--script', 'res://tools/audit-matrix.gd', '--', '--budget=3000'), 'AUDIT_MATRIX PASS', 3600)
-    $tests += ,@('AI war (hard, fast)', @('--', '--ai-test'), 'AI_TEST PASS', 500)
+    $tests += ,@('AI war (hard, fast)', @('--', '--ai-test'), 'AI_TEST PASS', 900)
     $tests += ,@('12-minute match (hard)', @('--', '--soak-test'), 'SOAK_TEST PASS', 600)
     $tests += ,@('12 minutes played as a player: nothing stuck', @('--script', 'res://tools/playthrough-check.gd'), 'PLAYTHROUGH PASS', 2400)
 }

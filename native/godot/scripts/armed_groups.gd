@@ -118,6 +118,9 @@ func attack(g: Dictionary, on := -1) -> Dictionary:
 	if victim != host:
 		w.diplomacy.change(host, victim, -7.0)
 		w.disputes.note(host, victim, "shelter")
+		# A government that does such things goes after the camp itself, across the border.
+		if victim > 0 and w.operations != null and "groups" in Doctrine.of(w, victim).aims and not w.diplomacy.allied(victim, host) and w.diplomacy.enemies_of(victim).is_empty() and randf() < 0.15 + 0.3 * w.diplomacy.aggression_of(victim):
+			w.operations.rival_open(victim, host, "groups")
 	var from: String = "" if victim == host else (", from %s" % ("your soil" if host == 0 else w.diplomacy.name_of(host)))
 	if victim == 0: w.hud.notice("TERROR ATTACK: %s bombs your %s%s." % [g.name, what, from], at)
 	else: w.hud.notice("World news: %s bombs a %s in %s%s." % [g.name, what, w.diplomacy.name_of(victim), from])
@@ -137,6 +140,7 @@ func _ask(g: Dictionary) -> void:
 	w.hud.choose("AFTER THE ATTACK", "%s struck you from %s. What do you ask of its government?" % [g.name, name], [
 		["Act against them", "", func(): w.hud.notice(press(g)), "It may, if it is willing and able"],
 		["Hunt them yourself ($%d)" % int(HUNT_COST), "", func(): w.hud.notice(hunt(g)), "On its soil: it may take offence"],
+		["Strike the camp", "bad", func(): w.hud._operation(host, "groups"), "A military operation on its soil, short of war"],
 		["Let it pass", "", func(): pass, "The shelter it gives stands as a cause against it"]])
 
 ## You ask the host to act.

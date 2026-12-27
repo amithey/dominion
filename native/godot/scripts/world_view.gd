@@ -458,7 +458,7 @@ func handle(event: InputEvent) -> bool:
 		var mine: Array = world.units.filter(func(u): return u.selected and not u.dead and u.owner == 0 and u.dmg > 0.0)
 		if mine.is_empty():
 			return false
-		world.engagement.authorize(army.owner, func(): attack_army(mine, army))
+		world.engagement.authorize(army.owner, func(): attack_army(mine, army), {"at": army.at, "unit": army.units[0], "target": "its troops at the border"})
 		return true
 	return false
 
@@ -606,7 +606,7 @@ func _sync_panel() -> void:
 	_fit_panel()
 	var d: Node = world.diplomacy
 	var desk = world.hud.zoom_ui.state if world.hud.zoom_ui != null and world.hud.zoom_ui.made() else null
-	var signature: String = (desk.dossier_signature(picked) if desk != null else "") + str([picked, _said, sendable().size() if picked > 0 else 0, size.y])
+	var signature: String = (desk.dossier_signature(picked) if desk != null else "") + str([picked, _said, sendable().size() if picked > 0 else 0, size.y]) + (str(world.operations.list.filter(func(o): return picked in [int(o.by), int(o.on)]).map(func(o): return [o.id, roundi(float(o.done) * 20.0), ceili(world.operations.left(o) / 5.0), roundi(float(o.over))]), world.operations.blocked(0, picked) != "") if world.operations != null and picked > 0 else "")
 	if picked > 0 and world.disputes != null: signature += "%s %s" % [world.disputes.state_text(picked), world.disputes.talks_blocked(picked).left(12)]
 	for id in range(d.n):
 		signature += "|%s %d %.0f" % [standing(id), roundi(d.rel(0, id)) if id > 0 else 0, land_share(id)]
@@ -711,6 +711,9 @@ func _nation_card(id: int) -> void:
 				var heat: float = world.disputes.heat(0, id)
 				var quarrel := _text(_card, world.disputes.state_text(id), 13, WAR if heat >= world.disputes.TENSE else (UI.GOLD if heat >= 1.0 else UI.MUTED))
 				quarrel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if id > 0 and world.operations != null:
+		for o in [world.operations.of(0, id), world.operations.of(id, 0)]:
+			if not o.is_empty(): _text(_card, world.operations.line(o), 13, UI.GOLD if int(o.by) == 0 else WAR).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var pages = world.hud.zoom_ui.state if world.hud.zoom_ui != null and world.hud.zoom_ui.made() else null
 	if id > 0 and not d.defeated(id) and pages != null and world.politics.enabled:
 		pages.tabs(_card, id)   # demands and peace terms, pressure, secrets (zoom_world.gd)
@@ -727,6 +730,12 @@ func _nation_card(id: int) -> void:
 		if not d.at_war(0, id) and world.disputes != null and world.disputes.heat(0, id) >= 1.0:
 			_action(grid, "Settle it (%d%%)" % roundi(world.disputes.talks_chance(id) * 100.0), func(): _say(world.disputes.talks(id)), world.disputes.talks_blocked(id), ALLY)
 			_action(grid, "Give way $%d" % int(world.disputes.CONCESSION), func(): _say(world.disputes.concede(id)), "" if float(world.economy.res.get("money", 0.0)) >= world.disputes.CONCESSION else "Not enough money")
+		if not d.at_war(0, id) and world.operations != null and world.operations.enabled():
+			var ours: Dictionary = world.operations.of(0, id)
+			if ours.is_empty(): _action(grid, "Operation…", func(): _say(world.hud._operation(id)), world.operations.blocked(0, id), UI.GOLD)
+			else:
+				_action(grid, "End operation", func(): _say(world.operations.stop(ours)), "", ALLY)
+				_action(grid, "Go on 90 s", func(): _say(world.operations.extend(ours)), "" if int(ours.extended) < world.operations.EXTENSIONS else "Extended twice already", UI.GOLD)
 	_action(grid, "Go there", func(): _visit(id))
 	if id == 0:
 		_action(grid, "Cabinet", func(): world.hud.toggle_cabinet())

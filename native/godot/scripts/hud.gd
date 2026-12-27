@@ -2881,10 +2881,10 @@ func _standing_orders() -> void:
 	var card := _card(GOLD)
 	card.add_child(_text(UI.caps("Standing orders"), 14, GOLD, true))
 	_label(card, "How your government labels an attack on a nation you are not at war with. Your soldiers obey either way; the label decides how they react.", UI.MUTED, 13)
-	_segments(card, [["Limited operation", "limited"], ["Full war", "war"]], e.policy, func(v):
+	_segments(card, [["Military operation", "limited"], ["All-out war", "war"]], e.policy, func(v):
 		e.policy = v
 		notice("Standing orders: %s." % e.doctrine_text()))
-	_label(card, "Limited operation: 90 seconds of fighting, no declaration of war. They may contain it, answer in kind or call it war." if e.policy == "limited" else "Full war: the strike comes with a declaration of war, and their allies may join them.",
+	_label(card, "Operation: each attack asks for one aim, a place and three minutes, without a declaration of war. They may contain it, answer in kind or call it war." if e.policy == "limited" else "Full war: the strike comes with a declaration of war, and their allies may join them.",
 		UI.TEXT, 13)
 	var running := PackedStringArray()
 	for id in range(1, world.diplomacy.n):
@@ -2893,10 +2893,35 @@ func _standing_orders() -> void:
 	if not running.is_empty():
 		_label(card, "Operations under way: " + "   ".join(running), UI.BRIGHT, 13)
 
+## A military operation against `id`: which aim. `only` skips the choice.
+func _operation(id: int, only := "") -> String:
+	var ops = world.operations
+	var d: Node = world.diplomacy
+	var why: String = ops.blocked(0, id)
+	if why != "":
+		notice(why + ".")
+		return why + "."
+	if only != "":
+		if ops.open(0, id, only).is_empty(): notice("Your services know of no such target in %s." % d.name_of(id))
+		return ""
+	var answers := []
+	var words := PackedStringArray()
+	for aim in ops.AIMS:
+		var mark: Dictionary = ops.target_for(aim, 0, id)
+		if mark.is_empty(): continue
+		words.append("%s: %s" % [ops.AIMS[aim].name, mark.target])
+		answers.append([ops.AIMS[aim].name, "", func(): ops.open(0, id, aim), ops.AIMS[aim].words])
+	if answers.is_empty():
+		notice("Your services know of no target in %s. Scout it first." % d.name_of(id))
+		return ""
+	answers.append(["Cancel", "", func(): pass])
+	choose("MILITARY OPERATION", "One aim in %s, a place and three minutes, and no declaration of war. Point at an aim to read what it takes.\n\n%s\n\n%s" % [d.name_of(id), ops.case_text(0, id), "\n".join(words)], answers)
+	return ""
+
 func _declare(id: int) -> String:
 	var d: Node = world.diplomacy
 	var allies: Array = range(1, d.n).filter(func(i): return i != id and not d.defeated(i) and d.allied(i, id)) if d.has_method("allied") else []
-	choose("DECLARE WAR", "Go to war with %s?%s Relations with the world will suffer, and the Security Council may take it up." % [d.name_of(id), (" Its allies may join it: %s." % ", ".join(PackedStringArray(allies.map(func(i): return d.name_of(i))))) if not allies.is_empty() else ""],
+	choose("DECLARE WAR", "All-out war with %s? Everything of theirs becomes a target, towns change hands, and it ends with a treaty or with one of you. For one aim there is a military operation.%s The Security Council may take it up.%s" % [d.name_of(id), (" Its allies may join it: %s." % ", ".join(PackedStringArray(allies.map(func(i): return d.name_of(i))))) if not allies.is_empty() else "", "\n\n" + world.operations.case_text(0, id) if world.operations != null else ""],
 		[["Cancel", "", func(): pass], ["Declare war", "bad", func(): d.declare_war(0, id)]])
 	return ""
 
@@ -2965,7 +2990,7 @@ func _show_letter() -> void:
 	# all game. After a minute of game time a yes-or-no letter is refused; a
 	# letter with several answers is set aside. Your own decisions (a strike to
 	# authorise, a war to declare) wait for you.
-	var own_decision: bool = strike or letter[3] in ["DECLARE WAR", "NUCLEAR RELEASE", "CLEARING THE SITE"] or str(letter[0]).begins_with("The route crosses")
+	var own_decision: bool = strike or letter[3] in ["DECLARE WAR", "MILITARY OPERATION", "NUCLEAR RELEASE", "CLEARING THE SITE"] or str(letter[0]).begins_with("The route crosses")
 	if not own_decision:
 		var box := _letter_box
 		var several: bool = not answers.is_empty()

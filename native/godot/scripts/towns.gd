@@ -159,7 +159,7 @@ func _siege(b: Dictionary, dt: float) -> void:
 	var r := of(b)
 	r.owner = int(b.owner)
 	var here := troops_near(b.root.position, CENTRE + float(b.footprint) * 0.3)
-	var foes: Array = here.keys().filter(func(o): return o != b.owner and w.hostile(o, b.owner))
+	var foes: Array = here.keys().filter(func(o): return o != b.owner and w.hostile(o, b.owner) and (w.operations == null or not w.operations.active(o, b.owner)))   # (no town changes hands in an operation: military_operations.gd)
 	var held: bool = here.keys().any(func(o): return o == b.owner or (not o in foes and w.diplomacy.allied(o, b.owner)))
 	if foes.size() != 1 or held or truce_at(b.root.position):
 		r.held = maxf(0.0, float(r.held) - dt * (2.0 if held else 0.5))

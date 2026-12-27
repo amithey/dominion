@@ -175,9 +175,10 @@ var politics: RefCounted = null   # home_politics.gd: blocs, ministers, laws, bu
 var standoffs: RefCounted = null  # standoffs.gd: crises, peace terms, influence, credibility
 var rings: RefCounted = null      # spy_rings.gd: sources, staged operations, evidence, double agents
 ## The systems of the theatre and world levels, in the order they are made, saved and restored.
-const LEVEL_SYSTEMS := {"quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups"}
+const LEVEL_SYSTEMS := {"quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups", "operations": "military_operations"}
 var reach: RefCounted = null     # projection.gd: divisions by sea and air, bases abroad, blockades
 var disputes: RefCounted = null  # disputes.gd: why nations fall out, and what comes before a war
+var operations: RefCounted = null   # military_operations.gd: force with one aim, short of war
 var cells: RefCounted = null     # armed_groups.gd: armed groups, more violent than any state
 var joint: RefCounted = null     # joint_command.gd: an ally's troops under your orders
 var line_draw := {}   # a line being drawn with the right button: {men, from, to, screen, on}
@@ -5803,20 +5804,25 @@ func economy_test(capture: bool) -> void:
 	print("ECONOMY_TEST %s" % ("PASS" if ok else "FAIL"))
 	get_tree().quit(0 if ok else 1)
 
-# Fast-time check of the AI on hard: it must build, train, go to war and
+# Fast-time check of the AI on hard: it must build, train, go to war over a cause and
 # send an attack at the player's base; then every rival capital falls and the
 # game must report victory.
 func ai_test(capture: bool) -> void:
+	start_match("hard")   # with everything a real match has
 	Engine.time_scale = 1.0 if capture else 3.0
+	var struck := -INF
 	var home: Vector3 = buildings[0].root.position
 	var most_buildings := 0
 	var most_units := 0
 	var reached := false
 	var elapsed := 0.0
 	var shot := 0
-	while elapsed < (70.0 if capture else 140.0):
+	while elapsed < (70.0 if capture else 420.0):   # (an operation and an ultimatum take their three minutes each, whatever the pace)
 		await get_tree().process_frame
 		elapsed += get_process_delta_time()
+		if elapsed > struck + 60.0:   # no rival goes to war for nothing (disputes.gd): you strike across every border, again and again
+			struck = elapsed
+			for n in ai.nations: disputes.note(0, n.id, "strike")
 		for n in ai.nations:
 			most_buildings = maxi(most_buildings, buildings.filter(func(b): return b.owner == n.id and not b.dead).size())
 			most_units = maxi(most_units, units.filter(func(u): return u.owner == n.id and not u.dead).size())
@@ -5835,7 +5841,7 @@ func ai_test(capture: bool) -> void:
 				get_viewport().get_texture().get_image().save_png("res://build/ai-%d.png" % shot)
 				shot += 1
 				cam_focus = home + Vector3(0, 0, 20)
-		if reached and most_buildings >= 5 and not capture:
+		if reached and most_buildings >= 5 and not capture and ai.nations.any(func(n): return diplomacy.at_war(0, n.id)):   # (an operation alone may reach you too: military_operations.gd)
 			break
 	var wars: int = ai.nations.filter(func(n): return diplomacy.at_war(0, n.id)).size()
 	var ai_links: int = logistics.edges.values().filter(func(e): return e.owner > 0).size()
@@ -6809,6 +6815,7 @@ func kill(unit: Dictionary, expended := false) -> void:
 	if towns != null and not unit.has("convoy"):
 		towns.hall.lost(unit)
 		standoffs.lost(unit)
+		if operations != null: operations.lost(unit)
 	if generals != null and (unit.has("general") or not unit.get("cargo", []).is_empty()):
 		generals.unit_lost(unit)   # the general aboard is killed or escapes wounded
 	if is_instance_valid(unit.get("bombard_marker")):
@@ -6956,6 +6963,8 @@ func destroy_building(b: Dictionary) -> void:
 		events.town_lost(b)   # refugees
 	if towns != null:
 		towns.destroyed(b)
+	if operations != null:
+		operations.destroyed(b)   # was it part of the aim?
 	b.queue.clear()
 	b.queue_costs = []
 	var at: Vector3 = b.root.position
@@ -7669,7 +7678,8 @@ func _unhandled_input(event: InputEvent) -> void:
 							order_attack(selected.filter(func(u):return not u.dead),target)
 							if target.get("is_building", false) and hud.zoom_ui.level == 0:
 								var piece: Dictionary = quarters.wall_under(target, clicked_at)
-								if not piece.is_empty(): quarters.aim_wall(selected, target, piece))   # that side, that floor
+								if not piece.is_empty(): quarters.aim_wall(selected, target, piece),
+						{"at": target.node.position, "building": target if target.get("is_building", false) else null, "unit": target, "target": str(target.def.name) if target.get("is_building", false) else ("its warships" if target.get("naval", false) else "its troops at the border")})   # that side, that floor
 			elif target == null and convoys != null and convoys.under(event.position) != null and convoys.order_escort(selected, convoys.under(event.position)) > 0:
 				pass   # troops onto one of your supply lorries: they guard its road
 			elif event.shift_pressed and field_command != null and ground_point(event.position) != null:
