@@ -12,6 +12,7 @@ const OFFICES := {
 	"market": ["Treasury · World Market", "president"],
 	"intel": ["Intelligence Directorate", "spymaster"],
 	"territory": ["Ministry of the Interior", "president"],
+	"works": ["Ministry of Public Works and Development", "president"],
 	"defence": ["Ministry of Defence · General Staff", "general"],
 	"ordnance": ["Strategic Rocket & Ordnance Command", "general"],
 	"un": ["Permanent Mission to the United Nations", "president"],
@@ -39,6 +40,7 @@ static func fill(hud: Node, box: VBoxContainer, mode: String) -> void:
 		"market": _market(hud, box, accent)
 		"intel": _intel(hud, box, accent)
 		"territory": _territory(hud, box, accent)
+		"works": preload("res://scripts/works_panel.gd").brief(w, box, accent, _figure)
 		"defence": _defence(hud, box, accent)
 		"ordnance": _ordnance(hud, box, accent)
 		"un": _un(hud, box, accent)

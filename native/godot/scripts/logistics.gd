@@ -129,7 +129,7 @@ func _hits_circles(a: Vector3, b: Vector3, circles: Array) -> bool:
 	return false
 
 static func has_district_streets(key: String) -> bool:
-	return key not in ["airfield", "helipad", "forwardBase", "stadium", "bunker", "missileSilo", "samSite", "port", "shipyard", "fishingWharf", "mountainMine", "extractor", "solarFarm", "farm", "park"]
+	return key not in ["airfield", "helipad", "forwardBase", "stadium", "bunker", "missileSilo", "samSite", "port", "shipyard", "fishingWharf", "mountainMine", "extractor", "solarFarm", "farm", "park", "workSpaceport", "workShield", "workFusion", "workWater", "workRail"]
 
 func passable(a: Vector2i, b: Vector2i, kind: String, rivals: Array, blocked := {}, solids := []) -> bool:
 	if blocked.has(b):
@@ -343,7 +343,8 @@ func update_supply() -> void:
 		var s = settlement_of(b, towns)
 		var hex := world_hex(s.root.position) if s != null else Vector2i(99999, 99999)
 		var linked: bool = s != null and reachable.get(b.owner, {}).has(hex)
-		var supplied: bool = linked and (s.key == "hq" or Convoys.fed(s))   # at war its store must not run out (convoys.gd)
+		var by_rail: bool = s != null and world.works != null and world.works.bonus(b.owner, "rail") > 0.0   # the national railway runs, whatever became of the roads (great_works.gd)
+		var supplied: bool = by_rail or linked and (s.key == "hq" or Convoys.fed(s))   # at war its store must not run out (convoys.gd)
 		# A platform at sea ships what it draws by tanker, not by a town's road:
 		# it is supplied while the nation has its capital.
 		if b.def.get("water", false):
@@ -355,7 +356,7 @@ func update_supply() -> void:
 		if b.owner == 0 and b.built and b.def.get("settlement") != null and b.has("supplied") and b.supplied != supplied:
 			world.hud.notice("%s: %s" % [b.def.name, "supply restored" if supplied else ("supply cut — its lorries do not get through" if linked else "supply cut — reconnect roads or rails")])
 		b.supplied = supplied
-		b.rail_supplied = s != null and s.key != "hq" and rail_reachable.get(b.owner, {}).has(hex)
+		b.rail_supplied = by_rail or s != null and s.key != "hq" and rail_reachable.get(b.owner, {}).has(hex)
 
 func _physics_process(delta: float) -> void:
 	if world == null:

@@ -74,7 +74,7 @@ func launch_blocked(kind: String) -> String:
 		return "No space programme."
 	if w.research == null or not w.research.done("satelliteRecon"):
 		return "Research Satellite Recon first."
-	if id in LAUNCHERS and w.economy.owned("missileSilo") == 0:
+	if id in LAUNCHERS and w.economy.owned("missileSilo") == 0 and (w.get("works") == null or w.works.bonus(0, "launch") <= 0.0):
 		return "Needs a Missile Silo as the launch pad."
 	if not w.economy.can_afford(price(kind)):
 		return "Costs %s." % w.hud.cost_text(price(kind))
@@ -82,7 +82,10 @@ func launch_blocked(kind: String) -> String:
 
 func price(kind: String) -> Dictionary:
 	var c: Dictionary = COST[kind].duplicate()
-	if not ident(0) in LAUNCHERS:
+	var own_port: float = w.works.bonus(0, "launch") if w.get("works") != null else 0.0   # its own spaceport (great_works.gd)
+	if own_port > 0.0:
+		for r in c: c[r] = ceilf(float(c[r]) * (1.0 - own_port))
+	elif not ident(0) in LAUNCHERS:
 		for r in c: c[r] = ceilf(float(c[r]) * 1.5)   # a launch bought abroad
 	return c
 

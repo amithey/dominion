@@ -34,6 +34,7 @@ const BUILDINGS := {
 	"helipad": 2, "forwardBase": 2, "ammoDepot": 2, "missileSilo": 2, "commandCenter": 2,
 	"powerPlant": 3, "solarFarm": 3, "chipFab": 3,
 	"nuclearReactor": 4, "strategicComplex": 4, "specialLab": 4, "aiDataCenter": 4, "fusionCell": 4,
+	"workRail": 3, "workWater": 3, "workCapital": 3, "workFusion": 4, "workSpaceport": 4, "workShield": 4,   # great works (great_works.gd)
 }
 ## Units by their base class (additional_factions.base maps national units to these).
 const UNITS := {
@@ -86,6 +87,8 @@ static func _name(w: Node, era: int) -> String:
 
 ## Why `owner` may not build `key` yet ("" when it may).
 static func building_blocked(w: Node, owner: int, key: String) -> String:
+	if w.get("works") != null and w.GreatWorks.is_work(key):
+		return w.works.blocked(owner, key)
 	if not on(w):
 		return ""
 	var need := building_era(key)

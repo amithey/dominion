@@ -154,7 +154,8 @@ const HOSPITAL_HEAL := 0.02   ## share of maximum health a second
 var reactor_fuelled := false
 
 func recalculate() -> void:
-	civ_cap = (float(cfg.baseCivCap) + provided("civCap")) * (1.0 + (world.research.bonus("civCapPct") if world.research else 0.0))
+	var works = world.get("works")   # great_works.gd
+	civ_cap = (float(cfg.baseCivCap) + provided("civCap") + (works.bonus(0, "homes") if works != null else 0.0)) * (1.0 + (world.research.bonus("civCapPct") if world.research else 0.0))
 	var mat_cap := storage_bonus()
 	for key in cfg.baseCap:
 		caps[key] = float(cfg.baseCap[key]) + mat_cap
@@ -163,7 +164,7 @@ func recalculate() -> void:
 		for key in caps:
 			caps[key] = maxf(caps[key], TEST_CAP)
 	# Taxes need administration; residential districts extend it (config.js admin).
-	admin = clampf(float(cfg.baseAdmin) + mini(owned("residential"), 3) * 0.05 + mini(owned("villageCenter"), 3) * 0.05 + owned("cityCenter") * 0.10, float(cfg.baseAdmin), 1.0)
+	admin = clampf(float(cfg.baseAdmin) + mini(owned("residential"), 3) * 0.05 + mini(owned("villageCenter"), 3) * 0.05 + owned("cityCenter") * 0.10 + (works.bonus(0, "admin") if works != null else 0.0), float(cfg.baseAdmin), 1.0)
 	pop_cap = int(provided("pop")) + garrison
 	_plant = minf(provided("prodPct"), 0.30) + (REACTOR_PRODUCTION if reactor_fuelled and owned("nuclearReactor") > 0 else 0.0)
 	_depot_damage = minf(provided("dmgPct"), 0.25)
@@ -296,6 +297,7 @@ func tick() -> void:
 	# Four 180-second seasons; the final quarter needs household heating.
 	var heating := civilians * 0.006 if is_winter() else 0.0
 	if civil_programme == "Home insulation": heating *= 0.6
+	if world.get("works") != null: heating *= 1.0 - world.works.bonus(0, "heat")   # fusion heats the homes
 	rates.gas -= heating
 	var was_cold := cold
 	cold = heating > 0.0 and res.gas <= 0.5

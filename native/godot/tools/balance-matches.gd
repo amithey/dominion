@@ -129,6 +129,25 @@ func trade() -> void:
 			elif r > -30.0 and eco.res.money > 900.0: w.diplomacy.gift(i)
 		elif eco.res.get("iron", 0.0) > 100.0 and w.market.route_problem(i, "iron") == "": w.market.open_route(i, "iron", "export", 25)
 
+## A full treasury at work (great_works.gd, recovery.gd, foreign_aid.gd): towns rebuilt, a great work or two, the Games, a friend helped.
+func spend_wealth() -> void:
+	if w.get("works") == null or args.get("works", "1") == "0" or not w.works.enabled(): return
+	var eco: Node = w.economy
+	var peace: bool = w.diplomacy.enemies_of(0).is_empty()
+	for s in w.recovery.needs(0):
+		if not s.lots.is_empty() and eco.res.money > float(s.cost) + 1000.0: w.recovery.start(s.town, 0)
+	if eco.res.money > 5000.0 and w.works.under_way(0).size() < 2:
+		for key in ["workWater", "workRail", "workSpaceport", "workCapital", "workFusion", "workShield"]:
+			if w.works.blocked(0, key) != "": continue
+			var spot = w.ai.find_spot(me, w.ai.hq(0), key) if w.ai.hq(0) != null else null
+			if spot != null and w.build_site(key, spot):
+				news.append([int(w.game_time), "BOT begins " + key])
+				return
+	if not peace or eco.res.money < 9000.0: return
+	if w.works.fair_blocked(0) == "": w.works.host(0)
+	for i in range(1, w.diplomacy.n):
+		if not w.diplomacy.defeated(i) and w.diplomacy.rel(0, i) > 10.0 and w.aid.blocked(0, i, "package") == "" and eco.res.money > 9000.0: w.aid.package(0, i)
+
 func link_towns() -> void:
 	var home = w.ai.hq(0)
 	if home == null: return
@@ -334,6 +353,7 @@ func row() -> Dictionary:
 			"money": int(w.economy.res.money if id == 0 else n.money), "era": Ladder.era_of(w, id), "land": snappedf(shares[id], 0.001) if id < shares.size() else 0.0,
 			"wars": w.diplomacy.enemies_of(id).size(), "power_income": snappedf(Powers.income_mult(w, id), 0.01), "power_production": snappedf(Powers.production_mult(w, id), 0.01),
 			"town_income": snappedf(w.towns.income_mult(id), 0.01), "support": snappedf(w.support.value(id), 0.1) if w.support != null else 0.0, "lost": int(lost_units.get(id, 0))}
+		if w.get("works") != null: r.merge({"works": w.works.standing(id).map(func(b): return b.key), "building": w.works.under_way(id).size(), "invested": int(w.works.invested(id)), "fund": int(w.works.fund.get(id, 0.0)), "fairs": int(w.works.fairs.get(id, {}).get("held", 0)), "aid": int(w.aid.given.get(id, 0.0)), "rebuilt": w.recovery.done.filter(func(e): return int(e[1]) == id).size()})
 		if w.politics != null and w.politics.enabled:
 			var s: Dictionary = w.politics.state[id]
 			r.merge({"approval": snappedf(w.politics.approval(id), 0.1), "mood": s.mood.values().map(func(v): return int(v)), "politics_income": snappedf(w.politics.income_mult(id), 0.01),
@@ -388,6 +408,7 @@ func run() -> void:
 			link_towns()
 			study()
 			trade()
+			spend_wealth()
 		if tick % 10 == 0:
 			sue()
 			settle_quarrels()

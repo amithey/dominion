@@ -1,0 +1,255 @@
+extends RefCounted
+## The National Works window (hud.gd, key N): the great works, towns to rebuild, help to other nations.
+## Widgets come from hud.gd, as in side_panels.gd; the rules are in great_works.gd, recovery.gd and foreign_aid.gd.
+
+const Works := preload("res://scripts/great_works.gd")
+
+var hud: Node
+var w: Node
+var UI: GDScript
+var panels: RefCounted
+var tab := "works"
+
+func _init(owner: Node, side: RefCounted) -> void:
+	hud = owner
+	w = owner.world
+	UI = owner.UI
+	panels = side
+
+func draw() -> void:
+	panels._tabs([["Great works", "works"], ["Rebuilding", "rebuild"], ["Aid abroad", "aid"]], tab, func(v): tab = v)
+	if w.works == null or not w.works.enabled():
+		_line(hud._side_rows, "In this kind of match there is no time for any of it.", UI.MUTED)
+		return
+	match tab:
+		"rebuild": _rebuilding()
+		"aid": _aid()
+		_: _great_works()
+
+func _line(parent: Control, text: String, colour: Color, size := 13) -> Label:
+	var l: Label = hud._text(text, size, colour)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(l)
+	return l
+
+static func _money(amount: float) -> String:
+	var digits := str(int(roundf(amount)))
+	var out := ""
+	while digits.length() > 3:
+		out = "," + digits.right(3) + out
+		digits = digits.left(-3)
+	return "$" + digits + out
+
+func _title(parent: Control, text: String, colour: Color) -> Label:
+	var name: Label = hud._text(text, 17, colour, true)
+	name.add_theme_font_size_override("font_size", 17)
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(name)
+	return name
+
+## The picture of a building beside its words. Returns the column for the words.
+func _with_picture(card: Control, key: String, size := 92.0) -> VBoxContainer:
+	var row: HBoxContainer = hud._row(card, 12)
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", UI.box(Color("171c1b"), Color("4b5755"), 1, 3, 2.0))
+	frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var pic := TextureRect.new()
+	pic.custom_minimum_size = Vector2(size, size)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud._set_portrait(pic, key)
+	frame.add_child(pic)
+	row.add_child(frame)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 4)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	return col
+
+# ---------------------------------------------------------------- the great works
+
+func _great_works() -> void:
+	var works: RefCounted = w.works
+	_line(hud._side_rows, "One of each, %d under way at most. Contractors build them, and each stage is paid as it starts. Most cost more than was promised." % Works.MOST, UI.MUTED)
+	var keys: Array = Works.WORKS.keys()
+	var rank := func(k: String) -> int:
+		var b = works.site(0, k)
+		if b != null: return 0 if not b.built else 2
+		return 1 if works.blocked(0, k) == "" else 3
+	keys.sort_custom(func(a, b): return rank.call(a) < rank.call(b) if rank.call(a) != rank.call(b) else Works.WORKS.keys().find(a) < Works.WORKS.keys().find(b))
+	for key in keys: _work_card(key)
+	_fair_card()
+
+func _work_card(key: String) -> void:
+	var works: RefCounted = w.works
+	var b = works.site(0, key)
+	var r: Dictionary = works.book(0, key)
+	var why: String = works.blocked(0, key)
+	var accent: Color = UI.ministry("works")
+	var card: VBoxContainer = hud._card(UI.GOOD if b != null and b.built else (accent if b != null else Color(0, 0, 0, 0)))
+	var col := _with_picture(card, key)
+	var head: HBoxContainer = hud._row(col, 6)
+	_title(head, works.name_for(0, key), UI.CREAM if b != null or why == "" else UI.MUTED)
+	if b != null and b.built: hud._pill(head, "STANDS", UI.GOOD)
+	elif b != null: hud._pill(head, "STOPPED" if r.get("hold", false) else ("NO MONEY" if r.get("waiting", false) else "UNDER WAY"), UI.BAD if r.get("waiting", false) else accent)
+	elif r.get("ruined", false): hud._pill(head, "DESTROYED", UI.BAD)
+	_line(col, Works.WORKS[key].text, UI.TEXT)
+	if b != null and not b.built:
+		var i: int = mini(int(r.stage), Works.STAGES.size() - 1)
+		hud._meter(card, float(b.progress), 1.0, accent, "Stage %d of %d: %s  ·  %d%%" % [i + 1, Works.STAGES.size(), Works.STAGES[i].to_lower(), int(b.progress * 100.0)])
+		var words := "Paid so far %s. Still to pay %s" % [_money(r.paid), _money(works.left(0, key))]
+		if r.told: words += "." if float(r.share) < 1.0 or float(r.over) <= 0.0 else ", with the %d%% it runs over." % roundi(float(r.over) * 100.0)
+		else: words += ", if the promise holds: works like this run over by %d%% on average." % roundi(float(Works.WORKS[key].over) * 100.0)
+		_line(card, words, UI.MUTED)
+		if float(r.share) < 1.0: _line(card, "Cut back: it will give %d%% of what is written above." % roundi(float(r.share) * 100.0), UI.MUTED)
+		var row: HBoxContainer = hud._row(card, 6)
+		hud._button(row, "Go on" if r.hold else "Stop work", works.hold.bind(key), true, "good" if r.hold else "")
+		if works.may_cut(0, key): hud._button(row, "Cut it back", works.cut_back.bind(0, key)).tooltip_text = "No overrun to pay, and %d%% of what it promised." % roundi(Works.CUT * 100.0)
+		hud._button(row, "Show", func(): w.cam_focus = b.root.position)
+	elif b != null:
+		var row: HBoxContainer = hud._row(card, 6)
+		var words := "%s went into it." % _money(r.get("paid", 0.0)) + (" It was cut back, and gives %d%%." % roundi(float(r.share) * 100.0) if float(r.get("share", 1.0)) < 1.0 else "")
+		_line(row, words, UI.MUTED)
+		hud._button(row, "Show", func(): w.cam_focus = b.root.position)
+	else:
+		var full := float(Works.WORKS[key].cost) * (1.0 if not r.get("ruined", false) else float(Works.SHARES[0]) + (1.0 - float(Works.SHARES[0])) * Works.AGAIN)
+		var first := float(w.building_defs[key].cost.money)
+		var row: HBoxContainer = hud._row(card, 8)
+		_line(row, "%s promised, %s of it now" % [_money(full), _money(first)], UI.TEXT if why == "" else UI.MUTED)
+		if why == "": hud._button(row, "Choose the site", func():
+			hud._show_side("")
+			w.begin_placement(key), float(w.economy.res.money) >= first, "good")
+		else: _line(row, why, UI.MUTED).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var others := PackedStringArray()
+	for id in range(1, w.diplomacy.n):
+		if w.diplomacy.defeated(id): continue
+		var theirs = works.site(id, key)
+		if theirs != null: others.append("%s%s" % [w.diplomacy.name_of(id), "" if theirs.built else " (building)"])
+	if not others.is_empty(): _line(card, "Also: " + ", ".join(others), UI.MUTED)
+
+func _fair_card() -> void:
+	var works: RefCounted = w.works
+	var f: Dictionary = works.fair(0)
+	var card: VBoxContainer = hud._card(UI.ministry("works") if float(f.left) > 0.0 else Color(0, 0, 0, 0))
+	var head: HBoxContainer = hud._row(card, 6)
+	_title(head, "Host the %s" % works.fair_name(0), UI.CREAM)
+	if int(f.held) > 0: hud._pill(head, "HELD %d" % int(f.held), UI.GOOD)
+	_line(card, "Two minutes to prepare. If there is peace when it opens, relations with every nation improve by 12 and stay warmer, you gain influence, and your people are proud. War calls it off, and the money is gone. Each one costs half as much again as the last.", UI.TEXT)
+	if float(f.left) > 0.0:
+		hud._meter(card, Works.FAIR_TIME - float(f.left), Works.FAIR_TIME, UI.ministry("works"), "Opens in %d seconds" % int(f.left))
+		return
+	var why: String = works.fair_blocked(0)
+	var row: HBoxContainer = hud._row(card, 8)
+	_line(row, _money(works.fair_price(0)), UI.TEXT)
+	hud._button(row, "Host it" if why == "" else why, works.host.bind(0), why == "" and float(w.economy.res.money) >= works.fair_price(0), "good" if why == "" else "")
+
+# ---------------------------------------------------------------- rebuilding
+
+func _rebuilding() -> void:
+	_line(hud._side_rows, "One payment for a town: contractors mend it, clear the ruins, put back every lost building on its own lot and repair the roads. It costs a quarter more than doing it by hand, and the people see it: their mood rises, and in an occupied town resistance falls.", UI.MUTED)
+	var any := false
+	for j in w.recovery.jobs:
+		if int(j.payer) != 0 and int(j.owner) != 0: continue
+		any = true
+		var town = w.recovery._hall(j)
+		if town == null: continue
+		var card: VBoxContainer = hud._card(UI.ministry("works"))
+		var row: HBoxContainer = hud._row(card, 8)
+		_title(row, w.towns.name_of(town), UI.CREAM)
+		hud._pill(row, "BEING REBUILT", UI.ministry("works"))
+		hud._button(row, "Show", func(): w.cam_focus = town.root.position)
+		hud._meter(card, float(j.put), maxf(float(j.all), 1.0), UI.ministry("works"), "%d of %d lost buildings put back%s" % [int(j.put), int(j.all), "" if int(j.payer) == 0 else "  ·  paid by " + w.diplomacy.name_of(int(j.payer))])
+	for s in w.recovery.needs(0):
+		any = true
+		_town_card(s, 0)
+	var friends := []
+	for id in range(1, w.diplomacy.n):
+		if w.diplomacy.defeated(id) or w.diplomacy.at_war(0, id): continue
+		for s in w.recovery.needs(id): if not s.lots.is_empty(): friends.append([id, s])
+	if not any: _line(hud._side_rows, "Your towns stand as they were built. There is nothing to rebuild.", UI.TEXT, 14)
+	if friends.is_empty(): return
+	hud._heading("In other countries")
+	for f in friends.slice(0, 6): _town_card(f[1], f[0])
+
+func _town_card(s: Dictionary, owner: int) -> void:
+	var town: Dictionary = s.town
+	var card: VBoxContainer = hud._card(hud._nation_colour(owner) if owner > 0 else (UI.BAD if not s.lots.is_empty() else UI.ministry("works")))
+	var head: HBoxContainer = hud._row(card, 8)
+	_title(head, w.towns.name_of(town) + ("" if owner == 0 else ", " + w.diplomacy.name_of(owner)), UI.CREAM)
+	if w.towns.occupied(town): hud._pill(head, "OCCUPIED", UI.BAD)
+	var parts := PackedStringArray()
+	if not s.lots.is_empty():
+		var kinds := {}
+		for e in s.lots: kinds[e.key] = int(kinds.get(e.key, 0)) + 1
+		var names := PackedStringArray()
+		for k in kinds: names.append(str(w.building_defs[k].name) + ("" if kinds[k] == 1 else " x%d" % kinds[k]))
+		parts.append("Lost: " + ", ".join(names.slice(0, 6)) + (" and more" if names.size() > 6 else ""))
+	if not s.damaged.is_empty(): parts.append("%d damaged" % s.damaged.size())
+	if not s.roads.is_empty(): parts.append("%d broken road%s" % [s.roads.size(), "" if s.roads.size() == 1 else "s"])
+	_line(card, ".  ".join(parts) + ".", UI.TEXT)
+	var why: String = w.recovery.blocked(town)
+	var row: HBoxContainer = hud._row(card, 8)
+	_line(row, _money(s.cost) + ("" if why == "" else "  ·  " + why), UI.TEXT if why == "" else UI.MUTED)
+	hud._button(row, "Show", func(): w.cam_focus = town.root.position)
+	hud._button(row, "Rebuild" if owner == 0 else "Pay for it", w.recovery.start.bind(town, 0), why == "" and float(w.economy.res.money) >= float(s.cost), "good")
+
+# ---------------------------------------------------------------- aid
+
+func _aid() -> void:
+	_line(hud._side_rows, "Money makes friends, and friends win wars and coalitions. Standing aid goes on until you stop it. Weapons go straight into their army, and their enemies will hold it against you.", UI.MUTED)
+	var ids: Array = range(1, w.diplomacy.n).filter(func(i): return not w.diplomacy.defeated(i))
+	ids.sort_custom(func(a, b): return w.diplomacy.rel(0, a) > w.diplomacy.rel(0, b))
+	for id in ids: _aid_card(id)
+
+func _aid_card(id: int) -> void:
+	var aid: RefCounted = w.aid
+	var d: Node = w.diplomacy
+	var card: VBoxContainer = hud._card(hud._nation_colour(id))
+	var head: HBoxContainer = hud._row(card, 6)
+	_title(head, d.name_of(id), hud._nation_colour(id).lightened(0.4))
+	if d.at_war(0, id):
+		hud._pill(head, "AT WAR", UI.BAD)
+		_line(card, "You are at war with them.", UI.MUTED)
+		return
+	if d.allied(0, id): hud._pill(head, "ALLY", UI.GOOD)
+	if not d.enemies_of(id).is_empty(): hud._pill(head, "FIGHTS A WAR", UI.BAD)
+	_line(card, "Relations %+d. Armies: %d units. %s" % [int(d.rel(0, id)), d.army_strength(id), "Their economy has grown %d%% by aid and by years of peace." % roundi(w.disputes.income_bonus(id) * 100.0) if w.disputes.income_bonus(id) >= 0.01 else ""], UI.TEXT)
+	var row: HBoxContainer = hud._row(card, 6)
+	_offer(row, "Aid package  " + _money(aid.PACKAGE), aid.package.bind(0, id), aid.blocked(0, id, "package"), aid.PACKAGE, "Relations +14 now and +4 for good. Their income grows by 3%, for good.")
+	_offer(row, "Weapons  " + _money(aid.ARMS), aid.arms.bind(0, id), aid.blocked(0, id, "arms"), aid.ARMS, "Three units of the heaviest kind their crews know join their army. Relations +10. Whoever they are fighting will hold it against you.")
+	var now: int = aid.rate(0, id)
+	var steady: HBoxContainer = hud._row(card, 8)
+	_line(steady, "Standing aid every ten seconds" + ("" if now == 0 else ": %s given" % _money(aid.streams[aid.key(0, id)].given)), UI.TEXT)
+	hud._segments(steady, aid.RATES.map(func(v): return ["None" if v == 0 else "$%d" % v, v]), now, func(v): hud._say(aid.standing(0, id, v)))
+	for s in w.recovery.needs(id):
+		if s.lots.is_empty(): continue
+		var town: HBoxContainer = hud._row(card, 8)
+		_line(town, "%s has lost %d building%s." % [w.towns.name_of(s.town), s.lots.size(), "" if s.lots.size() == 1 else "s"], UI.TEXT)
+		_offer(town, "Rebuild it  " + _money(s.cost), w.recovery.start.bind(s.town, 0), w.recovery.blocked(s.town), s.cost, "Relations +14 now and +6 for good.")
+		break
+
+func _offer(row: Control, text: String, action: Callable, why: String, cost: float, words: String) -> void:
+	var b: Button = hud._button(row, text, action, why == "" and float(w.economy.res.money) >= cost, "good")
+	b.tooltip_text = words + ("" if why == "" else "  (%s)" % why)
+
+# ---------------------------------------------------------------- the briefing (ministry_brief.gd)
+
+static func brief(world: Node, box: VBoxContainer, accent: Color, figure: Callable) -> void:
+	if world.works == null: return
+	var spent: float = world.works.invested(0)
+	figure.call(box, "%d / %d" % [world.works.standing(0).size(), Works.WORKS.size()], "great works stand", accent)
+	figure.call(box, _money(spent), "put into them", accent)
+	var ruins: int = 0
+	for s in world.recovery.needs(0): ruins += s.lots.size()
+	figure.call(box, str(ruins), "lost buildings to put back", accent, UI_BAD if ruins > 0 else Color(0, 0, 0, 0))
+	figure.call(box, _money(float(world.aid.given.get(0, 0.0))), "of aid given", accent)
+	var most := ["", 0]
+	for id in range(1, world.diplomacy.n):
+		var count: int = world.works.standing(id).size()
+		if count > int(most[1]): most = [world.diplomacy.name_of(id).split(" · ")[0], count]
+	if int(most[1]) > 0: figure.call(box, most[0], "leads the rivals (%d work%s)" % [most[1], "" if int(most[1]) == 1 else "s"], accent)
+
+const UI_BAD := preload("res://scripts/ui_theme.gd").BAD

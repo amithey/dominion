@@ -175,10 +175,13 @@ var politics: RefCounted = null   # home_politics.gd: blocs, ministers, laws, bu
 var standoffs: RefCounted = null  # standoffs.gd: crises, peace terms, influence, credibility
 var rings: RefCounted = null      # spy_rings.gd: sources, staged operations, evidence, double agents
 ## The systems of the theatre and world levels, in the order they are made, saved and restored.
-const LEVEL_SYSTEMS := {"quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups", "operations": "military_operations"}
+const LEVEL_SYSTEMS := {"quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups", "operations": "military_operations", "works": "great_works", "recovery": "recovery", "aid": "foreign_aid"}
 var reach: RefCounted = null     # projection.gd: divisions by sea and air, bases abroad, blockades
 var disputes: RefCounted = null  # disputes.gd: why nations fall out, and what comes before a war
 var operations: RefCounted = null   # military_operations.gd: force with one aim, short of war
+var works: RefCounted = null     # great_works.gd: high-speed rail, fusion, a spaceport and the rest; the Expo and the Games
+var recovery: RefCounted = null  # recovery.gd: what was destroyed, and towns rebuilt after a war
+var aid: RefCounted = null       # foreign_aid.gd: money, weapons and rebuilding for other nations
 var cells: RefCounted = null     # armed_groups.gd: armed groups, more violent than any state
 var joint: RefCounted = null     # joint_command.gd: an ally's troops under your orders
 var line_draw := {}   # a line being drawn with the right button: {men, from, to, screen, on}
@@ -339,6 +342,7 @@ const FactionArsenal := preload("res://scripts/faction_arsenal.gd")
 const FactionPowers := preload("res://scripts/faction_powers.gd")
 const SiteClearing := preload("res://scripts/site_clearing.gd")
 const Construction := preload("res://scripts/construction.gd")
+const GreatWorks := preload("res://scripts/great_works.gd")
 const Picking := preload("res://scripts/picking.gd")
 const Topography := preload("res://scripts/topography.gd")
 const UrbanGarrison := preload("res://scripts/urban_garrison.gd")
@@ -3434,12 +3438,13 @@ func nav_test() -> void:
 func update_construction(delta: float) -> void:
 	site_timer -= delta
 	for b in buildings:
-		if b.built or b.dead:
+		if b.built or b.dead or GreatWorks.is_work(b.key):   # (a great work has its own contractors: great_works.gd)
 			continue
 		var reach: float = site_reach(b)
 		var at: Vector3 = b.root.position
 		var count := 0
 		if b.def.get("water", false) and not b.get("ai_build", false): count = 1 # marine construction contractors
+		if b.get("contract", false): count = 2   # a town being rebuilt (recovery.gd)
 		for u in units:
 			if u.dead or not is_same(u.build_site, b):
 				continue
@@ -5720,10 +5725,11 @@ func build_site(key: String, at: Vector3, turn := 0) -> bool:
 		hud.notice("Not enough %s" % economy.missing(def.cost))
 		return false
 	var site := place_building(key, at, 0, false, turn)
+	if GreatWorks.is_work(key): works.begun(site, float(def.cost.money))
 	audio.scene_mix.cue("start","Selection")
 	close_navigation(site.root.position, DISTRICT_NAV_SIZE if is_district(key) else site.footprint)
 	refresh_streets()
-	call_worker(site)
+	if not GreatWorks.is_work(key): call_worker(site)
 	return true
 
 func select_building(b) -> void:
@@ -6984,6 +6990,10 @@ func destroy_building(b: Dictionary) -> void:
 		towns.destroyed(b)
 	if operations != null:
 		operations.destroyed(b)   # was it part of the aim?
+	if works != null:
+		works.destroyed(b)
+	if recovery != null:
+		recovery.destroyed(b)   # remembered, to be put back
 	b.queue.clear()
 	b.queue_costs = []
 	var at: Vector3 = b.root.position
@@ -7806,6 +7816,8 @@ func _input(event: InputEvent) -> void:
 		hud.toggle_panel("intel")
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_T:
 		hud.toggle_panel("territory")
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_N:
+		hud.toggle_panel("works")   # great works, rebuilding, aid (with troops chosen up close, N is theirs: zoom_battle.gd)
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_K:
 		hud.toggle_panel("defence")   # generals, veterans, the nuclear alert
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_U:

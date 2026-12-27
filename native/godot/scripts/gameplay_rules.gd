@@ -29,6 +29,7 @@ static func apply(w: Node) -> void:
 	forward.trains = []
 	forward.desc = "A field strip with three stands near the front, for helicopters and for aircraft built for rough or short strips (A-10, Su-25, Gripen, Harrier, F-35B and the like). They refuel and rearm here instead of flying home, so they reach deeper and return sooner. It may be built outside your border where your ground forces stand, on unclaimed land or in the land of a nation you are at war with. A Field Supply Truck beside it speeds the work."
 	w.building_defs["forwardBase"] = forward
+	preload("res://scripts/great_works.gd").define(w.building_defs)
 	w.building_defs.offshoreRig["water"] = true
 	w.building_defs.offshoreRig.depositTypes = ["seaOil", "seaGas"]
 	w.building_defs.offshoreRig.desc = "Offshore oil or natural gas. Marine contractors build the platform; no land worker required."

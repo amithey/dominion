@@ -78,6 +78,11 @@ func _civil_accounts() -> Array:
 		accounts.append({"money": treasury, "towns": 0, "services": {}, "embassy": false, "partners": 0, "peace": true})
 	for nation in w.ai.nations:
 		accounts[int(nation.id)].money = nation.money
+	# What was put into great works that stand is wealth too, up to half of what is asked.
+	if w.get("works") != null:
+		for owner in range(d.n):
+			accounts[owner].works = minf(w.works.invested(owner), reserve() * w.works.RESERVE_SHARE)
+			accounts[owner].money = float(accounts[owner].money) + float(accounts[owner].works)
 	for b in w.buildings:
 		if b.dead or not b.built or not b.get("supplied", true) or w.disabled(b): continue
 		var account: Dictionary = accounts[b.owner]
@@ -192,7 +197,7 @@ func standings() -> Array:
 	for service in SERVICES:
 		if not a.services.has(service): missing.append(SERVICES[service])
 	var services := "All four services supplied" if missing.is_empty() else "Still needed: " + ", ".join(missing)
-	out.append({"path": "Economic prosperity", "you": "%d/%d supplied towns (capital counts), $%d/$%d in reserve. %s. Maintain all for 5 minutes%s." % [a.towns, TOWNS, int(a.money), reserve(), services, _left(0, economic_since, PROSPERITY_HOLD)], "rival": _civil_rival(economic_since, PROSPERITY_HOLD)})
+	out.append({"path": "Economic prosperity", "you": "%d/%d supplied towns (capital counts), $%d/$%d in reserve%s. %s. Maintain all for 5 minutes%s." % [a.towns, TOWNS, int(a.money), reserve(), " ($%d of it in great works)" % int(a.works) if float(a.get("works", 0.0)) > 0.0 else "", services, _left(0, economic_since, PROSPERITY_HOLD)], "rival": _civil_rival(economic_since, PROSPERITY_HOLD)})
 	out.append({"path": "Diplomatic coalition", "you": "%s; %s; %d/%d partners. Each needs +55 relations, a trade pact and either non-aggression or alliance; a rival needs one partner more. Maintain all for 3 minutes%s." % ["Embassy supplied" if a.embassy else "Supply an embassy", "At peace" if a.peace else "Make peace with every rival", a.partners, _partners_needed(), _left(0, diplomatic_since, CIVIL_HOLD)], "rival": _civil_rival(diplomatic_since)})
 	if w.get("directorate") != null and w.directorate != null:
 		out.append(w.directorate.standing())   # the AGI project (ai_directorate.gd)

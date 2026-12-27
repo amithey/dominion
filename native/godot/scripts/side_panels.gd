@@ -199,6 +199,8 @@ func _nation_card(id: int) -> void:
 	var contact: Button = hud._button(actions, "Contact", hud.open_diplomatic_contact.bind(id), true, "good")
 	contact.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	contact.tooltip_text = "Open a channel to this government: proposals, firm language, trade."
+	if not d.at_war(0, id) and hud.world.aid != null and hud.world.aid.enabled():
+		hud._button(actions, "Aid", func(): hud.open_works("aid"), true).tooltip_text = "Money, weapons or rebuilding for this nation: National Works (N)."
 	if not d.at_war(0, id):
 		hud._button(actions, "Declare war", hud._declare.bind(id), true, "bad")
 	var P := preload("res://scripts/faction_powers.gd")

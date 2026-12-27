@@ -250,7 +250,7 @@ static func round_millions(id: String, kind: String, cls := "") -> float:
 
 ## What it costs `owner` to fire one interceptor of `kind` at a missile of class `cls`.
 static func intercept(w: Node, owner: int, kind: String, cls := "") -> float:
-	return round_money(round_millions(id_of(w, owner), kind, cls))
+	return round_money(round_millions(id_of(w, owner), kind, cls)) * (1.0 - (w.works.bonus(owner, "rounds") if w.get("works") != null else 0.0))   # (a national shield buys by the thousand)
 
 ## At one rocket of a barrage.
 static func rocket_round() -> float:

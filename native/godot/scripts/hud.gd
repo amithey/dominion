@@ -353,6 +353,7 @@ func _build_top_bar() -> void:
 			["defence", "Defence", "K", "Defence (K): generals, veterans and the nuclear alert", func(): toggle_panel("defence")],
 			["un", "UN", "U", "United Nations (U): the Security Council and the General Assembly", func(): toggle_panel("un")],
 			["land", "Territory", "T", "Territory (T)", func(): toggle_panel("territory")],
+			["capital", "Works", "N", "National Works (N): great works, rebuilding towns, aid abroad", func(): toggle_panel("works")],
 			["log", "Log", "L", "Situation report (L): what is happening to you, grouped, and every message of the match", func(): toggle_log()],
 			["menu", "Menu", "", "Menu (Esc)", func(): world.menu.open_pause() if world.menu and world.menu._root != null else null]]:
 		if b[0] == "log":
@@ -1236,7 +1237,7 @@ func _process(delta: float) -> void:
 	_refresh = 0.0
 	_command_row.get_node("BuildDock").set_pressed_no_signal(prod_open and _prod.visible)
 	for screen in _screen_buttons:
-		var active: bool = (_rs != null and _rs.visible) if screen == "research" else ((_cabinet != null and _cabinet.visible) if screen == "cabinet" else side_mode == ("territory" if screen == "land" else screen))
+		var active: bool = (_rs != null and _rs.visible) if screen == "research" else ((_cabinet != null and _cabinet.visible) if screen == "cabinet" else side_mode == {"land": "territory", "capital": "works"}.get(screen, screen))
 		_screen_buttons[screen].set_pressed_no_signal(active)
 	# Fit notices into the free lane between both docks, including when the
 	# construction list and a diplomatic window are open at the same time.
@@ -1702,7 +1703,7 @@ func _update_selection() -> void:
 		_sel.visible = true
 		_show_pic(b.key)
 		_medal_owner(b.owner)
-		_sel_title.text = UI.caps(b.def.name)
+		_sel_title.text = UI.caps(b.def.name if not world.GreatWorks.is_work(b.key) else world.works.name_for(b.owner, b.key))
 		_sel_sub.text = "Under construction · " + world.Construction.stage_name(float(b.progress)) if not b.built else String(b.def.get("cat", "")).capitalize()
 		if b.built and world.territory.RINGS_MAX.has(b.key):
 			_sel_sub.text = {"hq": "Capital", "cityCenter": "City", "villageCenter": "Village"}[b.key]
@@ -1715,7 +1716,11 @@ func _update_selection() -> void:
 			_sel_hp.value = b.hp
 		var lines := []
 		if not b.built:
-			lines.append("%d%% built%s" % [int(b.progress * 100), "" if b.builders > 0 else " — waiting for a worker"])
+			if world.GreatWorks.is_work(b.key):
+				var r: Dictionary = world.works.book(b.owner, b.key)
+				lines.append("%d%% built. %s. %s" % [int(b.progress * 100), world.works.STAGES[mini(int(r.get("stage", 0)), 3)], "Stopped." if r.get("hold", false) else ("Waiting for the money of this stage." if r.get("waiting", false) else "Contractors are at work.")])
+			else:
+				lines.append("%d%% built%s" % [int(b.progress * 100), "" if b.builders > 0 else " — waiting for a worker"])
 		else:
 			lines.append("Health %d/%d. %s" % [int(b.hp), int(b.max_hp), b.def.desc])
 			if not b.get("supplied", true):
@@ -2463,7 +2468,7 @@ func _fill_queue(queue: Array, progress := 0.0) -> void:
 # icon and a close button, then cards. It is only as tall as its content.
 
 const SCREENS := {"diplomacy": ["diplomacy", "Diplomacy"], "market": ["market", "World market"],
-	"intel": ["intel", "Intelligence"], "territory": ["land", "Territory"], "defence": ["defence", "Defence"], "ordnance": ["missile", "Strategic Arsenal"], "un": ["un", "United Nations"]}
+	"intel": ["intel", "Intelligence"], "territory": ["land", "Territory"], "works": ["capital", "National Works"], "defence": ["defence", "Defence"], "ordnance": ["missile", "Strategic Arsenal"], "un": ["un", "United Nations"]}
 
 var _win: PanelContainer
 var _win_icon: TextureRect
@@ -2490,6 +2495,7 @@ var trade_qty := 25
 var route_nation := -1
 var route_res := "oil"
 var route_dir := "export"
+var _works_panel: RefCounted  # works_panel.gd: the National Works window
 var _panels: RefCounted       # side_panels.gd: the Diplomacy and Intelligence windows
 var spy_target := 1
 var spy_op := "buildNetwork"
@@ -2585,6 +2591,12 @@ func toggle_panel(mode: String, force_open := false) -> void:
 		return
 	_show_side("" if side_mode == mode and not force_open else mode)
 
+## The National Works window at one of its tabs: works, rebuild or aid (works_panel.gd).
+func open_works(which: String) -> void:
+	toggle_panel("works", true)
+	_works_panel.tab = which
+	refresh_side()
+
 func _mark_side_dirty() -> void:
 	if side_mode != "":
 		_side_dirty = true
@@ -2660,6 +2672,9 @@ func refresh_side() -> void:
 			_panels.intel()  # side_panels.gd: target tabs, grouped operations, agents, dossiers
 		"territory":
 			_panels.territory()  # side_panels.gd: your land and the nations' shares
+		"works":
+			if _works_panel == null: _works_panel = preload("res://scripts/works_panel.gd").new(self, _panels)
+			_works_panel.draw()
 		"defence":
 			_panels.defence()  # side_panels.gd: generals, veterans, the nuclear alert
 		"ordnance":

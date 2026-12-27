@@ -144,6 +144,7 @@ $tests = @(
     @('the wheel from the battlefield to the whole world: zoom, counters and orders, nations and their cards, fog, the way back', @('--script', 'res://tools/world-view-check.gd'), 'WORLD_VIEW PASS', 300),
     @('squad drills: cover, flanking, suppression, ambush, broken parts, full retreat', @('--script', 'res://tools/combat-drills-check.gd'), 'COMBAT_DRILLS PASS', 300),
     @('the theatre and the world: towns taken, provinces, occupation, mayors, divisions, home politics, crises, peace terms, staged espionage, saves', @('--script', 'res://tools/theatre-check.gd'), 'THEATRE PASS', 400),
+    @('the late game: great works in stages, overruns, the Games, towns rebuilt, aid abroad, the rivals doing the same, saves', @('--script', 'res://tools/late-game-check.gd'), 'LATE-GAME PASS', 300),
     @('operations and wars: one aim, limits, four answers, no town taken, rivals by their policy, the choice put to you, saves', @('--script', 'res://tools/operations-check.gd'), 'PASS operations-check', 300),
     @('a world like the real one: no war without a cause, quarrels that grow and are settled, truces, policies abroad and at home, forbidden weapons, armed groups, saves', @('--script', 'res://tools/world-order-check.gd'), 'PASS world-order-check', 300),
     @('rivals use what you can: army, towns chosen and held, raids, landings, terms, sanctions, promises, ultimatums, blockades, saves', @('--script', 'res://tools/rivals-check.gd'), 'RIVALS PASS', 300),

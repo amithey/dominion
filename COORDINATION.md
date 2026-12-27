@@ -1,5 +1,10 @@
 # Working in parallel: Claude and Codex
 
+2026-12-27 Claude (the late game): great_works.gd (w.works), recovery.gd (w.recovery) and foreign_aid.gd (w.aid) are new systems of
+world.LEVEL_SYSTEMS; window works_panel.gd, key N. Read native/LATE-GAME-2026-12-27.md. Building keys "work..." are great works: they have
+their own contractors and are paid by stages, so world.update_construction skips them. A site with b.contract needs no worker (a town being
+rebuilt). additional_powers.bonus now includes what works add. Check: tools/late-game-check.gd; pictures: tools/late-game-views.gd.
+
 2026-12-26 Claude (aircraft as in life): every aircraft has a real type (airframes.gd) that sets its range, speed, turn and load, through
 real_scale.gd. Read native/AIRCRAFT-2026-12-26.md. New: tanker unit, forwardBase building, helicopters set down in the field, ships as
 bases (decks.gd), wheels that fold (node "Gear"), ships on the drawn waves (sea_swell.gd: the same waves as shaders/water.gdshader).

@@ -44,6 +44,7 @@ const DEEDS := {               # [weight, seconds it is remembered, words, what 
 	"test": [14.0, 540.0, "nuclear tests", "demilitarise"],
 	"shelter": [20.0, 660.0, "the shelter it gives to armed groups", "reparations"],
 	"wmd": [45.0, 1440.0, "the use of forbidden weapons", "demilitarise"],
+	"arming": [22.0, 720.0, "weapons for its enemies", "reparations"],
 	"insult": [12.0, 480.0, "a demand refused", "reparations"],
 }
 ## What sours a quarrel, but is not worth a war by itself: there has to be something it is about.

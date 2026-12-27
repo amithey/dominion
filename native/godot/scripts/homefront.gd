@@ -14,8 +14,9 @@ extends Node3D
 ##       hospital overload erodes public health and war support.
 
 const BASE_MUNICIPAL_MW := 160.0
-const PLANT_MW := {"powerPlant": 140.0, "nuclearReactor": 280.0, "solarFarm": 65.0}
+const PLANT_MW := {"workFusion": 600.0, "powerPlant": 140.0, "nuclearReactor": 280.0, "solarFarm": 65.0}
 const DEMAND_MW := {
+	"workRail": 40.0, "workWater": 40.0, "workCapital": 45.0, "workSpaceport": 30.0, "workShield": 40.0,   # (great_works.gd)
 	"aiDataCenter": 48.0, "chipFab": 36.0, "fusionCell": 32.0, "strategicComplex": 30.0,
 	"specialLab": 26.0, "tankFactory": 24.0, "shipyard": 24.0, "oilRefinery": 22.0,
 	"samSite": 18.0, "commandCenter": 18.0, "airfield": 16.0, "intelAgency": 16.0,
@@ -175,7 +176,7 @@ func _update_power_and_casualties(dt: float) -> void:
 			continue
 		var o := int(b.owner)
 		var key := str(b.key)
-		if key in ["powerPlant", "nuclearReactor", "solarFarm", "farm", "park", "mountainMine", "extractor", "offshoreRig"]:
+		if key in ["powerPlant", "workFusion", "nuclearReactor", "solarFarm", "farm", "park", "mountainMine", "extractor", "offshoreRig"]:
 			_set_blackout(b, false)
 			continue
 		var pos: Vector3 = b.root.position

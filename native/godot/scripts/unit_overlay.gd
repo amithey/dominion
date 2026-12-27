@@ -144,7 +144,10 @@ func construction_markers() -> Array:
 		var screen: Vector2 = world.camera.unproject_position(at)
 		if not get_viewport_rect().has_point(screen): continue
 		var status := "BUILDING"
-		if int(b.get("builders", 0)) == 0 and not b.def.get("water", false):
+		if world.GreatWorks.is_work(b.key):
+			var r: Dictionary = world.works.book(0, b.key)
+			status = "STOPPED" if r.get("hold", false) else ("WAITING FOR MONEY" if r.get("waiting", false) else "CONTRACTORS")
+		elif int(b.get("builders", 0)) == 0 and not b.def.get("water", false):
 			var assigned: bool = world.units.any(func(u): return not u.dead and is_same(u.get("build_site"), b))
 			status = "WORKER EN ROUTE" if assigned else "NEEDS WORKER"
 		out.append({"at":screen, "status":status, "progress":clampf(float(b.progress), 0.0, 1.0)})
@@ -155,7 +158,7 @@ func _construction(font: Font) -> void:
 		var text := "%s · %d%%" % [mark.status, mini(99, floori(mark.progress * 100.0))]
 		var width := text_width(font, text, 13) + 16.0
 		var box := Rect2(mark.at - Vector2(width * 0.5, 20), Vector2(width, 24))
-		var accent := Color("e89a78") if mark.status == "NEEDS WORKER" else Color("e8c66a")
+		var accent := Color("e89a78") if mark.status in ["NEEDS WORKER", "WAITING FOR MONEY", "STOPPED"] else Color("e8c66a")
 		draw_rect(box.grow(1), Color("151818"))
 		draw_rect(box, Color("242928"))
 		draw_string(font, box.position + Vector2(8, 15), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, accent)

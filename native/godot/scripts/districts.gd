@@ -19,15 +19,16 @@ const STYLE := {
 	"farm": 3,
 	"barracks": 4, "bunker": 4, "commandCenter": 4, "ammoDepot": 4, "helipad": 4, "forwardBase": 4, "airfield": 4, "missileSilo": 4,
 	"shipyard": 2, "port": 2, "park": 1, "stadium": 0, "samSite": 4, "museum": 0, "waterTreatment": 2,
+	"workRail": 2, "workWater": 2, "workCapital": 0, "workFusion": 2, "workSpaceport": 4, "workShield": 4,
 }
 const HOUSES := ["res://assets/House_A.glb", "res://assets/House_B.glb", "res://assets/House_C.glb", "res://assets/House_D.glb"]
 
 const BModels := preload("res://scripts/building_models.gd")   # the Blender-made buildings (assets/art/blender)
 const VERTICAL_SAM := ["uk", "germany", "france", "italy", "israel", "australia", "ukraine", "netherlands"]   # the nations that field a vertical-launch SAM system
 ## Buildings modelled in Blender, one glb each (assets/art/blender/KEY.glb), standing on their own hex slab.
-const BLENDER_MADE := ["bunker", "aiDataCenter", "missileSilo", "fusionCell", "ammoDepot", "helipad", "forwardBase", "port", "shipyard", "strategicComplex", "samSite", "specialLab", "cityHall", "bank", "hospital", "school", "policeStation", "library", "market", "barracks", "tvStation", "techPark", "intelAgency", "tankFactory", "powerPlant", "warehouse", "commandCenter", "foodDepot", "waterTreatment", "courthouse", "cottage", "residential", "workerHouse", "luxuryVillas", "housing", "apartments", "villageCenter", "farm", "oilRefinery", "chipFab", "nuclearReactor", "solarFarm", "stadium", "park", "fishingWharf", "airfield", "fireStation", "railwayStation", "lighthouse", "worship", "prison", "embassy", "stockExchange", "hq", "cityCenter", "university", "museum", "mountainMine"]
+const BLENDER_MADE := ["workRail", "workWater", "workCapital", "workFusion", "workSpaceport", "workShield", "bunker", "aiDataCenter", "missileSilo", "fusionCell", "ammoDepot", "helipad", "forwardBase", "port", "shipyard", "strategicComplex", "samSite", "specialLab", "cityHall", "bank", "hospital", "school", "policeStation", "library", "market", "barracks", "tvStation", "techPark", "intelAgency", "tankFactory", "powerPlant", "warehouse", "commandCenter", "foodDepot", "waterTreatment", "courthouse", "cottage", "residential", "workerHouse", "luxuryVillas", "housing", "apartments", "villageCenter", "farm", "oilRefinery", "chipFab", "nuclearReactor", "solarFarm", "stadium", "park", "fishingWharf", "airfield", "fireStation", "railwayStation", "lighthouse", "worship", "prison", "embassy", "stockExchange", "hq", "cityCenter", "university", "museum", "mountainMine"]
 ## Keys whose building is a complete composition (no yard props or landmarks added).
-const COMPLETE := ["extractor", "mountainMine", "oilRefinery", "chipFab", "aiDataCenter", "fusionCell", "strategicComplex", "specialLab", "nuclearReactor", "solarFarm", "shipyard",
+const COMPLETE := ["workRail", "workWater", "workCapital", "workFusion", "workSpaceport", "workShield", "extractor", "mountainMine", "oilRefinery", "chipFab", "aiDataCenter", "fusionCell", "strategicComplex", "specialLab", "nuclearReactor", "solarFarm", "shipyard",
 	"port", "fishingWharf", "ammoDepot", "missileSilo", "bunker", "samSite", "park", "stadium", "foodDepot", "powerPlant", "tvStation", "techPark", "intelAgency", "market", "library", "university", "museum", "cityHall", "hq", "cityCenter", "bank", "hospital", "school", "policeStation", "tankFactory", "warehouse", "commandCenter", "waterTreatment", "courthouse", "cottage", "residential", "workerHouse", "luxuryVillas", "housing", "apartments", "villageCenter", "fireStation", "railwayStation", "lighthouse", "worship", "prison", "embassy", "stockExchange"]
 var site := Vector3.ZERO   # the centre of the hex being built on
 var harbour_turn := 0.0   # a harbour faces the water (set in build)
