@@ -70,9 +70,20 @@ func run() -> void:
 		w.engagement.authorize(1, func(): pass, {"at": field.root.position, "building": field, "target": str(field.def.name)})
 		for i in range(30): await process_frame
 		await shot("5-beyond")
-		press("Strike there too")
-		for i in range(30): await process_frame
-		await shot("6-wider")
+		w.hud._letters.clear()
+		w.hud._letter_box.free()
+		w.hud._letter_box = null
+	ops.restore({})
+	var blow: Dictionary = ops.open(1, 0, "strike")
+	if not blow.is_empty():
+		w.hud._letters.clear()
+		if w.hud._letter_box != null:
+			w.hud._letter_box.free()
+			w.hud._letter_box = null
+		ops._ask_where(blow)
+		for i in range(20): await process_frame
+		await shot("6-where")
+	ops.restore({})
 	w.hud._letters.clear()
 	if ops.of(0, 1).is_empty(): ops.open(0, 1, "zone")
 	w.cam_dist_target = w.max_zoom() if w.has_method("max_zoom") else 9999.0

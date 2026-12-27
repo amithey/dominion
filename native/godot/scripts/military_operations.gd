@@ -4,14 +4,17 @@ extends RefCounted
 ## that change hands and a peace treaty at the end (diplomacy.gd, standoffs.gd).
 ##
 ##   Aim        one of `AIMS`, against one target. The aim met, the operation is over, and the soldiers go home.
-##   Limits     a circle and three minutes, which may be stretched twice. What is hit beyond the aim is overreach: the
-##              capital and the towns weigh most. No town changes hands in an operation. Fire is kept to the circle
-##              (`barred`): beyond it soldiers shoot only at armed men who came into their land, or who shoot at them. You
-##              may order more; the cabinet asks first, the circle grows by a second one, and that is overreach.
+##   Limits     one place and three minutes, which may be stretched twice. What is hit beyond the aim is overreach: the
+##              capital and the towns weigh most. No town changes hands in an operation. Nothing is drawn on the map:
+##              the limits are orders (`barred`). Those who opened it fire round the aim, and elsewhere only at armed men who
+##              came into their land or who shoot at them. You may order more; the cabinet asks first, and it is overreach.
+##              Those who were struck are bound to no place.
 ##   Cause      with one (disputes.gd) it is reported to the United Nations as self-defence; without one it costs the word of
 ##              the state, and the Security Council takes it up.
-##   Answer     is the other government's own: it contains it, strikes back for show, opens an operation of its own, or calls
-##              it a war. Overreach, dead soldiers and blows already swallowed push it up that ladder; two nuclear powers,
+##   Answer     is the other government's own: it contains it, strikes back for show, answers in kind, or calls it a war. In
+##              kind means at a time and place of its choosing (`REPLIES`): where it was struck, the base the blow came from,
+##              a weak spot far away, the ships at sea, or an armed group that nobody admits to.
+##              Overreach, dead soldiers and blows already swallowed push it up that ladder; two nuclear powers,
 ##              a just cause and a weak army hold it down.
 ##   Afterwards the aim is often met and the quarrel seldom settled by it.
 ##
@@ -28,8 +31,10 @@ const EMBITTERED := 12.0       # and so much more for each blow already struck i
 const CASUS := 82.0            # the pressure at which a government calls a blow a war
 const REST := 90.0             # between two operations of one state against another
 const ANSWER_EVERY := 25.0
-const REACH := 75.0            # the circle
-const WIDER := 45.0            # a second circle, round what was ordered beyond the first
+const REACH := 75.0            # how far round the aim the fighting goes of itself
+const WIDER := 45.0            # and round a place that was ordered besides
+const REPLY_AFTER := [15.0, 75.0]   # seconds before a government answers in kind
+const STEPS := 2               # answers to answers, before both have had enough of it
 const SELF_DEFENCE := 20.0     # whoever has just fired may be fired at, for so long
 const HALLS := ["hq", "cityCenter", "villageCenter"]
 const AIMS := {
@@ -44,6 +49,14 @@ const WEAPONS := ["missileSilo", "strategicComplex", "specialLab", "airfield", "
 ## What a quarrel over this calls for, the best first.
 const ANSWERS := {"shelter": ["groups", "strike"], "test": ["disarm"], "wmd": ["disarm", "strike"], "blockade": ["sea", "strike"], "shipping": ["sea", "strike"], "spy": ["raid", "strike"],
 	"border": ["zone", "strike"], "claim": ["zone", "strike"], "minority": ["zone"], "troops": ["zone", "strike"], "ore": ["zone", "raid"]}
+## Where a state answers a blow. How much each is worth to it is its foreign policy (national_doctrine.gd `replies`).
+const REPLIES := {
+	"there": "Where it struck",
+	"base": "The base it came from",
+	"soft": "A weak spot elsewhere",
+	"sea": "Its ships at sea",
+	"group": "Through an armed group",
+}
 const RANK := ["contain", "token", "kind", "war"]
 
 var w: Node
@@ -51,9 +64,9 @@ var list: Array = []           # operations under way, oldest first
 var past: Array = []           # [time, by, on, aim, how it ended]
 var rest := {}                 # "by:on" -> until
 var blows := {}                # "by:on" -> operations `on` has suffered from `by`
+var due: Array = []            # answers still to come: {at, by, on, way, place, depth}
 var next_id := 1
 var _t := 0.0
-var _rings := {}               # id -> the circle on the ground
 var _seen := {}                # id -> the target, found again after a load
 
 func _init(world: Node) -> void:
@@ -191,10 +204,10 @@ func open(by: int, on: int, aim: String, mark := {}) -> Dictionary:
 	var why := just(by, on)
 	if aim == "groups" and w.disputes != null:   # (whoever was bombed from there needs no further reason to go after those who did it)
 		why = str(w.disputes.DEEDS.shelter[2]) if w.disputes.causes(by, on).any(func(c): return c[0] == "shelter") else ""
-	var fair: bool = why != "" or w.disputes == null or not w.disputes.enabled() or not of(on, by).is_empty()   # (an answer to a blow is self-defence)
+	var fair: bool = why != "" or w.disputes == null or not w.disputes.enabled() or not of(on, by).is_empty() or mark.has("reply")   # (an answer to a blow is self-defence)
 	var at: Vector3 = mark.at
 	var o := {"id": next_id, "by": by, "on": on, "aim": aim, "target": str(mark.target), "at": [at.x, at.y, at.z], "radius": REACH, "since": w.game_time, "until": w.game_time + LENGTH, "extended": 0,
-		"wider": [], "just": fair, "why": why, "done": 0.0, "sunk": 0, "over": 0.0, "lost": {str(by): 0.0, str(on): 0.0}, "answer": "", "next": w.game_time + 6.0, "sent": false, "warned": false, "hp": 1.0}
+		"wider": [], "depth": int(mark.get("depth", 0)), "just": fair, "why": why, "done": 0.0, "sunk": 0, "over": 0.0, "lost": {str(by): 0.0, str(on): 0.0}, "answer": "", "next": w.game_time + 6.0, "sent": false, "warned": false, "hp": 1.0}
 	next_id += 1
 	if mark.get("building") != null: o.hp = clampf(float(mark.building.hp) / float(mark.building.max_hp), 0.05, 1.0)
 	if mark.get("building") != null: _seen[o.id] = mark.building
@@ -215,10 +228,10 @@ func open(by: int, on: int, aim: String, mark := {}) -> Dictionary:
 		for i in range(d.n): if not i in [by, on] and not d.defeated(i) and not d.allied(i, by): d.change(i, by, -4.0)
 		_council(o, "its strike on %s" % (d.name_of(on)))
 	var what: String = AIMS[aim].name
-	if by == 0: w.hud.notice("%s against %s: %s. Three minutes, inside the circle, no declaration of war%s." % [what, d.name_of(on), o.target, "; reported to the Security Council as self-defence" if fair and why != "" else ""], at)
+	if by == 0: w.hud.notice("%s against %s: %s. Three minutes, no declaration of war%s." % [what, d.name_of(on), o.target, "; reported to the Security Council as self-defence" if fair and why != "" else ""], at)
+	elif mark.has("reply"): w.hud.notice("%s%s answers %s, at a place of its own choosing: %s." % ["" if on == 0 else "World news: ", d.name_of(by), "you" if on == 0 else d.name_of(on), o.target], at if on == 0 else Vector3.INF)
 	elif on == 0: w.hud.notice("%s opens a military operation against you: %s, at %s. It is not a declaration of war." % [d.name_of(by), what.to_lower(), o.target], at)
 	else: w.hud.notice("World news: %s opens an operation against %s%s: %s, at %s." % [d.name_of(by), d.name_of(on), ", over " + str(o.why) if str(o.why) != "" else "", what.to_lower(), o.target])
-	if 0 in [by, on]: _ring(o)
 	if by > 0: send(o)
 	d.changed.emit()
 	return o
@@ -227,27 +240,6 @@ func _council(o: Dictionary, what: String) -> void:
 	if w.un == null or o.get("tabled", false): return
 	o.tabled = true
 	w.un.table("operation", int(o.by), -1, int(o.on), what)
-
-func _ring(o: Dictionary) -> void:
-	if DisplayServer.get_name() == "headless" or _rings.has(o.id): return
-	var ring := MeshInstance3D.new()
-	var mesh := TorusMesh.new()
-	mesh.inner_radius = float(o.radius) - 0.7
-	mesh.outer_radius = float(o.radius) + 0.7
-	mesh.rings = 96
-	mesh.ring_segments = 4
-	ring.mesh = mesh
-	var look := StandardMaterial3D.new()
-	look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	look.albedo_color = Color(0.95, 0.78, 0.35, 0.75) if int(o.by) == 0 else Color(0.92, 0.32, 0.24, 0.75)
-	look.no_depth_test = true
-	ring.material_override = look
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	w.add_child(ring)
-	ring.position = at_of(o) + Vector3.UP * 0.6
-	_rings[o.id] = ring
-	for p in o.get("wider", []): _ring_wider(o, Vector3(float(p[0]), 0.0, float(p[1])))
 
 # ---------------------------------------------------------------- where the fighting is
 
@@ -282,7 +274,9 @@ func barred(owner: int, foe: Dictionary, ordered := false) -> bool:
 	for o in ops:
 		if inside(o, at) or (str(o.aim) == "sea" and foe.get("naval", false) and foe.dmg > 0.0): return false
 	if foe.dmg <= 0.0: return true
-	if w.territory.owner_at(at) == owner: return false            # an armed man in their land
+	var land: int = w.territory.owner_at(at)
+	if land == owner: return false            # an armed man in their land
+	if land != other and ops.any(func(o): return int(o.on) == owner): return false   # whoever was struck may strike back wherever they meet, short of the other's own land
 	var aim = foe.get("enemy")
 	return not (aim is Dictionary and int(aim.get("owner", -1)) == owner and w.game_time - float(foe.get("last_fire", -INF)) < SELF_DEFENCE)
 
@@ -299,19 +293,6 @@ func widen(o: Dictionary, at: Vector3, what: String) -> void:
 	if not o.has("wider"): o.wider = []
 	o.wider.append([at.x, at.z])
 	overreach(o, 1.0, what)
-	_ring_wider(o, at)
-
-func _ring_wider(o: Dictionary, at: Vector3) -> void:
-	var ring = _rings.get(o.id)
-	if ring == null or not is_instance_valid(ring): return
-	var more: MeshInstance3D = ring.duplicate()
-	var mesh: TorusMesh = ring.mesh.duplicate()
-	mesh.inner_radius = WIDER - 0.7
-	mesh.outer_radius = WIDER + 0.7
-	more.mesh = mesh
-	for old in more.get_children(): old.free()
-	ring.add_child(more)
-	more.position = Vector3(at.x, w.height_at(at.x, at.z) + 0.6, at.z) - ring.position
 
 # ---------------------------------------------------------------- a rival's soldiers
 
@@ -392,7 +373,7 @@ func recall(o: Dictionary) -> void:
 # ---------------------------------------------------------------- time
 
 func update(delta: float) -> void:
-	if list.is_empty() or w.match_stopped(): return
+	if (list.is_empty() and due.is_empty()) or w.match_stopped(): return
 	_t += delta
 	if _t < 1.0: return
 	var dt := _t
@@ -400,6 +381,7 @@ func update(delta: float) -> void:
 	step(dt)
 
 func step(dt: float) -> void:
+	_due()
 	for o in list.duplicate():
 		if not o in list: continue
 		var by := int(o.by)
@@ -520,7 +502,10 @@ func answer(o: Dictionary) -> void:
 		if str(o.answer) == "": o.answer = "asked"
 		return
 	var how := choose(o, randf())
+	if how == "kind" and int(o.get("depth", 0)) >= STEPS: how = "token"   # (each has had its answer: enough)
 	if RANK.find(how) <= RANK.find(str(o.answer)): return   # it answers once, and again only to go further
+	if how == "kind" and of(on, by).is_empty() and plan_reply(o).is_empty(): how = "token"   # (nothing to do it with)
+	if RANK.find(how) <= RANK.find(str(o.answer)): return
 	o.answer = how
 	var d: Node = w.diplomacy
 	var name: String = d.name_of(on)
@@ -531,12 +516,8 @@ func answer(o: Dictionary) -> void:
 			d.declare_war(on, by, "%s calls your operation an act of war!" % name if by == 0 else "")
 		"kind":
 			d.change(by, on, -6.0)
-			var back := {}
-			if of(on, by).is_empty():
-				rest.erase(key(on, by))
-				back = open(on, by, "strike")
-			if back.is_empty() and by == 0: w.engagement.punish(on)
-			if not news: w.hud.notice("%s answers in kind, and does not call it a war." % name)
+			if not waiting(on, by): return
+			w.hud.notice("%s%s says it will answer%s, at a time and place of its own choosing. It does not call it a war." % ["World news: " if news else "", name, "" if by == 0 else " " + d.name_of(by)])
 		"token":
 			var b = _nearest(w.buildings.filter(func(x): return int(x.owner) == by and not x.dead and x.built and military(x)), _home(on))
 			if b != null and not rockets(on, b, minf(float(b.max_hp) * 0.25, float(b.hp) - 1.0)):
@@ -561,12 +542,123 @@ func _ask(o: Dictionary) -> void:
 			w.hud.notice("The incident is contained. Your forces defend themselves, and no more."), "They still defend themselves"],
 		["Answer in kind", "", func():
 			o.answer = "kind"
-			rest.erase(key(0, by))
-			if open(0, by, "strike").is_empty(): w.engagement.open(by), "An operation of your own, as self-defence"],
+			_ask_where(o), "At a place you choose: there, or somewhere else"],
 		["Declare war", "bad", func():
 			if d.at_war(0, by): return
 			if w.standoffs != null: w.standoffs.just[key(0, by)] = w.game_time + 30.0
 			d.declare_war(0, by, "You answered %s with a declaration of war." % name), "Total war: allies, towns, and a treaty at the end"]])
+
+# ---------------------------------------------------------------- an answer elsewhere
+
+func waiting(a: int, b: int) -> bool:
+	return due.any(func(r): return (int(r.by) == a and int(r.on) == b) or (int(r.by) == b and int(r.on) == a))
+
+## What `by` could hit to answer `on`, which struck it at `place`: {way: mark}. Only ways that lead somewhere.
+func reply_marks(by: int, on: int, place: Vector3) -> Dictionary:
+	var out := {}
+	var near: Array = w.units.filter(func(u): return int(u.owner) == on and not u.dead and u.dmg > 0.0 and not u.get("fly", false) and not u.get("naval", false) and u.node.position.distance_to(place) < REACH and w.territory.owner_at(u.node.position) != on)
+	if near.size() >= 3: out.there = {"aim": "zone", "at": w.divisions._ground(near[0].node.position), "target": "its troops on your soil" if by == 0 else "the troops that came over the border"}
+	var posts: Array = w.buildings.filter(func(b): return int(b.owner) == on and not b.dead and b.built and military(b) and not b.key in HALLS and _knows(by, b))
+	var base = _nearest(posts, place)
+	if base != null: out.base = _mark_of(base)
+	var guard := {}
+	for b in posts:
+		if is_same(b, base): continue
+		var men := 0.0
+		for u in w.units: if int(u.owner) == on and not u.dead and u.dmg > 0.0 and u.node.position.distance_to(b.root.position) < REACH: men += 1.0
+		for x in posts: if x.key == "samSite" and x.root.position.distance_to(b.root.position) < 120.0: men += 3.0
+		guard[b.root.get_instance_id()] = men - minf(b.root.position.distance_to(place), 400.0) / 100.0   # (the further off, the less it is expected)
+	var weak: Array = posts.filter(func(b): return guard.has(b.root.get_instance_id()))
+	weak.sort_custom(func(a, b): return guard[a.root.get_instance_id()] < guard[b.root.get_instance_id()])
+	if not weak.is_empty(): out.soft = _mark_of(weak[0])
+	if w.units.any(func(u): return int(u.owner) == by and not u.dead and u.get("naval", false) and u.dmg > 0.0):
+		var ships := target_for("sea", by, on)
+		if not ships.is_empty():
+			ships.aim = "sea"
+			out.sea = ships
+	if by > 0 and w.cells != null and (Doctrine.movement(w, by) or w.cells.groups.any(func(g): return int(g.host) == by)): out.group = {"aim": "", "at": place, "target": ""}
+	return out
+
+func _mark_of(b: Dictionary) -> Dictionary:
+	return {"aim": "disarm" if b.key in WEAPONS else "strike", "at": b.root.position, "building": b, "target": str(b.def.name)}
+
+## Whether a rival has the means for it.
+func _able(by: int, mark: Dictionary) -> bool:
+	return str(mark.aim) == "" or not force_for(by, mark.aim, mark.at, mark.get("building")).is_empty() or (mark.get("building") != null and in_reach(by, mark.building))
+
+## A rival decides where and when it answers the operation `o`. {} when it has nothing to answer with.
+func plan_reply(o: Dictionary) -> Dictionary:
+	var by := int(o.on)
+	var on := int(o.by)
+	if due.any(func(r): return int(r.by) == by and int(r.on) == on): return {}
+	var marks := reply_marks(by, on, at_of(o))
+	var worth: Dictionary = Doctrine.of(w, by).replies
+	var sum := 0.0
+	var ways: Array = marks.keys().filter(func(k): return float(worth.get(k, 0.0)) > 0.0 and _able(by, marks[k]))
+	for k in ways: sum += float(worth[k])
+	if ways.is_empty(): return {}
+	var roll := randf() * sum
+	var way: String = ways[-1]
+	for k in ways:
+		roll -= float(worth[k])
+		if roll <= 0.0:
+			way = k
+			break
+	var wait: float = 6.0 if way == "there" else randf_range(REPLY_AFTER[0], REPLY_AFTER[1])
+	var r := {"at": w.game_time + wait / _pace(), "by": by, "on": on, "way": way, "place": o.at.duplicate(), "depth": int(o.get("depth", 0)) + 1}
+	due.append(r)
+	return r
+
+func _due() -> void:
+	for r in due.duplicate():
+		if w.game_time < float(r.at): continue
+		due.erase(r)
+		reply(r)
+
+## The answer comes. If its first choice is gone by now, the next best is taken.
+func reply(r: Dictionary) -> Dictionary:
+	var by := int(r.by)
+	var on := int(r.on)
+	var d: Node = w.diplomacy
+	if d.at_war(by, on) or d.defeated(by) or d.defeated(on) or not of(by, on).is_empty(): return {}
+	var marks := reply_marks(by, on, Vector3(float(r.place[0]), float(r.place[1]), float(r.place[2])))
+	for way in [str(r.way), "base", "soft"]:
+		if not marks.has(way): continue
+		var mark: Dictionary = marks[way]
+		if way == "group":
+			_by_group(by, on)
+			return r
+		if by > 0 and not _able(by, mark): continue
+		rest.erase(key(by, on))
+		mark.reply = way
+		mark.depth = int(r.depth)
+		return open(by, on, mark.aim, mark)
+	return {}
+
+## Nobody admits to it; the state it was meant for draws its own conclusions (armed_groups.gd).
+func _by_group(by: int, on: int) -> void:
+	var here: Array = w.cells.groups.filter(func(g): return int(g.host) == by)
+	var g: Dictionary = here[0] if not here.is_empty() else w.cells.form(by)
+	if not g.is_empty(): w.cells.attack(g, on)
+
+## You were struck, and mean to answer: where?
+func _ask_where(o: Dictionary) -> void:
+	var by := int(o.by)
+	var marks := reply_marks(0, by, at_of(o))
+	var answers := []
+	for way in REPLIES:
+		if not marks.has(way): continue
+		answers.append([REPLIES[way], "", func(): _answer_at(by, way, o), str(marks[way].target)])
+	if answers.is_empty():
+		w.engagement.open(by)
+		return
+	answers.append(["Not now", "", func(): w.hud.notice("You keep the right to answer. Point at a target of theirs when you are ready."), "The strike stays a cause against them"])
+	w.hud.choose("WHERE DO YOU ANSWER?", "%s struck at %s. A state may answer at a time and place of its own choosing. Point at an answer to see its target." % [w.diplomacy.name_of(by), str(o.target)], answers)
+
+func _answer_at(by: int, way: String, o: Dictionary) -> void:
+	if w.diplomacy.at_war(0, by): return
+	var back := reply({"by": 0, "on": by, "way": way, "place": o.at, "depth": int(o.get("depth", 0)) + 1})
+	if back.is_empty(): w.hud.notice("That target is gone.")
 
 # ---------------------------------------------------------------- the end
 
@@ -604,7 +696,7 @@ func finish(o: Dictionary, how: String) -> void:
 			w.standoffs.influence[by] = float(w.standoffs.influence[by]) + 6.0
 		if w.support != null: w.support.change(by, 4.0)
 		_reward(o)
-		settled = w.disputes != null and of(on, by).is_empty() and randf() < settle_chance(o)
+		settled = w.disputes != null and of(on, by).is_empty() and not waiting(by, on) and randf() < settle_chance(o)
 	elif how == "failed":
 		if w.standoffs != null: w.standoffs.trust(by, -5.0, "an operation that failed" if by == 0 else "")
 		if w.support != null: w.support.change(by, -4.0)
@@ -657,9 +749,6 @@ func _close(o: Dictionary, how: String) -> void:
 	if past.size() > 40: past.pop_front()
 	recall(o)
 	_seen.erase(o.id)
-	if _rings.has(o.id):
-		if is_instance_valid(_rings[o.id]): _rings[o.id].queue_free()
-		_rings.erase(o.id)
 	if how != "war" and 0 in [int(o.by), int(o.on)] and not active(int(o.by), int(o.on)): w.engagement._stand_down(maxi(int(o.by), int(o.on)))
 
 ## It has become a war (diplomacy.declare_war).
@@ -674,6 +763,7 @@ func end_between(a: int, b: int) -> void:
 func forget(a: int, b: int) -> void:
 	blows.erase(key(a, b))
 	blows.erase(key(b, a))
+	due = due.filter(func(r): return not (int(r.by) in [a, b] and int(r.on) in [a, b]))
 
 # ---------------------------------------------------------------- governments that choose for themselves
 
@@ -700,18 +790,17 @@ func rival_open(by: int, on: int, only := "") -> Dictionary:
 	return {}
 
 func capture() -> Dictionary:
-	return {"list": list, "past": past, "rest": rest, "blows": blows, "next": next_id}.duplicate(true)
+	return {"list": list, "past": past, "rest": rest, "blows": blows, "due": due, "next": next_id}.duplicate(true)
 
 func restore(data: Dictionary) -> void:
-	for id in _rings: if is_instance_valid(_rings[id]): _rings[id].queue_free()
-	_rings.clear()
 	_seen.clear()
 	list = data.get("list", []).duplicate(true)
 	past = data.get("past", []).duplicate(true)
 	rest = data.get("rest", {}).duplicate(true)
 	blows = data.get("blows", {}).duplicate(true)
+	due = data.get("due", []).duplicate(true)
+	for r in due: for k in ["by", "on", "depth"]: r[k] = int(r[k])
 	next_id = int(data.get("next", 1))
 	for o in list:
 		for k in ["id", "by", "on", "extended", "sunk"]: o[k] = int(o[k])
 		o.sent = false   # (who was sent is not kept: they are chosen again)
-		if 0 in [o.by, o.on]: _ring(o)

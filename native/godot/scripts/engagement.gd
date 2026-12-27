@@ -93,7 +93,7 @@ func _building_at(id: int,at: Vector3,radius: float) -> Variant:
 		if b.owner==id and not b.dead and Vector2(b.root.position.x-at.x,b.root.position.z-at.z).length()<=radius+float(b.footprint)*0.5: hit = b
 	return hit
 
-## An operation is under way, and you point at something outside its circle.
+## An operation is under way, and you point at something that is no part of it.
 func _beyond(id: int, mark: Dictionary, action: Callable) -> void:
 	var ops: RefCounted = world.operations
 	var ours: Dictionary = ops.of(0,id)
@@ -102,7 +102,7 @@ func _beyond(id: int, mark: Dictionary, action: Callable) -> void:
 		return
 	var d: Node = world.diplomacy
 	var what: String = str(mark.get("target","place"))
-	world.hud.choose("BEYOND THE OPERATION","%s lies outside the circle of your operation against %s. Your soldiers hold their fire there, unless they are shot at.\n\nThe further an operation spreads, the closer it comes to war." % [what.capitalize() if what!="place" else "This place",d.name_of(id)],[
+	world.hud.choose("BEYOND THE OPERATION","%s is no part of your operation against %s. Your soldiers hold their fire there, unless they are shot at.\n\nThe further an operation spreads, the closer it comes to war." % [what.capitalize() if what!="place" else "This place",d.name_of(id)],[
 		["Strike there too","",func():
 			if d.at_war(0,id): action.call()
 			elif ops.of(0,id).is_empty(): world.hud.notice("The operation is over: the order was not given.")

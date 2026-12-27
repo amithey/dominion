@@ -493,7 +493,7 @@ func would_fight(a: int, b: int) -> bool:
 
 ## At the brink. True when the quarrel came to a head, one way or the other.
 func _decide(a: int, b: int, q: Dictionary) -> bool:
-	if w.operations != null and w.operations.active(a, b): return false   # (first see how the operation ends: military_operations.gd)
+	if w.operations != null and (w.operations.active(a, b) or w.operations.waiting(a, b)): return false   # (first see how the operation ends: military_operations.gd)
 	var ready: Array = [[a, b], [b, a]].filter(func(p): return would_fight(p[0], p[1]))
 	if ready.is_empty():
 		# Neither will. It hangs over them for a while, and then somebody gives a little.
