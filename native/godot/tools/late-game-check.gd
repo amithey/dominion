@@ -165,6 +165,14 @@ func _run() -> void:
 	var again = w.ai.find_spot({"id": 0}, home(0), "workRail")
 	ok(again != null and w.build_site("workRail", again) and works.price(0, "workRail", 1) < 9000.0 * 0.25 * 0.6, "built again, the later stages cost half")
 
+	# ---- taken in a war, half built
+	var half: Dictionary = works.site(0, "workRail")
+	if half != null:
+		works.books[0].erase("workRail")
+		half.progress = 0.6
+		seconds(works, 5)
+		ok(half.progress >= 0.6 and int(works.book(0, "workRail").stage) == 2, "one taken half built goes on from where it was")
+
 	# ---- the Expo
 	calm()
 	works.fair(0).next = 0.0
@@ -254,6 +262,15 @@ func _run() -> void:
 	for n in w.ai.nations: theirs += works.standing(n.id).size() + works.under_way(n.id).size()
 	ok(theirs >= 3, "rivals build great works of their own (%d)" % theirs)
 	ok(w.ai.nations.all(func(n): return float(n.money) >= 0.0), "out of money they have")
+	# No empty land: something they have three of makes way.
+	var full: int = w.ai.nations[-1].id
+	for i in range(3): lay(full, "cottage")
+	var spot_of: Callable = func(): return works.room_for(full, "workCapital" if works.site(full, "workCapital") == null else "workRail")
+	var guard := 0
+	while w.ai.find_spot(w.market.ai_nation(full), home(full), "workCapital") != null and guard < 200:
+		guard += 1
+		w.place_building("park", w.ai.find_spot(w.market.ai_nation(full), home(full), "workCapital"), full, true)
+	ok(spot_of.call() != null, "a country with no empty lot clears one (%d lots filled)" % guard)
 	var one: int = w.ai.nations.filter(func(n): return w.ai.hq(n.id) != null)[0].id
 	works.fund[one] = 9000.0
 	w.recovery.lost.clear()

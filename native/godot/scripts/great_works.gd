@@ -135,8 +135,10 @@ func bonus(owner: int, stat: String) -> float:
 
 func refresh() -> void:
 	_sum.clear()
+	var counted := {}   # (a second one, taken in a war, adds nothing)
 	for b in w.buildings:
-		if not WORKS.has(b.key) or b.dead or not b.built or w.disabled(b) or b.has("holder"): continue
+		if not WORKS.has(b.key) or b.dead or not b.built or w.disabled(b) or b.has("holder") or counted.has([b.owner, b.key]): continue
+		counted[[b.owner, b.key]] = true
 		var mine: Dictionary = _sum.get_or_add(int(b.owner), {})
 		var share := float(book(b.owner, b.key).get("share", 1.0))
 		for stat in WORKS[b.key].gives: mine[stat] = float(mine.get(stat, 0.0)) + float(WORKS[b.key].gives[stat]) * share
@@ -236,9 +238,12 @@ func update(delta: float) -> void:
 func _raise(b: Dictionary, dt: float) -> void:
 	var owner: int = b.owner
 	var r := book(owner, b.key)
-	if r.is_empty():   # (placed by a check or a cheat)
+	if r.is_empty() or r.get("done", false):   # taken half built with its town: what is raised is paid for, the rest is not
 		begun(b, 0.0)
 		r = book(owner, b.key)
+		r.stage = floori(float(b.progress) * STAGES.size())
+		r.bought = r.stage
+		r.told = int(r.stage) >= 2
 	b.builders = 0
 	if r.hold or w.disabled(b): return
 	if int(r.bought) <= int(r.stage):
@@ -360,23 +365,25 @@ func _fairs(dt: float) -> void:
 
 # ---------------------------------------------------------------- the rivals
 
-## Every ten seconds: money set aside in peace, a work begun, the Games asked for. War takes the fund back.
+## Every ten seconds: money set aside in peace, a work begun, the Games asked for. A war that empties the treasury takes the fund back.
 func _rival(n: Dictionary) -> void:
 	var id: int = n.id
 	if w.MatchSetup.passive(w.match_config): return
 	var saved := float(fund.get(id, 0.0))
-	if not w.diplomacy.enemies_of(id).is_empty():
-		if float(n.money) < KEEP and saved > 0.0:
-			var back := minf(saved, 400.0)
-			fund[id] = saved - back
-			n.money += back
+	var war: bool = not w.diplomacy.enemies_of(id).is_empty()
+	if war and float(n.money) < KEEP and saved > 0.0:
+		var back := minf(saved, 400.0)
+		fund[id] = saved - back
+		n.money += back
 		return
-	if float(n.money) > KEEP and saved < FUND_MOST:
-		var put := minf((float(n.money) - KEEP) * 0.3, FUND_MOST - saved)
+	var keep := KEEP * (2.0 if war else 1.0)
+	if float(n.money) > keep and saved < FUND_MOST and (not Ladder.on(w) or Ladder.era_of(w, id) >= 2):   # (a young state needs it all to grow)
+		var put := minf((float(n.money) - keep) * 0.3, FUND_MOST - saved)
 		n.money -= put
 		fund[id] = saved + put
 	if not under_way(id).is_empty(): return
-	var key := choose(id)
+	var key := choose(id) if not war else ("workShield" if blocked(id, "workShield") == "" and float(n.get("no_work", {}).get("workShield", 0.0)) <= w.game_time else "")   # in a war, only what protects
+	if war and key == "": return
 	if key != "":
 		if has(id) >= float(WORKS[key].cost) * (float(SHARES[0]) + float(SHARES[1])): _begin(n, key)
 	elif fair_blocked(id) == "" and has(id) >= fair_price(id): host(id)
@@ -396,9 +403,27 @@ func choose(id: int) -> String:
 		if best == "" or float(worth[key]) > float(worth[best]): best = key
 	return best
 
+## Where the computer puts a work: a free lot by the plan of its towns, else one it clears. A grown country has no empty land
+## left (a rival of 120 buildings held $5,000 and could build nothing), so something it has three of or more makes way.
+const MAKES_WAY := ["park", "warehouse", "cottage", "workerHouse", "foodDepot", "housing", "residential", "farm", "barracks", "library", "market", "school", "apartments", "techPark", "powerPlant", "bank", "university"]
+func room_for(owner: int, key: String):
+	var home = w.ai.hq(owner)
+	if home == null: return null
+	var at = w.ai.find_spot(w.market.ai_nation(owner) if owner > 0 else {"id": 0}, home, key)
+	if at != null: return at
+	var own := {}
+	for b in w.buildings:
+		if b.owner == owner and b.built and not b.dead and b.key in MAKES_WAY and not b.has("holder") and b.queue.is_empty(): own.get_or_add(b.key, []).append(b)
+	for old in MAKES_WAY:
+		if own.get(old, []).size() < 3: continue
+		var b: Dictionary = own[old][-1]   # the youngest: the old town stays
+		at = w.snap_to_hex(b.root.position)
+		w.demolish(b, true, owner)
+		return at if w.site_problem(key, at, owner) == "" else null
+	return null
+
 func _begin(n: Dictionary, key: String) -> void:
-	var home = w.ai.hq(n.id)
-	var at = w.ai.find_spot(n, home, key) if home != null else null
+	var at = room_for(n.id, key)
 	if at == null:   # nowhere to put it: another one meanwhile
 		n.get_or_add("no_work", {})[key] = w.game_time + 180.0
 		return

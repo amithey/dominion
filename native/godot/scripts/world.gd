@@ -5372,8 +5372,9 @@ func replaceable_near(key: String, at: Vector3) -> Variant:
 
 ## Takes down one of your buildings: 85% of its cost back while it is only a site, half once it stands, and the
 ## orders waiting in it are refunded in full. The capital and towns cannot be demolished. Returns "" or the reason.
-func demolish(b: Dictionary, quiet := false) -> String:
-	if b.dead or b.owner != 0:
+## `by`: a rival clearing a lot of its own gets no money back (great_works.gd).
+func demolish(b: Dictionary, quiet := false, by := 0) -> String:
+	if b.dead or b.owner != by:
 		return "Not yours to demolish."
 	if b.key == "hq" or b.def.get("settlement") != null:
 		return "A capital or a town cannot be demolished."
@@ -5382,13 +5383,13 @@ func demolish(b: Dictionary, quiet := false) -> String:
 	var back := {}
 	for r in cost:
 		back[r] = floorf(float(cost[r]) * share)
-	economy.refund(back)
+	if by == 0: economy.refund(back)
 	if crisis != null:
 		crisis.demolished(b)   # a choice, not a loss (crisis.gd)
 	var receipts: Array = b.get("queue_costs", [])
 	for i in range(b.queue.size()):
 		var receipt = receipts[i] if i < receipts.size() else null
-		if receipt is Dictionary:
+		if receipt is Dictionary and by == 0:
 			economy.refund(receipt)
 	b.queue.clear()
 	b.queue_costs = []

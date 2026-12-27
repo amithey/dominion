@@ -1,6 +1,6 @@
 extends SceneTree
 ## Pictures of the great works in a match, of one being built, of a town rebuilt and of the National Works window.
-## xvfb-run godot --fixed-fps 60 --rendering-driver opengl3 --path . --script res://tools/late-game-views.gd [-- works|window|town]   (to build/late-*.png)
+## xvfb-run godot --fixed-fps 60 --rendering-driver opengl3 --path . --script res://tools/late-game-views.gd [-- works [workRail ...]|window]   (to build/late-*.png)
 const Works := preload("res://scripts/great_works.gd")
 var w: Node
 func _initialize() -> void: call_deferred("run")
@@ -61,7 +61,7 @@ func run() -> void:
 	if what in ["all", "works"]:
 		w.hud.hide()
 		for key in Works.WORKS:
-			if built[key].is_empty(): continue
+			if built[key].is_empty() or (OS.get_cmdline_user_args().size() > 1 and not key in OS.get_cmdline_user_args()): continue
 			if key == "workFusion":
 				built[key].progress = 0.62
 				built[key].builders = 1
@@ -72,7 +72,7 @@ func run() -> void:
 		w.hud.show()
 		w.destroy_building(built.school)
 		w.destroy_building(built.cottage)
-		w.destroy_building(built.workShield)
+		if not built.workShield.is_empty(): w.destroy_building(built.workShield)
 		var r: Dictionary = w.works.book(0, "workFusion")
 		r.merge({"stage": 2, "bought": 3, "told": true, "paid": 8900.0}, true)
 		built.workFusion.progress = 0.62
@@ -86,6 +86,7 @@ func run() -> void:
 		await look(built.workCapital.root.position, 90.0)
 		for tab in ["works", "rebuild", "aid"]:
 			w.hud.open_works(tab)
+			for i in range(14 if tab == "works" else 2): await process_frame   # (a picture of a building is drawn a frame)
 			await still(60)
 			await shot("window-" + tab)
 		w.hud.open_works("works")

@@ -139,7 +139,7 @@ func spend_wealth() -> void:
 	if eco.res.money > 5000.0 and w.works.under_way(0).size() < 2:
 		for key in ["workWater", "workRail", "workSpaceport", "workCapital", "workFusion", "workShield"]:
 			if w.works.blocked(0, key) != "": continue
-			var spot = w.ai.find_spot(me, w.ai.hq(0), key) if w.ai.hq(0) != null else null
+			var spot = w.works.room_for(0, key)
 			if spot != null and w.build_site(key, spot):
 				news.append([int(w.game_time), "BOT begins " + key])
 				return
@@ -415,7 +415,7 @@ func run() -> void:
 		if tick % 20 == 0:
 			rows.append(row())
 			var r: Dictionary = rows[-1]
-			print("BAL T ", r.t, " [", planned, " ", mine().filter(func(b): return not b.built).map(func(b): return b.key), " ", str(w.economy.missing(w.building_defs[planned].cost)) if planned != "" else "", "]", " civil ", w.victory._civil_accounts()[0].services.keys(), " wall ", (Time.get_ticks_msec() - began) / 1000, " ", r.nations.map(func(n): return "%s%s a%d b%d t%d $%d e%d" % [n.name.left(6), "X" if n.out else "", n.army, n.buildings, n.towns, n.money, n.era]))
+			print("BAL T ", r.t, " [", planned, " ", mine().filter(func(b): return not b.built).map(func(b): return b.key), " ", str(w.economy.missing(w.building_defs[planned].cost)) if planned != "" else "", "]", " civil ", w.victory._civil_accounts()[0].services.keys(), " wall ", (Time.get_ticks_msec() - began) / 1000, " ", r.nations.map(func(n): return "%s%s a%d b%d t%d $%d e%d w%d+%d f%d" % [n.name.left(6), "X" if n.out else "", n.army, n.buildings, n.towns, n.money, n.era, n.get("works", []).size(), n.get("building", 0), n.get("fund", 0)]))
 	rows.append(row())
 	read_news()
 	var end := ""
