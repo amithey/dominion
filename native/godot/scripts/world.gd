@@ -5964,7 +5964,7 @@ func move_craft(unit: Dictionary, delta: float) -> void:
 		# It banks into the turn and holds the turn rate its class can sustain (flight.gd). A helicopter near its
 		# mark keeps the heading it has: it slides on to the spot rather than spinning to face it.
 		if fixed:
-			unit.heading = Flight.turn(unit, Flight.evade(unit, Flight.steer(unit, to, want), delta), true, delta)
+			unit.heading = Flight.turn(unit, Flight.evade(unit, want if in_formation else Flight.steer(unit, to, want), delta), true, delta)
 		elif to.length() > 2.5:
 			unit.heading = Flight.turn(unit, want, false, delta)
 		else:

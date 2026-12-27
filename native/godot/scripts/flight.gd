@@ -113,6 +113,8 @@ static func throttle(w: Node, unit: Dictionary, goal_gap: float, holding: bool, 
 	var lost := 5.5 * hard * hard + clampf(float(unit.get("alt_v", 0.0)), -6.0, 9.0) * 0.3
 	var push := thrust(unit, burn)
 	var dv := clampf((want - v) * 1.6, -4.5, push) - lost * (0.35 if want > v else 0.6)
+	if unit.get("slot_goal") != null and not evading and unit.air_state == "ready":
+		dv = clampf((cruise - v) * 3.0, -12.0, 12.0)   # station-keeping: small and quick on the throttle (future_weapons.follow sets the speed)
 	unit.burner = move_toward(float(unit.get("burner", 0.0)), 1.0 if burn else 0.0, delta * 3.0)
 	v = clampf(v + dv * delta, cruise * STALL, top)
 	unit.air_speed = v
