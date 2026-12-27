@@ -58,12 +58,26 @@ an armed movement strikes without asking for a cause.
 **The player** is asked at every attack in peace: an operation or a war, with what each costs. "Operation…" on a nation's card
 opens one from World Affairs. The standing orders in Diplomacy can skip the operation.
 
+## Where the fighting is
+
+Amit asked for this on 2026-12-27. The rule is `barred` in `scripts/military_operations.gd`, and everything that picks a target asks it.
+
+- **Inside the circle** (75 m) both sides fire at each other's soldiers of their own accord. Of the buildings they pick only the aim and
+  military ones; a farm is hit only on an order, and that is overreach. In a raid no building is picked.
+- **Outside it** soldiers fire only at armed men who came into their land, and at whoever fired at their side in the last twenty seconds.
+- **At sea**, when the aim is to open the sea, warships are targets wherever they are.
+- **The player can order more.** Pointing at something outside the circle asks the cabinet: strike there too (a second circle of 45 m, and
+  one step of overreach), all-out war, or leave it. When the operation is the other side's, the question is the usual one: an
+  operation of your own, or a war.
+- Before this, soldiers in an operation did not fire of their own accord at all, only on an order or when hit. They do now.
+
 ## Limits of this version
 
 - A rival with no soldiers that can get there fires rockets. They are seen in the air, and can be intercepted, once the missile work
   (branch claude/project-thread-5hs1vx, `missiles.salvo`) is joined with this; until then only the damage is seen. A rival whose missiles
   do not reach the target then opens no operation against it.
-- While an operation runs, both sides' units shoot at each other everywhere, not only inside the circle.
+- A clash without an aim (ninety seconds, when no operation can be opened) has no circle.
+- What a shell or bomb hits beside its mark can still lie outside the circle.
 - Defence, front line and sandbox matches have no operations by rivals.
 
 Check: `tools/operations-check.gd`. Pictures: `tools/operations-views.gd`. Measure: `tools/rival-use-census.gd`.
@@ -83,5 +97,9 @@ Second round, eight other matches (seeds 61 to 68): sixteen operations, five of 
 the matches, at 22, 34, 33 and 35 minutes: Israel on Iran, Russia on the player, India on Pakistan, Turkiye on Iran; Germany joined one
 as an ally. The first three came after an operation between the same two. Five matches had no war in 40 minutes. The seeds differ from
 the first round, so this shows where the game stands now, not exactly how much the two rules did.
+
+Third round, 2026-12-27, with the circle and with everything up to PR 37 joined (seeds 61, 62, 63 and 66): fourteen operations and three
+wars, in two of the four matches, no script errors. Of 489 hits during operations 478 fell inside the circle; the other eleven came from
+rocket launchers and guns, on one missile silo and on scouts.
 
 Nobody has played this by hand yet.

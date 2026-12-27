@@ -41,7 +41,7 @@ func run() -> void:
 	var home: Vector3 = ops._home(1)
 	var toward: Vector3 = (w.start - home).normalized()
 	var b: Dictionary = w.place_building("barracks", w.divisions._ground(home + toward * 62.0), 1, true)
-	w.place_building("airfield", w.divisions._ground(home + toward.rotated(Vector3.UP, 0.9) * 90.0), 1, true)
+	var field: Dictionary = w.place_building("airfield", w.divisions._ground(home + toward.rotated(Vector3.UP, 0.9) * 90.0), 1, true)
 	var tanks := []
 	for i in range(8): tanks.append(w.spawn_unit("tank", w.divisions._ground(b.root.position + toward * 46.0 + toward.cross(Vector3.UP) * (i * 6.0 - 21.0)), 0))
 	w.cells.groups.clear()
@@ -57,6 +57,22 @@ func run() -> void:
 	for i in range(36): await process_frame
 	w.set_physics_process(false)
 	await shot("2-under-way")
+	w.hud._letters.clear()
+	if w.hud._letter_box != null:
+		w.hud._letter_box.free()
+		w.hud._letter_box = null
+	if not ops.of(0, 1).is_empty():
+		field = w.place_building("airfield", w.divisions._ground(b.root.position + toward.rotated(Vector3.UP, 1.5) * 105.0), 1, true)
+		w.cam_focus = (b.root.position + field.root.position) * 0.5
+		w.cam_dist_target = 260.0
+		w.cam_dist = 260.0
+		w.cam_pitch = 1.1
+		w.engagement.authorize(1, func(): pass, {"at": field.root.position, "building": field, "target": str(field.def.name)})
+		for i in range(30): await process_frame
+		await shot("5-beyond")
+		press("Strike there too")
+		for i in range(30): await process_frame
+		await shot("6-wider")
 	w.hud._letters.clear()
 	if ops.of(0, 1).is_empty(): ops.open(0, 1, "zone")
 	w.cam_dist_target = w.max_zoom() if w.has_method("max_zoom") else 9999.0
