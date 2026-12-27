@@ -423,7 +423,9 @@ func run() -> void:
 		var start_hp: float = foe.hp
 		sim(70.0 if u.get("fly", false) else 40.0, func(): return foe.dead or foe.hp < start_hp)   # a jet may have to chase its prey down
 		sim(2.0)
-		check(foe.dead or foe.hp < start_hp, "%s opens fire on its own at a %s %d m away (%d -> %d)" % [key, foe_key, int(reach), int(start_hp), int(maxf(foe.hp, 0.0))])
+		# (a missile may miss: an aircraft that has spent some of its load did open fire)
+		var spent: bool = u.has("load") and int(w.AirOperations.stores(u).air) + int(w.AirOperations.stores(u).ground) < int(u.load.air) + int(u.load.ground)
+		check(foe.dead or foe.hp < start_hp or spent, "%s opens fire on its own at a %s %d m away (%d -> %d)" % [key, foe_key, int(reach), int(start_hp), int(maxf(foe.hp, 0.0))])
 		cleanup()
 
 	# ---------------------------------------------------------------- what they must not do
