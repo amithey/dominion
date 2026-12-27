@@ -316,7 +316,7 @@ func systems_checks() -> void:
 	check(mine("soldier").size() == soldiers, "and trains nothing while cut off")
 	w.logistics.build(route, "road", 0)
 	w.logistics.update_supply()
-	for i in range(int(w.unit_defs.soldier.trainTime) + 4): w.update_training(1.0)
+	for i in range(ceili(float(w.unit_defs.soldier.trainTime) / preload("res://scripts/additional_factions.gd").train_mult(w, 0, "soldier")) + 4): w.update_training(1.0)
 	check(camp.get("supplied", false) and mine("soldier").size() == soldiers + 1, "mend the road: supplied again, and the soldier is trained")
 
 	# ------------------------------------------------ people and seasons (18-22)

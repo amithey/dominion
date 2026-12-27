@@ -50,6 +50,7 @@ func run() -> void:
 			break
 	for n in w.find_children("*", "MultiMeshInstance3D", true, false) + w.find_children("*", "Sprite3D", true, false) + w.find_children("*", "Label3D", true, false):
 		if not w.squads.is_ancestor_of(n): n.visible = false   # trees, grass and map marks out of the way
+	spot.y = w.height_at(spot.x, spot.z)
 	var rifles: Dictionary = w.spawn_unit("soldier", spot, 0)
 	rifles.heading = PI * 0.5
 	var started := Time.get_ticks_msec()
