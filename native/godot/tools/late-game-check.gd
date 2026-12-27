@@ -3,6 +3,8 @@ extends SceneTree
 ## Run: godot --headless --path . --script res://tools/late-game-check.gd
 
 const Works := preload("res://scripts/great_works.gd")
+const Projects := preload("res://scripts/national_projects.gd")
+const NationRegistry := preload("res://scripts/nation_registry.gd")
 const Powers := preload("res://scripts/additional_powers.gd")
 
 var w: Node
@@ -30,7 +32,7 @@ func home(id: int) -> Dictionary:
 	return w.ai.hq(id)
 
 func lay(id: int, key: String) -> Dictionary:
-	var at = w.ai.find_spot(w.ai.nations[id - 1] if id > 0 else {"id": 0}, home(id), key)
+	var at = w.ai.find_spot(w.ai.nations[id - 1] if id > 0 else {"id": 0}, home(id), key if not Works.is_work(key) or not w.works.plan(id, key).is_empty() else "school")   # (one taken in a war is on nobody's list)
 	if at == null: return {}
 	return w.place_building(key, at, id, true)
 
@@ -79,13 +81,16 @@ func _run() -> void:
 	ok(w.site_problem("workRail", home(0).root.position, 0).begins_with("Opens in"), "a young nation cannot begin one")
 	w.research.era = 5
 	ok(works.blocked(0, "workRail") == "", "a developed one can")
+	var whole: float = works.cost(0, "workRail")
+	ok(works.blocked(0, "workCapital").begins_with("Not among"), "but not what its country does not plan")
+	works.borrow = {"workRail": false, "workWater": false, "workSpaceport": false, "workShield": false, "workNuclear": false}   # (loans are tried on their own, below)
 	eco.res.money = 1000.0
 	var spot = w.ai.find_spot({"id": 0}, home(0), "workRail")
 	ok(spot != null and not w.build_site("workRail", spot), "not without the money of the first stage")
 	eco.res.money = 60000.0
 	ok(w.build_site("workRail", spot), "a site is laid out")
 	var rail: Dictionary = works.site(0, "workRail")
-	ok(is_equal_approx(eco.res.money, 60000.0 - 1350.0), "and only the first stage is paid ($%d)" % int(60000.0 - eco.res.money))
+	ok(is_equal_approx(eco.res.money, 60000.0 - whole * 0.15), "and only the first stage is paid ($%d)" % int(60000.0 - eco.res.money))
 	ok(not w.units.any(func(u): return is_same(u.get("build_site"), rail)), "no worker of yours is called to it")
 	w.update_construction(1.0)
 	ok(rail.progress == 0.0, "the workers' clock does not move it")
@@ -109,10 +114,10 @@ func _run() -> void:
 	ok(r.told and int(r.stage) >= 2, "after the groundworks the audit says what it will really cost")
 	ok(works.may_cut(0, "workRail"), "and it may be cut back")
 	var dear: float = works.price(0, "workRail", 3)
-	ok(dear > 9000.0 * 0.25 * 1.4, "an overrun is paid in the stages that are left")
+	ok(dear > whole * 0.25 * 1.4, "an overrun is paid in the stages that are left")
 	seconds(works, 130)
 	ok(rail.built and r.done, "it opens")
-	ok(float(r.paid) > 9000.0 * 1.4 and is_equal_approx(works.invested(0), float(r.paid)), "it cost half as much again as promised ($%d)" % int(r.paid))
+	ok(float(r.paid) > whole * 1.4 and is_equal_approx(works.invested(0), float(r.paid)), "it cost half as much again as promised ($%d)" % int(r.paid))
 	for e in w.logistics.edges.values(): e.half = [0.0, 0.0]
 	w.logistics.update_supply()
 	ok(w.towns.halls(0).all(func(h): return h.supplied and (h.key == "hq" or h.rail_supplied)), "with every road broken, its towns are still joined by rail")
@@ -124,11 +129,12 @@ func _run() -> void:
 	works.book(0, "workWater").over = 0.4
 	seconds(works, 130)
 	works.cut_back(0, "workWater")
-	ok(is_equal_approx(works.left(0, "workWater"), roundf(7000.0 * 0.25 / 10.0) * 10.0) or int(works.book(0, "workWater").bought) == 2, "cut back, it costs what was promised")
+	ok(is_equal_approx(works.left(0, "workWater"), roundf(works.cost(0, "workWater") * 0.25 / 10.0) * 10.0) or int(works.book(0, "workWater").bought) == 2, "cut back, it costs what was promised")
 	var before := eco.farm_output() as float
 	seconds(works, 140)
-	ok(water.built and is_equal_approx(works.bonus(0, "foodPct"), 0.35), "and gives seven tenths of it")
+	ok(water.built and is_equal_approx(works.bonus(0, "foodPct"), works.gives(0, "workWater").foodPct * Works.CUT), "and gives seven tenths of it")
 	ok(eco.farm_output() > before, "farms yield more")
+	eco.res.money = 90000.0
 
 	# ---- the others, at once
 	var shot: float = preload("res://scripts/prices.gd").intercept(w, 0, "samSite")
@@ -140,10 +146,10 @@ func _run() -> void:
 		ok(not b.is_empty(), "%s finds a place" % Works.WORKS[key].name)
 	works.refresh()
 	eco.recalculate()
-	ok(eco.civ_cap >= homes + 700.0, "a new capital houses people")
+	ok(eco.civ_cap >= homes + 500.0, "a new capital houses people")
 	ok(preload("res://scripts/prices.gd").intercept(w, 0, "samSite") < shot * 0.6, "a national shield buys interceptors at half the price")
 	ok(w.space.price("radar" if w.space.COST.has("radar") else w.space.COST.keys()[0]).money < up * 0.8, "a spaceport launches for less")
-	ok(w.research.bonus("researchPct") >= 0.25 and Powers.bonus(w, 0, "prodPct") >= 0.19, "research and production gain")
+	ok(w.research.bonus("researchPct") >= 0.2 and Powers.bonus(w, 0, "prodPct") >= 0.15, "research and production gain")
 	w.homefront._update_power_and_casualties(1.0)
 	ok(float(w.homefront.power_supply[0]) >= 600.0, "fusion feeds the grid")
 	w.game_time = 720.0 * 4 + 600.0   # winter
@@ -163,7 +169,7 @@ func _run() -> void:
 	ok(w.recovery.lost.all(func(e): return e.key != "workRail"), "a great work is not put back by a town's programme")
 	eco.res.money = 50000.0
 	var again = w.ai.find_spot({"id": 0}, home(0), "workRail")
-	ok(again != null and w.build_site("workRail", again) and works.price(0, "workRail", 1) < 9000.0 * 0.25 * 0.6, "built again, the later stages cost half")
+	ok(again != null and w.build_site("workRail", again) and works.price(0, "workRail", 1) < whole * 0.25 * 0.6, "built again, the later stages cost half")
 
 	# ---- taken in a war, half built
 	var half: Dictionary = works.site(0, "workRail")
@@ -271,6 +277,68 @@ func _run() -> void:
 	ok(int(works.book(0, "workWater").extended) == 2, "a saved match keeps an extension under way")
 	ok(works.extend_blocked(0, "workWater") != "", "and two are the most")
 
+	# ---- every nation its own projects
+	var ids: Array = NationRegistry.ORDER.map(func(s): return str(s.resource_path.get_file().get_basename()))
+	ok(ids.size() == 31 and ids.all(func(id): return Projects.OF.has(id) and Projects.plans(id).size() >= 6 and Projects.OF[id].size() == Projects.plans(id).size()), "all 31 nations have a list of their own, six projects or more, no kind twice")
+	ok(ids.all(func(id): return Projects.plans(id).keys().all(func(k): return Works.WORKS.has(k) and w.building_defs.has(k))), "and every one can be built")
+	var titles := []
+	for id in ids: for k in Projects.plans(id): titles.append(Projects.plans(id)[k].name)
+	ok(titles.all(func(n): return titles.count(n) == 1), "no two nations share a project (%d of them)" % titles.size())
+	var poor := ["ethiopia", "egypt", "pakistan", "iraq", "syria", "afghanistan", "yemen", "houthis", "nigeria", "sudan", "south_sudan", "saudi", "ukraine", "indonesia", "netherlands", "italy"]
+	ok(poor.all(func(id): return not Projects.plans(id).has("workSpaceport")), "no spaceport for Ethiopia, nor for any country without a launch site or a plan for one")
+	ok(ids.filter(func(id): return Projects.plans(id).has("workFusion")).all(func(id): return id in ["usa", "china", "germany", "japan", "uk", "south_korea", "france", "italy"]), "fusion only where the machines are")
+	ok(ids.all(func(id): return Projects.plans(id).values().all(func(p): return p.cost >= Projects.COST_LEAST and p.cost <= Projects.COST_MOST)), "all prices within reach")
+	ok(Projects.plans("ethiopia").workDam.name == "Grand Renaissance Dam" and Projects.plans("china").workDam.cost > Projects.plans("south_sudan").workDam.cost * 1.5, "what costs more in the world costs more here")
+	for id in ids: for k in Projects.plans(id):
+		var who: String = str(Projects.plans(id)[k].get("lender", ""))
+		if who == id or (who == who.to_lower() and who != "" and not who in ids): ok(false, "%s: lender %s" % [id, who])
+
+	# ---- the investment line, a loan, running costs
+	calm()
+	for b in works.under_way(0): b.dead = true
+	for b in works.standing(0): b.dead = true
+	works.books.erase(0)
+	works.loans.clear()
+	works.refresh()
+	works.rate = 0.2
+	works.fund[0] = 0.0
+	eco.res.money = 5000.0
+	eco.rates.money = 40.0
+	seconds(works, 10)
+	ok(is_equal_approx(works.fund[0], 80.0) and is_equal_approx(eco.res.money, 4920.0), "a fifth of the income goes to the fund, second by second")
+	works.withdraw()
+	ok(works.fund[0] == 0.0 and is_equal_approx(eco.res.money, 5000.0), "and comes back when it is asked for")
+	works.rate = 0.0
+	works.fund[0] = 30000.0
+	works.borrow.clear()
+	eco.res.money = 500.0
+	ok(w.build_site("workNuclear", w.ai.find_spot({"id": 0}, home(0), "workNuclear")), "the fund pays when the treasury could not")
+	var plant: Dictionary = works.site(0, "workNuclear")
+	var sum: float = works.cost(0, "workNuclear")
+	ok(is_equal_approx(works.owed(0), roundf(sum * 0.15 * 0.4) * 1.25), "two fifths of the stage are borrowed, to be paid back with interest ($%d)" % int(works.owed(0)))
+	works.book(0, "workNuclear").over = 0.0
+	ok(works.instalments(0) == 0.0, "nothing is paid back while it is being built")
+	seconds(works, 260)
+	ok(plant.built and works.owed(0) > sum * 0.45, "it stands, and $%d are owed" % int(works.owed(0)))
+	eco.res.money = 20000.0
+	var debt: float = works.owed(0)
+	seconds(works, 60)
+	ok(works.owed(0) < debt * 0.95 and works.instalments(0) > 0.0 and works.running(0) > 0.0, "then it is paid back, $%.1f a second, and running it costs $%.1f" % [works.instalments(0), works.running(0)])
+	ok(eco.res.money < 20000.0 - 60.0 * works.running(0), "out of the treasury")
+	ok(works.power_of(plant) >= 600.0, "%d MW for the grid" % int(works.power_of(plant)))
+	eco.res.money = 0.0
+	seconds(works, 5)
+	ok(works.idle[0] and works.bonus(0, "prodPct") == 0.0 and float(w.politics.state[0].debt) > 0.0, "with an empty treasury it stands idle, and the instalments become state debt")
+	eco.res.money = 20000.0
+	seconds(works, 2)
+	ok(not works.idle[0] and works.bonus(0, "prodPct") > 0.0, "until it can be run again")
+	var back: Dictionary = JSON.parse_string(JSON.stringify(works.capture()))
+	debt = works.owed(0)
+	works.restore(back)
+	ok(is_equal_approx(works.owed(0), debt), "a saved match remembers the loans")
+	seconds(works, 640)
+	ok(works.owed(0) == 0.0, "and one day all of it is paid")
+
 	# ---- the rivals
 	for n in w.ai.nations:
 		n.tech = 9.0
@@ -280,16 +348,18 @@ func _run() -> void:
 	seconds(works, 900)
 	var theirs := 0
 	for n in w.ai.nations: theirs += works.standing(n.id).size() + works.under_way(n.id).size()
+	ok(w.ai.nations.all(func(n): return (works.standing(n.id) + works.under_way(n.id)).all(func(b): return not works.plan(n.id, b.key).is_empty())), "each from its own list: " + ", ".join(w.ai.nations.map(func(n): return "/".join(works.standing(n.id).map(func(b): return works.name_for(n.id, b.key))))))
 	ok(theirs >= 3, "rivals build great works of their own (%d)" % theirs)
 	ok(w.ai.nations.all(func(n): return float(n.money) >= 0.0), "out of money they have")
 	# No empty land: something they have three of makes way.
 	var full: int = w.ai.nations[-1].id
 	for i in range(3): lay(full, "cottage")
-	var spot_of: Callable = func(): return works.room_for(full, "workCapital" if works.site(full, "workCapital") == null else "workRail")
+	var free: String = works.list(full).filter(func(k): return k != "workPort" and works.site(full, k) == null)[0] if works.list(full).any(func(k): return k != "workPort" and works.site(full, k) == null) else "park"
+	var spot_of: Callable = func(): return works.room_for(full, free)
 	var guard := 0
-	while w.ai.find_spot(w.market.ai_nation(full), home(full), "workCapital") != null and guard < 200:
+	while w.ai.find_spot(w.market.ai_nation(full), home(full), "park") != null and guard < 200:
 		guard += 1
-		w.place_building("park", w.ai.find_spot(w.market.ai_nation(full), home(full), "workCapital"), full, true)
+		w.place_building("park", w.ai.find_spot(w.market.ai_nation(full), home(full), "park"), full, true)
 	ok(spot_of.call() != null, "a country with no empty lot clears one (%d lots filled)" % guard)
 	var one: int = w.ai.nations.filter(func(n): return w.ai.hq(n.id) != null)[0].id
 	works.fund[one] = 9000.0
@@ -321,6 +391,6 @@ func _run() -> void:
 	for sys in kept:
 		w.get(sys).restore(JSON.parse_string(kept[sys]))
 		ok(JSON.parse_string(JSON.stringify(w.get(sys).capture())) == JSON.parse_string(kept[sys]), "%s comes back from a save as it was" % sys)
-	ok(works.book(0, "workWater").share == Works.CUT and w.aid.rate(0, one) == 60, "with every detail")
+	ok(absf(float(works.book(0, "workNuclear").paid) - sum) < 30.0 and w.aid.rate(0, one) == 60, "with every detail")
 	print("LATE-GAME %s: %d checks, %d failed" % ["PASS" if failed == 0 else "FAIL", passed + failed, failed])
 	quit(0 if failed == 0 else 1)

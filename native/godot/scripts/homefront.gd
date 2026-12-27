@@ -14,9 +14,9 @@ extends Node3D
 ##       hospital overload erodes public health and war support.
 
 const BASE_MUNICIPAL_MW := 160.0
-const PLANT_MW := {"workFusion": 600.0, "powerPlant": 140.0, "nuclearReactor": 280.0, "solarFarm": 65.0}
+const PLANT_MW := {"powerPlant": 140.0, "nuclearReactor": 280.0, "solarFarm": 65.0}
 const DEMAND_MW := {
-	"workRail": 40.0, "workWater": 40.0, "workCapital": 45.0, "workSpaceport": 30.0, "workShield": 40.0,   # (great_works.gd)
+	"workRail": 40.0, "workWater": 40.0, "workCapital": 45.0, "workSpaceport": 30.0, "workShield": 40.0, "workRoad": 10.0, "workPort": 35.0, "workAirport": 40.0, "workFarm": 25.0, "workHomes": 40.0, "workMine": 40.0, "workIndustry": 60.0,   # (great_works.gd)
 	"aiDataCenter": 48.0, "chipFab": 36.0, "fusionCell": 32.0, "strategicComplex": 30.0,
 	"specialLab": 26.0, "tankFactory": 24.0, "shipyard": 24.0, "oilRefinery": 22.0,
 	"samSite": 18.0, "commandCenter": 18.0, "airfield": 16.0, "intelAgency": 16.0,
@@ -146,9 +146,10 @@ func _update_power_and_casualties(dt: float) -> void:
 		var o := int(b.owner)
 		var key := str(b.key)
 		var hp_share := clampf(float(b.hp) / maxf(float(b.max_hp), 1.0), 0.0, 1.0)
-		if PLANT_MW.has(key):
+		var great: bool = w.get("works") != null and w.GreatWorks.is_work(key) and w.GreatWorks.WORKS[key].gives.has("power")   # (a great work that makes power: great_works.gd)
+		if PLANT_MW.has(key) or great:
 			if not w.disabled(b) and float(b.get("fire", 0.0)) < 0.65:
-				var mw := float(PLANT_MW[key]) * hp_share * (1.0 if b.get("supplied", true) or key == "solarFarm" else 0.55)
+				var mw: float = (float(PLANT_MW[key]) if not great else w.works.power_of(b)) * hp_share * (1.0 if b.get("supplied", true) or key == "solarFarm" else 0.55)
 				power_supply[o] = float(power_supply.get(o, BASE_MUNICIPAL_MW)) + mw
 				if key == "solarFarm" and hp_share >= 0.45:
 					if not solar_sites.has(o): solar_sites[o] = []
@@ -176,7 +177,7 @@ func _update_power_and_casualties(dt: float) -> void:
 			continue
 		var o := int(b.owner)
 		var key := str(b.key)
-		if key in ["powerPlant", "workFusion", "nuclearReactor", "solarFarm", "farm", "park", "mountainMine", "extractor", "offshoreRig"]:
+		if key in ["powerPlant", "workFusion", "workNuclear", "workDam", "workEnergy", "workSolar", "workFarm", "workMine", "nuclearReactor", "solarFarm", "farm", "park", "mountainMine", "extractor", "offshoreRig"]:
 			_set_blackout(b, false)
 			continue
 		var pos: Vector3 = b.root.position

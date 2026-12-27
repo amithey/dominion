@@ -77,7 +77,7 @@ func survey(town: Dictionary, halls: Array = []) -> Dictionary:
 	var out := {"lots": lots(town, halls), "damaged": damaged(town), "roads": _broken_roads(town), "cost": 0.0}
 	var sum := 0.0
 	for e in out.lots: sum += _worth(e.key)
-	for b in out.damaged: sum += (_worth(b.key) if not w.GreatWorks.is_work(b.key) else float(w.GreatWorks.WORKS[b.key].cost)) * (1.0 - float(b.hp) / float(b.max_hp)) * 0.4
+	for b in out.damaged: sum += (_worth(b.key) if not w.GreatWorks.is_work(b.key) else w.works.cost(b.owner, b.key)) * (1.0 - float(b.hp) / float(b.max_hp)) * 0.4
 	out.cost = roundf((sum * PREMIUM + out.roads.size() * ROAD_COST) / 10.0) * 10.0
 	return out
 
