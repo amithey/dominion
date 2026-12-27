@@ -203,7 +203,7 @@ func nation_checks(index: int) -> void:
 	var barracks: Dictionary = w.buildings.filter(func(b): return b.owner == 0 and b.key == "barracks" and not b.dead)[0]
 	var soldiers: int = mine("soldier").size()
 	w.queue_unit(barracks, "soldier")
-	for i in range(int(w.unit_defs.soldier.trainTime) + 3): w.update_training(1.0)
+	for i in range(ceili(float(w.unit_defs.soldier.trainTime) / preload("res://scripts/additional_factions.gd").train_mult(w, 0, "soldier")) + 3): w.update_training(1.0)
 	check(mine("soldier").size() == soldiers + 1, "%s: the barracks trains a soldier" % id)
 	# 4: the tank factory turns out the nation's own tank.
 	var factory: Dictionary = w.buildings.filter(func(b): return b.owner == 0 and b.key == "tankFactory" and not b.dead)[0]
