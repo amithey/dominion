@@ -243,6 +243,17 @@ Real cost: a figure read in a source on 2026-12-27; "(est.)" is general knowledg
 - Europe and the Americas: nao.org.uk (HS2), ans.org (EPR2), en.ilsole24ore.com (Messina), cleanenergywire.org (Germany's fund), dutchnews.nl (reactors),
   trade.gov (Ukraine), terrabrasilnoticias.com (Santos-Guaruja), the CBO report above (Golden Dome).
 
+## Measured
+
+Three whole automatic matches (map small, normal, the bot as the United States against China, Germany and Iran), no script errors:
+
+- Every rival built from its own list: Germany its main lines, North Sea wind, hydrogen network, Dresden chips, Wendelstein and Sky Shield; China
+  CR450, Medog, the water transfer and Xiong'an; Iran the Hormoz plant, Rasht-Astara and Chabahar. The first stood at 30 to 35 minutes, one or two in weak years, four to
+  six at the end. Their treasuries stayed at $100 to 4,000, with up to 8,000 set aside until the industrial era opens the works.
+- The bot won one (diplomacy, 46 min) and lost two to Germany's technology at 57 and 58 min. Before this change rivals won by technology at 57 to 58 min too.
+- The bot still held $20,000 to 33,000 at the end: it keeps half of the reserve on purpose, never uses the investment line, and in one match never reached the industrial era.
+  The player's side has therefore been checked by rule, not played by a person.
+
 ## Tools
 
 - `godot --headless --path . --script res://tools/late-game-check.gd` (94 checks, some of them that all 31 lists fit and can be built).
