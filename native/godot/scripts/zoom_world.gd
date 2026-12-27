@@ -142,6 +142,21 @@ func _budget(p: RefCounted, s: Dictionary) -> void:
 	var cost: float = p.budget_cost(0)
 	desk.pair("Costs you", "%+.1f a second" % -cost, UI.BAD if cost > 0.0 else UI.GOOD, "Each step is about 3.5% of your income")
 	if float(s.debt) > 1.0: desk.pair("Debt", "$%d" % roundi(s.debt), UI.BAD, "Interest is paid every second; industrialists lose faith")
+	for l in p.BUDGET:
+		var words: Array = p.BUDGET[l]
+		var step: int = int(s.budget[l])
+		var h: HBoxContainer = desk.line(desk.rows)
+		h.tooltip_text = "%s. Two steps up or down." % words[3]
+		h.mouse_filter = Control.MOUSE_FILTER_PASS
+		desk.label(h, words[0], 13, UI.CREAM).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for d in [-1, 1]:
+			var b: Button = desk.button(h, "−" if d < 0 else "+", func(): p.set_budget(l, step + d), "", "" if absi(step + d) <= 2 else "That is the limit")
+			b.size_flags_horizontal = Control.SIZE_SHRINK_END
+			b.custom_minimum_size = Vector2(28, 24)
+			if d < 0:
+				var v: Label = desk.label(h, ["Slashed", "Low", "Normal", "High", "Lavish"][step + 2], 12, UI.GOOD if step > 0 else (UI.BAD if step < 0 else UI.MUTED))
+				v.custom_minimum_size.x = 50
+				v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var works: RefCounted = world.works
 	if works != null and works.enabled():   # the great works of the nation (great_works.gd)
 		if works.running(0) > 0.0: desk.pair("Running great works", "%.1f a second" % -works.running(0), UI.BAD, "Staff, power and repairs of what stands")
@@ -157,21 +172,6 @@ func _budget(p: RefCounted, s: Dictionary) -> void:
 			b.custom_minimum_size = Vector2(28, 24)
 			if d < 0:
 				var v: Label = desk.label(h, "%d%%" % roundi(works.rate * 100.0), 12, UI.GOOD if works.rate > 0.0 else UI.MUTED)
-				v.custom_minimum_size.x = 50
-				v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	for l in p.BUDGET:
-		var words: Array = p.BUDGET[l]
-		var step: int = int(s.budget[l])
-		var h: HBoxContainer = desk.line(desk.rows)
-		h.tooltip_text = "%s. Two steps up or down." % words[3]
-		h.mouse_filter = Control.MOUSE_FILTER_PASS
-		desk.label(h, words[0], 13, UI.CREAM).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		for d in [-1, 1]:
-			var b: Button = desk.button(h, "−" if d < 0 else "+", func(): p.set_budget(l, step + d), "", "" if absi(step + d) <= 2 else "That is the limit")
-			b.size_flags_horizontal = Control.SIZE_SHRINK_END
-			b.custom_minimum_size = Vector2(28, 24)
-			if d < 0:
-				var v: Label = desk.label(h, ["Slashed", "Low", "Normal", "High", "Lavish"][step + 2], 12, UI.GOOD if step > 0 else (UI.BAD if step < 0 else UI.MUTED))
 				v.custom_minimum_size.x = 50
 				v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
