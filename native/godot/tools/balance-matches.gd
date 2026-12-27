@@ -140,7 +140,7 @@ func spend_wealth() -> void:
 	for s in w.recovery.needs(0):
 		if not s.lots.is_empty() and eco.res.money > float(s.cost) + 1000.0: w.recovery.start(s.town, 0)
 	if spare > 5000.0 and w.works.busy(0) < 2:
-		for key in ["workWater", "workRail", "workSpaceport", "workCapital", "workFusion", "workShield"]:
+		for key in w.works.list(0):
 			if w.works.blocked(0, key) != "": continue
 			var spot = w.works.room_for(0, key)
 			if spot != null and w.build_site(key, spot):

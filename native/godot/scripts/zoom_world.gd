@@ -52,7 +52,7 @@ func sync_desk(top: float, bottom: float) -> void:
 		return
 	var s: Dictionary = p.state[0]
 	var moods: Array = p.BLOCS.keys().map(func(b): return roundi(float(s.mood[b])))
-	if desk.stale([page, moods, roundi(s.capital), s.laws, s.budget, s.bill, open_role, open_law, s.ministers.keys().map(func(r): return [s.ministers[r].name, int(s.ministers[r].loyalty) / 5]), int(s.plot) / 5, s.rigged, s.delegate, int(float(s.next_vote) - world.game_time) / 10, roundi(p.budget_cost(0) * 10.0)]):
+	if desk.stale([page, moods, roundi(s.capital), s.laws, s.budget, s.bill, open_role, open_law, s.ministers.keys().map(func(r): return [s.ministers[r].name, int(s.ministers[r].loyalty) / 5]), int(s.plot) / 5, s.rigged, s.delegate, int(float(s.next_vote) - world.game_time) / 10, roundi(p.budget_cost(0) * 10.0), [world.works.rate, roundi(world.works.owed(0) / 20.0), world.works.standing(0).size()] if world.works != null else []]):
 		desk.tabs(desk.rows, PAGES.keys().map(func(k): return [k, PAGES[k], page == k, func(): page = k]))
 		match page:
 			"power": _power(p, s)
@@ -142,6 +142,23 @@ func _budget(p: RefCounted, s: Dictionary) -> void:
 	var cost: float = p.budget_cost(0)
 	desk.pair("Costs you", "%+.1f a second" % -cost, UI.BAD if cost > 0.0 else UI.GOOD, "Each step is about 3.5% of your income")
 	if float(s.debt) > 1.0: desk.pair("Debt", "$%d" % roundi(s.debt), UI.BAD, "Interest is paid every second; industrialists lose faith")
+	var works: RefCounted = world.works
+	if works != null and works.enabled():   # the great works of the nation (great_works.gd)
+		if works.running(0) > 0.0: desk.pair("Running great works", "%.1f a second" % -works.running(0), UI.BAD, "Staff, power and repairs of what stands")
+		if works.owed(0) > 0.0: desk.pair("Owed for great works", "$%d" % roundi(works.owed(0)), UI.BAD, "Paid back from the day each work stands: $%.1f a second now" % works.instalments(0))
+		var h: HBoxContainer = desk.line(desk.rows)
+		h.tooltip_text = "A part of the income goes to the fund for your national projects, until you change it (National Works, N)."
+		h.mouse_filter = Control.MOUSE_FILTER_PASS
+		desk.label(h, "National projects", 13, UI.CREAM).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var at: int = maxi(0, works.RATES.find(works.rate))
+		for d in [-1, 1]:
+			var b: Button = desk.button(h, "−" if d < 0 else "+", func(): works.rate = works.RATES[at + d], "", "" if at + d >= 0 and at + d < works.RATES.size() else "That is the limit")
+			b.size_flags_horizontal = Control.SIZE_SHRINK_END
+			b.custom_minimum_size = Vector2(28, 24)
+			if d < 0:
+				var v: Label = desk.label(h, "%d%%" % roundi(works.rate * 100.0), 12, UI.GOOD if works.rate > 0.0 else UI.MUTED)
+				v.custom_minimum_size.x = 50
+				v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for l in p.BUDGET:
 		var words: Array = p.BUDGET[l]
 		var step: int = int(s.budget[l])

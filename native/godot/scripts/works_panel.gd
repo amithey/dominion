@@ -73,15 +73,57 @@ func _with_picture(card: Control, key: String, size := 92.0) -> VBoxContainer:
 
 func _great_works() -> void:
 	var works: RefCounted = w.works
-	_line(hud._side_rows, "One of each, %d under way at most. Contractors build them, and each stage is paid as it starts. Most cost more than was promised. One that stands can be extended twice." % Works.MOST, UI.MUTED)
-	var keys: Array = Works.WORKS.keys()
+	_budget_card()
+	_line(hud._side_rows, "What your country really plans. One of each, %d under way at most. Contractors build them, and each stage is paid as it starts. Most cost more than was promised. One that stands can be extended twice." % Works.MOST, UI.MUTED)
+	var keys: Array = works.list(0)
+	for b in works.standing(0): if not b.key in keys: keys.append(b.key)   # (taken in a war)
+	var order := keys.duplicate()
 	var rank := func(k: String) -> int:
 		var b = works.site(0, k)
 		if b != null: return 0 if not b.built else 2
 		return 1 if works.blocked(0, k) == "" else 3
-	keys.sort_custom(func(a, b): return rank.call(a) < rank.call(b) if rank.call(a) != rank.call(b) else Works.WORKS.keys().find(a) < Works.WORKS.keys().find(b))
+	keys.sort_custom(func(a, b): return rank.call(a) < rank.call(b) if rank.call(a) != rank.call(b) else order.find(a) < order.find(b))
 	for key in keys: _work_card(key)
 	_fair_card()
+
+## The nation's money for all this: what comes in, what is set aside, what is owed.
+func _budget_card() -> void:
+	var works: RefCounted = w.works
+	var card: VBoxContainer = hud._card(UI.ministry("works"))
+	var head: HBoxContainer = hud._row(card, 6)
+	_title(head, "Public investment budget", UI.CREAM)
+	if works.idle.get(0, false): hud._pill(head, "WORKS STAND IDLE", UI.BAD)
+	var row: HBoxContainer = hud._row(card, 8)
+	_line(row, "Part of the income set aside for great works, until you change it", UI.TEXT)
+	hud._segments(row, Works.RATES.map(func(v): return ["None" if v == 0.0 else "%d%%" % roundi(v * 100.0), v]), works.rate, func(v): works.rate = v)
+	var saved: float = float(works.fund.get(0, 0.0))
+	var fund: HBoxContainer = hud._row(card, 8)
+	_line(fund, "Investment fund %s%s. It pays the stages before the treasury does." % [_money(saved), "" if works.month["in"] <= 0.0 else ", and $%.1f a second more" % works.month["in"]], UI.TEXT)
+	if saved >= 1.0: hud._button(fund, "Back to the treasury", works.withdraw)
+	var words := PackedStringArray()
+	if works.running(0) > 0.0: words.append("Running what stands costs $%.1f a second" % works.running(0))
+	var owed: float = works.owed(0)
+	if owed > 0.0: words.append("You owe %s on loans%s" % [_money(owed), "" if works.instalments(0) <= 0.0 else " and pay back $%.1f a second" % works.instalments(0)])
+	_line(card, "Income $%.1f a second. %s" % [float(w.economy.rates.get("money", 0.0)), "%s." % ". ".join(words) if not words.is_empty() else "Nothing is owed, and nothing has to be run."], UI.MUTED)
+
+## Who lends for a work, and what it will cost.
+func _loan_line(card: Control, key: String) -> void:
+	var works: RefCounted = w.works
+	var p: Dictionary = works.plan(0, key)
+	var l: Dictionary = works.loan(0, key)
+	if not l.is_empty():
+		_line(card, "Owed to %s: %s%s" % [Works.Projects.lender_words(str(l.lender)), _money(l.left), ", $%.1f a second." % float(l.pay) if float(l.pay) > 0.0 else ". It is paid back once the work stands."], UI.MUTED)
+	var b = works.site(0, key)
+	if not p.has("lender") or (b != null and b.built): return
+	var row: HBoxContainer = hud._row(card, 8)
+	var on: bool = works.borrow.get(key, true)
+	var part: float = works.lent(0, key)
+	var who: String = Works.Projects.lender_words(str(p.lender))
+	if on and part <= 0.0:
+		_line(row, "%s would lend %d%%, but not to you as things stand between you." % [who.left(1).to_upper() + who.substr(1), roundi(float(p.lent) * 100.0)], UI.BAD)
+		return
+	_line(row, "%s lend%s %d%%. With interest you pay back %d%% of that, over ten minutes from the opening." % [who.left(1).to_upper() + who.substr(1), "" if who.ends_with("s") else "s", roundi(float(p.lent) * 100.0), roundi((1.0 + float(p.interest)) * 100.0)] if on else "You pay for all of it yourself. %s would lend %d%%." % [who.left(1).to_upper() + who.substr(1), roundi(float(p.lent) * 100.0)], UI.TEXT)
+	hud._segments(row, [["Borrow", true], ["Pay it all", false]], on, func(v): works.borrow[key] = v)
 
 func _work_card(key: String) -> void:
 	var works: RefCounted = w.works
@@ -96,13 +138,15 @@ func _work_card(key: String) -> void:
 	if b != null and b.built: hud._pill(head, "STANDS", UI.GOOD)
 	elif b != null: hud._pill(head, "STOPPED" if r.get("hold", false) else ("NO MONEY" if r.get("waiting", false) else "UNDER WAY"), UI.BAD if r.get("waiting", false) else accent)
 	elif r.get("ruined", false): hud._pill(head, "DESTROYED", UI.BAD)
-	_line(col, Works.WORKS[key].text, UI.TEXT)
+	var real: Dictionary = works.plan(0, key)
+	if real.has("words"): _line(col, real.words, UI.MUTED)
+	_line(col, Works.describe(works.gives(0, key)), UI.TEXT)
 	if b != null and not b.built:
 		var i: int = mini(int(r.stage), Works.STAGES.size() - 1)
 		hud._meter(card, float(b.progress), 1.0, accent, "Stage %d of %d: %s  ·  %d%%" % [i + 1, Works.STAGES.size(), Works.STAGES[i].to_lower(), int(b.progress * 100.0)])
 		var words := "Paid so far %s. Still to pay %s" % [_money(r.paid), _money(works.left(0, key))]
 		if r.told: words += "." if float(r.share) < 1.0 or float(r.over) <= 0.0 else ", with the %d%% it runs over." % roundi(float(r.over) * 100.0)
-		else: words += ", if the promise holds: works like this run over by %d%% on average." % roundi(float(Works.WORKS[key].over) * 100.0)
+		else: words += ", if the promise holds: works like this run over by %d%% on average." % roundi(works.over(0, key) * 100.0)
 		_line(card, words, UI.MUTED)
 		if float(r.share) < 1.0: _line(card, "Cut back: it will give %d%% of what is written above." % roundi(float(r.share) * 100.0), UI.MUTED)
 		var row: HBoxContainer = hud._row(card, 6)
@@ -120,23 +164,24 @@ func _work_card(key: String) -> void:
 			var no: String = works.extend_blocked(0, key)
 			var cost: float = works.extend_price(0, key)
 			var bigger: HBoxContainer = hud._row(card, 8)
-			_line(bigger, "%s: %s" % [Works.EXTENSIONS[key].name, Works.EXTENSIONS[key].text], UI.TEXT)
-			hud._button(bigger, "Extend  " + _money(cost), works.extend.bind(0, key), no == "" and float(w.economy.res.money) >= cost, "good").tooltip_text = no
+			_line(bigger, "%s: %s" % [Works.EXTENSIONS[key].name, Works.describe(works.gives(0, key, true))], UI.TEXT)
+			hud._button(bigger, "Extend  " + _money(cost), works.extend.bind(0, key), no == "" and works.has(0) >= cost, "good").tooltip_text = no
 	else:
-		var full := float(Works.WORKS[key].cost) * (1.0 if not r.get("ruined", false) else float(Works.SHARES[0]) + (1.0 - float(Works.SHARES[0])) * Works.AGAIN)
+		var full: float = works.cost(0, key) * (1.0 if not r.get("ruined", false) else float(Works.SHARES[0]) + (1.0 - float(Works.SHARES[0])) * Works.AGAIN)
 		var first := float(w.building_defs[key].cost.money)
 		var row: HBoxContainer = hud._row(card, 8)
 		_line(row, "%s promised, %s of it now" % [_money(full), _money(first)], UI.TEXT if why == "" else UI.MUTED)
 		if why == "": hud._button(row, "Choose the site", func():
 			hud._show_side("")
-			w.begin_placement(key), float(w.economy.res.money) >= first, "good")
+			w.begin_placement(key), works.has(0) >= first, "good")
 		else: _line(row, why, UI.MUTED).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_loan_line(card, key)
 	var others := PackedStringArray()
 	for id in range(1, w.diplomacy.n):
 		if w.diplomacy.defeated(id): continue
 		var theirs = works.site(id, key)
-		if theirs != null: others.append("%s%s" % [w.diplomacy.name_of(id), "" if theirs.built else " (building)"])
-	if not others.is_empty(): _line(card, "Also: " + ", ".join(others), UI.MUTED)
+		if theirs != null: others.append("%s with %s%s" % [w.diplomacy.name_of(id).split(" · ")[0], works.name_for(id, key), "" if theirs.built else " (building)"])
+	if not others.is_empty(): _line(card, "Abroad: " + ", ".join(others), UI.MUTED)
 
 func _fair_card() -> void:
 	var works: RefCounted = w.works
@@ -248,8 +293,9 @@ func _offer(row: Control, text: String, action: Callable, why: String, cost: flo
 static func brief(world: Node, box: VBoxContainer, accent: Color, figure: Callable) -> void:
 	if world.works == null: return
 	var spent: float = world.works.invested(0)
-	figure.call(box, "%d / %d" % [world.works.standing(0).size(), Works.WORKS.size()], "great works stand", accent)
+	figure.call(box, "%d / %d" % [world.works.standing(0).size(), world.works.list(0).size()], "great works stand", accent)
 	figure.call(box, _money(spent), "put into them", accent)
+	if world.works.owed(0) > 0.0: figure.call(box, _money(world.works.owed(0)), "owed on loans", accent, UI_BAD)
 	var ruins: int = 0
 	for s in world.recovery.needs(0): ruins += s.lots.size()
 	figure.call(box, str(ruins), "lost buildings to put back", accent, UI_BAD if ruins > 0 else Color(0, 0, 0, 0))

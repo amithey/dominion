@@ -34,7 +34,7 @@ const BUILDINGS := {
 	"helipad": 2, "forwardBase": 2, "ammoDepot": 2, "missileSilo": 2, "commandCenter": 2,
 	"powerPlant": 3, "solarFarm": 3, "chipFab": 3,
 	"nuclearReactor": 4, "strategicComplex": 4, "specialLab": 4, "aiDataCenter": 4, "fusionCell": 4,
-	"workRail": 3, "workWater": 3, "workCapital": 3, "workFusion": 4, "workSpaceport": 4, "workShield": 4,   # great works (great_works.gd)
+	"workRail": 3, "workWater": 3, "workCapital": 3, "workFusion": 4, "workSpaceport": 4, "workShield": 4, "workRoad": 3, "workPort": 3, "workAirport": 3, "workFarm": 3, "workHomes": 3, "workDam": 3, "workNuclear": 3, "workEnergy": 3, "workSolar": 3, "workMine": 3, "workIndustry": 4,   # great works (great_works.gd)
 }
 ## Units by their base class (additional_factions.base maps national units to these).
 const UNITS := {

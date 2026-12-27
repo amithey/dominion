@@ -129,7 +129,7 @@ func _hits_circles(a: Vector3, b: Vector3, circles: Array) -> bool:
 	return false
 
 static func has_district_streets(key: String) -> bool:
-	return key not in ["airfield", "helipad", "forwardBase", "stadium", "bunker", "missileSilo", "samSite", "port", "shipyard", "fishingWharf", "mountainMine", "extractor", "solarFarm", "farm", "park", "workSpaceport", "workShield", "workFusion", "workWater", "workRail"]
+	return key not in ["airfield", "helipad", "forwardBase", "stadium", "bunker", "missileSilo", "samSite", "port", "shipyard", "fishingWharf", "mountainMine", "extractor", "solarFarm", "farm", "park", "workSpaceport", "workShield", "workFusion", "workWater", "workRail", "workRoad", "workPort", "workAirport", "workFarm", "workDam", "workNuclear", "workEnergy", "workSolar", "workMine", "workIndustry"]
 
 func passable(a: Vector2i, b: Vector2i, kind: String, rivals: Array, blocked := {}, solids := []) -> bool:
 	if blocked.has(b):
