@@ -47,6 +47,9 @@ func doctrine_text() -> String:
 
 ## The cabinet asks before the first shot at a nation you are not fighting.
 func authorize(id: int, action: Callable, mark := {}) -> void:
+	if id>0 and world.get("operations")!=null and world.operations.beyond(id,mark):
+		_beyond(id,mark,action)
+		return
 	if id<=0 or world.diplomacy.at_war(0,id) or (active(0,id) and policy=="limited"):
 		action.call()
 		return
@@ -61,14 +64,17 @@ func authorize(id: int, action: Callable, mark := {}) -> void:
 
 func authorize_area(at: Vector3,radius: float,action: Callable) -> void:
 	var targets := affected(at,radius)
+	for id in targets:
+		if world.get("operations")!=null and world.operations.beyond(id,{"at":at}):
+			var there = _building_at(id,at,radius)
+			_beyond(id,{"at":at,"building":there,"target":str(there.def.name)} if there!=null else {"at":at,"target":"place"},func():authorize_area(at,radius,action))
+			return
 	targets = targets.filter(func(id):return not world.diplomacy.at_war(0,id) and not (active(0,id) and policy=="limited"))
 	if targets.is_empty():
 		action.call()
 		return
 	if policy=="limited" and targets.size()==1 and world.get("operations")!=null and world.operations.enabled():
-		var hit = null
-		for b in world.buildings:
-			if b.owner==targets[0] and not b.dead and Vector2(b.root.position.x-at.x,b.root.position.z-at.z).length()<=radius+float(b.footprint)*0.5: hit = b
+		var hit = _building_at(targets[0],at,radius)
 		_choose(targets,{"at":at,"building":hit,"target":str(hit.def.name)} if hit!=null else {},action)
 		return
 	var names := PackedStringArray()
@@ -80,6 +86,33 @@ func authorize_area(at: Vector3,radius: float,action: Callable) -> void:
 		for id in targets:
 			begin(id,mode)
 		action.call(),func():pass,"AUTHORIZE STRIKE")
+
+func _building_at(id: int,at: Vector3,radius: float) -> Variant:
+	var hit = null
+	for b in world.buildings:
+		if b.owner==id and not b.dead and Vector2(b.root.position.x-at.x,b.root.position.z-at.z).length()<=radius+float(b.footprint)*0.5: hit = b
+	return hit
+
+## An operation is under way, and you point at something that is no part of it.
+func _beyond(id: int, mark: Dictionary, action: Callable) -> void:
+	var ops: RefCounted = world.operations
+	var ours: Dictionary = ops.of(0,id)
+	if ours.is_empty():   # (it is theirs against you: what you do beyond defending yourself is an operation of your own, or a war)
+		_choose([id],mark if mark.get("building")!=null or mark.get("unit")!=null else {},action)
+		return
+	var d: Node = world.diplomacy
+	var what: String = str(mark.get("target","place"))
+	world.hud.choose("BEYOND THE OPERATION","%s is no part of your operation against %s. Your soldiers hold their fire there, unless they are shot at.\n\nThe further an operation spreads, the closer it comes to war." % [what.capitalize() if what!="place" else "This place",d.name_of(id)],[
+		["Strike there too","",func():
+			if d.at_war(0,id): action.call()
+			elif ops.of(0,id).is_empty(): world.hud.notice("The operation is over: the order was not given.")
+			else:
+				ops.widen(ops.of(0,id),mark.at,what.to_lower())
+				action.call(),"The operation takes in this place as well. They count it against you"],
+		["All-out war","bad",func():
+			begin(id,"war")
+			action.call(),"Declared, against the whole country"],
+		["Leave it","",func():pass,"The operation keeps to its aim"]])
 
 ## The order needs a word from the cabinet: an operation with one aim, or a war. Both are put to it with what they cost.
 func _choose(ids: Array, mark: Dictionary, action: Callable) -> void:

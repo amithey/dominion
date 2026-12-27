@@ -31,7 +31,7 @@ static func update(w: Node, delta: float) -> void:
 				if bucket == null:
 					continue
 				for u in bucket:
-					if u.dead or u.get("fly", false) or not w.hostile(b.owner, u.owner):
+					if u.dead or u.get("fly", false) or not w.hostile(b.owner, u.owner) or (w.get("operations") != null and w.operations.barred(int(b.owner), u)):
 						continue
 					var gap: float = w.flat_distance(b, u)
 					if gap < nearest:

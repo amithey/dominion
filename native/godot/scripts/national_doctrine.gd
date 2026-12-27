@@ -13,22 +13,23 @@ extends RefCounted
 ##   strikes   how readily it strikes across a border without a war
 ##   limited   whether, with a cause, it would sooner open an operation with one aim than go to war (0-1)
 ##   aims      what its operations are for (military_operations.gd)
+##   replies   where it answers a blow: the weight of each way (military_operations.gd REPLIES)
 
 const POLICIES := {
 	"guardian": {"name": "Guardian of the order", "words": "Stands by its allies, answers aggression with sanctions first, and seeks no land.",
-		"claims": 0.5, "patience": 4.0, "talk": 0.5, "odds": 1.15, "arms": 1.05, "summits": 1.3, "strikes": 0.05, "limited": 0.55, "aims": ["strike", "disarm", "sea", "groups", "raid"]},
+		"claims": 0.5, "patience": 4.0, "talk": 0.5, "odds": 1.15, "arms": 1.05, "summits": 1.3, "strikes": 0.05, "limited": 0.55, "aims": ["strike", "disarm", "sea", "groups", "raid"], "replies": {"base": 2.0, "soft": 1.0, "sea": 1.0, "there": 1.0}},
 	"trader": {"name": "Trading nation", "words": "Lives by trade and science, settles quarrels, and fights only when attacked or for an ally.",
-		"claims": 0.3, "patience": 14.0, "talk": 0.75, "odds": 1.5, "arms": 0.75, "summits": 1.2, "strikes": 0.0, "limited": 0.4, "aims": ["sea", "groups"]},
+		"claims": 0.3, "patience": 14.0, "talk": 0.75, "odds": 1.5, "arms": 0.75, "summits": 1.2, "strikes": 0.0, "limited": 0.4, "aims": ["sea", "groups"], "replies": {"there": 3.0, "base": 1.0, "sea": 1.0}},
 	"fortress": {"name": "Security first", "words": "Seeks no land, but answers a threat early and hard.",
-		"claims": 0.4, "patience": 0.0, "talk": 0.4, "odds": 0.95, "arms": 1.3, "summits": 0.6, "strikes": 0.25, "limited": 0.6, "aims": ["disarm", "strike", "groups", "raid", "zone"]},
+		"claims": 0.4, "patience": 0.0, "talk": 0.4, "odds": 0.95, "arms": 1.3, "summits": 0.6, "strikes": 0.25, "limited": 0.6, "aims": ["disarm", "strike", "groups", "raid", "zone"], "replies": {"base": 2.5, "soft": 1.5, "there": 1.5}},
 	"claimant": {"name": "Old claims", "words": "Holds that some borders are drawn wrong, and presses its claims when it is strong.",
-		"claims": 1.6, "patience": -4.0, "talk": 0.3, "odds": 1.15, "arms": 1.2, "summits": 0.8, "strikes": 0.2, "limited": 0.4, "aims": ["zone", "strike", "sea"]},
+		"claims": 1.6, "patience": -4.0, "talk": 0.3, "odds": 1.15, "arms": 1.2, "summits": 0.8, "strikes": 0.2, "limited": 0.4, "aims": ["zone", "strike", "sea"], "replies": {"there": 1.5, "soft": 2.0, "base": 1.0, "sea": 1.0}},
 	"nonaligned": {"name": "Between the blocs", "words": "Trades with everyone, joins no camp, and guards its own borders.",
-		"claims": 0.7, "patience": 8.0, "talk": 0.65, "odds": 1.3, "arms": 0.95, "summits": 1.4, "strikes": 0.05, "limited": 0.6, "aims": ["groups", "strike", "zone", "sea"]},
+		"claims": 0.7, "patience": 8.0, "talk": 0.65, "odds": 1.3, "arms": 0.95, "summits": 1.4, "strikes": 0.05, "limited": 0.6, "aims": ["groups", "strike", "zone", "sea"], "replies": {"there": 2.0, "base": 2.0, "soft": 1.0}},
 	"rebuilding": {"name": "Rebuilding at home", "words": "Its own towns, food and order come first; it has little to spare for quarrels abroad.",
-		"claims": 0.5, "patience": 8.0, "talk": 0.55, "odds": 1.4, "arms": 0.85, "summits": 0.9, "strikes": 0.05, "limited": 0.5, "aims": ["groups", "zone"]},
+		"claims": 0.5, "patience": 8.0, "talk": 0.55, "odds": 1.4, "arms": 0.85, "summits": 0.9, "strikes": 0.05, "limited": 0.5, "aims": ["groups", "zone"], "replies": {"there": 3.0, "base": 1.0, "group": 0.5}},
 	"movement": {"name": "Armed movement", "words": "Not a state among states: it strikes across borders, sets little store by talks, and does not wait to be the stronger.",
-		"claims": 2.4, "patience": -14.0, "talk": 0.15, "odds": 0.5, "arms": 1.3, "summits": 0.2, "strikes": 0.6, "limited": 0.75, "aims": ["strike", "raid", "sea"]},
+		"claims": 2.4, "patience": -14.0, "talk": 0.15, "odds": 0.5, "arms": 1.3, "summits": 0.2, "strikes": 0.6, "limited": 0.75, "aims": ["strike", "raid", "sea"], "replies": {"group": 3.0, "soft": 2.0, "sea": 2.0, "base": 1.0}},
 }
 ## laws and budget: what home_politics.gd starts a rival with. peace: weights of its programmes. builds: buildings it wants more of.
 const HOME := {

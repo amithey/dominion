@@ -60,6 +60,8 @@ static func reachable(unit: Dictionary, target: Dictionary) -> bool:
 static func pick_target(w: Node, unit: Dictionary, radius: float, engaged_with := -1) -> Variant:
 	var own: int = unit.owner
 	var foes: Array = w.diplomacy.enemies_of(own) if w.diplomacy != null else []
+	var limited: Array = w.operations.foes_of(own) if w.get("operations") != null and not w.operations.list.is_empty() else []   # an operation, with its limits
+	foes = foes + limited
 	if foes.is_empty():
 		return null
 	var best = null
@@ -111,6 +113,8 @@ static func pick_target(w: Node, unit: Dictionary, radius: float, engaged_with :
 				var fighting = other.get("enemy")
 				if not (fighting is Dictionary) or int(fighting.get("owner", -1)) != engaged_with:
 					continue
+			if not limited.is_empty() and other.owner in limited and w.operations.barred(own, other):
+				continue
 			if not ignore.is_empty() and float(ignore.get(other.node.get_instance_id(), -1.0)) > w.game_time:
 				continue
 			var d := sqrt(d2)
@@ -176,7 +180,7 @@ static func pick_target(w: Node, unit: Dictionary, radius: float, engaged_with :
 			var bp: Vector3 = b.root.position
 			if absf(bp.x - at.x) > radius + 20.0 or absf(bp.z - at.z) > radius + 20.0:
 				continue
-			if not w.hostile(own, b.owner) or w.effectiveness(unit, b) <= 0.01:
+			if not w.hostile(own, b.owner) or w.effectiveness(unit, b) <= 0.01 or (b.owner in limited and w.operations.barred(own, b)):
 				continue
 			if own == 0 and fog_on and not w.fog.shows(b):
 				continue
@@ -197,7 +201,7 @@ static func keep_target(w: Node, unit: Dictionary, delta: float) -> bool:
 	var enemy: Dictionary = unit.enemy
 	if unit.has("ground_attack"):
 		return true  # a bombardment order holds until another order
-	if enemy.dead or not w.hostile(unit.owner, enemy.owner):
+	if enemy.dead or not w.hostile(unit.owner, enemy.owner) or (w.get("operations") != null and w.operations.barred(unit.owner, enemy, unit.get("forced", false))):
 		drop(unit)
 		return false
 	var gap: float = w.gap_to(unit, enemy)

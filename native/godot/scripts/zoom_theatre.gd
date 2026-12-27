@@ -133,6 +133,9 @@ func aim_at(point: Vector3) -> void:
 		if foe > 0 and not world.hostile(0, foe):
 			world.engagement.authorize(foe, func(): _order(list, kind, point))
 			return
+		if foe > 0 and world.operations != null and world.operations.beyond(foe, {"at": point}):
+			world.engagement.authorize(foe, func(): _order(list, kind, point), {"at": point, "target": "place"})
+			return
 	_order(list, kind, point)
 
 func _order(list: Array, kind: String, point: Vector3) -> void:

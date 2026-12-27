@@ -262,7 +262,7 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 		n.next_defend = 4.0
 		var centre: Vector3 = home.root.position
 		for u in world.units:
-			if u.dead or u.owner == n.id or not world.hostile(n.id, u.owner):
+			if u.dead or u.owner == n.id or not world.hostile(n.id, u.owner) or (world.operations != null and world.operations.barred(n.id, u)):
 				continue
 			if u.node.position.distance_to(centre) < 70.0:
 				var defenders: Array = world.units.filter(func(d): return d.owner == n.id and available(d) and world.effectiveness(d,u)>0)
