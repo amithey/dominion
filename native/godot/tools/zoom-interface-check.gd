@@ -218,6 +218,10 @@ func _run() -> void:
 			b.pressed.emit()
 			break
 	ok(int(w.politics.state[0].budget.army) == 1, "a step up for the army")
+	var rows: Array = ui.state.desk.find_children("*", "Button", true, false).filter(func(b): return b.text == "+")
+	rows[-1].pressed.emit()
+	ok(is_equal_approx(w.works.rate, w.works.RATES[1]), "and the last line sets money aside for national projects")
+	w.works.rate = 0.0
 	press(ui.state.desk, "Laws")
 	press(ui.state.desk, "Economy:")
 	ok(press(ui.state.desk, "Propose war economy") and not w.politics.state[0].bill.is_empty(), "a bill goes to parliament")
