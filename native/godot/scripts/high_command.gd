@@ -243,7 +243,7 @@ func refresh() -> void:
 
 ## For the player's research bonuses (research._recompute); the rest is asked for where it matters.
 func bonuses(id := 0) -> Dictionary:
-	return {"trainPct": value(id, "trainPct"), "interceptPct": value(id, "interceptPct")}
+	return {"trainPct": value(id, "trainPct")}
 
 static func effect_text(stat: String, amount: float) -> String:
 	var row: Array = STATS[stat]

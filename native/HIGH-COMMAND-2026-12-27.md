@@ -41,6 +41,7 @@ skill. A minute passes before anything changes. An empty post is held by a deput
 | | Trained reserves | training +10%, organisation back 10% faster | supply reaches 40 m less |
 | | Lean columns | fuel -25% | resupply 30% slower |
 
+- What the air commander adds to interception is never more than 15% of what the battery can do by itself: no general makes a SAM site stop gliders.
 - **Skill** 1 to 5 multiplies what a school gives by 0.6 to 1.4; the price stays.
 - **Candour.** The chief is quoted before an operation or a war. A blunt one gives the real odds; one below 65 adds up to 30 points, and
   one below 40 never mentions what worries them. The able are more often blunt, and less often loyal.

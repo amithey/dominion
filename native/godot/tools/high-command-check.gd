@@ -126,6 +126,15 @@ func _run() -> void:
 	var trained: float = w.research.bonus("trainPct")
 	clear(0)
 	ok(near(trained - w.research.bonus("trainPct"), 0.10), "trained reserves: training 10% faster")
+	var Modern := preload("res://scripts/modern_warfare.gd")
+	for id in [0, 1]:
+		clear(id)
+		var plain_cruise: float = Modern.intercept_chance(w, "samSite", {"type": "cruise", "owner": 1 - id}, id)
+		var plain_glider: float = Modern.intercept_chance(w, "samSite", {"type": "hypersonic", "owner": 1 - id}, id)
+		seat(id, "air", "shield")
+		ok(near(Modern.intercept_chance(w, "samSite", {"type": "cruise", "owner": 1 - id}, id), plain_cruise + 0.05), "air defence first: 5 points more against a cruise missile (nation %d)" % id)
+		ok(Modern.intercept_chance(w, "samSite", {"type": "hypersonic", "owner": 1 - id}, id) <= plain_glider * 1.151, "but no general teaches a battery to stop what it cannot (nation %d)" % id)
+	clear(0)
 	seat(0, "air", "thrift")
 	var bill: float = w.economy.res.money
 	preload("res://scripts/war_costs.gd").pay(w, 0, 100.0, 0.0, "intercepts")
