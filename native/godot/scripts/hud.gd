@@ -14,6 +14,7 @@ extends CanvasLayer
 
 const Prices := preload("res://scripts/prices.gd")
 const UI := preload("res://scripts/ui_theme.gd")
+const NewsDesk := preload("res://scripts/news_desk.gd")
 const BUILD_MENU := {
 	"Economy": ["villageCenter", "cityCenter", "farm", "cottage", "apartments", "luxuryVillas", "housing", "residential", "workerHouse", "warehouse", "foodDepot", "extractor", "offshoreRig", "fishingPlatform", "fishingWharf", "mountainMine", "market", "railwayStation", "stockExchange", "lighthouse", "port", "bank", "oilRefinery", "powerPlant", "solarFarm"],
 	"Civic & research": ["school", "library", "university", "techPark", "chipFab", "aiDataCenter", "hospital", "waterTreatment", "museum", "park", "stadium", "cityHall", "tvStation", "policeStation", "fireStation", "worship", "prison", "embassy", "courthouse", "intelAgency", "nuclearReactor"],
@@ -3154,18 +3155,14 @@ var _minimap: Control
 var _log_box: PanelContainer
 var _log_rows: VBoxContainer
 
-## A short message in the feed along the bottom edge: a slim, see-through line,
+## A message. The news desk (news_desk.gd) decides where it shows: a card that opens by itself, an icon of the dock,
+## the Log alone, or, for the answer to what you just did, the feed along the bottom edge: a slim, see-through line,
 ## three at most, each gone after 5 s.
+const LOG_KEEPS := 240
 var _recent_notices := {}   # text -> when it last appeared (real seconds)
 
-## Whether a message reports something that happened (to the dock) rather than answering your last click (a toast).
-func _is_event(text: String, event: Dictionary) -> bool:
-	for reply in ["Not enough", "Cannot", "Can't", "No ", "Queue", "Army capacity", "Select", "Too ", "Place", "Needs", "Choose", "Pick ", "Click", "Right-click", "Press", "Build ", "Research ", "Already", "Nothing", "Game saved", "Game loaded", "Autosave"]:
-		if text.begins_with(reply):
-			return false
-	return str(event.sev) != "info" or str(event.cat) in ["war", "attack", "loss", "warning", "enemy"]
-
-func notice(text: String, at := Vector3.INF) -> void:
+## `urgent`: the subject (news_desk.gd) under which it opens a card whatever its wording, for a caller who knows its weight.
+func notice(text: String, at := Vector3.INF, urgent := "") -> void:
 	var now: float = Time.get_ticks_msec() / 1000.0
 	for previous in _recent_notices.keys():
 		if now - float(_recent_notices[previous]) >= 20.0:
@@ -3177,17 +3174,18 @@ func notice(text: String, at := Vector3.INF) -> void:
 	var t: int = int(world.game_time) if world != null else 0
 	var event: Dictionary = {}
 	if world != null and world.get("sitrep") != null:
-		event = world.sitrep.from_notice(text, at)
+		event = world.sitrep.from_notice(text, at, urgent)
 	notice_log.append("%02d:%02d   %s" % [t / 60, t % 60, text])
-	if notice_log.size() > 120:
+	if notice_log.size() > LOG_KEEPS:
 		notice_log.pop_front()
 	if _log_box != null and _log_box.visible:
 		_fill_log()
-	# What happened (an attack, a loss, a war, a shortage) goes to the dock and stays there until it is dealt with;
-	# only the replies to what you just did ("Not enough money") flash along the bottom, briefly.
-	if _dock != null and not event.is_empty() and _is_event(text, event):
-		_dock.post(str(event.key), str(event.cat), str(event.sev), text, at)
-		return
+	if _dock != null and event.has("desk"):
+		var desk: Dictionary = event.desk
+		if desk.level == NewsDesk.LOG and not world.all_messages: return
+		if desk.level != NewsDesk.REPLY:
+			_dock.post(desk.subject, str(event.cat), str(desk.sev), text, at, NewsDesk.SUBJECTS[desk.subject], desk.level == NewsDesk.URGENT and event.cat != "warning")   # (a warning has its red banner)
+			return
 	var card := PanelContainer.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(UI.INK, 0.94)

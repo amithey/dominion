@@ -1144,6 +1144,8 @@ func _settings_game() -> void:
 		if world.saves: world.saves.autosave_every = v))
 	_setting("Road and rail traffic", "Cars, lorries and trains on your roads and railways. Turn off for a calmer, lighter game. Supply and trade work either way.", _switch(world.road_traffic, func(v):
 		world.road_traffic = v))
+	_setting("Messages", "What reaches the screen during a match. Every message is in the Log (L) either way.", _segmented([["What matters", false], ["Everything", true]], world.all_messages, func(v):
+		world.all_messages = v))
 	var guide := Button.new()
 	guide.name = "ReplayGuide"
 	guide.text = "Show first steps"
@@ -1169,6 +1171,7 @@ func _reset_settings() -> void:
 	Engine.max_fps = 0
 	world.show_fps = false
 	world.road_traffic = true
+	world.all_messages = false
 	_set_bus_volume("Master", 100.0)
 	_set_bus_volume("SFX", 100.0)
 	_set_bus_volume("Music", 100.0)
@@ -1298,6 +1301,7 @@ func load_settings() -> void:
 	world.show_fps = bool(cfg.get_value("graphics", "show_fps", false)) if cfg.has_section_key("graphics", "fps_choice") else false
 	world.testing_tools = bool(cfg.get_value("game", "testing_tools", false))
 	world.road_traffic = bool(cfg.get_value("game", "road_traffic", true))
+	world.all_messages = bool(cfg.get_value("game", "all_messages", false))
 	if world.hud != null and world.hud.has_method("refresh_cheats"): world.hud.refresh_cheats()
 	if world.saves:
 		world.saves.autosave_every = float(cfg.get_value("game", "autosave", 180.0))
@@ -1326,6 +1330,7 @@ func save_settings() -> void:
 	cfg.set_value("meta", "version", BuildInfo.version())
 	cfg.set_value("game", "testing_tools", world.testing_tools)
 	cfg.set_value("game", "road_traffic", world.road_traffic)
+	cfg.set_value("game", "all_messages", world.all_messages)
 	if world.saves:
 		cfg.set_value("game", "autosave", world.saves.autosave_every)
 	cfg.save(SETTINGS)

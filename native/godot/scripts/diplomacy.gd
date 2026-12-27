@@ -103,7 +103,7 @@ func declare_war(a: int, b: int, reason := "") -> void:
 	set_score(a, b, -100.0)
 	if a == 0 or b == 0:
 		var other := b if a == 0 else a
-		world.hud.notice(reason if reason != "" else ("You declared war on %s!" % name_of(other) if a == 0 else "%s has declared war on you!" % name_of(a)))
+		world.hud.notice(reason if reason != "" else ("You declared war on %s!" % name_of(other) if a == 0 else "%s has declared war on you!" % name_of(a)), Vector3.INF, "war" if a != 0 or reason != "" else "")
 		if broke_nap and a == 0:
 			world.hud.notice("You broke a non-aggression pact: every nation trusts you less.")
 			for i in range(1, n):

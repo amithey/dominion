@@ -49,6 +49,7 @@ $tests = @(
     @('balance: value for price of every armed unit, the corrections hold and apply once', @('--script', 'res://tools/balance-check.gd'), 'BALANCE PASS', 300),
     @('rival towns: compact, no gaps or lone arms after fourteen minutes of building', @('--script', 'res://tools/ai-city-check.gd'), 'AI_CITY PASS', 900),
     @('order marks: the flag where units were sent, one per group, green red amber, going when they arrive', @('--script', 'res://tools/order-marks-check.gd'), 'ORDER_MARKS PASS', 300),
+    @('messages: urgent ones open a card, the rest join one icon a subject, small news only in the log, cards take turns, the Everything setting', @('--script', 'res://tools/messages-check.gd'), 'MESSAGES PASS', 300),
     @('situation report: merged hits and losses, warnings only from intelligence, banner, window, unread count, battle report', @('--script', 'res://tools/sitrep-check.gd'), 'SITREP PASS', 300),
     @('national statistics: releases, exact own figures, estimates with an error that shrinks with intelligence, ranking, headline, tab, saves', @('--script', 'res://tools/stats-check.gd'), 'STATS PASS', 900),
     @('espionage teams: several agents on one operation and several operations on one nation, odds, cost, exposure, losses, recall and saves', @('--script', 'res://tools/espionage-teams-check.gd'), 'ESPIONAGE_TEAMS PASS', 300),
