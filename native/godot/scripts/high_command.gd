@@ -172,7 +172,6 @@ func _seat(id: int, g: Dictionary) -> void:
 	_part(id, holder(id, g.post))
 	g.ready_at = w.game_time + SETTLE
 	desk[id].posts[g.post] = g
-	desk[id].changed = w.game_time
 	if not str(g.post) in desk[id].used: desk[id].used.append(str(g.post))
 	refresh()
 
@@ -350,6 +349,7 @@ func town_taken(from: int, by: int) -> void:
 func assassinated(id: int) -> void:
 	if asleep or holder(id, "chief").is_empty(): return
 	_empty(id, "chief")
+	desk[id].changed = w.game_time
 	if id > 0: _choose(id, "chief")
 
 # ---------------------------------------------------------------- time
@@ -405,6 +405,7 @@ func _choose(id: int, post: String) -> void:
 func _replace(id: int, post: String) -> void:
 	if w.game_time - float(desk[id].changed) < PATIENCE or holder(id, post).is_empty(): return
 	var old: String = holder(id, post).name
+	desk[id].changed = w.game_time   # (a vacancy filled is no dismissal, and does not count)
 	_choose(id, post)
 	if post == "chief" and w.diplomacy.at_war(0, id):
 		w.hud.notice("%s dismisses %s. %s takes over: %s." % [w.diplomacy.name_of(id), old, holder(id, post).name, str(SCHOOLS.chief[holder(id, post).school].name).to_lower()])
