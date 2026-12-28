@@ -108,6 +108,8 @@ func report(e: Dictionary) -> void:
 		speak(str(e.text).left(135), e.sev == "crit")
 
 # Device speech is optional and outside Godot's mixer. Honor both mute controls.
+# Leave audio/general/text_to_speech off in project.godot: with it on, Godot 4.7.2 starts Windows speech while it compiles
+# its first shaders, and about one first start in three crashed (heap corruption). Off, speech starts here, on first use.
 func voice(lang: String) -> String:
 	if not voice_ids.has(lang):
 		var ids := DisplayServer.tts_get_voices_for_language(lang)
