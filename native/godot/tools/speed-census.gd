@@ -3,7 +3,7 @@ extends SceneTree
 ## play, at each graphics level. For every view: frame time, the draw calls and triangles of the picture and of the shadows, and
 ## the renderer's own CPU time; then, once, which scripts take the time between frames. Draw calls, triangles and script times
 ## carry over to any computer; frame times on a software renderer only rank the views.
-##   xvfb-run godot --path . --rendering-driver vulkan --resolution 1280x800 --script res://tools/speed-census.gd -- TAG [levels] [parts] [views] [map]
+##   xvfb-run godot --path . --rendering-driver vulkan --resolution 1280x800 --script res://tools/speed-census.gd -- TAG [levels] [parts] [views] [map] [1920x1080]
 ## levels: a comma list of graphics levels, or all. parts=1 adds the cost of the trees, grass, shadows... one by one.
 ## Writes build/speed-TAG/*.jpg and prints the table.
 const TOWN := ["housing", "residential", "apartments", "cottage", "market", "school", "residential", "hospital", "housing", "park", "luxuryVillas",
@@ -40,7 +40,7 @@ func run() -> void:
 	w.menu.setup(w)
 	old.queue_free()
 	w.menu.set_fullscreen(false)
-	root.size = Vector2i(1280, 800)
+	root.size = Vector2i(int(args[5].get_slice("x", 0)), int(args[5].get_slice("x", 1))) if args.size() > 5 else Vector2i(1280, 800)
 	w.start_match("normal")
 	w.menu.close()
 	w.saves.autosave_every = 0
@@ -135,14 +135,16 @@ func measure(view: String, level: String, without: String, frames: int) -> void:
 	var gpu := 0.0
 	var cpu := 0.0
 	var t0 := Time.get_ticks_usec()
-	for i in frames:
+	var shown := 0
+	while shown < frames or Time.get_ticks_usec() - t0 < 700000:      # a fast card needs more than a few frames for a fair mean
 		await process_frame
+		shown += 1
 		gpu += RenderingServer.viewport_get_measured_render_time_gpu(rid)
 		cpu += RenderingServer.viewport_get_measured_render_time_cpu(rid)
-	var ms := (Time.get_ticks_usec() - t0) / 1000.0 / frames
+	var ms := (Time.get_ticks_usec() - t0) / 1000.0 / shown
 	await RenderingServer.frame_post_draw
 	var R := RenderingServer
-	print("SPEED %-10s %-9s %-11s %8.1f %8.1f %8.2f %8d %8d %10d %10d" % [view, level, without, ms, gpu / frames, cpu / frames,
+	print("SPEED %-10s %-9s %-11s %8.1f %8.1f %8.2f %8d %8d %10d %10d" % [view, level, without, ms, gpu / shown, cpu / shown,
 		info.call(R.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, R.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME), info.call(R.VIEWPORT_RENDER_INFO_TYPE_SHADOW, R.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
 		info.call(R.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, R.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME), info.call(R.VIEWPORT_RENDER_INFO_TYPE_SHADOW, R.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)])
 

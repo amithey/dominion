@@ -41,3 +41,19 @@ level, if the graphics card is what holds the game up; the player is told, and t
 much time to spare gets one level more in the next match. Picking a level by hand turns this off. The thresholds are first guesses.
 
 Checks: `tools/graphics-levels-check.gd`, `tools/weld-check.gd`.
+
+## First measurement on a real graphics card (28 December 2026)
+
+GeForce GTX 1650 (4 GB), Ryzen 7 3800XT, 1920x1080, all open work joined, `tools/speed-census.gd` with the size as its sixth argument.
+Drawing only (the simulation stands still), milliseconds a frame:
+
+| | Ultra | High | Balanced | Low | Minimum |
+|---|---|---|---|---|---|
+| town | 26 | 20 | 11 | 13 | 6 |
+| street | 26 | 24 | 17 | 20 | 17 |
+| base | 20 | 18 | 10 | 7 | 5 |
+| battle, about 1,000 men | 35 | 33 | 27 | 20 | 16 |
+| theatre | 22 | 20 | 11 | 10 | 8 |
+
+The men of the squads cast their shadows with their full bodies, four times over: 9.9 million triangles in the battle. They now have a light body
+for the shadow (2.2 million). The battle takes 18 ms on Balanced and 16 on Low; High is held up by what is seen, not by shadows (32 ms).

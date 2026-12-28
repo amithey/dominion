@@ -84,6 +84,13 @@ func _process(delta: float) -> void:
 	_fallen(0.0 if still else delta, view)
 	for b in _batches.values():
 		b.mm.visible_instance_count = b.n
+		if b.shade == null: continue
+		if b.n == 0:
+			b.shade.visible_instance_count = 0
+			continue
+		if b.shade.instance_count != b.mm.instance_count: b.shade.instance_count = b.mm.instance_count
+		b.shade.visible_instance_count = b.n
+		b.shade.buffer = b.mm.buffer
 
 func _squad(u: Dictionary, delta: float, far: float) -> void:
 	var at: Vector3 = u.node.position
@@ -230,12 +237,21 @@ func _batch(key: String, owner: int, level: int) -> Dictionary:
 	mm.instance_count = 32
 	mm.visible_instance_count = 0
 	mm.custom_aabb = AABB(Vector3(-8000, -200, -8000), Vector3(16000, 600, 16000))   # which men are in view is settled above
+	var worn := _dress(key, owner, sheet)
+	var shade: MultiMesh = null
+	_stand(mm, worn, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	if level < 2:   # the shadow of a man needs far fewer triangles, and is drawn once more for every split of the sun's shadow
+		shade = mm.duplicate()
+		shade.mesh = sheet.shade
+		_stand(shade, worn, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+	return {"mm": mm, "shade": shade, "n": 0}
+
+func _stand(mm: MultiMesh, worn: Material, shadow: GeometryInstance3D.ShadowCastingSetting) -> void:
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = mm
-	node.material_override = _dress(key, owner, sheet)
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if level == 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	node.material_override = worn
+	node.cast_shadow = shadow
 	add_child(node)
-	return {"mm": mm, "node": node, "n": 0}
 
 func _person(key: String, owner: int) -> Node3D:
 	return w.dressed_person(key, owner, 0.0)
@@ -324,7 +340,8 @@ func _sheet(key: String) -> Dictionary:
 	remove_child(person)
 	var sheet := {"rows": rows, "places": _texture(places), "normals": _texture(normals)}
 	sheet.near = _mesh(arrays, arrays[Mesh.ARRAY_INDEX])
-	sheet.far = _mesh(arrays, _coarse(arrays))
+	sheet.far = _mesh(arrays, _coarse(arrays, 0.2))
+	sheet.shade = _mesh(arrays, _coarse(arrays, 0.05))
 	_sheets[key] = sheet
 	return sheet
 
@@ -363,8 +380,8 @@ func _mesh(arrays: Array, index: PackedInt32Array) -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	return mesh
 
-## About a third of the triangles, over the same vertices, so that the same textures move them.
-func _coarse(arrays: Array) -> PackedInt32Array:
+## Fewer triangles, no less than `share` of them, over the same vertices, so that the same textures move them.
+func _coarse(arrays: Array, share: float) -> PackedInt32Array:
 	var tool := ImporterMesh.new()
 	tool.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	tool.generate_lods(60.0, 25.0, [])
@@ -372,7 +389,7 @@ func _coarse(arrays: Array) -> PackedInt32Array:
 	var best := whole
 	for i in range(tool.get_surface_lod_count(0)):
 		var index := tool.get_surface_lod_indices(0, i)
-		if index.size() < best.size() and index.size() >= whole.size() * 0.2: best = index
+		if index.size() < best.size() and index.size() >= whole.size() * share: best = index
 	return best
 
 func _texture(points: PackedVector3Array) -> ImageTexture:
