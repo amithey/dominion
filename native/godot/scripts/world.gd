@@ -192,6 +192,7 @@ var quarters: RefCounted = null   # close_quarters.gd: walls by side and floor, 
 var drills: RefCounted = null     # combat_drills.gd: squad drills, positions, fire orders, broken parts, retreat
 var squads: Node3D = null   # squads.gd: a foot unit is a squad; replacements, and the men one sees
 var soldiers: RefCounted = null   # soldiers.gd: cover, suppression, the wounded, prisoners
+var field_works: Node3D = null          # field_works.gd: troops take their own works down, and what the mouse says of them
 var fortifications: RefCounted = null   # fortifications.gd: infantry-dug trenches & field dugouts
 var tree_nodes: Array[Node3D] = []
 var grass_nodes: Array[Node3D] = []
@@ -1900,6 +1901,7 @@ func order_attack(selected: Array, enemy: Dictionary) -> void:
 		u.erase("entering_fort")
 		u.erase("digging_target")
 		u.erase("digging")
+		u.erase("clearing")
 		_cancel_airlift_order(u)
 		u.forced = true  # an ordered target is not swapped for a nearer one
 		u.ignore = {}
@@ -1976,6 +1978,7 @@ func order_move(selected: Array, point: Vector3, attack := false) -> void:
 		u.erase("entering_fort")
 		u.erase("digging_target")
 		u.erase("digging")
+		u.erase("clearing")
 		u.build_site = null  # a new order takes a worker off its construction site
 		u.erase("repair_site")
 		u.build_queue = []   # and off its list of jobs
@@ -2059,6 +2062,7 @@ func order_bombard(selected: Array, point: Vector3) -> void:
 		u.erase("entering_fort")
 		u.erase("digging_target")
 		u.erase("digging")
+		u.erase("clearing")
 		if not is_instance_valid(u.get("bombard_marker")):
 			u.bombard_marker = Node3D.new()
 			add_child(u.bombard_marker)
@@ -2269,6 +2273,7 @@ func _physics_process(delta: float) -> void:
 		Bunker.update(self, delta)
 		if fortifications != null:
 			fortifications.update(delta)
+			field_works.update(delta)
 		tb = lap("  bunkers", tb)
 		BuildingFires.update(self, delta)
 		tb = lap("  fires", tb)
@@ -2399,6 +2404,8 @@ func _physics_process(delta: float) -> void:
 			UrbanGarrison.exit_unit(self, unit, unit.garrison_building)
 		# Inside a trench or forward bunker (fortifications.gd): hold position and fire from cover until given a move order.
 		if unit.get("garrisoned_in") != null:
+			if unit.target == null and unit.has("settling"):
+				continue   # on his feet, to his own place in it
 			if unit.target == null:
 				unit.moving = false
 				if unit.enemy != null and is_instance_valid(unit.enemy.get("node")):
@@ -2411,7 +2418,7 @@ func _physics_process(delta: float) -> void:
 			if fortifications != null:
 				fortifications.exit_unit(unit)
 		# Actively digging a field fortification: stay on site and finish digging instead of chasing nearby enemies.
-		if unit.get("digging") != null and unit.target == null:
+		if (unit.get("digging") != null or unit.get("clearing_on") != null) and unit.target == null:
 			unit.moving = false
 			continue
 		if unit.get("fly", false) or unit.get("naval", false):
@@ -2982,6 +2989,7 @@ func start_match(difficulty: String) -> void:
 	else:
 		fortifications = preload("res://scripts/fortifications.gd").new()
 		fortifications.setup(self)
+	preload("res://scripts/field_works.gd").begin_match(self)
 	if ai != null:
 		ai._hq_cache.clear()
 	preload("res://scripts/war_tools.gd").restore(self, {})
@@ -3045,7 +3053,7 @@ func _release_targets() -> void:
 		u.enemy = null
 		u.erase("chase_of")
 		u.erase("garrison_building")
-		u.erase("garrisoned_in")
+		for key in ["garrisoned_in", "clearing", "clearing_on"]: u.erase(key)
 	for b in buildings:
 		b.enemy = null
 		b.erase("garrison")
@@ -7464,7 +7472,7 @@ func update_line_preview() -> void:
 	if mines:
 		construction.preview_line(def_line_start, end, "minefields", tools.MINE_COST, tools.MINE_RADIUS * 1.45, 3.0, 10)
 	else:
-		construction.preview_line(def_line_start, end, forts._label(line_kind), forts.cost_of(line_kind), 4.0 if forts.is_obstacle(line_kind) else 3.7, 3.8)
+		construction.preview_line(def_line_start, end, forts._label(line_kind), forts.cost_of(line_kind), forts.spacing_of(line_kind), 3.8 if forts.is_obstacle(line_kind) else 6.6, 20, line_kind)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if hud != null and hud.modal_input_active():
@@ -7575,14 +7583,8 @@ func _unhandled_input(event: InputEvent) -> void:
 						order_patrol(selected, point)
 					elif order_mode == "mine" or order_mode == "apMine":
 						preload("res://scripts/war_tools.gd").order_lay_mine(self, selected, point, "ap" if order_mode == "apMine" else "at")
-					elif order_mode == "demolish_fort":
-						var cleared := 0
-						if fortifications != null and fortifications.demolish_at(point, 0, 10.0):
-							cleared += 1
-						cleared += preload("res://scripts/war_tools.gd").clear_own_mines_at(self, point, 0, 10.0)
-						if cleared == 0 and hud != null:
-							hud.notice("No friendly trench, obstacle or minefield at that spot.")
-						order_mode = ""
+					elif order_mode == "clear":
+						field_works.from = point   # letting go of the button gives the order
 					elif order_mode.begins_with("line:"):
 						if def_line_start == null:
 							def_line_start = point
@@ -7592,6 +7594,11 @@ func _unhandled_input(event: InputEvent) -> void:
 						order_defence_line(selected, point)
 					else:
 						passage.check_order(selected, point, func(): order_move(selected,point,true))
+			elif order_mode == "clear":
+				var to = ground_point(event.position)
+				if to == null: to = field_works.from
+				if to != null: field_works.finish(units.filter(func(u): return u.selected and not u.dead and u.owner == 0), to)
+				order_mode = ""
 			elif not order_mode.begins_with("line:") or def_line_start == null:
 				order_mode = ""
 			else:
@@ -7636,8 +7643,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				# A click on empty ground or a building selects that building.
 				if click and closest.is_empty():
 					var resource = preload("res://scripts/resource_picking.gd").marker_at(self, event.position)
-					select_building(building_under(event.position) if resource == null else null)
-					if selected_building == null:
+					var spot = ground_point(event.position)
+					var work = field_works.at_point(spot) if resource == null and spot != null and hud.zoom_ui.level == 0 and field_works != null else null
+					select_building(building_under(event.position) if resource == null and work == null else null)
+					hud.open_field_work(work)
+					if selected_building == null and work == null:
 						if resource == null: resource = preload("res://scripts/resource_picking.gd").site_at(self, event.position)
 						hud.open_resource_site(resource)
 						if resource == null and hud.zoom_ui.level == 1 and ground_point(event.position) != null: hud.zoom_ui.clicked(ground_point(event.position))
@@ -7647,6 +7657,9 @@ func _unhandled_input(event: InputEvent) -> void:
 							hud.pick_territory(territory.describe(point))  # who holds this land
 				elif not closest.is_empty() or not click:
 					select_building(null)
+					# The squad inside a bunker is chosen by clicking the bunker: its card comes with it.
+					var inside = closest.get("garrisoned_in") if not closest.is_empty() else null
+					hud.open_field_work(inside if inside != null and closest.selected else null)
 				for unit in units:
 					unit.ring.visible = unit.selected
 		elif event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed:

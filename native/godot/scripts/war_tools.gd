@@ -240,46 +240,6 @@ static func order_mine_line(w: Node, selected: Array, start_pos: Vector3, end_po
 			w.hud.notice("ENGINEERS: laid %d %s minefields in a line." % [placed, "anti-personnel" if kind == "ap" else "anti-tank"])
 	return placed
 
-## True if any unit in `selected` is within `radius` of a friendly minefield.
-static func has_own_mines_near(w: Node, selected: Array, radius := 16.0) -> bool:
-	var s := state(w)
-	for u in selected:
-		if not _alive(u):
-			continue
-		for f in s.fields:
-			if int(f.owner) == int(u.owner) and Vector2(f.at.x - u.node.position.x, f.at.z - u.node.position.z).length() <= radius:
-				return true
-	return false
-
-## Clears friendly minefields near `selected` and refunds 50% of their cost.
-static func clear_own_mines_near(w: Node, selected: Array, radius := 16.0) -> int:
-	var s := state(w)
-	var removed := 0
-	for f in s.fields.duplicate():
-		for u in selected:
-			if _alive(u) and int(u.owner) == int(f.owner) and Vector2(f.at.x - u.node.position.x, f.at.z - u.node.position.z).length() <= radius:
-				_remove(s, f)
-				removed += 1
-				break
-	if removed > 0 and w.economy != null:
-		w.economy.res.money = float(w.economy.res.get("money", 0.0)) + removed * MINE_COST * 0.5
-	if removed > 0 and w.hud != null:
-		w.hud.notice("Cleared %d friendly minefield(s) (+$%d refunded)." % [removed, roundi(removed * MINE_COST * 0.5)])
-	return removed
-
-static func clear_own_mines_at(w: Node, at: Vector3, owner := 0, radius := 8.0) -> int:
-	var s := state(w)
-	var removed := 0
-	for f in s.fields.duplicate():
-		if int(f.owner) == owner and Vector2(f.at.x - at.x, f.at.z - at.z).length() <= radius:
-			_remove(s, f)
-			removed += 1
-	if removed > 0 and w.economy != null:
-		w.economy.res.money = float(w.economy.res.get("money", 0.0)) + removed * MINE_COST * 0.5
-	if removed > 0 and w.hud != null:
-		w.hud.notice("Cleared %d friendly minefield(s) (+$%d refunded)." % [removed, roundi(removed * MINE_COST * 0.5)])
-	return removed
-
 ## The owner sees its own fields as a terrain-conforming disc + visible mine markers; the enemy sees nothing.
 static func _dress(w: Node, f: Dictionary) -> void:
 	if int(f.owner) != 0 and not f.get("revealed", false):
@@ -340,6 +300,7 @@ static func _dress(w: Node, f: Dictionary) -> void:
 	f.mesh = root
 
 static func _remove(s: Dictionary, f: Dictionary) -> void:
+	f.dead = true
 	s.fields.erase(f)
 	if f.mesh != null and is_instance_valid(f.mesh):
 		f.mesh.queue_free()

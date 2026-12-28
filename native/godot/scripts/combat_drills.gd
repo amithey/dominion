@@ -30,7 +30,7 @@ const BAIL_CHANCE := 0.22
 const CAPTURE_SECONDS := 6.0
 const GRENADE_AGAIN := 40.0
 const HEAL_COST := 0.4           # money for each point of health made good after a retreat
-const LINKED := 6.5              # metres between two stretches of one trench
+const LINKED := 7.6              # metres between two stretches of one trench
 const TRENCH_GRENADES := 12.0    # seconds until the party has the next grenades ready
 const DRILLS := {
 	"suppress": ["Suppress", "Keep firing at one place: whoever is there cannot move or aim. Click the place."],

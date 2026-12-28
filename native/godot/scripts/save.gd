@@ -239,6 +239,7 @@ func capture() -> Dictionary:
 		"war_tools": preload("res://scripts/war_tools.gd").capture(world),   # minefields
 		"homefront": world.homefront.capture() if world.get("homefront") != null else {},
 		"fortifications": world.fortifications.export_state() if world.get("fortifications") != null else [],
+		"field_works": world.field_works.capture() if world.get("field_works") != null else {},   # who is taking what down
 		"modes": world.modes.capture() if world.get("modes") != null else {},   # waves, sectors
 		"convoys": world.convoys.capture() if world.get("convoys") != null else {},   # town stores, supply lorries, their guards
 		"drills": world.drills.capture() if world.get("drills") != null else {},   # abandoned hulls
@@ -758,6 +759,8 @@ func restore(data: Dictionary) -> void:
 		world.fortifications.setup(world)
 	world.fortifications.import_state(data.get("fortifications", []))
 	preload("res://scripts/war_tools.gd").restore(world, data.get("war_tools", {}))
+	preload("res://scripts/field_works.gd").begin_match(world)
+	world.field_works.restore(data.get("field_works", {}))
 	if world.get("soldiers") == null:
 		world.soldiers = preload("res://scripts/soldiers.gd").new(world)
 	world.soldiers.restore(data.get("soldiers", {}))

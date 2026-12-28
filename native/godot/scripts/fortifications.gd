@@ -1,11 +1,12 @@
 extends RefCounted
 ## Field fortifications and battlefield obstacles:
-##   trench    infantry fighting trench (garrison up to 3 infantry, strong cover)
-##   dugout    forward earth-and-timber bunker (garrison up to 4 infantry, heavy cover)
+##   trench    infantry fighting trench: each stretch has room for one squad (10 men), who stand in it; strong cover
+##   dugout    forward earth-and-timber bunker: room for two squads (20 men), out of sight under its roof; heavy cover
 ##   hedgehog  steel Czech hedgehogs ("X" beams): blocks hostile vehicles & tanks
 ##   atDitch   excavated anti-tank ditch: blocks hostile vehicles & tanks; needs engineers to breach
 ##
 ## Friendly infantry can enter trenches/dugouts for protection and fire out, and exit on move orders.
+## Troops take their own works down again: field_works.gd.
 ## Engineering vehicles (mineClearer) breach hostile hedgehogs and fill anti-tank ditches.
 
 const TRENCH_COST := 20.0
@@ -24,13 +25,20 @@ const OBSTACLE_BLOCK_RADIUS := 4.0
 const BREACH_REACH := 14.0
 const BREACH_TIME := 3.5
 
-const GARRISON_CAP := {"trench": 3, "dugout": 4}
+const ROOM := {"trench": 10, "dugout": 20}   # men, not squads: a gun team of four leaves room for another
+## The models are made to a man of 1.4 m and pieces of 4 m: at this size the bank covers a soldier (world.SOLDIER_HEIGHT) to the chest.
+const SHELTER_SCALE := Vector3(1.7, 1.65, 1.7)
+const STRETCH := 6.7             # metres from one trench or bunker of a line to the next
+const OBSTACLE_STRETCH := 4.0
+const WALK_IN := 4.5             # metres a second, to a man's own place in the trench
+const SEAT_LOST := 8.0           # thrown this far from the middle of his shelter, he is out of it
 const COSTS := {"trench": TRENCH_COST, "dugout": DUGOUT_COST, "hedgehog": HEDGEHOG_COST, "atDitch": DITCH_COST}
 const BUILD_TIMES := {"trench": TRENCH_BUILD_TIME, "dugout": DUGOUT_BUILD_TIME, "hedgehog": HEDGEHOG_BUILD_TIME, "atDitch": DITCH_BUILD_TIME}
 const MAX_HP := {"trench": 150.0, "dugout": 280.0, "hedgehog": 320.0, "atDitch": 460.0}
 const OBSTACLES := ["hedgehog", "atDitch"]
 const SHELTERS := ["trench", "dugout"]
 
+const Squads := preload("res://scripts/squads.gd")
 const BModels := preload("res://scripts/building_models.gd")
 
 var world: Node
@@ -82,9 +90,12 @@ func order_dig(selected: Array, kind := "trench") -> int:
 	var avg_heading := atan2(sin_sum, cos_sum) if (absf(sin_sum) + absf(cos_sum)) > 0.01 else float(builders[0].heading)
 	var fwd := Vector3(sin(avg_heading), 0.0, cos(avg_heading))
 	var right := Vector3(fwd.z, 0.0, -fwd.x)
-	var spacing := 3.4 if is_obstacle(kind) else 3.5
-	var cap := int(GARRISON_CAP.get(kind, 1)) if is_shelter(kind) else 1
-	var desired_segments := 1 if (is_shelter(kind) and builders.size() == 1) else (maxi(3, ceili(float(builders.size()) / 2.0)) if is_shelter(kind) else maxi(3, builders.size()))
+	var spacing := 3.4 if is_obstacle(kind) else STRETCH
+	var desired_segments := maxi(3, builders.size())
+	if is_shelter(kind):   # as many as it takes for every man to have a place
+		var men := 0
+		for u in builders: men += Squads.full(u)
+		desired_segments = ceili(men / float(ROOM[kind]))
 	var sites: Array[Dictionary] = []
 	for i in range(desired_segments):
 		if world.economy == null or float(world.economy.res.get("money", 0.0)) < cost:
@@ -96,10 +107,10 @@ func order_dig(selected: Array, kind := "trench") -> int:
 		pos.y = world.height_at(pos.x, pos.z)
 		if pos.y < float(world.map.seaLevel) + 0.4:
 			continue
-		if _near_existing(pos, 2.6):
-			var shifted: Vector3 = pos + fwd * 3.6
+		if _near_existing(pos, kind):
+			var shifted: Vector3 = pos + fwd * (6.2 if is_shelter(kind) else 3.6)
 			shifted.y = world.height_at(shifted.x, shifted.z)
-			if shifted.y >= float(world.map.seaLevel) + 0.4 and not _near_existing(shifted, 2.6):
+			if shifted.y >= float(world.map.seaLevel) + 0.4 and not _near_existing(shifted, kind):
 				pos = shifted
 			else:
 				continue
@@ -113,7 +124,7 @@ func order_dig(selected: Array, kind := "trench") -> int:
 		exit_unit(u)
 		if u.get("garrison_building") != null:
 			preload("res://scripts/urban_garrison.gd").exit_unit(world, u, u.garrison_building)
-		var site: Dictionary = sites[mini(i / maxi(cap, 1), sites.size() - 1)] if is_shelter(kind) else sites[i % sites.size()]
+		var site: Dictionary = sites[i % sites.size()]
 		u.enemy = null
 		if Vector2(u.node.position.x - site.pos.x, u.node.position.z - site.pos.z).length() <= 4.2:
 			u.target = null
@@ -136,7 +147,7 @@ func order_line(selected: Array, kind: String, start_pos: Vector3, end_pos: Vect
 	var flat_a := Vector2(start_pos.x, start_pos.z)
 	var flat_b := Vector2(end_pos.x, end_pos.z)
 	var dist := flat_a.distance_to(flat_b)
-	var spacing := 4.0 if is_obstacle(kind) else 3.7
+	var spacing := spacing_of(kind)
 	var count := clampi(int(floorf(dist / spacing)) + 1, 1, 20)
 	var dir := (flat_b - flat_a).normalized() if dist > 0.2 else Vector2(1, 0)
 	# Segment width runs along local X; facing (front parapet) is local +Z, perpendicular to the line A -> B.
@@ -145,12 +156,11 @@ func order_line(selected: Array, kind: String, start_pos: Vector3, end_pos: Vect
 	var placed := 0
 	var sites: Array[Dictionary] = []
 	for i in range(count):
-		var t := 0.0 if count == 1 else float(i) / float(count - 1)
-		var p2 := flat_a.lerp(flat_b, t)
+		var p2 := spot_on(flat_a, flat_b, i, count, kind)
 		var pos := Vector3(p2.x, world.height_at(p2.x, p2.y), p2.y)
 		if pos.y < float(world.map.seaLevel) + 0.4:
 			continue
-		if _near_existing(pos, 2.5):
+		if _near_existing(pos, kind):
 			continue
 		if world.economy == null or float(world.economy.res.get("money", 0.0)) < cost:
 			if placed == 0 and world.hud != null:
@@ -178,8 +188,18 @@ func order_line(selected: Array, kind: String, start_pos: Vector3, end_pos: Vect
 			world.hud.notice("Defence line ordered: %d %s segments." % [placed, _label(kind)])
 	return placed
 
-func _near_existing(pos: Vector3, min_gap: float) -> bool:
+## Piece `i` of `count` on the line. Trenches and bunkers join end to end about its middle; obstacles are spread over all of it.
+static func spot_on(a: Vector2, b: Vector2, i: int, count: int, kind: String) -> Vector2:
+	if count == 1: return a if is_obstacle(kind) else a.lerp(b, 0.5)
+	if is_obstacle(kind): return a.lerp(b, float(i) / float(count - 1))
+	return a.lerp(b, 0.5) + (b - a).normalized() * ((i - (count - 1) * 0.5) * STRETCH)
+
+static func spacing_of(kind: String) -> float:
+	return OBSTACLE_STRETCH if is_obstacle(kind) else STRETCH
+
+func _near_existing(pos: Vector3, kind: String) -> bool:
 	for e in entries:
+		var min_gap := 5.8 if is_shelter(kind) and is_shelter(e.kind) else (4.0 if is_shelter(kind) or is_shelter(e.kind) else 2.5)
 		if not e.dead and Vector2(e.pos.x - pos.x, e.pos.z - pos.z).length() < min_gap:
 			return true
 	return false
@@ -220,6 +240,7 @@ func unbuilt_at(world_pos: Vector3, owner_id: int, radius := 7.0) -> Dictionary:
 func order_resume_dig(selected: Array, ent: Dictionary) -> int:
 	if ent.is_empty() or ent.dead or ent.built:
 		return 0
+	ent.erase("undone")
 	var builders := selected.filter(func(u): return not u.dead and int(u.owner) == int(ent.owner) and _can_build(u, str(ent.kind)))
 	for u in builders:
 		exit_unit(u)
@@ -249,10 +270,7 @@ func nearest_open_shelter_for(selected: Array, radius := 28.0) -> Dictionary:
 	for e in entries:
 		if e.dead or not e.built or int(e.owner) != owner_id or not is_shelter(e.kind):
 			continue
-		var cap := int(GARRISON_CAP.get(e.kind, 3))
-		var g: Array = e.get("garrison", []).filter(func(u): return not u.dead and is_same(u.get("garrisoned_in"), e))
-		e.garrison = g
-		if g.size() >= cap:
+		if not troops.any(func(u): return fits(e, u)):
 			continue
 		var d := Vector2(e.pos.x - center.x, e.pos.z - center.z).length()
 		if d < best_d:
@@ -260,70 +278,23 @@ func nearest_open_shelter_for(selected: Array, radius := 28.0) -> Dictionary:
 			best = e
 	return best
 
-## True if any unit in `selected` is inside or within `radius` of a friendly fortification.
-func has_near(selected: Array, radius := 14.0) -> bool:
-	for u in selected:
-		if u.dead:
-			continue
-		if u.get("garrisoned_in") != null or u.get("digging") != null or u.get("digging_target") != null:
-			return true
-		for e in entries:
-			if not e.dead and int(e.owner) == int(u.owner):
-				if Vector2(e.pos.x - u.node.position.x, e.pos.z - u.node.position.z).length() <= radius:
-					return true
-	return false
+## The squads inside `ent`.
+func holders(ent: Dictionary) -> Array:
+	var g: Array = ent.get("garrison", []).filter(func(u): return not u.dead and is_same(u.get("garrisoned_in"), ent))
+	ent.garrison = g
+	return g
 
-## Demolishes friendly fortifications near `selected` (or the ones they are inside/digging), refunding 50% of cost.
-func demolish_near(selected: Array, radius := 14.0) -> int:
-	var removed := 0
-	var refund := 0.0
-	for i in range(entries.size() - 1, -1, -1):
-		var e := entries[i]
-		if e.dead:
-			continue
-		var match_found := false
-		for u in selected:
-			if u.dead or int(u.owner) != int(e.owner):
-				continue
-			if is_same(u.get("garrisoned_in"), e) or is_same(u.get("digging"), e) or is_same(u.get("digging_target"), e):
-				match_found = true
-				break
-			if Vector2(e.pos.x - u.node.position.x, e.pos.z - u.node.position.z).length() <= radius:
-				match_found = true
-				break
-		if match_found:
-			refund += cost_of(str(e.kind)) * (0.5 if e.built else 0.85)
-			_destroy(i)
-			removed += 1
-	if removed > 0 and world.economy != null:
-		world.economy.res.money = float(world.economy.res.get("money", 0.0)) + refund
-	if removed > 0 and world.hud != null:
-		world.hud.notice("Cleared %d fortification(s) (+$%d refunded)." % [removed, roundi(refund)])
-	return removed
+## Places taken in `ent`: a squad keeps all of its own, for its replacements too.
+func places_taken(ent: Dictionary) -> int:
+	var men := 0
+	for u in holders(ent): men += Squads.full(u)
+	return men
 
-## Demolishes a single friendly fortification at `world_pos` within `radius`, refunding 50%.
-func demolish_at(world_pos: Vector3, owner_id := 0, radius := 7.5) -> bool:
-	var best_idx := -1
-	var best_d := radius
-	for i in range(entries.size()):
-		var e := entries[i]
-		if e.dead or int(e.owner) != owner_id:
-			continue
-		var d := Vector2(e.pos.x - world_pos.x, e.pos.z - world_pos.z).length()
-		if d < best_d:
-			best_d = d
-			best_idx = i
-	if best_idx < 0:
-		return false
-	var e := entries[best_idx]
-	var refund := cost_of(str(e.kind)) * (0.5 if e.built else 0.85)
-	var lbl := _label(str(e.kind))
-	_destroy(best_idx)
-	if world.economy != null:
-		world.economy.res.money = float(world.economy.res.get("money", 0.0)) + refund
-	if owner_id == 0 and world.hud != null:
-		world.hud.notice("Demolished %s (+$%d refunded)." % [lbl, roundi(refund)])
-	return true
+static func _room_for(kind: String, taken: int, u: Dictionary) -> bool:
+	return taken == 0 or taken + Squads.full(u) <= int(ROOM.get(kind, 0))   # (an empty one takes any squad)
+
+func fits(ent: Dictionary, u: Dictionary) -> bool:
+	return _room_for(ent.kind, places_taken(ent), u)
 
 ## Orders selected infantry to enter a friendly trench or forward bunker, automatically spilling over into adjacent friendly shelters in the same line.
 func order_enter(selected: Array, ent: Dictionary) -> int:
@@ -335,31 +306,32 @@ func order_enter(selected: Array, ent: Dictionary) -> int:
 			if Vector2(e.pos.x - ent.pos.x, e.pos.z - ent.pos.z).length() <= 28.0:
 				shelters.append(e)
 	shelters.sort_custom(func(a, b): return Vector2(a.pos.x - ent.pos.x, a.pos.z - ent.pos.z).length() < Vector2(b.pos.x - ent.pos.x, b.pos.z - ent.pos.z).length())
-	var pending_counts := PackedInt32Array()
-	pending_counts.resize(shelters.size())
+	var places := PackedInt32Array()
+	places.resize(shelters.size())
 	for idx in range(shelters.size()):
 		var s := shelters[idx]
-		var g: Array = s.get("garrison", []).filter(func(u): return not u.dead and is_same(u.get("garrisoned_in"), s))
-		s.garrison = g
-		var incoming := 0
+		var taken := 0
+		for u in holders(s):
+			if not selected.any(func(sel): return is_same(sel, u)): taken += Squads.full(u)
 		for other in world.units:
 			if not other.dead and not selected.any(func(sel): return is_same(sel, other)) and is_same(other.get("entering_fort"), s):
-				incoming += 1
-		pending_counts[idx] = g.size() + incoming
+				taken += Squads.full(other)
+		places[idx] = taken
 	var ordered := 0
+	var left_out := 0
 	for u in selected:
 		if u.dead or u.owner != ent.owner or u.vehicle or u.get("fly", false) or u.get("naval", false) or u.key == "worker":
 			continue
 		var target_shelter := {}
 		for idx in range(shelters.size()):
 			var s := shelters[idx]
-			var cap := int(GARRISON_CAP.get(s.kind, 3))
-			if pending_counts[idx] < cap:
+			if _room_for(s.kind, places[idx], u):
 				target_shelter = s
-				pending_counts[idx] += 1
+				places[idx] += Squads.full(u)
 				break
 		if target_shelter.is_empty():
-			break
+			left_out += 1
+			continue
 		exit_unit(u)
 		if u.get("garrison_building") != null:
 			preload("res://scripts/urban_garrison.gd").exit_unit(world, u, u.garrison_building)
@@ -370,16 +342,17 @@ func order_enter(selected: Array, ent: Dictionary) -> int:
 			u.entering_fort = target_shelter
 		ordered += 1
 	if ordered > 0 and world.hud != null:
-		world.hud.notice("%d infantry entering %s." % [ordered, _label(ent.kind)])
+		world.hud.notice("%d squad%s going into the %s.%s" % [ordered, "" if ordered == 1 else "s", _label(ent.kind), "" if left_out == 0 else " No room for %d more: dig another." % left_out])
+	elif left_out > 0 and world.hud != null:
+		world.hud.notice("The %s is full. Dig another beside it." % _label(ent.kind))
 	return ordered
 
 func _seat_unit_immediately(u: Dictionary, shelter: Dictionary) -> bool:
 	if shelter.is_empty() or shelter.dead or not shelter.built or not is_shelter(shelter.kind):
 		return false
-	var g: Array = shelter.get("garrison", []).filter(func(x): return not x.dead and is_same(x.get("garrisoned_in"), shelter))
-	var cap := int(GARRISON_CAP.get(shelter.kind, 3))
+	var g := holders(shelter)
 	var already_in := g.any(func(x): return is_same(x, u))
-	if g.size() >= cap and not already_in:
+	if not already_in and not fits(shelter, u):
 		return false
 	if not already_in:
 		g.append(u)
@@ -399,11 +372,17 @@ func exit_unit(unit: Dictionary) -> void:
 	unit.erase("entering_fort")
 	unit.erase("digging_target")
 	var ent = unit.get("garrisoned_in")
-	unit.erase("garrisoned_in")
+	_come_out(unit)
 	if ent != null and typeof(ent) == TYPE_DICTIONARY:
 		var g: Array = ent.get("garrison", []).filter(func(x): return not is_same(x, unit))
 		ent.garrison = g
+		_seat_garrison(ent)   # the others spread out
 		_refresh_garrison_badge(ent)
+
+## Out of its shelter: on its feet and in sight again.
+func _come_out(unit: Dictionary) -> void:
+	for key in ["garrisoned_in", "seat", "settling"]: unit.erase(key)
+	if unit.get("model") != null and is_instance_valid(unit.model): unit.model.visible = true
 
 ## Ejects all infantry from trenches/dugouts among `selected`.
 func order_exit(selected: Array) -> int:
@@ -413,14 +392,18 @@ func order_exit(selected: Array) -> int:
 			exit_unit(u)
 			count += 1
 	if count > 0 and world.hud != null:
-		world.hud.notice("%d infantry exited fortifications." % count)
+		world.hud.notice("%d squad%s came out." % [count, "" if count == 1 else "s"])
 	return count
+
+## Everyone out of `ent`.
+func order_exit_all(ent: Dictionary) -> void:
+	for u in holders(ent).duplicate(): exit_unit(u)
 
 func _spawn(owner_id: int, pos: Vector3, heading: float, kind: String, built: bool) -> Dictionary:
 	pos.y = world.height_at(pos.x, pos.z)
 	var root := Node3D.new()
 	root.position = pos
-	root.rotation.y = heading
+	root.basis = _lie(pos, heading, 3.4 if is_shelter(kind) else 2.0)
 	var model := Node3D.new()
 	root.add_child(model)
 	_build_mesh(model, kind)
@@ -446,7 +429,22 @@ func _spawn(owner_id: int, pos: Vector3, heading: float, kind: String, built: bo
 	entries.append(ent)
 	return ent
 
-func _build_mesh(parent: Node3D, kind: String) -> void:
+## Along the ground: a piece this long would stand clear of a slope at one end.
+func _lie(pos: Vector3, heading: float, half: float) -> Basis:
+	var ahead := Vector3(sin(heading), 0, cos(heading))
+	var side := Vector3(ahead.z, 0, -ahead.x)
+	var rise := func(way: Vector3, reach: float) -> Vector3:
+		var a := pos + way * reach
+		var b := pos - way * reach
+		return (way * reach * 2.0 + Vector3.UP * (world.height_at(a.x, a.z) - world.height_at(b.x, b.z))).normalized()
+	var x: Vector3 = rise.call(side, half)
+	var y: Vector3 = (rise.call(ahead, 1.5) as Vector3).cross(x).normalized()
+	return Basis(x, y, x.cross(y))
+
+func _build_mesh(holder: Node3D, kind: String) -> void:
+	var parent := Node3D.new()
+	if is_shelter(kind): parent.scale = SHELTER_SCALE
+	holder.add_child(parent)
 	if BModels.has_blender("fort_" + kind):
 		parent.add_child(BModels.build_blender("fort_" + kind))   # tools/models/blender/build_fortification.py
 		return
@@ -507,13 +505,13 @@ func _box(parent: Node3D, size: Vector3, at: Vector3, mat: Material) -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 
+## The men in a bunker are out of sight: a count over its roof. In a trench one sees them.
 func _refresh_garrison_badge(ent: Dictionary) -> void:
-	if ent.dead or not is_instance_valid(ent.get("node")):
+	if ent.dead or ent.kind != "dugout" or not is_instance_valid(ent.get("node")):
 		return
-	var g: Array = ent.get("garrison", [])
-	g = g.filter(func(u): return not u.dead and is_same(u.get("garrisoned_in"), ent))
-	ent.garrison = g
-	if g.is_empty():
+	var men := 0
+	for u in holders(ent): men += Squads.men(u)
+	if men == 0:
 		if ent.get("badge") != null and is_instance_valid(ent.badge):
 			ent.badge.queue_free()
 			ent.badge = null
@@ -521,15 +519,65 @@ func _refresh_garrison_badge(ent: Dictionary) -> void:
 	if ent.get("badge") == null or not is_instance_valid(ent.badge):
 		var lbl := Label3D.new()
 		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.font_size = 28
-		lbl.pixel_size = 0.028
-		lbl.position = Vector3(0, 1.85, 0)
+		lbl.font_size = 40
+		lbl.outline_size = 12
+		lbl.pixel_size = 0.02
+		lbl.position = Vector3(0, 3.6, 0)
 		lbl.modulate = Color(0.95, 0.92, 0.72)
 		ent.node.add_child(lbl)
 		ent.badge = lbl
-	ent.badge.text = "%d/%d" % [g.size(), int(GARRISON_CAP.get(ent.kind, 3))]
+	var words := "%d men" % men if men > 1 else "1 man"
+	if ent.badge.text != words: ent.badge.text = words
+
+# ---------------------------------------------------------------- a man's own place
+
+## Place `i` of `count` in `ent`: two ranks along the floor of a trench, the first at the parapet.
+func seat_at(ent: Dictionary, i: int, count: int) -> Vector3:
+	var fwd := Vector3(sin(ent.heading), 0, cos(ent.heading))
+	var right := Vector3(fwd.z, 0, -fwd.x)
+	var front := ceili(count / 2.0) if count > 4 else count
+	var row := i if i < front else i - front
+	var many := front if i < front else count - front
+	var step := minf(1.25, 5.6 / maxf(many, 1.0))
+	var p: Vector3 = ent.pos + right * ((row - (many - 1) * 0.5) * step) + fwd * (0.42 if i < front else -0.52)
+	p.y = world.height_at(p.x, p.z)
+	return p
+
+## The trench whose floor `u` and his men stand on, or the work they are busy with: {ent, first, count}, or {} (squad_figures.gd).
+func ground_of(u: Dictionary) -> Dictionary:
+	var ent = u.get("garrisoned_in")
+	if ent != null and u.has("seat"): return {"ent": ent, "first": int(u.seat[0]), "count": int(u.seat[1])}
+	ent = u.get("digging")
+	if ent == null and u.get("clearing_on") != null and u.clearing_on.has("built"): ent = u.clearing_on
+	return {"ent": ent, "first": 0, "count": Squads.full(u)} if ent != null else {}
+
+## Takes a seated leader to his place on foot, and holds him there.
+func _hold_seat(u: Dictionary, ent: Dictionary, delta: float) -> void:
+	if ent.kind == "dugout":
+		if u.model.visible and Vector2(u.node.position.x - ent.pos.x, u.node.position.z - ent.pos.z).length() < 1.2: u.model.visible = false
+	var to: Vector3 = seat_at(ent, int(u.seat[0]), int(u.seat[1])) if ent.kind == "trench" else ent.pos
+	var gap: Vector3 = to - u.node.position
+	gap.y = 0.0
+	if gap.length() < 0.12:
+		if u.has("settling"):
+			u.erase("settling")
+			u.heading = ent.heading
+			u.moving = false
+			world.set_stance(u)
+			world.place_on_ground(u, u.node.position)
+		return
+	u.settling = true
+	u.moving = true
+	if u.get("player") != null and u.clip != u.run_clip and u.run_clip != "":
+		u.player.play(u.run_clip, 0.2)
+		u.player.speed_scale = 1.0
+		u.clip = u.run_clip
+	u.heading = atan2(gap.x, gap.z)
+	world.place_on_ground(u, u.node.position + gap.normalized() * minf(WALK_IN * delta, gap.length()))
 
 func update(delta: float) -> void:
+	if not entries.is_empty() and Engine.get_physics_frames() % 30 == 0:
+		for e in entries: _refresh_garrison_badge(e)   # men fall, and others join
 	for u in world.units:
 		if u.dead:
 			if u.get("garrisoned_in") != null:
@@ -558,7 +606,7 @@ func update(delta: float) -> void:
 				var last_kind: String = str(dtarget.kind)
 				u.erase("digging_target")
 				if not _assign_next_line_site(u, last_pos) and is_shelter(last_kind):
-					var open_s := nearest_open_shelter_for([u], 18.0)
+					var open_s := nearest_open_shelter_for([u], 24.0)
 					if not open_s.is_empty():
 						order_enter([u], open_s)
 			elif Vector2(u.node.position.x - dtarget.pos.x, u.node.position.z - dtarget.pos.z).length() <= 4.2:
@@ -581,8 +629,10 @@ func update(delta: float) -> void:
 		var g_ent = u.get("garrisoned_in")
 		if g_ent != null:
 			var dist_from_fort := Vector2(u.node.position.x - g_ent.pos.x, u.node.position.z - g_ent.pos.z).length()
-			if g_ent.dead or u.target != null or dist_from_fort > 4.6:
+			if g_ent.dead or u.target != null or dist_from_fort > SEAT_LOST:
 				exit_unit(u)
+			else:
+				_hold_seat(u, g_ent, delta)
 		# Progress active construction
 		var ent = u.get("digging")
 		if ent == null:
@@ -595,7 +645,7 @@ func update(delta: float) -> void:
 			u.erase("digging")
 			if not _assign_next_line_site(u, done_pos) and is_shelter(str(ent.kind)):
 				if not _seat_unit_immediately(u, ent):
-					var open_s := nearest_open_shelter_for([u], 18.0)
+					var open_s := nearest_open_shelter_for([u], 24.0)
 					if not open_s.is_empty():
 						order_enter([u], open_s)
 			continue
@@ -609,7 +659,7 @@ func update(delta: float) -> void:
 			# Move to the next unfinished segment in the same line if any; otherwise auto-enter completed shelter
 			if not _assign_next_line_site(u, ent.pos) and is_shelter(str(ent.kind)):
 				if not _seat_unit_immediately(u, ent):
-					var open_s := nearest_open_shelter_for([u], 18.0)
+					var open_s := nearest_open_shelter_for([u], 24.0)
 					if not open_s.is_empty():
 						order_enter([u], open_s)
 
@@ -643,20 +693,13 @@ func _assign_next_line_site(u: Dictionary, from_pos: Vector3) -> bool:
 		return true
 	return false
 
+## Shares out the places among the squads inside: [the leader's, how many there are].
 func _seat_garrison(ent: Dictionary) -> void:
-	var g: Array = ent.get("garrison", [])
-	var fwd := Vector3(sin(ent.heading), 0, cos(ent.heading))
-	var right := Vector3(fwd.z, 0, -fwd.x)
-	for i in range(g.size()):
-		var u: Dictionary = g[i]
-		if u.dead:
-			continue
-		var offset := (float(i) - float(g.size() - 1) * 0.5) * 0.95
-		var p: Vector3 = ent.pos + right * offset
-		p.y = world.height_at(p.x, p.z)
-		u.node.position = p
-		u.heading = ent.heading
-		u.node.rotation.y = ent.heading
+	var count := places_taken(ent)
+	var first := 0
+	for u in ent.garrison:
+		u.seat = [first, count]
+		first += Squads.full(u)
 
 func _inside_obstacle_zone(e: Dictionary, p: Vector3, radius := OBSTACLE_BLOCK_RADIUS) -> bool:
 	var dx := p.x - float(e.pos.x)
@@ -757,12 +800,19 @@ func splash(at: Vector3, radius: float, amount: float) -> void:
 			if e.hp <= 0.0:
 				_destroy(i)
 
+## Taken down by hand (field_works.gd).
+func remove(ent: Dictionary) -> void:
+	for i in range(entries.size()):
+		if is_same(entries[i], ent):
+			_destroy(i)
+			return
+
 func _destroy(idx: int) -> void:
 	var e := entries[idx]
 	e.dead = true
 	for u in e.get("garrison", []).duplicate():
 		if typeof(u) == TYPE_DICTIONARY:
-			u.erase("garrisoned_in")
+			_come_out(u)
 	if is_instance_valid(e.get("node")):
 		e.node.queue_free()
 	entries.remove_at(idx)
@@ -798,13 +848,13 @@ func import_state(data: Array) -> void:
 	for e in entries:
 		for u in e.get("garrison", []).duplicate():
 			if typeof(u) == TYPE_DICTIONARY:
-				u.erase("garrisoned_in")
+				_come_out(u)
 		if is_instance_valid(e.get("node")):
 			e.node.queue_free()
 	entries.clear()
 	if world != null:
 		for u in world.units:
-			u.erase("garrisoned_in")
+			_come_out(u)
 			u.erase("entering_fort")
 			u.erase("digging")
 			u.erase("digging_target")
@@ -832,21 +882,10 @@ func import_state(data: Array) -> void:
 		# Older saves only recorded the soldiers' positions. A marching unit
 		# near a trench must keep its destination.
 		if ent.built and is_shelter(ent.kind) and world != null:
-			var cap := int(GARRISON_CAP.get(ent.kind, 3))
-			var g: Array = []
 			for u in world.units:
-				if g.size() >= cap:
-					break
 				if u.get("target") != null or u.dead or int(u.owner) != int(ent.owner) or u.vehicle or u.get("fly", false) or u.get("naval", false) or u.key == "worker":
 					continue
 				if u.get("garrisoned_in") != null or u.get("garrison_building") != null:
 					continue
 				if Vector2(u.node.position.x - ent.pos.x, u.node.position.z - ent.pos.z).length() <= 3.6:
-					g.append(u)
-					u.garrisoned_in = ent
-					u.target = null
-					u.path = PackedVector3Array()
-			if not g.is_empty():
-				ent.garrison = g
-				_seat_garrison(ent)
-				_refresh_garrison_badge(ent)
+					_seat_unit_immediately(u, ent)

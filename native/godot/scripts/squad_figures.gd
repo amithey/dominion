@@ -74,7 +74,7 @@ func _process(delta: float) -> void:
 	var still: bool = w.match_stopped()
 	for u in w.units:
 		if not u.has("squad") or (u.dead and not u.get("captive", false)): continue
-		if not u.node.visible or u.get("garrison_building") != null or u.get("stowed", false):
+		if not u.node.visible or u.get("garrison_building") != null or u.get("stowed", false) or not u.model.visible:   # (inside a building or a bunker)
 			if u.has("mates"): u.erase("mates")
 			continue
 		var from: Vector3 = view * u.node.position
@@ -114,15 +114,20 @@ func _squad(u: Dictionary, delta: float, far: float) -> void:
 	var kneeling: bool = is_instance_valid(u.get("stance_mod")) and u.stance_mod.blend > 0.3
 	var top: float = maxf(float(u.get("cur_speed", u.speed)), 3.0) * 1.35 + 1.0
 	var scale_by: float = u.model.scale.y
+	# In a trench, or busy at one, each man has his own place along it (fortifications.gd).
+	var post: Dictionary = w.fortifications.ground_of(u) if w.fortifications != null else {}
 	var stride: float = 1.0 / maxf(float(u.get("clip_speed", 3.2)), 0.5)
 	for i in range(men.size()):
 		var m: Man = men[i]
-		if (_turn + i * 5) % 24 == 0:
+		var gap: Vector3
+		if not post.is_empty():
+			gap = w.fortifications.seat_at(post.ent, int(post.first) + 1 + i, int(post.count)) - m.pos
+		elif (_turn + i * 5) % 24 == 0:
 			m.tight = 1.0 if w.open_ground(at + turn * m.slot) else 0.3
-		var gap: Vector3 = at + turn * (m.slot * m.tight) - m.pos
+		if post.is_empty(): gap = at + turn * (m.slot * m.tight) - m.pos
 		gap.y = 0.0
 		var d := gap.length()
-		var pace := minf(d * 2.6, top) if d > (0.25 if m.pace > 0.1 else 0.9) else 0.0
+		var pace := minf(d * 2.6, top) if d > (0.25 if m.pace > 0.1 else (0.9 if post.is_empty() else 0.35)) else 0.0
 		m.pace = move_toward(m.pace, pace, 14.0 * delta)
 		if d > 0.01 and m.pace > 0.0: m.pos += gap / d * minf(m.pace * delta, d)
 		var face: float = u.heading
@@ -138,7 +143,7 @@ func _squad(u: Dictionary, delta: float, far: float) -> void:
 			var f := m.phase * 16.0
 			a = RUN + int(f) % 16; b = RUN + (int(f) + 1) % 16; mix_by = f - floorf(f)
 		else:
-			var low: bool = kneeling or (fighting and m.odd)
+			var low: bool = (not fighting) if not post.is_empty() else (kneeling or (fighting and m.odd))   # behind a parapet he stands to fire
 			var first := (KNEEL_SHOOT if low else SHOOT) if fighting else (KNEEL if low else IDLE)
 			var count := 4 if fighting or not low else 2
 			m.phase = fposmod(m.phase + delta * (2.0 if fighting else 0.5), 1.0)
@@ -203,7 +208,7 @@ func muzzle(u: Dictionary, leader: Vector3, dir: Vector3) -> Vector3:
 	if not on or not u.has("mates") or u.mates.is_empty() or w.game_time - float(u.get("mates_seen", -10.0)) > 0.5: return leader
 	var i: int = randi() % (int(u.mates.size()) + 1)
 	if i == u.mates.size() or u.mates[i].pace > 0.8: return leader
-	return u.mates[i].pos + Vector3.UP * (1.0 if u.mates[i].odd else 1.45) + dir * 0.75
+	return u.mates[i].pos + Vector3.UP * (1.0 if u.mates[i].odd and u.get("garrisoned_in") == null else 1.45) + dir * 0.75
 
 # ---------------------------------------------------------------- drawing
 
