@@ -254,6 +254,7 @@ func systems_checks() -> void:
 	w.research._recompute()
 	var abm: Dictionary = w.spawn_unit("abmLauncher", w.land_point(hq().root.position, 18.0), 0)
 	var n1: int = w.intercepts.size()
+	hq().hp = hq().max_hp   # (interceptors can miss: the cruise missiles that got through must not leave it to fall to this one)
 	var bm: Dictionary = w.missiles.fly("ballistic", foe_hq.root.position + Vector3.UP * 3.0, hq().root.position, foe)
 	sim(25.0, false, func(): return not bm in w.missiles.flying)
 	check(w.intercepts.slice(n1).any(func(t): return t.by == "abmLauncher"), "a missile defence battery engages a ballistic missile")
