@@ -2081,6 +2081,7 @@ func can_bombard(u: Dictionary) -> bool:
 # average per frame. Off by default, so it costs nothing in a real game.
 var profiling := false
 var prof := {}
+var prof_worst := {}     # the longest single stretch of each part, in microseconds
 var prof_frames := 0
 var _wreck_elapsed := 0.0
 const WRECK_LIMIT := 48
@@ -2092,7 +2093,9 @@ func clock() -> int:
 
 func spent(key: String, from: int) -> void:
 	if profiling:
-		prof[key] = float(prof.get(key, 0.0)) + float(Time.get_ticks_usec() - from)
+		var took := float(Time.get_ticks_usec() - from)
+		prof[key] = float(prof.get(key, 0.0)) + took
+		if took > float(prof_worst.get(key, 0.0)): prof_worst[key] = took
 
 ## Profiling only: records the time since `from` under `key` and returns the clock for the next lap.
 func lap(key: String, from: int) -> int:
@@ -2273,7 +2276,10 @@ func _physics_process(delta: float) -> void:
 			if drills != null:
 				drills.update(delta)   # squad drills, retreats, abandoned hulls
 		if towns != null:
-			for sys in LEVEL_SYSTEMS: get(sys).update(delta)   # towns, divisions, politics, crises, spies
+			for sys in LEVEL_SYSTEMS:   # towns, divisions, politics, crises, spies
+				var t_sys := clock()
+				get(sys).update(delta)
+				if profiling: spent("    " + sys, t_sys)
 			tb = lap("  theatre and state", tb)
 		if modes != null:
 			modes.update(delta)   # defence and front line matches
