@@ -1,5 +1,10 @@
 # Working in parallel: Claude and Codex
 
+2026-12-27 Claude (fewer messages): new news_desk.gd decides which message of hud.notice() reaches the screen: a card that opens by
+itself, the icon of its subject, or the Log alone; answers to an order still flash below. Read native/MESSAGES-2026-12-27.md. A new
+wording may need a row in its RULES; hud.notice(text, at, "war") forces a card. Dock entries are now keyed by subject and hold `items`.
+Setting: world.all_messages. Check: tools/messages-check.gd; pictures: tools/messages-views.gd.
+
 2026-12-27 Claude (the late game): great_works.gd (w.works), recovery.gd (w.recovery) and foreign_aid.gd (w.aid) are new systems of
 world.LEVEL_SYSTEMS; window works_panel.gd, key N. Read native/LATE-GAME-2026-12-27.md. Building keys "work..." are great works: they have
 their own contractors and are paid by stages, so world.update_construction skips them. A site with b.contract needs no worker (a town being

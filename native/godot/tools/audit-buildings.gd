@@ -151,7 +151,7 @@ func run() -> void:
 			if b.queue.size() > q0:
 				K.ok("building-trains", "%s -> %s" % [key, u], "queued")
 				w.cancel_queued(b, b.queue.size() - 1)
-			elif w.hud.notice_log.size() > log0 or w.hud.notice_log.size() >= 120:
+			elif w.hud.notice_log.size() > log0 or w.hud.notice_log.size() >= w.hud.LOG_KEEPS:
 				K.ok("building-trains", "%s -> %s" % [key, u], "refused with a message: %s" % str(w.hud.notice_log[-1]).substr(0, 80))
 			else:
 				K.warn("building-trains", "%s -> %s" % [key, u], "not queued and no message")

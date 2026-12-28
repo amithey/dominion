@@ -115,7 +115,7 @@ func run() -> void:
 		if absf(d.rel(0, target) - rel0) > 0.01: changed.append("relations %+d" % int(d.rel(0, target) - rel0))
 		if absf(w.economy.res.money - money0) > 1.0: changed.append("money %+d" % int(w.economy.res.money - money0))
 		for u in w.units: if u.get("exported_by") == 0: changed.append("exports delivered"); break
-		if w.hud.notice_log.size() != log0 or w.hud.notice_log.size() >= 120: changed.append("message")
+		if w.hud.notice_log.size() != log0 or w.hud.notice_log.size() >= w.hud.LOG_KEEPS: changed.append("message")
 		if FP.effects_on(w, target).size() > 0: changed.append("shown on the target's card")
 		var ready_after: float = FP.ready_in(w, 0)
 		if ready_after <= 0.0: changed.append("NO COOLDOWN")
@@ -191,7 +191,7 @@ func run() -> void:
 		if E.missions.is_empty(): after.append("completed")
 		if w.economy.res.money != money0: after.append("cost $%d" % int(money0 - w.economy.res.money))
 		if E.reports.size() > 0 if E.get("reports") != null else true: after.append("report filed")
-		if w.hud.notice_log.size() != log0 or w.hud.notice_log.size() >= 120: after.append("result message: " + str(w.hud.notice_log[-1]).substr(0, 70))
+		if w.hud.notice_log.size() != log0 or w.hud.notice_log.size() >= w.hud.LOG_KEEPS: after.append("result message: " + str(w.hud.notice_log[-1]).substr(0, 70))
 		var clean_run: bool = K.clean("espionage", key)
 		if clean_run:
 			if E.missions.is_empty():

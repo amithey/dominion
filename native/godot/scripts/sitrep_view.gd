@@ -195,7 +195,7 @@ func _fill_summary() -> void:
 func _entry_row(e: Dictionary) -> Control:
 	var t := int(e.t)
 	var live: bool = world.game_time - float(e.last) <= 9.0 and e.cat in ["warning", "attack", "loss"]
-	var text := "%02d:%02d   %s%s" % [t / 60, t % 60, str(e.text), ("   ×%d" % int(e.n)) if int(e.n) > 1 and e.cat in ["attack"] else ""]
+	var text := "%02d:%02d   %s%s" % [t / 60, t % 60, str(e.text), ("   ×%d" % int(e.n)) if int(e.n) > 1 and (e.cat == "attack" or str(e.key).begins_with("msg:")) else ""]
 	if e.pos != Vector3.INF:
 		var b := Button.new()
 		b.text = text
