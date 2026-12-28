@@ -5,7 +5,7 @@ extends SceneTree
 ## every few seconds idle forces are sent at the nearest enemy they can hurt.
 ## Along the way it watches for trouble and writes everything it saw to
 ## build/playtest/<name>.json.
-##   godot --headless --path . --script res://tools/full-game-playtest.gd -- name=g1 map=island players=4 level=normal seed=1 cap=10800
+##   godot --headless --path . --script res://tools/full-game-playtest.gd -- name=g1 map=island players=4 level=normal seed=1 cap=10800 country=1
 class QuietMenu extends "res://scripts/menu.gd":
 	func load_settings() -> void: world.apply_ui_scale()
 	func save_settings() -> void: pass
@@ -240,7 +240,7 @@ func describe(e: Dictionary) -> String:
 	return "%s owner=%d hp=%d/%d %s ground=%.1f water=%s visible=%s %s" % [e.key, e.owner, int(e.hp), int(e.max_hp), pos_s(p), w.height_at(p.x, p.z), str(w.is_water(p)), str(e.node.is_visible_in_tree()), " ".join(tags)]
 
 func run() -> void:
-	var cfg := {"map": args.get("map", "island"), "players": int(args.get("players", "4")), "nation": int(args.get("nation", "0")), "style": "standard", "pace": 1.0}
+	var cfg := {"map": args.get("map", "island"), "players": int(args.get("players", "4")), "nation": int(args.get("nation", "0")), "style": "standard", "pace": 1.0, "country": args.get("country", "0") == "1"}
 	var lv := str(args.get("level", "normal"))
 	cfg["levels"] = [lv, lv, lv, lv, lv, lv, lv]
 	set_meta("match_config", cfg)

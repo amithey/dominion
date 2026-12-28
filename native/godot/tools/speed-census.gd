@@ -3,8 +3,8 @@ extends SceneTree
 ## play, at each graphics level. For every view: frame time, the draw calls and triangles of the picture and of the shadows, and
 ## the renderer's own CPU time; then, once, which scripts take the time between frames. Draw calls, triangles and script times
 ## carry over to any computer; frame times on a software renderer only rank the views.
-##   xvfb-run godot --path . --rendering-driver vulkan --resolution 1280x800 --script res://tools/speed-census.gd -- TAG [levels] [parts] [views] [map] [1920x1080]
-## levels: a comma list of graphics levels, or all. parts=1 adds the cost of the trees, grass, shadows... one by one.
+##   xvfb-run godot --path . --rendering-driver vulkan --resolution 1280x800 --script res://tools/speed-census.gd -- TAG [levels] [parts] [views] [map] [1920x1080] [country]
+## levels: a comma list of graphics levels, or all. country: each nation starts with its standing cities and villages. parts=1 adds the cost of the trees, grass, shadows... one by one.
 ## Writes build/speed-TAG/*.jpg and prints the table.
 const TOWN := ["housing", "residential", "apartments", "cottage", "market", "school", "residential", "hospital", "housing", "park", "luxuryVillas",
 	"library", "workerHouse", "bank", "apartments", "worship", "residential", "policeStation", "cottage", "warehouse"]
@@ -25,7 +25,7 @@ func run() -> void:
 	folder = "res://build/speed-" + tag
 	DirAccess.make_dir_recursive_absolute(folder)
 	seed(412)
-	set_meta("match_config", {"map": args[4] if args.size() > 4 else "island", "players": 4, "nation": 0, "style": "standard"})
+	set_meta("match_config", {"map": args[4] if args.size() > 4 else "island", "players": 4, "nation": 0, "style": "standard", "country": args.size() > 6 and args[6] == "country"})
 	var drawn := DisplayServer.get_name() != "headless"
 	RenderingServer.render_loop_enabled = false
 	change_scene_to_file("res://world.tscn")
