@@ -366,6 +366,7 @@ func _run() -> void:
 	men = squad(5, field, 0)
 	d = dv.form(men)
 	dv.command(d, "attack", at)
+	w.rings.sources.get_or_add(2, {}).army = 1.0   # (the agent caught above may have cost it)
 	var kept: Dictionary = JSON.parse_string(JSON.stringify(w.saves.capture()))
 	var name: String = r.name
 	w.saves.restore(kept)

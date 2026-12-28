@@ -518,7 +518,7 @@ static func embark(w: Node, heli: Dictionary, u: Dictionary) -> void:
 	var gen_id := int(u.get("general", -1))
 	if heli.owner == 0 and w.get("audio") != null:
 		w.audio.scene_mix.cue("load","Selection")
-	heli.cargo.append({"key": u.key, "hp": float(u.hp), "places": places(w, heli, u), "xp": float(u.get("xp", 0.0)), "general": gen_id})
+	heli.cargo.append({"key": u.key, "hp": float(u.hp), "places": places(w, heli, u), "xp": float(u.get("xp", 0.0)), "general": gen_id, "battle_group": int(u.get("battle_group", 0))})
 	if gen_id >= 0 and w.get("generals") != null:
 		for g in w.generals.roster:
 			if g.alive and int(g.id) == gen_id:
@@ -610,6 +610,7 @@ static func unload(w: Node, heli: Dictionary) -> Array:
 		u.hp = clampf(float(c.get("hp", u.max_hp)), 1.0, float(u.max_hp))
 		if float(c.get("xp", 0.0)) > 0.0:
 			preload("res://scripts/veterancy.gd").set_xp(u, float(c.xp))
+		if int(c.get("battle_group", 0)) > 0: u.battle_group = int(c.battle_group)
 		var gen_id := int(c.get("general", -1))
 		if gen_id >= 0 and w.get("generals") != null:
 			for g in w.generals.roster:

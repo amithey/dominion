@@ -186,7 +186,7 @@ func capture() -> Dictionary:
 			"repairing":u.get("repairing",false), "last_hit":u.get("last_hit",-100.0),
 			"disabled_until": u.get("disabled_until", 0.0), "intercept_ready": u.get("intercept_ready", 0.0),
 			"drills": preload("res://scripts/combat_drills.gd").keep(u),   # call sign, tally, speciality, broken parts
-			"division": int(u.get("division", 0)), "xp": u.get("xp", 0.0), "group": u.get("group", 0), "track_left": u.get("track_left", 0.0), "wave": u.get("wave", 0),
+			"division": int(u.get("division", 0)), "battle_group": int(u.get("battle_group", 0)), "xp": u.get("xp", 0.0), "group": u.get("group", 0), "track_left": u.get("track_left", 0.0), "wave": u.get("wave", 0),
 			"legs": u.get("legs", []).map(func(l): return {"at": _v(l.at), "attack": l.attack}),
 			"cargo": u.get("cargo", []).duplicate(true),   # troops aboard a helicopter (airlift.gd)
 			"wing": _wing_of(u),   # an aircraft carrier's air wing (war_tools.gd)
@@ -582,6 +582,8 @@ func restore(data: Dictionary) -> void:
 			u.group = int(s.group)
 		if int(s.get("division", 0)) > 0:
 			u.division = int(s.division)   # (divisions.gd)
+		if int(s.get("battle_group", 0)) > 0:
+			u.battle_group = int(s.battle_group)   # (generals.gd)
 		if int(s.get("wave", 0)) > 0:
 			u.wave = int(s.wave)   # an attacker of a defence match (game_modes.gd)
 		preload("res://scripts/combat_drills.gd").put_back(u, s.get("drills", {}))

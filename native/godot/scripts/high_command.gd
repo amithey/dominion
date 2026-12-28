@@ -2,7 +2,7 @@ extends RefCounted
 ## The high command: whom a government lets run its wars (native/HIGH-COMMAND-2026-12-27.md).
 ##
 ## Four posts. Nobody in them moves a soldier: they change how the war is run, what it costs, and what the government is told.
-## (Generals who fight beside a unit are generals.gd.)
+## (The commanders of battle groups are generals.gd.)
 ##   Chief     of the General Staff: the way of the war, one measure of his or her own that waits for approval (`PLANS`), and
 ##             the judgement a government hears before it opens an operation or a war (`verdict`)
 ##   Land      the divisions: preparation, losses, men
@@ -199,20 +199,21 @@ func dismiss(post: String) -> String:
 
 ## The post a general from the field is fit for, and the school.
 static func seat_for(g: Dictionary) -> Array:
-	if "airpower" in g.traits: return ["air", "strike"]
+	if g.get("branch", "land") == "air": return ["air", "strike"]
 	return ["land", FROM_FIELD.get(str(g.traits[0]), "methodical")]
 
-## A general from the field (generals.gd) joins the high command: no fee, and the fame of what was done there.
+## The commander of a battle group (generals.gd) joins the high command: no fee, and the fame of what was done there.
 func promote(field: Dictionary) -> String:
-	if not field.alive or int(field.level) < 2: return "Only a general of the second level or higher."
+	if not field.alive or int(field.level) < 2: return "Only a commander of the second level or higher."
+	if field.get("branch", "land") == "sea": return "The high command has no post for an admiral."
 	var seat := seat_for(field)
 	var g := make(0, seat[0], seat[1])
 	g.name = field.name
 	g.skill = mini(5, 2 + int(field.level))
 	g.fame = clampf(25.0 + int(field.kills) * 2.0, 0.0, 100.0)
-	w.generals.dismiss(field)
+	var deputy: Dictionary = w.generals.succeed(field)
 	_seat(0, g)
-	return "%s leaves the field to become %s." % [g.name, POSTS[seat[0]][0]]
+	return "%s leaves the field to become %s. %s takes over the group." % [g.name, POSTS[seat[0]][0], deputy.name]
 
 # ---------------------------------------------------------------- what they change
 

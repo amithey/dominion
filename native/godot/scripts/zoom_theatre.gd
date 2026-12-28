@@ -232,11 +232,12 @@ func sync_order_of_battle(top: float, bottom: float) -> void:
 		for d in divs: _division_row(d)
 		if divs.is_empty(): order_of_battle.label(order_of_battle.rows, "Select troops, form them into a division, and command the whole front with arrows on the map.", 13, UI.MUTED, true)
 		var short: String = "" if free.size() >= world.divisions.FEWEST else "Select at least %d fighting units that belong to no division" % world.divisions.FEWEST
-		if world.divisions.of(0).size() >= most: short = "Your staff can run %d divisions: more generals and towns allow more" % most
+		if world.divisions.of(0).size() >= most: short = "Your staff can run %d divisions: more land battle groups and towns allow more" % most
 		order_of_battle.button(order_of_battle.rows, "Form division (%d selected)" % free.size(), func():
 			var d: Dictionary = world.divisions.form(loose(), 0)
 			if not d.is_empty(): choose(d), "A division marches, digs in and attacks as one", short)
 		var idle: Array = world.drills.able(world.units.filter(func(u): return u.owner == 0 and int(u.get("division", 0)) == 0 and u.get("garrisoned_in") == null and u.get("garrison_building") == null))
+		order_of_battle.button(order_of_battle.rows, "Buy a battle group", func(): hud.open_battle_groups(), "A land, air or naval group and the commander who comes with it")
 		order_of_battle.button(order_of_battle.rows, "Select unattached (%d)" % idle.size(), func():
 			for u in world.units: u.selected = false
 			for u in idle: if not u.dead: u.selected = true
@@ -265,7 +266,7 @@ func _division_row(d: Dictionary) -> void:
 	var g = world.divisions.general_of(d)
 	var count: int = d.lift.aboard.size() if d.has("lift") and d.lift.stage == "way" else world.divisions.members(d).size()
 	if d.has("joint"): o.label(column, "Allied, %d units · faith in you %d" % [count, roundi(d.faith)], 12, o.tone((float(d.faith) - 20.0) / 60.0))
-	else: o.label(column, "%s · %d units" % ["Gen. %s" % g.name if g != null else "No general", count], 12, UI.MUTED)
+	else: o.label(column, "%s · %d units" % [g.name if g != null else "No commander", count], 12, UI.MUTED)
 	var bars: HBoxContainer = o.line(column, 8)
 	bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for t in [["Str", world.divisions.strength(d)], ["Org", float(d.org) / 100.0], ["Sup", float(d.supply) / 100.0]]:

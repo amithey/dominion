@@ -6,6 +6,11 @@ life). Read native/AI-INDUSTRY-2026-12-28.md. A weapon without AI fitted gains n
 AI systems, so a test must fill industry.stock[owner]. A new nation needs a row in SUPPLY. jam_factor takes the unit key too.
 Check: tools/ai-industry-check.gd; pictures: tools/ai-industry-views.gd.
 
+2026-12-28 Claude (battle groups): generals.gd is now battle groups, each bought and led by one commander. A unit belongs to one:
+u.battle_group = the group's id (u.general marks the unit its commander rides with). Whoever takes units off the map and brings them back
+(airlift.gd, projection.gd, save.gd) must carry battle_group along. Skills reach the group only; nothing works by distance any more.
+Read native/BATTLE-GROUPS-2026-12-28.md. Check: tools/battle-groups-check.gd; pictures: tools/battle-groups-views.gd.
+
 2026-12-27 Claude (fewer messages): new news_desk.gd decides which message of hud.notice() reaches the screen: a card that opens by
 itself, the icon of its subject, or the Log alone; answers to an order still flash below. Read native/MESSAGES-2026-12-27.md. A new
 wording may need a row in its RULES; hud.notice(text, at, "war") forces a card. Dock entries are now keyed by subject and hold `items`.
