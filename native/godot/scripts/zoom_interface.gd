@@ -7,11 +7,6 @@ const UI := preload("res://scripts/ui_theme.gd")
 const SLACK := 1.04          # the level changes only 4% past its height, so it never flickers at the edge
 const FADE := 0.22
 const EVERY := 0.25
-## What the strip and the dock carry at each level. A screen that is open keeps its button.
-const CHIPS := [["money", "oil"], ["money", "food", "iron", "oil", "silicon", "uranium", "gas"], ["money"]]
-const EXTRAS := [["army", "missiles", "defcon"], ["army", "citizens", "land", "missiles", "support", "defcon"], ["research", "land", "support", "defcon"]]
-const SCREENS := [["log", "defence", "menu"], ["diplomacy", "market", "intel", "defence", "land", "capital", "log", "menu"], ["cabinet", "research", "diplomacy", "market", "intel", "defence", "un", "capital", "log", "menu"]]
-
 var hud: Node
 var world: Node
 var level := 0
@@ -23,7 +18,6 @@ var asks := [{}, {}, {}]     # level -> {text, at}: what needs you there
 var _tick := 0.0
 var _fade := 1.0
 var _clock := 0.0
-var _figures := {}           # political figures in the strip -> [label, chip]
 var _seen_town = null
 
 func setup(hud_node: Node) -> void:
@@ -42,7 +36,6 @@ func begin() -> void:
 	theatre = preload("res://scripts/zoom_theatre.gd").new(hud)
 	state = preload("res://scripts/zoom_world.gd").new(hud)
 	for p in panels(): hud.move_child(p, hud._sel.get_index())   # beneath the unit card and every window
-	_political_figures()
 	level = level_at(0)
 	UI.set_level(level)
 	_apply()
@@ -53,22 +46,6 @@ func panels() -> Array:
 
 func made() -> bool:
 	return battle != null and world.divisions != null and world.towns != null and world.politics != null
-
-func _political_figures() -> void:
-	var row: Node = hud._chips.money[2].get_parent()
-	for f in [["capital", "capital", "Political capital: laws, appointments, favours. It grows with approval."], ["influence", "influence", "Influence abroad: crises, guarantees, sanctions. Allies, embassies and aid bring it."],
-			["credibility", "credibility", "Credibility: how far your word is believed. Kept promises raise it, empty threats spend it."], ["approval", "approval", "Approval at home, every bloc by its weight."], ["election", "election", "Time to the next election."]]:
-		var chip := HBoxContainer.new()
-		chip.add_child(hud._divider())
-		chip.add_theme_constant_override("separation", 3)
-		chip.tooltip_text = f[2]
-		chip.mouse_filter = Control.MOUSE_FILTER_PASS
-		chip.add_child(hud._icon(f[1], 18))
-		var value: Label = hud._figure("", 16)
-		chip.add_child(value)
-		chip.visible = false
-		row.add_child(chip)
-		_figures[f[0]] = [value, chip]
 
 # ---------------------------------------------------------------- the level
 
@@ -108,17 +85,9 @@ func _process(delta: float) -> void:
 func soon() -> void:
 	_tick = 0.0
 
-## The dock and the strip of this level.
+## The frame round the map never changes with the level: the strip and the rail are the same everywhere (top_strip.gd,
+## openings.gd). Only the small map looks closer at the battle.
 func _apply() -> void:
-	var stores: bool = level == 1 or world.placing != "" or hud._prod.visible
-	for k in hud._chips:
-		hud._chips[k][2].visible = stores or k in CHIPS[level]
-	for k in hud._extra:
-		if k != "missiles": hud._extra[k][1].visible = k in EXTRAS[level]
-	for k in hud._screen_buttons: hud._screen_buttons[k].visible = k in SCREENS[level] or hud._screen_buttons[k].button_pressed or (k == "un" and hud._un_sessions != null and not hud._un_sessions.pending.is_empty())
-	hud._command_row.get_node("BuildDock").visible = level < 2 or hud._prod.visible
-	for k in _figures: _figures[k][1].visible = level == 2 and world.politics.enabled
-	if world.politics.enabled and world.politics.regime(0) == "autocracy": _figures.election[1].visible = false
 	hud._minimap.close = level == 0
 
 ## A screen covers the middle: this level's side panels step back.
@@ -135,17 +104,17 @@ func _sync() -> void:
 	if hud._sel.visible and hud._sel.position.x < 340.0: low = hud._sel.position.y - 8.0
 	var room: bool = low - top > 110.0
 	theatre.follow_selection()
-	var men: Array = battle.chosen()
+	var men: Array = hud._selected_units() if world.selected_building == null and hud.transport_text == "" else []
 	_show(battle.roster, level == 0 and free and room)
-	_show(battle.bar, level == 0 and not men.is_empty())
+	_show(battle.bar, not men.is_empty() and not hides_card(men) and level < 2)
 	_show(theatre.order_of_battle, level == 1 and free and room)
-	_show(theatre.table, level == 1 and not theatre.chosen().is_empty())
+	_show(theatre.table, level == 1 and not theatre.chosen().is_empty() and not battle.bar.visible)
 	_show(state.desk, level == 2 and free and room)
 	_show(state.matters, level == 2 and free and world.politics.enabled)
 	if battle.roster.visible: battle.sync_roster(top, low)
 	if battle.bar.visible:
 		battle.sync_bar()
-		_foot(battle.bar, 520.0, 700.0)
+		_foot(battle.bar, 480.0, 640.0)
 	if theatre.order_of_battle.visible: theatre.sync_order_of_battle(top, low)
 	if theatre.table.visible:
 		theatre.sync_table()
@@ -163,7 +132,6 @@ func _sync() -> void:
 	if state.matters.visible:
 		state.sync_matters()
 		_foot(state.matters, 360.0, 760.0)
-	if level == 2 and world.politics.enabled: _figure_values()
 	_notices()
 	_attention()
 
@@ -203,14 +171,6 @@ func _notices() -> void:
 	if level == 2: hud._idle_button.visible = false
 	hud._notices.offset_bottom = -lift
 	hud._notices.offset_top = -lift
-
-func _figure_values() -> void:
-	var s: Dictionary = world.politics.state[0]
-	_figures.capital[0].text = "%d" % roundi(s.capital)
-	_figures.influence[0].text = "%d" % roundi(world.standoffs.influence[0])
-	_figures.credibility[0].text = "%d" % roundi(world.standoffs.credibility_of(0))
-	_figures.approval[0].text = "%d%%" % roundi(world.politics.approval(0))
-	_figures.election[0].text = state.clock(float(s.next_vote) - world.game_time)
 
 ## How far the dock of notices must keep from the right edge.
 func right_edge() -> float:

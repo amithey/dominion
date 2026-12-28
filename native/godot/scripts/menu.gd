@@ -55,7 +55,7 @@ const TIPS := [
 	"Bunkers take a third of the damage from ground fire and shelter troops beside them.",
 	"Air defence only fires at aircraft in the air. Parked aircraft are safe from it, and exposed to everything else.",
 	"Research carries on with the next project when the first one waits for a building or materials.",
-	"The Diplomacy window's World map tab shows who is at war with whom.",
+	"The Diplomacy window's Relations tab shows who is at war with whom.",
 	"Artillery reaches three hexes: keep it behind your armour.",
 ]
 
@@ -1120,8 +1120,8 @@ func _settings_controls() -> void:
 	keys.columns = 2
 	keys.add_theme_constant_override("h_separation", 24)
 	keys.add_theme_constant_override("v_separation", 3)
-	for pair in [["Left click / drag", "Select one unit / select a group"], ["Shift + left click", "Add or remove a unit from the selection"], ["W A S D / arrows", "Move the camera (Shift: faster)"], ["Wheel", "Zoom, from one soldier to the whole world"], ["Z", "Battlefield / world map"], ["Middle button + drag", "Turn and tilt the view"], ["Shift + middle drag", "Drag the map"],
-			["Right click", "Move, attack; on a site with workers: build"], ["Shift + right click", "Add a leg to the route, or a site to the workers' list"], ["Ctrl + 1 to 9 / 1 to 9", "Make a group / select it (twice: look at it)"], ["H / V / X", "Stop / smoke screen / fall back"], ["Ctrl + right click", "Attack-move"], ["Alt + right click", "Bombard an area"],
+	for pair in [["Left click / drag", "Select one unit / select a group"], ["Shift + left click", "Add or remove a unit from the selection"], ["W A S D / arrows", "Move the camera (Shift: faster)"], ["Wheel", "Zoom, from one soldier to the whole world"], ["Z", "Battle / the whole world"], ["Middle button + drag", "Turn and tilt the view"], ["Shift + middle drag", "Drag the map"],
+			["Right click", "Move, attack; on a site with workers: build"], ["Shift + right click", "Add a leg to the route, or a site to the workers' list"], ["Ctrl + 1 to 9 / 1 to 9", "Make a group / select it (twice: look at it)"], ["H / V / X", "Stop / smoke screen / retreat in order"], ["Ctrl + right click", "Attack-move"], ["Alt + right click", "Bombard an area"],
 			["B", "Build list"], ["G  M  I  T  Y", "Diplomacy, market, intelligence, territory, research"], ["Tab / K / U / L", "Cabinet / defence / United Nations / message log"], ["Space / + / -", "Pause or resume / faster / slower"], ["Home", "Return to your capital"], ["O", "Mark an operational zone"], ["F5 / F9", "Quick save / load"], ["F6 / F7", "Photo mode / capture photo"], ["F11", "Full screen / window"], ["Esc", "Cancel, close a window, then pause"]]:
 		var k := Label.new()
 		k.text = pair[0]
@@ -1156,6 +1156,8 @@ func _settings_game() -> void:
 		world.road_traffic = v))
 	_setting("Messages", "What reaches the screen during a match. Every message is in the Log (L) either way.", _segmented([["What matters", false], ["Everything", true]], world.all_messages, func(v):
 		world.all_messages = v))
+	_setting("Screens", "As you grow: Intelligence, Space, Great works, Nuclear and AI join when your country can use them. All at once: every screen from the first minute.", _segmented([["As you grow", false], ["All at once", true]], world.all_screens, func(v):
+		world.all_screens = v))
 	var guide := Button.new()
 	guide.name = "ReplayGuide"
 	guide.text = "Show first steps"
@@ -1181,6 +1183,7 @@ func _reset_settings() -> void:
 	world.show_fps = false
 	world.road_traffic = true
 	world.all_messages = false
+	world.all_screens = false
 	_set_bus_volume("Master", 100.0)
 	_set_bus_volume("SFX", 100.0)
 	_set_bus_volume("Music", 100.0)
@@ -1308,6 +1311,7 @@ func load_settings() -> void:
 	world.testing_tools = bool(cfg.get_value("game", "testing_tools", false))
 	world.road_traffic = bool(cfg.get_value("game", "road_traffic", true))
 	world.all_messages = bool(cfg.get_value("game", "all_messages", false))
+	world.all_screens = bool(cfg.get_value("game", "all_screens", false))
 	if world.hud != null and world.hud.has_method("refresh_cheats"): world.hud.refresh_cheats()
 	if world.saves:
 		world.saves.autosave_every = float(cfg.get_value("game", "autosave", 180.0))
@@ -1357,6 +1361,7 @@ func save_settings() -> void:
 	cfg.set_value("game", "testing_tools", world.testing_tools)
 	cfg.set_value("game", "road_traffic", world.road_traffic)
 	cfg.set_value("game", "all_messages", world.all_messages)
+	cfg.set_value("game", "all_screens", world.all_screens)
 	if world.saves:
 		cfg.set_value("game", "autosave", world.saves.autosave_every)
 	cfg.save(SETTINGS)

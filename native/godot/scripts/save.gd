@@ -506,6 +506,7 @@ func restore(data: Dictionary) -> void:
 	# Economy.
 	world.economy.civil.restore(data.economy.get("civil_affairs", {}))
 	if world.hud != null and world.hud.get("_cabinet") != null: world.hud._cabinet.civil_feedback = ""
+	if world.hud != null: world.hud.openings.reset()
 	world.economy.restore_civil_policy(data.economy)
 	for key in data.economy.res:
 		world.economy.res[key] = float(data.economy.res[key])

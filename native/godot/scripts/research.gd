@@ -93,6 +93,8 @@ var queue: Array = []     # discovery keys or "track:<name>"
 var era := 0
 var _tick := 0.0
 var _ai_tick := 0.0
+var _sources := {}   # stat -> {who gives it: how much}
+var _from := ""
 var _bonus := {}          # cached effect totals
 
 func setup(world_node: Node, cfg: Dictionary) -> void:
@@ -227,8 +229,18 @@ func completed_count() -> int:
 func bonus(stat: String) -> float:
 	return float(_bonus.get(stat, 0.0)) + (preload("res://scripts/additional_powers.gd").bonus(world, 0, stat) if world != null and world.get("diplomacy") != null else 0.0)
 
+## What a bonus is made of: [[words, amount]], for whoever asks why (figures.gd).
+func sources(stat: String) -> Array:
+	var from: Dictionary = _sources.get(stat, {})
+	var out := from.keys().map(func(k): return [k, from[k]])
+	var works: float = bonus(stat) - float(_bonus.get(stat, 0.0))
+	if absf(works) > 0.0001: out.append(["National works and powers", works])
+	return out.filter(func(e): return absf(float(e[1])) > 0.0001)
+
 func _recompute() -> void:
 	_bonus = {}
+	_sources = {}
+	_from = "Discoveries"
 	for key in progress:
 		var stage := stage_of(key)
 		if stage < 2:
@@ -236,7 +248,7 @@ func _recompute() -> void:
 		var scale := 1.0 if stage >= 3 else 0.5
 		var fx := effects_of(key)
 		for stat in fx:
-			_bonus[stat] = float(_bonus.get(stat, 0.0)) + float(fx[stat]) * scale
+			_add(stat, float(fx[stat]) * scale)
 	var t := tracks
 	_add("incomePct", 0.12 * t.get("economy", 0) + 0.04 * t.get("hightech", 0))
 	_add("dmgAll", 0.08 * t.get("military", 0))
@@ -244,33 +256,39 @@ func _recompute() -> void:
 	_add("spyPct", 0.08 * t.get("espionage", 0))
 	_add("researchPct", 0.06 * t.get("hightech", 0))
 	# The player's nation: its strengths and weaknesses (national_profile.gd).
+	_from = "Your nation's character"
 	var national: Dictionary = preload("res://scripts/national_profile.gd").bonuses(world, 0) if world != null and world.get("map") != null else {}
 	for stat in national:
 		_add(stat, float(national[stat]))
 	if world != null and world.get("unit_defs") != null and world.get("map") != null:
 		preload("res://scripts/unit_quality.gd").rename(world)   # an M1E3 once researched
 	# The home front: war support's effects (war_support.gd).
+	_from = "War support"
 	if world != null and world.get("support") != null:
 		var front: Dictionary = world.support.bonuses()
 		for stat in front:
 			_add(stat, float(front[stat]))
 	# What the world's events do to the player's economy (world_events.gd).
+	_from = "Events in the world"
 	if world != null and world.get("events") != null:
 		var news: Dictionary = world.events.bonuses()
 		for stat in news:
 			_add(stat, float(news[stat]))
 	# Poisoned and sick towns (wmd.gd), and UN sanctions (un.gd).
 	for sys in ["wmd", "un", "directorate", "crisis", "politics", "staff"]:   # (directorate: the AI economy pool, ai_directorate.gd)
+		_from = {"wmd": "Poison and sickness", "un": "UN measures", "directorate": "Artificial intelligence", "crisis": "Crises at home", "politics": "Laws, budget and ministers", "staff": "Your generals"}[sys]
 		if world != null and world.get(sys) != null:
 			var fx: Dictionary = world.get(sys).bonuses()
 			for stat in fx:
 				_add(stat, float(fx[stat]))
 	# The nuclear alert posture (defcon.gd).
+	_from = "Your forces' nuclear alert"
 	if world != null and world.get("defcon") != null:
 		var alert: Dictionary = world.defcon.bonuses()
 		for stat in alert:
 			_add(stat, float(alert[stat]))
 	# Early-warning satellites (space.gd).
+	_from = "Satellites"
 	if world != null and world.get("space") != null:
 		var orbit: Dictionary = world.space.bonuses()
 		for stat in orbit:
@@ -278,6 +296,8 @@ func _recompute() -> void:
 
 func _add(stat: String, v: float) -> void:
 	_bonus[stat] = float(_bonus.get(stat, 0.0)) + v
+	var from: Dictionary = _sources.get_or_add(stat, {})
+	from[_from] = float(from.get(_from, 0.0)) + v
 
 ## "" when the player may train `unit`, otherwise what it needs.
 func unit_locked(unit: String) -> String:

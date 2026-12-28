@@ -88,13 +88,25 @@ func run() -> void:
 			var texture: Texture2D = terrain_material.get_shader_parameter(layer + "_" + kind)
 			check(texture.get_image().has_mipmaps(), layer + " " + kind + " supports distant texture filtering")
 	# The guide offers real actions, without toggling panels closed on repeats.
+	# (clarity-check.gd walks a standing country's steps; these are the steps of a nation that starts without a farm)
 	var guide := preload("res://scripts/beginner_guide.gd").new()
 	h.add_child(guide); guide.setup(w, h)
 	guide._action.pressed.emit(); guide._action.pressed.emit()
+	check(h._why.visible, "Guide money card remains open on repeat")
+	guide._process(0.5); check(guide.step == 1, "Guide notices the opened card")
+	h._why.close()
+	guide._action.pressed.emit(); guide._action.pressed.emit()
 	check(h.prod_open, "Guide Build action remains open on repeat")
-	guide._process(0.5); check(guide.step == 1, "Guide notices the opened build list")
-	guide._action.pressed.emit(); check(w.placing == "farm", "Guide starts the actual farm placement tool")
+	h.set_production_open(false)
+	# A nation without any farm starts with one.
+	var farms: int = guide.base.farm
+	guide.base.farm = 0
+	var bare: Array = guide._first_steps()
+	bare[1][4].call(); check(w.placing == "farm", "Guide starts the actual farm placement tool")
+	w.cancel_placement()
+	bare[3][4].call(); check(w.placing == "cottage", "Guide opens housing placement")
 	w.cancel_placement(); h.set_production_open(false)
+	guide.base.farm = farms
 	var farm_at = null
 	for i in range(w.territory.owner_of.size()):
 		var at: Vector3 = w.territory.center(i)
@@ -109,13 +121,11 @@ func run() -> void:
 		w.place_on_ground(worker, farm.root.position + Vector3(1, 0, 1)); worker.target = null
 		w.update_construction(float(farm.def.buildTime) + 1.0)
 		guide._process(0.5); check(guide.step == 3 and farm.built, "Guide waits for actual construction")
-	guide._action.pressed.emit(); check(w.placing == "cottage", "Guide opens housing placement")
-	w.cancel_placement()
-	guide.step = 4; guide._show(); guide._action.pressed.emit(); guide._action.pressed.emit()
+	guide.step = 3; guide._show(); guide._action.pressed.emit(); guide._action.pressed.emit()
 	check(h._rs != null and h._rs.visible, "Guide research action opens and stays open")
-	h.toggle_research(); guide.step = 5; guide._show(); guide._action.pressed.emit(); guide._action.pressed.emit()
+	h.toggle_research(); guide.step = 6; guide._show(); guide._action.pressed.emit(); guide._action.pressed.emit()
 	check(h.side_mode == "diplomacy", "Guide diplomacy action opens and stays open")
-	h.close_windows(); guide.step = 6; guide._show(); guide._action.pressed.emit()
+	h.close_windows(); guide.step = 7; guide._show(); guide._action.pressed.emit()
 	check(w.game_speed == 2.0, "Guide pace action changes the actual simulation speed")
 	w.set_speed(1.0); guide.step = 1; guide._show(); focus(w.start, 115.0)
 	await shot("02-opening-guide")

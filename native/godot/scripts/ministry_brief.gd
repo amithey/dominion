@@ -146,8 +146,8 @@ static func _defence(hud: Node, box: VBoxContainer, accent: Color) -> void:
 	var w: Node = hud.world
 	if w.defcon != null:
 		var lvl: int = w.defcon.level()
-		_figure(box, "DEFCON %d" % lvl, "the world's nuclear alert", accent, UI.BAD if lvl <= 2 else Color(0, 0, 0, 0))
-		_figure(box, "DEFCON %d" % int(w.defcon.posture[0]), "your forces' alert", accent)
+		_figure(box, w.defcon.word(lvl), "the world's nuclear alert (DEFCON %d)" % lvl, accent, UI.BAD if lvl <= 2 else Color(0, 0, 0, 0))
+		_figure(box, w.defcon.word(int(w.defcon.posture[0])), "your forces' alert (DEFCON %d)" % int(w.defcon.posture[0]), accent)
 	if w.generals != null:
 		_figure(box, "%d / %d" % [w.generals.of(0).size(), w.generals.MAX_PLAYER], "generals in the field", accent)
 	if w.get("staff") != null: _figure(box, "%d / 4" % w.staff.desk[0].posts.size(), "posts of the high command filled", accent)

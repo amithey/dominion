@@ -30,6 +30,8 @@ var pop_cap := 0
 var garrison := 0
 var test_mode := false   ## F8 (testing): huge stores, set by grant_test_resources()
 var military_spending := {"money": 0.0, "oil": 0.0, "shots": 0.0, "intercepts": 0.0}
+## What each rate is made of, for whoever asks why (figures.gd): store -> [[words, amount a second]]. Written by tick().
+var ledger := {}
 var military_flow := {"money": 0.0, "oil": 0.0}
 var military_rates := {"money": 0.0, "oil": 0.0}
 var operating_notices := {}
@@ -222,8 +224,12 @@ func grant_test_resources() -> void:
 func is_winter() -> bool:
 	return fmod(world.game_time, 720.0) >= 540.0
 
+func _enter(key: String, words: String, amount: float) -> void:
+	if absf(amount) >= 0.0005: ledger.get_or_add(key, []).append([words, amount])
+
 func tick() -> void:
 	recalculate()
+	ledger = {}
 	var army := 0
 	for u in world.units:
 		if u.owner == 0 and not u.dead and u.key != "worker":
@@ -233,15 +239,24 @@ func tick() -> void:
 	# Food: farms and farmland against mouths to feed.
 	var r: Node = world.research
 	var food_in: float = (owned("farm") - (world.townsfolk.fallow() if world.get("townsfolk") != null else 0.0)) * farm_output() + float(land.food)
+	_enter("food", "Farms", food_in - float(land.food))
+	_enter("food", "Fields on your land", float(land.food))
 	# A bigger city eats more per head (it no longer grows its own food).
 	var food_out := civilians * float(cfg.foodPerCivilian) * (1.0 + civilians / 2000.0) * float(preload("res://scripts/additional_factions.gd").profile(world, 0).get("civilian_food", 1.0)) + army * float(cfg.foodPerSoldier)
+	_enter("food", "Your people eat", -(food_out - army * float(cfg.foodPerSoldier)))
+	_enter("food", "Your soldiers eat", -army * float(cfg.foodPerSoldier))
+	var ashore := food_in
 	for b in world.buildings:
 		if b.dead or not b.built or b.owner != 0 or not b.key in ["fishingWharf", "fishingPlatform"] or not b.get("supplied", true): continue
 		var shoals := 0
 		for d in world.deposits:
 			if d.type == "fish" and d.pos.distance_to(b.root.position) <= 60: shoals += 1
 		food_in += (2.0 + mini(shoals, 2) * 2.0) * float(preload("res://scripts/additional_factions.gd").profile(world, 0).get("fishing", 1.0))
-	if world.get("homeland") != null: food_in += world.homeland.larder(food_in - food_out)
+	_enter("food", "Fishing", food_in - ashore)
+	if world.get("homeland") != null:
+		var bought: float = world.homeland.larder(food_in - food_out)
+		food_in += bought
+		_enter("food", "Older farms and merchants", bought)
 	rates.food = food_in - food_out
 	if res.food + rates.food < 1 and civil.reserve > 0:
 		civil.release_food(1 - res.food - rates.food)
@@ -254,38 +269,59 @@ func tick() -> void:
 	var growth: float = (world.homeland.growing(civilians) if world.get("homeland") != null else civilians) * ((happiness - 45.0) / 50.0) * (health / 100.0) * 0.0025
 	if growth > 0.0:
 		growth *= preload("res://scripts/national_profile.gd").growth(world, 0)   # a young or an ageing population
+	_enter("citizens", "More births than deaths" if growth > 0.0 else "People leave: they are unhappy", growth)
 	if starving:
 		growth -= civilians * 0.005
+		_enter("citizens", "Hunger", -civilians * 0.005)
 	if cold:
 		growth -= civilians * 0.004   # the cold takes the old and the ill
+		_enter("citizens", "Cold homes", -civilians * 0.004)
 	civilians = clampf(civilians + growth, 20.0, civ_cap)
 	# Taxes reach only settlements the supply network connects (config.js
 	# supplyCoverage, weighted by how many people each settlement houses).
 	# Markets and ports add a share of income (config.js incomePct).
 	rates.money = civilians * float(cfg.taxPerCivilian) * float(TAX_POLICIES[tax_policy].factor) * admin * supply_coverage() * (1.0 + income_pct() + (r.bonus("incomePct") if r else 0.0))
+	var plain: float = civilians * float(cfg.taxPerCivilian) * float(TAX_POLICIES[tax_policy].factor) * admin * supply_coverage()
+	_enter("money", "Taxes from your people", plain)
+	_enter("money", "Markets, banks and ports", plain * income_pct())
+	if r: _enter("money", "Discoveries, laws and the mood of the country", plain * r.bonus("incomePct"))
 	# The country it began with has schools, pensions and roads to pay for (homeland.gd).
 	running = world.homeland.running_cost(rates.money, civilians) if world.get("homeland") != null else 0.0
 	rates.money -= running
 	rates.money += world.homeland.land_due(0, float(land.money)) if world.get("homeland") != null else float(land.money)
+	_enter("money", "Schools, pensions and roads", -running)
+	_enter("money", "Your land", rates.money - (plain * (1.0 + income_pct() + (r.bonus("incomePct") if r else 0.0)) - running))
+	var calm: float = rates.money
 	rates.money *= preload("res://scripts/faction_powers.gd").income_mult(world, 0)   # sanctions, sabotage, a closed strait
+	_enter("money", "Sanctions, sabotage and closed trade" if rates.money < calm else "Trade with your friends", rates.money - calm)
 	# Extractors on deposits, and iron from held mountains.
 	for key in ["oil", "iron", "silicon", "uranium", "gas"]:
 		rates[key] = 0.0
 	rates.iron = float(land.iron) * preload("res://scripts/national_profile.gd").resource_mult(world, 0, "iron")
 	rates.oil = float(land.get("oil", 0.0)) * preload("res://scripts/national_profile.gd").resource_mult(world, 0, "oil")
+	_enter("iron", "Mountains on your land", rates.iron)
+	_enter("oil", "Oil on your land", rates.oil)
 	var mining: float = 1.0 + (r.bonus("extractPct") if r else 0.0)
+	var dug := {}
 	for b in world.buildings:
 		if b.owner != 0 or not b.built or b.dead or b.deposit == null or not b.get("supplied", true):
 			continue
 		var dep: Dictionary = b.deposit.def
+		var before: float = rates.get(dep.res, 0.0)
 		rates[dep.res] = rates.get(dep.res, 0.0) + float(dep.rate) * mining * (world.towns.output(b) if world.get("towns") != null else 1.0) * (1.0 + preload("res://scripts/additional_powers.gd").bonus(world, 0, "mining")) * preload("res://scripts/national_profile.gd").resource_mult(world, 0, dep.res)
+		dug[dep.res] = float(dug.get(dep.res, 0.0)) + float(rates[dep.res]) - before
 	# Mountain mines dig iron out of the high rock (no deposit needed).
+	for key in dug: _enter(key, {"oil": "Oil rigs", "gas": "Gas fields and rigs"}.get(key, "Mines"), dug[key])
+	var ore: float = rates.iron
 	rates.iron += owned("mountainMine") * MOUNTAIN_IRON * mining * preload("res://scripts/national_profile.gd").resource_mult(world, 0, "iron")
+	_enter("iron", "Mountain mines", rates.iron - ore)
 	# Refineries turn crude into money while there is crude to refine.
 	var refineries := owned("oilRefinery")
 	if refineries > 0 and float(res.get("oil", 0.0)) >= refineries * REFINERY_OIL:
 		rates.oil -= refineries * REFINERY_OIL
 		rates.money += refineries * REFINERY_MONEY
+		_enter("oil", "Oil refineries burn it", -refineries * REFINERY_OIL)
+		_enter("money", "Oil refineries", refineries * REFINERY_MONEY)
 	# Reactors pay and speed industry while they have uranium to burn.
 	var reactors := owned("nuclearReactor")
 	var was_fuelled := reactor_fuelled
@@ -293,6 +329,8 @@ func tick() -> void:
 	if reactor_fuelled:
 		rates.uranium -= reactors * REACTOR_URANIUM
 		rates.money += reactors * REACTOR_MONEY
+		_enter("uranium", "Nuclear reactors burn it", -reactors * REACTOR_URANIUM)
+		_enter("money", "Nuclear reactors", reactors * REACTOR_MONEY)
 	if was_fuelled != reactor_fuelled:
 		recalculate()
 	_heal_near_hospitals()
@@ -305,16 +343,21 @@ func tick() -> void:
 	var chip_use := maxf(civilians - settled - 400.0, 0.0) * CHIPS_PER_PERSON
 	rates.oil = rates.get("oil", 0.0) - oil_use
 	rates.silicon = rates.get("silicon", 0.0) - chip_use
+	_enter("oil", "Cars and homes of new citizens", -oil_use)
+	_enter("silicon", "Electronics of new citizens", -chip_use)
 	# AI Data Centers burn chips and money (ai_directorate.gd).
 	var dc_use: Dictionary = world.directorate.upkeep() if world.get("directorate") != null and world.directorate != null else {}
 	rates.silicon -= float(dc_use.get("silicon", 0.0))
 	rates.money -= float(dc_use.get("money", 0.0))
+	_enter("silicon", "AI data centres", -float(dc_use.get("silicon", 0.0)))
+	_enter("money", "AI data centres", -float(dc_use.get("money", 0.0)))
 	shortages.clear()
 	# Four 180-second seasons; the final quarter needs household heating.
 	var heating := maxf(civilians - settled, 0.0) * 0.006 if is_winter() else 0.0
 	if civil_programme == "Home insulation": heating *= 0.6
 	if world.get("works") != null: heating *= 1.0 - world.works.bonus(0, "heat")   # fusion heats the homes
 	rates.gas -= heating
+	_enter("gas", "Winter heating", -heating)
 	var was_cold := cold
 	cold = heating > 0.0 and res.gas <= 0.5
 	if cold: shortages.append("winter heating")
@@ -337,6 +380,7 @@ func tick() -> void:
 	for key in ["money", "oil"]:
 		military_rates[key] = military_flow[key]
 		rates[key] -= military_flow[key]
+		_enter(key, "Shots, fuel and flights of your forces", -military_flow[key])
 		military_flow[key] = 0.0
 	civil.tick()
 	if programme_left > 0:

@@ -11,9 +11,11 @@ var width := 300.0
 var right := false          # stands on the right edge
 var tier := 0               # the zoom level it belongs to, for the colour of its captions
 var rows: VBoxContainer
+var folded := false         # only its title shows: a click on it opens the rows
 var said := ""              # the last answer to a button, shown at the foot
 var _scroll: ScrollContainer
 var _title: Label
+var _arrow: Label
 var _signature := ""
 
 func setup(hud_node: Node, title: String, ministry := "diplomacy") -> void:
@@ -29,7 +31,19 @@ func setup(hud_node: Node, title: String, ministry := "diplomacy") -> void:
 	var head := PanelContainer.new()
 	head.add_theme_stylebox_override("panel", UI.ministry_band(ministry))
 	column.add_child(head)
-	_title = label(head, title, 18, UI.BRIGHT)
+	var line_ := HBoxContainer.new()
+	line_.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(line_)
+	_title = label(line_, title, 18, UI.BRIGHT)
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_arrow = label(line_, "", 16, UI.MUTED)
+	head.mouse_filter = Control.MOUSE_FILTER_STOP
+	head.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	head.tooltip_text = "Click to open or fold this list"
+	head.gui_input.connect(func(event):
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			fold(not folded)
+			accept_event())
 	_title.add_theme_font_override("font", UI.serif())
 	_title.uppercase = true
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -44,8 +58,15 @@ func setup(hud_node: Node, title: String, ministry := "diplomacy") -> void:
 	rows.add_theme_constant_override("separation", 5)
 	pad.add_child(rows)
 
-func title(text: String) -> void:
+func title(text: String, colour := UI.BRIGHT) -> void:
 	_title.text = text
+	_title.add_theme_color_override("font_color", colour)
+	_arrow.text = "▸" if folded else "▾"
+
+func fold(shut: bool) -> void:
+	folded = shut
+	_signature = ""
+	if hud.zoom_ui != null: hud.zoom_ui.soon()
 
 ## True when the rows must be written again. Never under a held mouse button: the button would lose its click.
 func stale(signature) -> bool:
@@ -60,6 +81,14 @@ func stale(signature) -> bool:
 ## Between `top` and `bottom` of the screen, as tall as the rows need.
 func fit(top: float, bottom: float) -> void:
 	var view := get_viewport_rect().size
+	_scroll.visible = not folded
+	if folded:
+		_title.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		custom_minimum_size.x = 0.0
+		reset_size()
+		position = Vector2(view.x - size.x - GAP if right else UI.LEFT, top)
+		return
+	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	custom_minimum_size.x = width
 	_scroll.custom_minimum_size.y = clampf(rows.get_combined_minimum_size().y + 16.0, 40.0, maxf(60.0, bottom - top - 44.0))
 	reset_size()

@@ -32,7 +32,7 @@ const ORDERS := {
 	"encircle": ["Encircle", "Two wings round the target, meeting behind it, to cut every road."],
 	"raid": ["Raid", "Strike and come back: fast, at the enemy's supply rather than the town."],
 	"reserve": ["Reserve", "Rest near home: organisation returns three times as fast, and it answers calls alone."],
-	"withdraw": ["Withdraw", "Break off and fall back to the nearest town of yours."],
+	"withdraw": ["Withdraw", "Break off and retreat to the nearest town of yours."],
 	"sealift": ["By sea", "Board at a port or shipyard and land on a coast. Warships on the way sink men; an escort halves that."],
 	"airlift": ["By air", "Board at an airfield. Infantry drops anywhere open; vehicles need an airfield or a base at the other end. Air defence on the way costs men."],
 }

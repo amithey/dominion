@@ -1,0 +1,239 @@
+extends PanelContainer
+## What needs you (CLARITY-2026-12-28.md): at most three things that wait for the player, the most pressing first, at the head
+## of the notification dock at every zoom level. Each is a sentence that says what is wrong and why, and a button that does
+## something about it. The cross puts one away for a few minutes; a click on the title folds the list.
+
+const UI := preload("res://scripts/ui_theme.gd")
+const Variants := preload("res://scripts/national_variants.gd")
+const EVERY := 1.0
+const MOST := 3
+const QUIET := 240.0          # seconds a thing that was put away stays away
+
+var hud: Node
+var world: Node
+var folded := false
+var items: Array = []         # everything that waits: {key, sev, icon, text, button, do}
+var _shown: Array = []
+var _away := {}               # key -> game time until which it is put away
+var _rows: VBoxContainer
+var _title: Label
+var _labels := {}
+var _tick := 0.0
+
+func setup(hud_node: Node) -> void:
+	hud = hud_node
+	world = hud.world
+	name = "NeedsYou"
+	visible = false
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add_theme_stylebox_override("panel", UI.plate(Color(UI.PANEL_TOP, 0.95), Color(UI.PANEL_LOW, 0.95), UI.TRIM, 8.0, UI.LIFT, Color(0, 0, 0, 0), 0, 7))
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 5)
+	add_child(column)
+	_title = hud._text("", 16, UI.CREAM)
+	_title.add_theme_font_override("font", UI.serif())
+	_title.uppercase = true
+	_title.mouse_filter = Control.MOUSE_FILTER_STOP
+	_title.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_title.tooltip_text = "Click to fold or open the list"
+	_title.gui_input.connect(func(event):
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			folded = not folded
+			sync())
+	column.add_child(_title)
+	_rows = VBoxContainer.new()
+	_rows.add_theme_constant_override("separation", 5)
+	column.add_child(_rows)
+
+func _process(delta: float) -> void:
+	if world == null or world.economy == null or not world.nav_ready: return
+	_tick -= delta / maxf(Engine.time_scale, 0.001)
+	if _tick > 0.0: return
+	_tick = EVERY
+	sync()
+
+func sync() -> void:
+	items = wants().filter(func(i): return float(_away.get(i.key, -1.0)) < world.game_time)
+	items.sort_custom(func(a, b): return a.sev < b.sev)
+	visible = not items.is_empty() and world.game_over == ""
+	if not visible: return
+	_title.text = "What needs you%s  %s" % [" · %d" % items.size() if items.size() > 1 else "", "▸" if folded else "▾"]
+	_rows.visible = not folded
+	if folded: return
+	var now := items.slice(0, room())
+	if now.map(func(i): return i.key) == _shown.map(func(i): return i.key):
+		for i in now: _labels[i.key].text = i.text   # the same things with newer figures: the buttons stay under the mouse
+		_shown = now
+		return
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): return
+	_shown = now
+	_labels.clear()
+	for c in _rows.get_children():
+		_rows.remove_child(c)
+		c.queue_free()
+	for i in now: _row(i)
+
+## How many fit above the small map, beside the UN's invitation and the live alerts.
+func room() -> int:
+	var others := 0.0
+	for c in get_parent().get_children():
+		if c != self and c is Control and c.visible: others += c.get_combined_minimum_size().y + 6.0
+	return clampi(int((get_viewport_rect().size.y - UI.TOP - UI.FOOT - others - 50.0) / 78.0), 1, MOST)
+
+func _row(item: Dictionary) -> void:
+	var colour: Color = UI.BAD if item.sev < 20 else (UI.GOLD if item.sev < 50 else UI.EDGE)
+	var plate := PanelContainer.new()
+	plate.name = "Need_" + item.key
+	var look := UI.box(Color(UI.KEY_LOW, 0.9), colour, 0, 2, 6.0)
+	look.border_width_left = 4
+	plate.add_theme_stylebox_override("panel", look)
+	_rows.add_child(plate)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	plate.add_child(h)
+	var icon: TextureRect = hud._icon(item.icon, 24)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.modulate = UI.CREAM
+	h.add_child(icon)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 3)
+	h.add_child(col)
+	var words: Label = hud._text(item.text, 14, UI.CREAM)
+	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.custom_minimum_size.x = 226.0
+	col.add_child(words)
+	_labels[item.key] = words
+	var b := Button.new()
+	b.text = item.button
+	b.name = "Do"
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size.y = 28
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	b.set_meta("action_help", item.tip)
+	b.tooltip_text = item.tip
+	b.pressed.connect(func(): press(item.key))
+	col.add_child(b)
+	var shut := Button.new()
+	shut.text = "×"
+	shut.name = "NotNow"
+	shut.flat = true
+	shut.focus_mode = Control.FOCUS_NONE
+	shut.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	shut.set_meta("action_help", "Not now: put this away for some minutes")
+	shut.tooltip_text = "Not now: put this away for some minutes"
+	shut.pressed.connect(func(): put_away(item.key))
+	h.add_child(shut)
+
+func press(key: String) -> void:
+	for i in items:
+		if i.key == key:
+			i.do.call()
+			_tick = 0.0
+			return
+
+func put_away(key: String) -> void:
+	_away[key] = world.game_time + QUIET
+	sync()
+
+# ---------------------------------------------------------------- what waits
+
+func _need(out: Array, key: String, sev: int, icon: String, text: String, button: String, action: Callable, tip: String) -> void:
+	out.append({"key": key, "sev": sev, "icon": icon, "text": text, "button": button, "do": action, "tip": tip})
+
+func _go(at: Vector3) -> void:
+	world.world_view.go_to(1 if hud.zoom_ui.level == 2 else hud.zoom_ui.level)
+	world.world_view.glide(at)
+
+func _build(key: String) -> void:
+	world.begin_placement(key)
+
+static func clock(seconds: float) -> String:
+	return "%d:%02d" % [maxi(0, int(seconds)) / 60, maxi(0, int(seconds)) % 60]
+
+## Everything that waits for the player now, in no order. Below 20 it cannot wait, below 50 it should not.
+func wants() -> Array:
+	var out: Array = []
+	if hud.zoom_ui == null or not hud.zoom_ui.made(): return out
+	_dangers(out)
+	_quarrels(out)
+	_economy(out)
+	_people(out)
+	return out
+
+func _dangers(out: Array) -> void:
+	var s: RefCounted = world.standoffs
+	if not s.crisis.is_empty() and int(s.crisis.to) == 0:
+		var from: int = int(s.crisis.from)
+		_need(out, "crisis", 1, "crisis", "%s demands an answer. In %s it decides for itself." % [world.diplomacy.name_of(from), clock(float(s.crisis.until) - world.game_time)],
+			"See the demand", func(): _dossier(from, "force"), "Their demand, and what you can answer")
+	if world.towns.enabled():
+		for b in world.towns.halls():
+			var siege: Dictionary = world.towns.taking(b)
+			if b.owner != 0 or siege.is_empty(): continue
+			_need(out, "town", 2, "town", "%s is taking %s. It falls in %s unless your troops stand there." % [world.diplomacy.name_of(int(siege.by)), world.towns.name_of(b), clock(siege.left)],
+				"Go there", func(): _go(b.root.position), "Move the camera to the town")
+			break
+	for u in world.units:
+		if u.owner == 0 and not u.dead and u.dmg > 0.0 and world.soldiers != null and world.soldiers.pinned(u):
+			_need(out, "pinned", 12, "suppress", "%s cannot move under enemy fire." % world.drills.call_sign(u), "Go there", func(): _go(u.node.position), "Then smoke, cover or a retreat")
+			break
+	if world.politics.enabled:
+		var g: Dictionary = world.politics.state[0]
+		if float(g.plot) > 45.0: _need(out, "coup", 6, "cabinet", "Officers talk of a coup. The army is not content with you.", "See who is angry", func(): hud.why("approval"), "The groups that hold up your government")
+		elif world.politics.regime(0) != "autocracy" and float(g.next_vote) - world.game_time < 240.0 and world.politics.vote_share(0) < 50.0:
+			_need(out, "election", 24, "election", "Election in %s. Only %d%% would vote for you." % [clock(float(g.next_vote) - world.game_time), roundi(world.politics.vote_share(0))],
+				"Win over a group", func(): _government("power"), "The government's desk")
+		var angry: Array = world.politics.BLOCS.keys().filter(func(b): return float(g.mood[b]) < world.politics.ANGRY)
+		if not angry.is_empty() and float(g.plot) <= 45.0:
+			var who: Array = world.politics.BLOCS[angry[0]]
+			_need(out, "bloc", 40, "capital", "%s: angry with the government. They want %s." % [who[0], str(who[1]).to_lower()], "See what helps", func(): _government("power"), who[3])
+
+func _government(page: String) -> void:
+	hud.close_windows()
+	world.world_view.go_to(2)
+	hud.zoom_ui.state.page = page
+
+func _dossier(id: int, which: String) -> void:
+	hud.close_windows()
+	world.world_view.go_to(2)
+	hud.zoom_ui.state._open(id, which)
+
+func _quarrels(out: Array) -> void:
+	var q = world.disputes
+	if q == null: return
+	var worst := 0
+	for i in range(1, world.diplomacy.n):
+		if world.diplomacy.defeated(i) or world.diplomacy.at_war(0, i) or world.standoffs.involves(i): continue
+		if q.heat(0, i) >= q.TENSE and (worst == 0 or q.heat(0, i) > q.heat(0, worst)): worst = i
+	if worst == 0: return
+	var name: String = world.diplomacy.name_of(worst)
+	var close: bool = q.heat(0, worst) >= q.WAR
+	_need(out, "quarrel%d" % worst, 8 if close else 30, "talk", "%s %s. %s" % [name, "is close to war with you" if close else "is angry with you", q.why(0, worst)],
+		"Talk to %s" % name, func(): hud.open_diplomatic_contact(worst), "Talks and concessions cool a quarrel")
+
+func _economy(out: Array) -> void:
+	var e: Node = world.economy
+	var food: float = e.rates.get("food", 0.0)
+	if food < -0.05 and e.res.food / -food < 240.0:
+		_need(out, "food", 5 if e.res.food < 1.0 else 15, "food", "People are hungry and leave. Your farms feed fewer than you have." if e.res.food < 1.0 else "Food runs out in %s. Your people and soldiers eat more than your farms give." % clock(e.res.food / -food),
+			"Build a Farm", func(): _build("farm"), "Then click a green hex of your land")
+	var money: float = e.rates.get("money", 0.0)
+	if money < -0.05 and e.res.money / -money < 240.0:
+		_need(out, "money", 14, "money", "The money runs out in %s. You spend more than you earn." % clock(e.res.money / -money), "Why?", func(): hud.why("money", hud._chips.money[2]), "What you earn, and what it goes on")
+	if e.cold: _need(out, "gas", 10, "gas", "Homes are cold. It is winter and you have no gas.", "Buy gas", func(): hud.toggle_panel("market", true), "The world market")
+	for b in world.buildings:
+		if b.owner != 0 or b.dead or not b.built or b.get("supplied", true) or b.def.get("settlement") == null or b.has("holder"): continue
+		_need(out, "supply", 22, "supply", "%s gets no supplies, so nothing works there. No open road joins it to the capital." % world.towns.name_of(b), "Build a road", func(): world.begin_transport("road"), "Click a hex beside the town, then the capital")
+		break
+	var idle: int = hud.idle_workers().size()
+	if idle > 0: _need(out, "workers", 45, "idle", "%s nothing to do." % ("One worker has" if idle == 1 else "%d workers have" % idle), "Put them to work", func(): hud.put_idle_to_work(), "Send them to an unfinished building, or choose a new one")
+	if e.pop_used >= e.pop_cap: _need(out, "army", 60, "army", "You cannot train more troops: all %d places are taken." % e.pop_cap, "Build housing", func(): _build("housing"), "A Housing Block gives room for more units")
+
+func _people(out: Array) -> void:
+	var e: Node = world.economy
+	var r: Node = world.research
+	if e.happiness < 45.0: _need(out, "happiness", 26, "happiness", "Your people are unhappy (%d%%), and some are leaving." % roundi(e.happiness), "Why?", func(): hud.why("happiness", hud._extra.happiness[1]), "What makes them unhappy")
+	elif e.civilians >= e.civ_cap - 1.0: _need(out, "homes", 55, "citizens", "Every home is full, so your people cannot grow in number.", "Build homes", func(): _build("cottage"), "More people pay more taxes")
+	if r != null and r.queue.is_empty() and r.discoveries.keys().any(func(k): return r.available(k)):
+		_need(out, "research", 35, "research", "No research is running." + (" %d points wait." % int(r.points) if r.points >= 2.0 else " Your schools work for nothing."), "Pick a discovery", func(): hud._why.figures.open_research(), "Research (Y)")

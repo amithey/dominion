@@ -329,6 +329,7 @@ var edge_scroll := true   # pan when the mouse touches the screen edge (Settings
 var pan_speed := 1.0      # camera pan speed multiplier (Settings)
 var show_fps := false     # the frame counter in the corner (Settings; off for players)
 var testing_tools := false   # Settings, Game: the Cheats button, F8 and F10 (cheats.gd)
+var all_screens := false     # Settings, Game: every screen from the first minute (openings.gd)
 var all_messages := false    # Settings, Game: every message on the screen, not only what matters (news_desk.gd)
 var road_traffic := true     # Settings, Game: cars, lorries and trains on the roads and railways (route_traffic.gd)
 var middle_drag := false  # the middle mouse button turns the view (with Shift: drags the map)
@@ -2918,6 +2919,7 @@ func continue_after_end() -> void:
 func start_match(difficulty: String) -> void:
 	game_over = ""
 	audio.reset_match()
+	if hud != null: hud.openings.reset()
 	continuing_after_end = false
 	game_speed = 1.0
 	apply_pace()

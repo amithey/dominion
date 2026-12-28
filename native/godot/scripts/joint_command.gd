@@ -56,7 +56,7 @@ func ask(id: int) -> String:
 	d.faith = clampf(45.0 + w.diplomacy.rel(0, id) * 0.3, 40.0, 80.0)
 	d.count = men.size()
 	d.name = "%s %s" % [w.diplomacy.name_of(id), d.name]
-	w.hud.notice("%s puts %d units under your command: %s, on your order of battle." % [w.diplomacy.name_of(id), men.size(), d.name], w.divisions.centre(d))
+	w.hud.notice("%s puts %d units under your command: %s, among your divisions." % [w.diplomacy.name_of(id), men.size(), d.name], w.divisions.centre(d))
 	return ""
 
 func release(d: Dictionary, why := "") -> void:
