@@ -56,6 +56,9 @@ func survey(w: Node, label: String) -> void:
 	check(float(sizes.max()) <= float(sizes.min()) * 1.75 + 2.0, "%s: countries of a like size %s" % [label, sizes])
 	w.logistics.update_supply()
 	check(w.buildings.all(func(b): return b.get("supplied", true)), "%s: every quarter is linked to its capital" % label)
+	w.homefront._update_power_and_casualties(0.5)
+	check(not w.buildings.any(func(b): return b.get("blackout", false)), "%s: the old country has its own power" % label)
+	w.homefront.power_supply.clear()   # (a colony has the same municipal power: the era goals below are read as at the start)
 	check(w.buildings.all(func(b): return w.deposit_near(b.root.position, 6.0) == null), "%s: no quarter covers a deposit" % label)
 	var inside := 0
 	for u in w.units:

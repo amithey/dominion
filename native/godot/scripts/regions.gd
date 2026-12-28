@@ -136,7 +136,7 @@ func _pay(all: Array, dt: float) -> void:
 ## What a region lacks most: a key of AIMS.
 func lacks(r: Dictionary) -> String:
 	if float(r.people) > float(r.room) * 0.93: return "homes"
-	if float(w.economy.rates.get("food", 0.0)) < 0.5 and r.towns.any(func(h): return h.key == "villageCenter"): return "food"
+	if float(w.economy.rates.get("food", 0.0)) < 0.0 and r.towns.any(func(h): return h.key == "villageCenter"): return "food"
 	var have := _have(r)
 	if SERVICES.slice(0, 4).any(func(k): return not have.has(k) and _may(k)): return "services"
 	if not have.has("market") and _may("market"): return "trade"

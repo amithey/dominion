@@ -1142,12 +1142,17 @@ func add_flag(root: Node3D, footprint: float, owner: int) -> void:
 	pole.position = corner
 	root.add_child(pole)
 	var flag := MeshInstance3D.new()
-	var cloth := BoxMesh.new()
-	cloth.size = Vector3(1.8, 1.1, 0.05)
+	var picture: Texture2D = preload("res://scripts/flags.gd").cloth(preload("res://scripts/factions.gd").identity(self, owner), Color(map.nations[owner].color)) if owner < map.nations.size() else null
+	var cloth := QuadMesh.new()
+	cloth.size = Vector2(2.1, 1.7)
 	flag.mesh = cloth
 	var colour := Color(map.nations[owner].color) if owner < map.nations.size() else Color.WHITE
-	flag.material_override = cached_material("flag:%d" % owner, func(): return matte(colour, 0.8))
-	flag.position = corner + Vector3(0.95, 2.8, 0)
+	flag.material_override = cached_material("flag:%d" % owner, func():
+		var m := matte(Color.WHITE if picture != null else colour, 0.8)
+		m.albedo_texture = picture
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		return m)
+	flag.position = corner + Vector3(1.1, 2.6, 0)
 	pole.set_meta("owner_flag", owner)
 	flag.set_meta("owner_flag", owner)   # (taken down when the building changes hands: towns.gd)
 	root.add_child(flag)

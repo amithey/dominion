@@ -165,7 +165,7 @@ func _update_power_and_casualties(dt: float) -> void:
 				damaged_plants[o].append(b.root.position)
 		else:
 			var req := float(DEMAND_MW.get(key, 6.0 if not b.def.get("water", false) else 2.0))
-			power_demand[o] = float(power_demand.get(o, 0.0)) + req
+			if not b.get("inherited", false): power_demand[o] = float(power_demand.get(o, 0.0)) + req   # (the country a nation began with has its own old grid: homeland.gd)
 
 		if key == "hospital" and not w.disabled(b) and not b.get("blackout", false):
 			var mult := (1.25 if b.get("supplied", true) else 0.65) * hp_share
