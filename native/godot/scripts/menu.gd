@@ -1013,9 +1013,9 @@ func _slider(value: float, low: float, high: float, step: float, shown: Callable
 		save_settings())
 	return row
 
-## 100% is each bus's designed level (the effects bus keeps 4 dB of headroom, audio.gd).
+## 100% is each bus's designed level (soundscape.gd TRIM).
 func _bus_trim(bus: String) -> float:
-	return -4.0 if bus == "SFX" else 0.0
+	return float(Soundscape.TRIM.get(bus, 0.0))
 
 func _bus_volume(bus: String) -> float:
 	var i := AudioServer.get_bus_index(bus)

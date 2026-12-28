@@ -17,6 +17,9 @@ Godot mixer and cannot appear in a Godot WAV capture.
   270 removes local groups. Unit visibility uses the rendered node and fog rules.
   Buildings require current sight for rivals. Position-only effects check sight
   at the effect point. Stealth interactions still need live gameplay review.
+- soundscape.gd TRIM holds the designed level of each bus, which is what 100% on a slider
+  means. The score is mastered much louder than the local loops play, so check the balance
+  with audio-balance-check after changing either.
 - scripts/ambience.gd blends city, nature, crisis and strategic room ambience.
   Atlas uses frost, shore, water, vegetation and seasonal dusk cues. Seasonal
   dusk is an approximation. The water bed also covers open sea beneath surf.
@@ -45,6 +48,7 @@ Run each script with Godot --headless --script res://tools/<name>.gd.
 | Script | What it measures |
 | --- | --- |
 | audit-audio | Bank, buses, presets, all unit movement profiles, flight states, removal, facility lookup, representative construction and repair, language keys, visibility, pooling and JSON reload |
+| audio-balance-check | Recorded level of vehicles, footsteps, warnings, clicks and shots against the music |
 | audio-overhaul-check | Existing effects, music transitions and ambience regression |
 | capture-soundscape | A live match recorded to build/soundscape-preview.wav with movement, notices, a nearby effect and a deliberate mute at the end |
 
