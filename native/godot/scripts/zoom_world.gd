@@ -96,6 +96,7 @@ func _power(p: RefCounted, s: Dictionary) -> void:
 		var name_label: Label = desk.label(h, words[0] + (" ●" if b in inside else ""), 13, UI.CREAM)
 		name_label.custom_minimum_size.x = 118
 		name_label.clip_text = true
+		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		desk.label(h, "%d%%" % roundi(ws[b] / all * 100.0), 11, UI.MUTED).custom_minimum_size.x = 26
 		desk.bar(h, float(s.mood[b]) / 100.0, UI.BAD if s.mood[b] < p.ANGRY else (UI.GOOD if s.mood[b] >= p.HAPPY else UI.GOLD))
 		var to: float = p.want(0, b)
@@ -452,6 +453,14 @@ func _page(which: String) -> void:
 func _open(id: int, which: String) -> void:
 	file = which
 	if world.world_view.picked != id and id > 0: world.world_view.pick_nation(id)
+
+## Only as many matters as the screen has room for beside the minimap; the rest wait their turn.
+func trim_matters(room: float) -> void:
+	var kids: Array = _matters_row.get_children()
+	for c in kids: c.visible = true
+	for i in range(kids.size() - 1, 0, -1):
+		if matters.get_combined_minimum_size().x <= room: break
+		kids[i].visible = false
 
 func sync_matters() -> void:
 	var list := waiting().slice(0, 4)

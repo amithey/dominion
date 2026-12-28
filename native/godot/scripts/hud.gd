@@ -386,7 +386,7 @@ func start_guide(force := false) -> void:
 		return
 	_guide = preload("res://scripts/beginner_guide.gd").new()
 	add_child(_guide)
-	move_child(_guide, 0)   # beneath every window
+	move_child(_guide, world.map_lenses.get_index() + 1)   # beneath every window, over the marks drawn on the map (unit badges ran across its text)
 	_guide.setup(world, self)
 
 ## Pause and speed, beside the era: Space pauses, + and - change the speed.
@@ -438,6 +438,29 @@ func refresh_speed() -> void:
 		pair[1].set_pressed_no_signal(is_equal_approx(pair[0], speed) or (pair[0] == 0.0 and speed <= 0.0))
 	if _paused_banner != null:
 		_paused_banner.visible = speed <= 0.0
+		_stack_top()
+
+func _top_centre() -> Array:
+	var match_panel = world.modes.get("_panel") if world.get("modes") != null else null
+	return [strategic, match_panel, _guide, _paused_banner].filter(func(p): return is_instance_valid(p) and p.is_visible_in_tree())
+
+## How far to the right the panels at the top centre reach (0: there are none). PAUSED is too brief a guest to count.
+func top_centre_end() -> float:
+	var end := 0.0
+	for p in _top_centre():
+		if p != _paused_banner: end = maxf(end, p.get_global_rect().end.x)
+	return end
+
+## What stands at the top centre stands one under the other: a missile's strip, the rules of the match, the guide, the
+## word PAUSED (it used to lie across the guide's title).
+func _stack_top() -> void:
+	var y: float = UI.TOP
+	for panel in _top_centre():
+		if not is_equal_approx(panel.offset_top, y):
+			var tall: float = panel.size.y
+			panel.offset_top = y
+			panel.offset_bottom = y + tall
+		y += panel.size.y + 8.0
 
 # ---------------------------------------------------------------- production list
 
@@ -1227,6 +1250,7 @@ func _process(delta: float) -> void:
 	if _refresh < 0.25:
 		return
 	_refresh = 0.0
+	_stack_top()
 	_command_row.get_node("BuildDock").set_pressed_no_signal(prod_open and _prod.visible)
 	for screen in _screen_buttons:
 		var active: bool = (_rs != null and _rs.visible) if screen == "research" else ((_cabinet != null and _cabinet.visible) if screen == "cabinet" else side_mode == {"land": "territory", "capital": "works"}.get(screen, screen))

@@ -296,7 +296,7 @@ func study(b, at := Vector3.INF) -> void:
 	place.said = ""
 
 func sync_place(top: float, bottom: float, edge: float) -> bool:
-	if town != null and (town.dead or world.fog != null and town.owner != 0 and not world.fog.shows(town)): town = null
+	if town != null and (town.dead or not is_instance_valid(town.root) or world.fog != null and town.owner != 0 and not world.fog.shows(town)): town = null
 	if town == null and province.is_empty(): return false
 	if training and town != null and hud._prod.visible: return false
 	if town != null: _town()
@@ -343,7 +343,7 @@ func _town() -> void:
 			place.button(two, "Call to surrender (%d%%)" % roundi(t.surrender_chance(b, 0) * 100.0), func(): return t.summon(b, 0), "Cut off, outnumbered and tired towns open their gates")
 			place.button(two, "Local ceasefire", func(): return t.local_ceasefire(b.root.position), "Two quiet minutes around this town, to bring out the wounded")
 			place.button(two, "Swap prisoners", func(): return t.swap_prisoners(int(b.owner)))
-			place.button(two, "Go there", func(): world.world_view.dive(b.root.position))
+			place.button(two, "Go there", func(): if is_instance_valid(b.root): world.world_view.dive(b.root.position))
 		if b.key == "hq": place.button(rows, "Open talks", func(): hud.open_diplomatic_contact(int(b.owner)))
 		return
 	if t.occupied(b):

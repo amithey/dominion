@@ -542,7 +542,7 @@ func _operations(e: Node, d: Node) -> void:
 		return ""
 	var fewer: Button = hud._button(team_row, "−", on_fewer, team > 1)
 	fewer.custom_minimum_size.x = 34
-	team_row.add_child(hud._text("%d of %d ready" % [team, ready_n], 14, hud.UI.CREAM, true))
+	team_row.add_child(hud._text("%d of %d ready" % [team, ready_n] if ready_n > 0 else "none ready", 14, hud.UI.CREAM, true))
 	var on_more := func():
 		hud.spy_team = mini(e.MAX_TEAM, hud.spy_team + 1)
 		hud.refresh_side()
@@ -1784,7 +1784,7 @@ func ordnance() -> void:
 				status_bits.append("unsupplied")
 		elif asset.get("fly", false):
 			var at_af: bool = not ms.service_hub_for(asset).is_empty()
-			status_bits.append("at Airfield" if at_af else "%s — Needs Airfield" % str(asset.get("air_state", "airborne")))
+			status_bits.append("at Airfield" if at_af else "%s — Needs Airfield" % str(asset.get("air_state", "airborne")).replace("taxi_in", "taxiing").replace("taxi_out", "taxiing"))
 		elif asset.get("naval", false):
 			var at_sy: bool = not ms.service_hub_for(asset).is_empty()
 			status_bits.append("at Shipyard" if at_sy else "at Sea — Needs Shipyard")

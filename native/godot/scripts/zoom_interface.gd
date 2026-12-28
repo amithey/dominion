@@ -126,12 +126,19 @@ func _sync() -> void:
 	if level == 1 and free:
 		# Left of the training list of a town of yours, where the screen is wide enough for both.
 		var edge: float = hud._prod.get_global_rect().position.x if hud._prod.visible else view.x
-		if edge > 1000.0: place = theatre.sync_place(UI.TOP, view.y - UI.FOOT - 10.0, edge)
+		# (and clear of what stands at the top centre)
+		var middle: float = hud.top_centre_end() if hud._prod.visible else 0.0
+		if edge > 1000.0 and edge - theatre.place.width - 12.0 > middle: place = theatre.sync_place(UI.TOP, view.y - UI.FOOT - 10.0, edge)
 	_show(theatre.place, place)
-	if state.desk.visible: state.sync_desk(top, low)
 	if state.matters.visible:
 		state.sync_matters()
 		_foot(state.matters, 360.0, 760.0)
+		var from: float = state.matters.position.x if state.matters.position.y + 80.0 > hud._sel.position.y and hud._sel.visible else UI.LEFT
+		state.matters.custom_minimum_size.x = 0.0
+		state.trim_matters(hud.get_viewport().get_visible_rect().size.x - hud.MINI - 36.0 - from)
+		_foot(state.matters, 360.0, 760.0)
+		if state.matters.position.x < UI.LEFT + state.desk.width + 6.0: low = minf(low, state.matters.position.y - 8.0)
+	if state.desk.visible: state.sync_desk(top, low)
 	_notices()
 	_attention()
 

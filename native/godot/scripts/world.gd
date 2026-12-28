@@ -1778,10 +1778,13 @@ func is_water(p: Vector3, depth := DEEP) -> bool:
 
 # Nearest point on open water to `from` (for ships leaving a shipyard).
 func water_near(from: Vector3, reach := 90, depth_factor := 1.5):
+	var half := float(map.mapSize) * 0.5
 	for r in range(6, reach, 3):
 		for i in range(16):
 			var a := i * TAU / 16.0
 			var p := from + Vector3(cos(a), 0, sin(a)) * r
+			var past := maxf(absf(p.x), absf(p.z)) - half
+			if past > 0.0 and past < 12.0: continue   # (beside the map's edge she would lie with half her hull in the land)
 			if is_water(p, DEEP * depth_factor):
 				return p
 	return null
@@ -1930,6 +1933,8 @@ func _cancel_airlift_order(u: Dictionary) -> void:
 
 func order_move(selected: Array, point: Vector3, attack := false) -> void:
 	selected = selected.filter(func(u): return not u.dead and not (drills != null and not drills._issuing and drills.deaf(u)))   # the fallen take no orders, nor squads in full retreat
+	if selected.any(func(u): return not u.get("fly", false) and not u.get("naval", false)):   # nobody marches over the edge of the map
+		point = _on_map(point)
 	# Aircraft sent onto one of their nation's air bases land there and stay.
 	var landed := []
 	var base_orders := []
@@ -2005,7 +2010,7 @@ func order_move(selected: Array, point: Vector3, attack := false) -> void:
 	for u in ground:
 		pace = minf(pace, float(u.speed))
 	for i in range(ground.size()):
-		ground[i].target = slots[i]
+		ground[i].target = _on_map(slots[i])
 		ground[i].pace = pace if ground.size() > 1 else INF
 		ground[i].erase("start_at")
 		ground[i].gear_for = null
@@ -2022,6 +2027,10 @@ func order_move(selected: Array, point: Vector3, attack := false) -> void:
 			continue
 		var spacing := 12.0 if selected[i].get("fly", false) else 14.0
 		selected[i].target = point + Vector3((i % width - (width - 1) / 2.0) * spacing, 0, (floori(float(i) / width) - (rows - 1) / 2.0) * spacing)
+
+func _on_map(p: Vector3) -> Vector3:
+	var edge := float(map.mapSize) * 0.5 - NAV_STEP * 1.5
+	return Vector3(clampf(p.x, -edge, edge), p.y, clampf(p.z, -edge, edge))
 
 func order_patrol(selected: Array, point: Vector3) -> void:
 	var assigned := 0
@@ -3450,6 +3459,8 @@ func nav_test() -> void:
 # their queue and send each new unit a few metres out of the door.
 func update_construction(delta: float) -> void:
 	site_timer -= delta
+	for u in units:   # (saves from before 1.4 can hold workers bound to a great work)
+		if u.build_site != null and GreatWorks.is_work(u.build_site.key): u.build_site = null
 	for b in buildings:
 		if b.built or b.dead or GreatWorks.is_work(b.key):   # (a great work has its own contractors: great_works.gd)
 			continue
@@ -3512,6 +3523,9 @@ func update_construction(delta: float) -> void:
 ## With `queue` (shift + right click) the site is added to each worker's list
 ## of jobs instead: a worker still busy finishes its current site first.
 func order_build(selected: Array, site: Dictionary, queue := false) -> void:
+	if GreatWorks.is_work(site.key):   # its own contractors build it: workers sent there would stand at its fence for good
+		if site.owner == 0: hud.notice("Contractors build the %s. Your workers are free for other sites." % site.def.name)
+		return
 	var crew: Array = selected.filter(func(u): return not u.dead and u.key == "worker" and u.owner == site.owner)
 	for i in range(crew.size()):
 		var u: Dictionary = crew[i]
@@ -3544,7 +3558,7 @@ func next_job(u: Dictionary) -> void:
 	var best = null
 	var best_d := 160.0
 	for b in buildings:
-		if b.dead or b.built or b.owner != u.owner or b.def.get("water", false):
+		if b.dead or b.built or b.owner != u.owner or b.def.get("water", false) or GreatWorks.is_work(b.key):
 			continue
 		var d: float = u.node.position.distance_to(b.root.position)
 		if d < best_d:
@@ -3604,7 +3618,7 @@ func site_reach(site: Dictionary) -> float:
 	return reach
 
 func call_worker(site: Dictionary) -> void:
-	if site.def.get("water", false): return
+	if site.def.get("water", false) or GreatWorks.is_work(site.key): return
 	for u in units:
 		if is_same(u.build_site, site) and not u.dead:
 			return  # already on the way, or at work

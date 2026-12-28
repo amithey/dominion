@@ -536,6 +536,9 @@ func _foreign() -> void:
 		name.custom_minimum_size = Vector2(120, 0)
 		name.autowrap_mode = TextServer.AUTOWRAP_OFF
 		name.clip_text = true
+		name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		name.tooltip_text = name.text
+		name.mouse_filter = Control.MOUSE_FILTER_PASS
 		var score: float = d.rel(0, i)
 		var tag := "WAR" if d.at_war(0, i) else ("ALLY" if d.allied(0, i) else ("PACT" if d.pact[0][i] else ""))
 		var tone: Color = UI.BAD if tag == "WAR" else (UI.GOOD if score >= 25.0 else (UI.MUTED if score > -25.0 else Color("e0a05f")))
