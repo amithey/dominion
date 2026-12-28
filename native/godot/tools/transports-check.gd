@@ -83,7 +83,7 @@ func run() -> void:
 	var def: Dictionary = w.unit_defs.get("landingShip", {})
 	check(not def.is_empty() and def.naval and not def.fly and def.requires == "navalEngineering", "the landing ship is a researched warship")
 	check("landingShip" in w.building_defs.shipyard.trains, "the shipyard builds it")
-	check(def.name == "San Antonio-class" and C.names("landingShip").uk == "Albion-class" and C.names("landingShip").china == "Type 071" and not C.names("landingShip").has("israel") and not C.names("landingShip").has("north_korea"), "named by nation (San Antonio, Albion, Type 071), and not issued to nations that lack one")
+	check(def.name == "San Antonio-class" and C.names("landingShip").uk == "Bay-class" and C.names("landingShip").china == "Type 071" and not C.names("landingShip").has("israel") and not C.names("landingShip").has("north_korea"), "named by nation (San Antonio, Bay, Type 071), and not issued to nations that lack one")
 	check("landingShip" in w.NAVAL, "and sails as a ship")
 	check(L.CAPACITY.landingShip == 36 and not def.desc.contains("19") and not def.desc.contains("20"), "36 places, and no year in the card")
 	var beach := find_beach()

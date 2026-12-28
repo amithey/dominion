@@ -61,6 +61,9 @@ computer's Sudan can no longer win by technology either. The other paths are ope
 **The selection screen** (and Diplomacy): "What it has and lacks" shows for each nation what it has in reality, what it develops, and what it does not have. It reads the
 same tables as the match.
 
+**How they look**: a system without a model of its own wears that of its nearest relative (`real_nations.gd`, LOOKS): a D-30 looks like the L118 light gun, a Mi-35 like
+the Indonesian Mi-35P, a Yak-130 like the FA-50. Models of their own for these are open work.
+
 ## Sources
 
 Checked on the web on 2026-12-28:

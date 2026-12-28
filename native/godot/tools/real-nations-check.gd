@@ -97,6 +97,9 @@ func run() -> void:
 		check(not "workSpaceport" in kinds or not id in preload("res://scripts/space.gd").NO_SPACE, id + ": a spaceport only with a space programme")
 		check(not "workRail" in kinds or Real.no_building(id, "railwayStation") == "", id + ": a railway project only where there is a railway")
 		check(not "workPort" in kinds or not id in Real.LANDLOCKED, id + ": a port project only with a coast")
+	for key in Real.LOOKS:
+		for words in Real.LOOKS[key]:
+			check(["vehicles", "aircraft", "ships"].any(func(dir): return ResourceLoader.exists("res://assets/art/%s/%s.glb" % [dir, Real.LOOKS[key][words]])), "%s %s has a model: %s" % [key, words, Real.LOOKS[key][words]])
 	# Saudi Arabia builds a reactor only behind an Iranian bomb.
 	w.map.nations[0]["id"] = "saudi"
 	w.map.nations[1]["id"] = "iran"

@@ -7,12 +7,14 @@ func run() -> void:
 	var ids: Array = Array(OS.get_cmdline_user_args())
 	if ids.is_empty(): ids = ["ethiopia"]
 	var all: Array = preload("res://scripts/factions.gd").IDS
+	set_meta("match_config", {"map": "island", "players": 4, "nation": all.find(ids[0]), "style": "standard"})
 	change_scene_to_file("res://world.tscn")
 	for i in range(4000):
 		await process_frame
-		if current_scene != null and current_scene.get("menu") != null and current_scene.menu.get("_root") != null:
+		if current_scene != null and current_scene.get("menu") != null and current_scene.get("nav_ready") == true:
 			w = current_scene
 			break
+	if w.menu.get("_root") == null: w.menu.setup(w)
 	w.menu.open_main()
 	for id in ids:
 		w.menu.setup_options.nation = all.find(id)

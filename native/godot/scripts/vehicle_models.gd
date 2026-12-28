@@ -34,7 +34,8 @@ static func path_for(w: Node, owner: int, key: String) -> String:
 			return path
 		var cut := words.rfind("_")
 		words = "" if cut < 0 else words.left(cut)
-	return ""
+	var kin: String = DIR + preload("res://scripts/real_nations.gd").look(key, slug(name)) + ".glb"
+	return kin if ResourceLoader.exists(kin) else ""
 
 ## `low`: a robot no taller than its own dust cloud, muddy only round the running gear.
 static func _shader_material(w: Node, owner: int, role: String, low := false) -> Material:

@@ -113,6 +113,9 @@ static func path_for(w: Node, owner: int, key: String) -> String:
 	var relative: String = RELATIVES.get(key, {}).get(slug(name), "")
 	if relative != "":
 		return dir + relative + ".glb"
+	relative = dir + preload("res://scripts/real_nations.gd").look(key, slug(name)) + ".glb"
+	if ResourceLoader.exists(relative):
+		return relative
 	if not is_ship and key in ["carrierJet", "carrierDrone"]:
 		var id: String = preload("res://scripts/factions.gd").identity(w, owner)
 		var wing_name: String = str(preload("res://scripts/war_tools.gd").WING_AIRCRAFT.get(id, ""))

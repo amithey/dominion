@@ -68,12 +68,12 @@ const NAMES := {
 	"himars": {"italy": "M270 GMLRS", "netherlands": "PULS (guided)", "ethiopia": "A200 / M20 launcher"},
 	"mlrs": {"yemen": "BM-21 Grad", "nigeria": "BM-21 / APR-21", "ukraine": "BM-27 / BM-30"},
 	"apc": {"syria": "BTR-80 / Cobra", "houthis": "BTR-60 / BTR-80 (captured)", "ethiopia": "BTR-60 / Ze'ev"},
-	"artillery": {"israel": "M109A5 Doher", "saudi": "M109A5 / PLZ-45", "uk": "Archer", "indonesia": "M109A4", "ethiopia": "2S1 / 2S19 / PLZ-45", "nigeria": "Palmaria", "syria": "2S1 Gvozdika", "sudan": "2S1 Gvozdika", "yemen": "M109A5", "houthis": "2S1 (captured)", "south_sudan": "2S1 Gvozdika"},
+	"artillery": {"israel": "M109 Doher", "saudi": "M109A5 / PLZ-45", "uk": "Archer", "indonesia": "M109A4", "ethiopia": "2S1 / 2S19 / PLZ-45", "nigeria": "Palmaria", "syria": "2S1 Gvozdika", "sudan": "2S1 Gvozdika", "yemen": "M109A5", "houthis": "2S1 (captured)", "south_sudan": "2S1 Gvozdika"},
 	"jet": {"iran": "MiG-29 / F-4E", "ethiopia": "Su-35S / Su-30K", "sudan": "MiG-29SE", "north_korea": "MiG-29"},
 	"gunship": {"ethiopia": "Mi-35"},
 	"submarine": {"iran": "Ghadir-class (midget)", "pakistan": "Hangor / Agosta 90B"},
 	"destroyer": {"turkiye": "TF-2000 programme"},
-	"samLauncher": {"brazil": "EMADS (selected, not delivered)", "ethiopia": "S-125 / SPYDER"},
+	"samLauncher": {"brazil": "EMADS (selected, not delivered)"},
 	"orca": {"australia": "Ghost Shark"},
 	"loiterer": {"france": "MX-10 Damocles", "uk": "Switchblade 600", "ukraine": "RAM II / Warmate", "north_korea": "Saetbyol attack drone"},
 	"seaDrone": {"ukraine": "Magura V5 / Sea Baby", "russia": "Explosive sea drone", "usa": "One-way attack boat", "iran": "Explosive drone boat", "houthis": "Toofan drone boat", "turkiye": "Albatros-S"},
@@ -121,6 +121,48 @@ const BUILDINGS := {
 	"airfield": [["yemen", "south_sudan"], "No combat aircraft in service."],
 	"forwardBase": [["yemen", "houthis"], "No aircraft in service that could use one."],
 }
+
+## A system without a model of its own looks like its nearest relative that has one: unit -> {name as in a file: file}.
+## "*" is for every other name. Read by vehicle_models.gd and craft_models.gd after their own files.
+const LOOKS := {
+	"artillery": {"archer": "wheeledHowitzer__archer", "m109a4": "artillery__m109a5", "palmaria": "artillery__m109a5", "2s1_2s19_plz_45": "artillery__2s19_msta_s", "2s1": "artillery__2s1_gvozdika_d_30"},
+	"wheeledHowitzer": {"ro_em": "artillery__roem", "k105a1": "artillery__k105a1", "sh_5": "artillery__sh_5_palmaria"},
+	"towedHowitzer": {"m198": "towedHowitzer__m777", "kh_179": "towedHowitzer__kh179", "m114": "towedHowitzer__fh70", "*": "towedHowitzer__l118_light_gun"},
+	"mlrs": {"bm_27": "mlrs__bm_30_smerch", "bm_21": "mlrs__bm_21_grad"},
+	"himars": {"a200": "himars__pch_191"},
+	"apc": {"btr_80": "apc__btr_82a", "btr_60": "apc__btr_60_mrap"},
+	"ifv": {"bmp_1_bmp_2": "ifv__bmp_2", "bmp_1": "apc__bmp_1", "ypr_765": "apc__m113_fahd"},
+	"reconVehicle": {"cobra_ii": "reconVehicle__hawkei", "vtlm_lince": "reconVehicle__hawkei", "*": "reconVehicle__fennek"},
+	"directFire": {"centauro_ii": "reconVehicle__centauro_ii", "2s25": "directFire__harimau", "lav_ag": "directFire__badak", "ztl_11": "directFire__type_16_mcv"},
+	"shortRangeSAM": {"k_sam_chunma": "shortRangeSAM__k31_chunma", "ozelot": "aaVehicle__fennek_swp", "crotale_shahine": "aaVehicle__avenger_shahine", "fm_90": "aaVehicle__crotale_ng", "vl_mica": "aaVehicle__crotale_ng", "*": "shortRangeSAM__pantsir_s"},
+	"coastalASM": {"brahmos": "brahmos__brahmos_battery", "al_mandab": "coastalASM__ghader_coastal_battery", "*": "coastalASM__yj_62_coastal_battery"},
+	"mineLayer": {"*": "mineLayer__engineer_minelayer"},
+	"mineClearer": {"*": "mineClearer__mine_clearing_vehicle"},
+	"recoveryVehicle": {"bts_5b": "recoveryVehicle__brem_1", "*": "recoveryVehicle__armoured_recovery_vehicle"},
+	"jet": {"mig_29se": "jet__mig_29"},
+	"gunship": {"mi_35": "gunship__mi_35p"},
+	"attackJet": {"jh_7a": "attackJet__tornado_ids", "alpha_jet": "attackJet__l_159_alca"},
+	"lightFighter": {"mig_29smt": "jet__mig_29", "mitsubishi_f_2": "jet__f_2a", "mig_21": "jet__f_7ni", "*": "lightFighter__fa_50"},
+	"loiterer": {"ram_ii": "loiterer__warmate_3", "saetbyol": "loiterer__hero_120"},
+	"heavyLift": {"ch_47c": "heavyLift__ch_47d_chinook"},
+	"navalHelicopter": {"sh_3d": "navalHelicopter__merlin_hm2", "sh_60f": "navalHelicopter__sh_60f_israel", "sh_16": "navalHelicopter__s_70b_seahawk", "z_9ec": "navalHelicopter__as565_panther"},
+	"seaDrone": {"*": "seaDrone__sea_drone"},
+	"submarine": {"ghadir_class": "submarine__fateh_class", "hangor": "submarine__type_039c"},
+	"asFrigate": {"alvand": "asFrigate__moudge_class", "karel_doorman_class": "asFrigate__type_23", "ff_x": "asFrigate__fremm", "hetman_ivan_mazepa": "corvette__ada_class"},
+	"destroyer": {"tf_2000": "asFrigate__istanbul_class"},
+	"landingShip": {"nns_kada": "landingShip__bayraktar_class"},
+	"missileBoat": {"hayabusa_class": "missileBoat__yoon_youngha_class", "*": "missileBoat__sa_ar_4_5"},
+	"orca": {"ghost_shark": "orca__orca_xluuv"},
+}
+
+## The file (without its folder) of the nearest relative of unit `key` called `words` (a slug), or "".
+static func look(key: String, words: String) -> String:
+	var rows: Dictionary = LOOKS.get(key, {})
+	while words != "":
+		if rows.has(words): return rows[words]
+		var cut := words.rfind("_")
+		words = "" if cut < 0 else words.left(cut)
+	return str(rows.get("*", ""))
 
 static func arsenal(id: String) -> String:
 	return str(ARSENAL.get(id, id))
@@ -258,7 +300,7 @@ static func facts(id: String) -> Dictionary:
 	put.call("has" if id in load("res://scripts/cbrn_data.gd").ids_for("nuke") else "lacks", "Nuclear weapons", "")
 	put.call("has" if id in industry.REACTOR else "lacks", "Nuclear reactors", "")
 	for row in [["Fighter jets", ["jet"]], ["Stealth aircraft", ["stealthFighter"]], ["Bombers", ["bomber"]], ["Attack helicopters", ["gunship"]], ["Aircraft carrier", ["carrier"]], ["Destroyers", ["destroyer"]],
-			["Submarines", ["nuclearSub", "submarine"]], ["Long-range air defence", ["samLauncher"]], ["Missile defence batteries", ["abmLauncher", "saudiThaad"]],
+			["Submarines", ["nuclearSub", "submarine"]], ["Air-defence missile batteries", ["samLauncher"]], ["Missile defence batteries", ["abmLauncher", "saudiThaad"]],
 			["Attack drones", ["drone", "akinci", "loiterer", "wingman"]], ["Explosive sea drones", ["seaDrone"]], ["Sixth-generation fighter", ["sixthGen"]]]:
 		var had := ""
 		var fielded := false
