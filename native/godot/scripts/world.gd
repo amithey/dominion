@@ -3013,7 +3013,8 @@ func menu_test() -> void:
 	menu.open_main()
 	var paused_at_menu: bool = get_tree().paused and ai.nations.is_empty()
 	menu.open_new_game()
-	menu.setup_options.erase("opening")   # (the light opening would reload the scene; this walk stays in one)
+	menu.setup_options.erase("opening")   # (the light opening and the standing country would reload the scene; this walk stays in one)
+	menu.setup_options.erase("country")
 	menu.start("normal")
 	var started: bool = not get_tree().paused and ai.nations.size() == 3 and match_difficulty == "normal"
 	menu.open_pause()
