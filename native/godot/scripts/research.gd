@@ -471,6 +471,13 @@ func add_points(amount: float) -> void:
 
 # ---------------------------------------------------------------- eras
 
+## What a new colony stands on at the start (match_setup.gd): buildings beyond these came with the country (homeland.gd).
+const COLONY := 5
+## A country that began with towns is asked for one more than it had, or what a colony is asked for if that is more.
+func _beyond(key: String, need: float) -> float:
+	var had: int = world.homeland.began_with(0, key) if world.get("homeland") != null else 0
+	return maxf(need, had + 1.0) if had > 0 else need
+
 ## Each requirement of the next era: [label, have, need].
 func era_requirements(index: int) -> Array:
 	if index >= eras.size():
@@ -486,15 +493,19 @@ func era_requirements(index: int) -> Array:
 			"villages":
 				label = "Village Centres"
 				have = eco.standing("villageCenter")  # linked to the capital or not
+				need = _beyond("villageCenter", need)
 			"cities":
 				label = "City Centres"
 				have = eco.standing("cityCenter")
+				need = _beyond("cityCenter", need)
 			"buildings":
 				label = "Buildings"
 				have = world.buildings.filter(func(b): return b.owner == 0 and b.built and not b.dead).size()
+				if world.get("homeland") != null: need += maxi(0, world.homeland.began_with(0, "buildings") - COLONY)
 			"civilians":
 				label = "Citizens"
 				have = eco.civilians
+				if world.get("homeland") != null: need += roundf(world.homeland.people0 / 10.0) * 10.0
 				var cut := 0
 				for b in world.buildings:
 					if b.owner == 0 and b.built and not b.dead and not b.get("supplied", true) and float(b.def.provides.get("civCap", 0.0)) > 0.0:

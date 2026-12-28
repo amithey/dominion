@@ -77,7 +77,8 @@ installed and played for personal use.
 
 Third-party work keeps its own licence. The Godot Engine is MIT-licensed. The art in `assets/` (Kenney, Quaternius,
 ambientCG, Poly Haven) is CC0 / public domain, with the details in [assets/models/EXTERNAL_ASSETS.md](assets/models/EXTERNAL_ASSETS.md)
-and the licence files beside each pack. The Cinzel and Fira Sans fonts are under the SIL Open Font License 1.1
+and the licence files beside each pack. The names, places and
+populations of real cities and villages (`native/godot/scripts/gazetteer.gd`) come from GeoNames (geonames.org), CC BY 4.0. The Cinzel and Fira Sans fonts are under the SIL Open Font License 1.1
 (`native/godot/ui/fonts`). The installer ships [THIRD-PARTY-NOTICES.txt](native/installer/THIRD-PARTY-NOTICES.txt).
 Everything else (vehicles, ships, aircraft, effects, sounds, portraits and the interface) is original to DOMINION, made
 in code, in Blender or with image generation.

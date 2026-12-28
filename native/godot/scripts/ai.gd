@@ -203,7 +203,7 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 		else:
 			built_or_skipped = true
 		if built_or_skipped:
-			var total: int = world.buildings.filter(func(b): return b.owner == n.id and not b.dead).size()
+			var total: int = world.buildings.filter(func(b): return b.owner == n.id and not b.dead and not b.get("inherited", false)).size()   # (what it began with is no reason to hurry or to slow down)
 			n.next_build = maxf(6.0, float(row(n).buildEvery) * randf_range(0.68, 1.03) - total * 0.3 + maxi(0, total - GROWN) * SLOWER) / s
 
 	# Land: a nation with money to spare buys some at its town halls (as the player does).
@@ -464,7 +464,7 @@ func pick_building(n: Dictionary) -> String:
 		counts[b.key] = int(counts.get(b.key, 0)) + 1
 		if b.def.get("cat", "") == "military":
 			military += 1
-	var total := maxi(mine.size(), 1)
+	var total := maxi(preload("res://scripts/homeland.gd").added(mine), 1)
 	var share := float(military) / total
 	var want_military: float = 0.45 if world.diplomacy != null and not world.diplomacy.enemies_of(n.id).is_empty() else (0.2 + 0.15 * world.disputes.tension(n.id) / 100.0 if world.get("disputes") != null else 0.3)
 	# A state spreads: a new town for roughly every seven buildings it owns, a city for every
@@ -475,7 +475,8 @@ func pick_building(n: Dictionary) -> String:
 	# Only when its army must cross water (ai_navy.needs_sea), and one such town, not a string of them.
 	if n.get("wants_coast", false) and not n.get("coast_town_made", false) and preload("res://scripts/ai_navy.gd").state(n).get("needs_sea", false) and float(n.get("no_room", {}).get("villageCenter", 0.0)) <= float(n.get("age", 0.0)) and preload("res://scripts/national_variants.gd").builds(world, n.id, "villageCenter") and preload("res://scripts/progression.gd").building_blocked(world, n.id, "villageCenter") == "":
 		return "villageCenter"
-	if villages + cities < (total + 2) / 7:
+	var founded: int = mine.filter(func(b): return b.key in ["villageCenter", "cityCenter"] and not b.get("inherited", false)).size()
+	if founded < (total + 2) / 7:
 		for town in (["cityCenter", "villageCenter"] if cities * 2 < villages else ["villageCenter", "cityCenter"]):
 			if float(n.get("no_room", {}).get(town, 0.0)) <= float(n.get("age", 0.0)) and preload("res://scripts/national_variants.gd").builds(world, n.id, town) and preload("res://scripts/progression.gd").building_blocked(world, n.id, town) == "":
 				return town

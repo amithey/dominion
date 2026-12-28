@@ -37,7 +37,7 @@ const FLAMMABILITY := {
 	# Medium civic, industrial & military structures
 	"apartments": 0.72, "hospital": 0.55, "cityHall": 0.55, "courthouse": 0.50,
 	"bank": 0.55, "stockExchange": 0.55, "tvStation": 0.65, "museum": 0.65,
-	"embassy": 0.55, "university": 0.55, "techPark": 0.60, "barracks": 0.55,
+	"embassy": 0.55, "ministry": 0.55, "university": 0.55, "techPark": 0.60, "barracks": 0.55,
 	"helipad": 0.60, "forwardBase": 0.60, "port": 0.65, "railwayStation": 0.60, "lighthouse": 0.42,
 	"waterTreatment": 0.35, "solarFarm": 0.50, "extractor": 0.75, "powerPlant": 0.75,
 	"stadium": 0.48, "policeStation": 0.38, "intelAgency": 0.32,

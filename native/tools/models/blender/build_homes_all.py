@@ -8,6 +8,8 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.normpath(os.path.join(HERE, "../../../godot/assets/art/blender"))
 VARIANTS = ["cottage", "residential", "workerHouse", "luxuryVillas", "housing", "apartments", "villageCenter"]
+HAMLETS = {"hamletGreen": ["euro", "med", "asia", "arab", "india"], "hamletLane": ["euro", "med", "asia", "arab", "india"], "hamletHill": ["euro", "med", "asia", "arab", "india"],
+           "hamletRing": ["africa"], "hamletFarm": ["us"]}         # (only in the styles that have such villages: districts.hamlet)
 SECOND = ["cottage", "residential", "housing", "apartments"]      # these come as two different blocks
 
 
@@ -19,8 +21,8 @@ def make(job):
 
 
 jobs = []
-for v in sys.argv[1:] or VARIANTS:
-    for style in ["euro", "med", "asia", "arab", "us", "india", "africa"]:
+for v in sys.argv[1:] or VARIANTS + list(HAMLETS):
+    for style in HAMLETS.get(v, ["euro", "med", "asia", "arab", "us", "india", "africa"]):
         end = "" if style == "euro" else "_" + style
         jobs.append((v + end, [v, style]))
         if v in SECOND:

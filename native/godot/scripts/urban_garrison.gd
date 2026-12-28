@@ -12,7 +12,7 @@ const GARRISON_CAPS := {
 	"courthouse": 3, "bank": 3, "stockExchange": 3, "tvStation": 3, "techPark": 3,
 	"intelAgency": 3, "school": 3, "library": 3, "university": 4, "hospital": 2,
 	"policeStation": 3, "fireStation": 2, "warehouse": 3, "foodDepot": 2,
-	"barracks": 4, "commandCenter": 4, "embassy": 2, "museum": 3,
+	"barracks": 4, "commandCenter": 4, "embassy": 2, "museum": 3, "ministry": 3,
 }
 const COVER_MULT := 0.45      # 55% incoming damage reduction while fortified indoors
 const RANGE_BONUS := 1.20     # +20% elevated window weapon & sight reach

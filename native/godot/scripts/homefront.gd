@@ -165,7 +165,7 @@ func _update_power_and_casualties(dt: float) -> void:
 				damaged_plants[o].append(b.root.position)
 		else:
 			var req := float(DEMAND_MW.get(key, 6.0 if not b.def.get("water", false) else 2.0))
-			power_demand[o] = float(power_demand.get(o, 0.0)) + req
+			if not b.get("inherited", false): power_demand[o] = float(power_demand.get(o, 0.0)) + req   # (the country a nation began with has its own old grid: homeland.gd)
 
 		if key == "hospital" and not w.disabled(b) and not b.get("blackout", false):
 			var mult := (1.25 if b.get("supplied", true) else 0.65) * hp_share
@@ -209,7 +209,7 @@ func _update_power_and_casualties(dt: float) -> void:
 		if national_deficit:
 			var ratio := sup / maxf(dem, 1.0)
 			shed_load = ratio < 0.62 or not (key in PRIORITY_POWER_KEYS)
-		_set_blackout(b, local_outage or shed_load or (w.get("towns") != null and w.towns.holder_of(b) >= 0))   # (in a block the enemy holds the lights stay out)
+		_set_blackout(b, local_outage or shed_load or (w.get("towns") != null and (w.towns.holder_of(b) >= 0 or (w.get("townsfolk") != null and b.key in ["cottage", "villageCenter"] and w.townsfolk.empty(w.logistics.settlement_of(b))))))   # (in a block the enemy holds the lights stay out)
 
 	# Process casualty treatment by hospitals and ambulances.
 	for o in range(n_nations):

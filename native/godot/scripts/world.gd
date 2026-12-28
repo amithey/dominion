@@ -177,7 +177,7 @@ var politics: RefCounted = null   # home_politics.gd: blocs, ministers, laws, bu
 var standoffs: RefCounted = null  # standoffs.gd: crises, peace terms, influence, credibility
 var rings: RefCounted = null      # spy_rings.gd: sources, staged operations, evidence, double agents
 ## The systems of the theatre and world levels, in the order they are made, saved and restored.
-const LEVEL_SYSTEMS := {"quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups", "operations": "military_operations", "works": "great_works", "recovery": "recovery", "aid": "foreign_aid", "staff": "high_command"}
+const LEVEL_SYSTEMS := {"quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups", "operations": "military_operations", "works": "great_works", "recovery": "recovery", "aid": "foreign_aid", "townsfolk": "townsfolk", "regions": "regions", "staff": "high_command"}
 var reach: RefCounted = null     # projection.gd: divisions by sea and air, bases abroad, blockades
 var disputes: RefCounted = null  # disputes.gd: why nations fall out, and what comes before a war
 var operations: RefCounted = null   # military_operations.gd: force with one aim, short of war
@@ -254,6 +254,10 @@ var damage_profile := {}
 var infantry_keys := []
 var armor_keys := []
 var logistics: Node3D
+var townsfolk: RefCounted  # townsfolk.gd: who lives where, and moves
+var regions: RefCounted    # regions.gd: regions, their budget, the seat of government
+var fields: RefCounted     # fields.gd: the farmland round the villages
+var homeland: RefCounted   # homeland.gd: the country each nation starts with, and the real names of its towns
 var districts: RefCounted
 var district_hex := {}    # Vector2i -> building entity that owns the hex
 var transport_kind := ""
@@ -479,6 +483,9 @@ func _ready() -> void:
 	build_deposits()
 	for b in map.buildings:
 		place_building(b.key, Vector3(b.x, 0, b.z), int(b.owner), true)
+	homeland = preload("res://scripts/homeland.gd").new(self)
+	if bool(match_config.get("country", false)):
+		homeland.raise()   # a country that already stands: its cities, villages and roads
 	refresh_streets()
 	await build_navigation()
 	for u in map.units:
@@ -1101,12 +1108,17 @@ func add_flag(root: Node3D, footprint: float, owner: int) -> void:
 	pole.position = corner
 	root.add_child(pole)
 	var flag := MeshInstance3D.new()
-	var cloth := BoxMesh.new()
-	cloth.size = Vector3(1.8, 1.1, 0.05)
+	var picture: Texture2D = preload("res://scripts/flags.gd").cloth(preload("res://scripts/factions.gd").identity(self, owner), Color(map.nations[owner].color)) if owner < map.nations.size() else null
+	var cloth := QuadMesh.new()
+	cloth.size = Vector2(2.1, 1.7)
 	flag.mesh = cloth
 	var colour := Color(map.nations[owner].color) if owner < map.nations.size() else Color.WHITE
-	flag.material_override = cached_material("flag:%d" % owner, func(): return matte(colour, 0.8))
-	flag.position = corner + Vector3(0.95, 2.8, 0)
+	flag.material_override = cached_material("flag:%d" % owner, func():
+		var m := matte(Color.WHITE if picture != null else colour, 0.8)
+		m.albedo_texture = picture
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		return m)
+	flag.position = corner + Vector3(1.1, 2.6, 0)
 	pole.set_meta("owner_flag", owner)
 	flag.set_meta("owner_flag", owner)   # (taken down when the building changes hands: towns.gd)
 	root.add_child(flag)
@@ -1251,6 +1263,7 @@ func place_district(key: String, at: Vector3, owner: int, built: bool, turn := 0
 	SiteClearing.fell(self, SiteClearing.conflicts(self, key, centre).trees)  # the whole hex is cleared
 	var entity := register_building(key, owner, built, root, parts.container, footprint, centre)
 	entity.pad = parts.pad
+	entity.country = parts.country   # a village's own ground: no paved street round it (town.gd)
 	entity.turn = turn
 	entity.block = Districts.second_block(key, centre)
 	entity.hex = logistics.world_hex(centre)
@@ -1363,6 +1376,8 @@ func refresh_streets() -> void:
 			if rows != null:
 				rows.set_instance_shader_parameter("streets",mask)
 	if town != null: town.refresh()
+	if fields == null: fields = preload("res://scripts/fields.gd").new(self)
+	fields.refresh()
 	logistics.rebuild_mesh()
 
 # ---------------------------------------------------------------- deposits
@@ -5447,6 +5462,30 @@ func forward_ground(at: Vector3, owner: int, land_owner: int) -> bool:
 			return false
 	return held >= 2
 
+## Why the hex at `at` cannot carry a district ("" when it can): its shore and its slope.
+func hex_ground_problem(at: Vector3, coastal := false) -> String:
+	var low := INF
+	var high := -INF
+	for k in range(6):
+		var a := deg_to_rad(30.0 + 60.0 * k)
+		var h := height_at(at.x + cos(a) * logistics.radius * 0.8, at.z + sin(a) * logistics.radius * 0.8)
+		low = minf(low, h)
+		high = maxf(high, h)
+	if coastal:
+		# Any sea within about a hex and a half, shallows included: the ships
+		# are launched into the nearest deep water (update_training).
+		if not coast_near(at, logistics.radius * 1.6):
+			return "Must be built on the coast"
+		if height_at(at.x, at.z) < float(map.seaLevel) + 0.3:
+			return "The centre of the hex must be dry land"
+	elif low < float(map.seaLevel) + 0.25 or height_at(at.x, at.z) < float(map.seaLevel) + 1.0:
+		# Dry ground across the hex is enough: a beach at its edge no longer
+		# rules out a whole coastal hex (it used to need 0.8 m everywhere).
+		return "Too close to the water"
+	if high - low > 6.0:
+		return "Hex too steep"
+	return ""
+
 func site_problem(key: String, at: Vector3, owner: int) -> String:
 	var def: Dictionary = building_defs[key]
 	var ladder: String = preload("res://scripts/progression.gd").building_blocked(self, owner, key)
@@ -5496,26 +5535,9 @@ func site_problem(key: String, at: Vector3, owner: int) -> String:
 		# lead, so it may.
 		if def.get("settlement") == null and logistics.road_through(hex):
 			return "A road or railway runs through this hex: build beside it"
-		var low := INF
-		var high := -INF
-		for k in range(6):
-			var a := deg_to_rad(30.0 + 60.0 * k)
-			var h := height_at(at.x + cos(a) * logistics.radius * 0.8, at.z + sin(a) * logistics.radius * 0.8)
-			low = minf(low, h)
-			high = maxf(high, h)
-		if def.get("coastal", false):
-			# Any sea within about a hex and a half, shallows included: the ships
-			# are launched into the nearest deep water (update_training).
-			if not coast_near(at, logistics.radius * 1.6):
-				return "Must be built on the coast"
-			if height_at(at.x, at.z) < float(map.seaLevel) + 0.3:
-				return "The centre of the hex must be dry land"
-		elif low < float(map.seaLevel) + 0.25 or height_at(at.x, at.z) < float(map.seaLevel) + 1.0:
-			# Dry ground across the hex is enough: a beach at its edge no longer
-			# rules out a whole coastal hex (it used to need 0.8 m everywhere).
-			return "Too close to the water"
-		if high - low > 6.0:
-			return "Hex too steep"
+		var ground := hex_ground_problem(at, def.get("coastal", false))
+		if ground != "":
+			return ground
 	var in_district := false
 	for b in buildings:
 		if b.dead:
@@ -7021,6 +7043,7 @@ func destroy_building(b: Dictionary) -> void:
 	if b.owner == 0 or int(b.get("last_by", -1)) == 0 or fog == null or not fog.enabled or fog.watches(b.root.position):
 		hud.notice("%s %s destroyed" % ["Your" if b.owner == 0 else name, b.def.name])
 	if b.key == "hq":
+		if regions != null: regions.capital_fell(b, int(b.owner))
 		check_game_over()
 
 func check_game_over() -> void:

@@ -86,9 +86,13 @@ func halls(owner := -1) -> Array:
 func of(b: Dictionary) -> Dictionary:
 	var k := key_of(b)
 	if not info.has(k):
-		var name: String = TOWN_NAMES[_named % TOWN_NAMES.size()]
-		if _named >= TOWN_NAMES.size(): name = "New " + name
-		_named += 1
+		# Its real name (gazetteer.gd); an invented one when its nation's list is spent.
+		var name: String = str(b.get("place", ""))
+		if name == "" and w.get("homeland") != null: name = w.homeland.name_for(b.key, int(b.owner))
+		if name == "":
+			name = TOWN_NAMES[_named % TOWN_NAMES.size()]
+			if _named >= TOWN_NAMES.size(): name = "New " + name
+			_named += 1
 		info[k] = {"name": name, "founder": int(b.owner), "owner": int(b.owner), "policy": "", "resistance": 0.0, "compliance": 0.0, "by": -1, "held": 0.0, "since": 0.0, "decided": true}
 		hall.found(info[k])
 	return info[k]
@@ -233,6 +237,7 @@ func capture_town(town: Dictionary, by: int, peaceful := false) -> void:
 		r.compliance = 20.0 if peaceful else 5.0
 		r.decided = by != 0
 	hall.changed_hands(r, by, freed)
+	if w.get("townsfolk") != null: w.townsfolk.changed_hands(town, from, by)
 	if w.support != null:
 		w.support.change(from, -8.0 * w.support.sensitivity(from))
 		w.support.change(by, 4.0)
@@ -250,6 +255,7 @@ func capture_town(town: Dictionary, by: int, peaceful := false) -> void:
 		if s != null and s.has_method("town_taken"): s.town_taken(town, from, by, freed)
 	if capital:
 		if w.ai != null: w.ai._hq_cache.clear()
+		if w.get("regions") != null: w.regions.capital_fell(town, from)
 		w.check_game_over()
 	if by == 0 and not freed and w.game_over == "":
 		w.hud.choose("OCCUPATION", "%s is yours, with %d of its buildings standing. What do your soldiers do first?" % [r.name, all.filter(func(b): return not b.dead).size()], FIRST.keys().map(func(k): return [FIRST[k][0], "bad" if k == "loot" else ("good" if k == "aid" else ""), func(): first_order(town, k), FIRST[k][3]]))

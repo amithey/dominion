@@ -166,7 +166,7 @@ func _work(j: Dictionary, dt: float) -> void:
 	if (j.lots.is_empty() and hurt.is_empty() and not _sites(town)) or float(j.left) <= 0.0: _finish(j, town)
 
 func _sites(town: Dictionary) -> bool:
-	return w.buildings.any(func(b): return b.get("contract", false) and not b.built and not b.dead and b.owner == town.owner and _flat(b.root.position, town.root.position) <= REACH)
+	return w.buildings.any(func(b): return b.get("contract", false) and not b.get("mayor", false) and not b.built and not b.dead and b.owner == town.owner and _flat(b.root.position, town.root.position) <= REACH)
 
 func _put_back(j: Dictionary, town: Dictionary) -> void:
 	var e: Dictionary = j.lots[0]

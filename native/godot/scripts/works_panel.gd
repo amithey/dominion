@@ -8,7 +8,7 @@ var hud: Node
 var w: Node
 var UI: GDScript
 var panels: RefCounted
-var tab := "works"
+var tab := "regions"
 
 func _init(owner: Node, side: RefCounted) -> void:
 	hud = owner
@@ -17,11 +17,12 @@ func _init(owner: Node, side: RefCounted) -> void:
 	panels = side
 
 func draw() -> void:
-	panels._tabs([["Great works", "works"], ["Rebuilding", "rebuild"], ["Aid abroad", "aid"]], tab, func(v): tab = v)
+	panels._tabs([["Regions", "regions"], ["Great works", "works"], ["Rebuilding", "rebuild"], ["Aid abroad", "aid"]], tab, func(v): tab = v)
 	if w.works == null or not w.works.enabled():
 		_line(hud._side_rows, "In this kind of match there is no time for any of it.", UI.MUTED)
 		return
 	match tab:
+		"regions": _regions()
 		"rebuild": _rebuilding()
 		"aid": _aid()
 		_: _great_works()
@@ -68,6 +69,55 @@ func _with_picture(card: Control, key: String, size := 92.0) -> VBoxContainer:
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(col)
 	return col
+
+# ---------------------------------------------------------------- the regions and their budget
+
+func _regions() -> void:
+	var g: RefCounted = w.regions
+	if not g.active():
+		_line(hud._side_rows, "One town is governed from its own town hall. Found a village or a city, and your country has regions, with mayors who build and a budget day each year.", UI.MUTED)
+		return
+	var all: Array = g.list()
+	var card: VBoxContainer = hud._card(UI.ministry("works"))
+	_title(card, "The regions' budget", UI.CREAM)
+	var row: HBoxContainer = hud._row(card, 8)
+	_line(row, "Part of the income that goes to the regions", UI.TEXT)
+	hud._segments(row, g.SHARES.map(func(v): return ["None" if v == 0.0 else "%d%%" % roundi(v * 100.0), v]), g.rate(), func(v): g.share = v)
+	_line(card, "$%.1f a second. The mayors spend it: they pick the plot and hire the builders. Budget day is in %d:%02d." % [g.income, int(g.left()) / 60, int(g.left()) % 60], UI.MUTED)
+	if not g.last.is_empty():
+		var change: int = int(g.last.people) - int(g.last.was)
+		_line(card, "Last year: %s%d people, %d building%s for %s." % ["+" if change >= 0 else "", change, g.last.built, "" if int(g.last.built) == 1 else "s", _money(g.last.spent)], UI.MUTED)
+	for r in all: _region_card(r)
+
+func _region_card(r: Dictionary) -> void:
+	var g: RefCounted = w.regions
+	var p: Dictionary = g.plan(r.key)
+	var card: VBoxContainer = hud._card(UI.GOLD if r.centre.key == "hq" else Color(0, 0, 0, 0))
+	var head: HBoxContainer = hud._row(card, 6)
+	_title(head, r.name, UI.CREAM)
+	if r.centre.key == "hq": hud._pill(head, "CAPITAL", UI.GOLD)
+	if w.towns.occupied(r.centre): hud._pill(head, "OCCUPIED", UI.BAD)
+	hud._button(head, "Show", func(): w.cam_focus = r.centre.root.position)
+	hud._meter(card, r.people, maxf(r.room, 1.0), UI.ministry("works"), "%d people, homes for %d" % [int(r.people), int(r.room)])
+	var towns := PackedStringArray()
+	for h in r.towns:
+		var t: Dictionary = w.towns.of(h)
+		var change := roundi(float(t.get("people", 0.0)) - float(t.get("people_was", t.get("people", 0.0))))
+		towns.append("%s %d%s" % [t.name, int(t.get("people", 0.0)), "" if change == 0 else " (%+d)" % change])
+	_line(card, ", ".join(towns), UI.MUTED)
+	var money: HBoxContainer = hud._row(card, 8)
+	_line(money, "Share of the budget", UI.TEXT)
+	hud._segments(money, g.WEIGHTS.keys().map(func(k): return [k, g.WEIGHTS[k]]), float(p.weight), func(v): p.weight = v)
+	var aims: HBoxContainer = hud._row(card, 8)
+	hud._segments(aims, g.AIMS.keys().map(func(k): return [g.AIMS[k][0], k]), p.aim, func(v): p.aim = v)
+	_line(card, g.AIMS[p.aim][1] + ".", UI.MUTED)
+	var next: Array = g.choice(r)
+	var words := "In hand %s" % _money(p.fund)
+	if not next.is_empty() and next[0] != "": words += ", saving for %s (%s) in %s" % [str(w.building_defs[next[0]].name).to_lower(), _money(g.price(next[0])), w.towns.name_of(next[1])]
+	_line(card, words + ".", UI.TEXT)
+	if p.ask != "":
+		var got: bool = p.built.any(func(k): return g.serves(k) == p.ask)
+		_line(card, "This year it asks for %s%s." % [g.ASKS[p.ask], ", and has them" if got else ""], UI.GOOD if got else UI.GOLD)
 
 # ---------------------------------------------------------------- the great works
 

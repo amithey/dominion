@@ -4,7 +4,7 @@ extends SceneTree
 ## to war when it is strong enough. Nothing is given for free, so what it measures is what a player meets.
 ## Writes build/balance/<name>.json: how the match ended, one row a minute for every nation, and the news.
 ##   godot --headless --fixed-fps 10 --path . --script res://tools/balance-matches.gd -- name=a map=steppe players=4 level=normal seed=1 cap=3600
-## Options: style=standard|defence|frontline, attack=<seconds before it starts a war; 0 never>, temper=war|careful|peace, speed of play is fixed at
+## Options: country=0 (from scratch), style=standard|defence|frontline, attack=<seconds before it starts a war; 0 never>, temper=war|careful|peace, speed of play is fixed at
 ## 0.1 s a step. tools/balance_matches.py runs many side by side and adds them up.
 class QuietMenu extends "res://scripts/menu.gd":
 	func load_settings() -> void: world.apply_ui_scale()
@@ -391,7 +391,7 @@ func row() -> Dictionary:
 func run() -> void:
 	var lv := str(args.get("level", "normal"))
 	var cfg := {"map": args.get("map", "steppe"), "players": int(args.get("players", "4")), "nation": int(args.get("nation", "0")), "style": args.get("style", "standard"), "pace": 1.0, "levels": [lv, lv, lv, lv, lv, lv, lv]}
-	if cfg.style == "standard": cfg.merge({"opening": "light", "progression": true})   # as from the New Game screen
+	if cfg.style == "standard": cfg.merge({"opening": "light", "progression": true, "country": args.get("country", "1") == "1"})   # as from the New Game screen
 	if args.get("politics", "1") == "0": cfg.politics = false
 	if args.has("rivals"): cfg.rivals = Array(str(args.rivals).split(",")).map(func(s): return int(s))
 	set_meta("match_config", cfg)
@@ -440,7 +440,7 @@ func run() -> void:
 		if tick % 20 == 0:
 			rows.append(row())
 			var r: Dictionary = rows[-1]
-			print("BAL T ", r.t, " [", planned, " ", mine().filter(func(b): return not b.built).map(func(b): return b.key), " ", str(w.economy.missing(w.building_defs[planned].cost)) if planned != "" else "", "]", " civil ", w.victory._civil_accounts()[0].services.keys(), " wall ", (Time.get_ticks_msec() - began) / 1000, " ", r.nations.map(func(n): return "%s%s a%d b%d t%d $%d e%d w%d+%d f%d" % [n.name.left(6), "X" if n.out else "", n.army, n.buildings, n.towns, n.money, n.era, n.get("works", []).size(), n.get("building", 0), n.get("fund", 0)]))
+			print("BAL T ", r.t, " [", planned, " ", mine().filter(func(b): return not b.built).map(func(b): return b.key), " ", str(w.economy.missing(w.building_defs[planned].cost)) if planned != "" else "", "]", " civil ", w.victory._civil_accounts()[0].services.keys(), " in $%.1f food %.1f pop %d/%d" % [w.economy.rates.money, w.economy.rates.food, int(w.economy.civilians), int(w.economy.civ_cap)], " wall ", (Time.get_ticks_msec() - began) / 1000, " ", r.nations.map(func(n): return "%s%s a%d b%d t%d $%d e%d w%d+%d f%d" % [n.name.left(6), "X" if n.out else "", n.army, n.buildings, n.towns, n.money, n.era, n.get("works", []).size(), n.get("building", 0), n.get("fund", 0)]))
 	rows.append(row())
 	read_news()
 	var end := ""

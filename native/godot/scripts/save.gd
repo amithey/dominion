@@ -121,7 +121,7 @@ func capture() -> Dictionary:
 			"progress": b.progress, "hp": b.hp, "queue": b.queue, "queue_prog": b.queue_prog,
 			"queue_costs": b.get("queue_costs", []).duplicate(true),
 			"disabled_until": b.get("disabled_until", 0.0), "intercept_ready": b.get("intercept_ready", 0.0), "aa_reload": b.get("aa_reload", 0.0),
-			"ai_build": b.get("ai_build", false), "reconstruction_tag": b.get("reconstruction_tag", ""),
+			"inherited": b.get("inherited", false), "ai_build": b.get("ai_build", false), "reconstruction_tag": b.get("reconstruction_tag", ""),
 			"repairing":b.get("repairing",false), "last_hit":b.get("last_hit",-100.0),
 			"fire": float(b.get("fire", 0.0)), "fire_by": int(b.get("fire_by", -1)),
 		})
@@ -195,7 +195,7 @@ func capture() -> Dictionary:
 		})
 	var edges := []
 	for e in world.logistics.edges.values():
-		edges.append({"a": [e.a.x, e.a.y], "b": [e.b.x, e.b.y], "owner": e.owner, "kind": e.kind, "half": e.half})
+		edges.append({"a": [e.a.x, e.a.y], "b": [e.b.x, e.b.y], "owner": e.owner, "kind": e.kind, "half": e.half, "lane": e.get("lane", false)})
 	var d: Node = world.diplomacy
 	var nations := []
 	for n in world.ai.nations:
@@ -243,6 +243,7 @@ func capture() -> Dictionary:
 		"convoys": world.convoys.capture() if world.get("convoys") != null else {},   # town stores, supply lorries, their guards
 		"drills": world.drills.capture() if world.get("drills") != null else {},   # abandoned hulls
 		"soldiers": world.soldiers.capture() if world.get("soldiers") != null else {},   # the wounded, prisoners
+		"homeland": world.homeland.capture() if world.get("homeland") != null else {},
 		"deep": _deep(),   # towns, divisions, home politics, crises, spy rings
 		"power_effects": world.power_effects.duplicate(true),   # sanctions, export controls, a closed strait
 	}
@@ -532,6 +533,7 @@ func restore(data: Dictionary) -> void:
 			b.rally_point = _p(s.rally_point)
 		for timer in ["disabled_until", "intercept_ready", "aa_reload"]:
 			b[timer] = float(s.get(timer, 0.0))
+		if s.get("inherited", false): world.homeland.inherit(b)
 		if s.get("ai_build", false):
 			b.ai_build = true
 		b.fire = float(s.get("fire", 0.0))
@@ -544,6 +546,7 @@ func restore(data: Dictionary) -> void:
 			if world.houses != null and s.get("houses") is Array: world.houses.restore(b, s.houses)
 			if world.get("quarters") != null: world.quarters.put_back(b, s.get("walls", {}))
 			preload("res://scripts/building_fires.gd").restore_building(world, b)
+	if world.get("homeland") != null: world.homeland.restore(data.get("homeland", {}))   # (after the buildings: it holds the count they began with)
 	# Roads and railways.
 	for e in data.edges:
 		var a := Vector2i(int(e.a[0]), int(e.a[1]))
@@ -552,7 +555,7 @@ func restore(data: Dictionary) -> void:
 		var hp := float(world.logistics.transport[kind].hp)
 		var half := [float(e.half[0]), float(e.half[1])]
 		world.logistics.edges[world.logistics.edge_key(a, bb, int(e.owner), str(e.get("kind", "road")))] = {
-			"a": a, "b": bb, "owner": int(e.owner), "kind": kind, "hp": minf(half[0], half[1]), "max_hp": hp, "half": half,
+			"a": a, "b": bb, "owner": int(e.owner), "kind": kind, "hp": minf(half[0], half[1]), "max_hp": hp, "half": half, "lane": bool(e.get("lane", false)),
 		}
 	world.refresh_streets()
 	world.rebuild_walk_grid()

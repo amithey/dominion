@@ -272,6 +272,8 @@ func _draw() -> void:
 		var pulse := 0.5 + 0.5 * sin(_clock * 4.0 + b.x)
 		draw_circle(p, 9.0 + 5.0 * pulse, Color(1.0, 0.45, 0.16, 0.16))
 		draw_circle(p, 4.0 + 2.0 * pulse, Color(1.0, 0.62, 0.22, 0.6))
+	_draw_life()
+	var halls := []
 	for b in world.buildings:
 		if b.dead or b.key == "hq" or (world.fog != null and not world.fog.shows(b)):
 			continue
@@ -279,9 +281,12 @@ func _draw() -> void:
 		if not b.key in ["cityCenter", "villageCenter"]:
 			draw_rect(Rect2(p - Vector2(1.5, 1.5), Vector2(3, 3)), colour_of(b.owner).lightened(0.25))   # a town is the sum of its buildings
 			continue
-		var s := 4.5 if b.key == "cityCenter" else 3.5
+		# A town is as large as the people in it; a village that died is a hollow mark.
+		var people: float = world.townsfolk.people_in(b) if world.get("townsfolk") != null else 60.0
+		var s := clampf(2.0 + sqrt(people) * 0.2, 2.5, 7.0)
+		halls.append([b, p, s])
 		draw_rect(Rect2(p - Vector2(s, s), Vector2(s, s) * 2.0).grow(1.5), Color("141716"))
-		draw_rect(Rect2(p - Vector2(s, s), Vector2(s, s) * 2.0), colour_of(b.owner))
+		draw_rect(Rect2(p - Vector2(s, s), Vector2(s, s) * 2.0), colour_of(b.owner), not (world.get("townsfolk") != null and world.townsfolk.empty(b)))
 	# Missiles on their way, whoever fired them, if anyone of yours can see them.
 	for m in world.missiles.flying if world.missiles != null else []:
 		if m.get("node") != null and is_instance_valid(m.node) and m.node.is_visible_in_tree():
@@ -292,10 +297,50 @@ func _draw() -> void:
 		if a.goal != null:
 			_arrow(_on_screen(a.at), _on_screen(a.goal), UI.GOLD)
 	_layout()
+	_draw_names(halls)
 	for n in nations:
 		_draw_nation(n)
 	for a in armies:
 		_draw_army(a, font)
+
+## The lights of the towns at night, seen from far above, and people on the move between them.
+func _draw_life() -> void:
+	if world.get("townsfolk") == null or not world.townsfolk.enabled(): return
+	var dark := clampf(float(world.weather.night) if world.get("weather") != null else 0.0, 0.0, 1.0) * smoothstep(0.25, 0.8, blend)
+	for b in world.towns.halls() if dark > 0.05 else []:
+		if world.fog != null and not world.fog.shows(b): continue
+		var p := _on_screen(b.root.position)
+		var r := 5.0 + sqrt(world.townsfolk.people_in(b)) * 0.9
+		for k in range(4): draw_circle(p, r * (1.0 - k * 0.22), Color(1.0, 0.76, 0.36, 0.13 * dark))
+	for s in world.townsfolk.streams:
+		if s.owner != 0 or (not s.fled and s.n < 0.12): continue
+		var a := _on_screen(s.from)
+		var b := _on_screen(s.to)
+		var colour := Color("ff9a5c") if s.fled else Color("cfd8c0")
+		draw_dashed_line(a, b, Color(colour, 0.35), 1.0, 5.0)
+		for k in range(4): draw_circle(a.lerp(b, fposmod(_clock * 0.05 + k * 0.25, 1.0)), 2.4 if s.fled else 1.6, colour)
+
+## Names of the towns, the largest first, where there is room for them.
+func _draw_names(halls: Array) -> void:
+	var taken: Array[Rect2] = []
+	for n in nations: taken.append(n.plate)
+	for a in armies: taken.append(a.rect)
+	halls.sort_custom(func(a, b): return a[2] > b[2])
+	var font := ThemeDB.fallback_font
+	for h in halls:
+		var size := 13 if h[0].key == "cityCenter" else 11
+		var text: String = world.towns.name_of(h[0])
+		var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		for at: Vector2 in [h[1] + Vector2(h[2] + 5.0, size * 0.36), h[1] + Vector2(-width - h[2] - 5.0, size * 0.36), h[1] + Vector2(-width * 0.5, h[2] + size + 2.0)]:
+			var box := Rect2(at - Vector2(2, size), Vector2(width + 4.0, size + 4.0))
+			if taken.any(func(r): return r.intersects(box)): continue
+			taken.append(box)
+			draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 4, Color(0.05, 0.06, 0.06, 0.85))
+			draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color("f6ecd4") if h[0].key == "cityCenter" else Color("d8d2c0"))
+			break
+
+func flag_of(id: int) -> Texture2D:
+	return preload("res://scripts/flags.gd").texture(preload("res://scripts/factions.gd").identity(world, id))
 
 ## Lines between capitals: the open nation's wars and treaties, or your own.
 func _draw_relations() -> void:
@@ -343,7 +388,7 @@ func _layout() -> void:
 		var p := _on_screen(n.at)
 		var size := _name_size(n)
 		var width: float = UI.serif().get_string_size(str(world.map.nations[n.id].name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-		n.plate = _clear(Rect2(p + Vector2(-width * 0.5 - 10.0, -28.0 - size), Vector2(width + 20.0, size + 10.0)), placed, -1.0)
+		n.plate = _clear(Rect2(p + Vector2(-width * 0.5 - 10.0 - size * 0.9, -28.0 - size), Vector2(width + 20.0 + size * 1.8, size + 10.0)), placed, -1.0)
 		n.rect = n.plate.merge(Rect2(p - Vector2(12, 12), Vector2(24, 24))) if n.plate.get_center().distance_to(p) < 60.0 else n.plate
 	for n in nations:
 		placed.append(Rect2(_on_screen(n.at) - Vector2(12, 12), Vector2(24, 24)))   # the capital's star stays in sight
@@ -378,7 +423,9 @@ func _draw_nation(n: Dictionary) -> void:
 	draw_rect(box, Color(UI.INK, 0.88))
 	draw_rect(Rect2(box.position, Vector2(4.0, box.size.y)), colour)
 	draw_rect(box, UI.GOLD if n.id == picked else Color(standing_colour(n.id), 0.8), false, 2.0 if n.id == picked else 1.0)
-	draw_string(serif, box.position + Vector2(11.0, size + 2.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color("f6ecd4"))
+	var flag := flag_of(n.id)
+	if flag != null: draw_texture_rect(flag, Rect2(box.position + Vector2(9.0, 5.0), Vector2(size * 1.5, size)), false)
+	draw_string(serif, box.position + Vector2(11.0 + size * 1.8, size + 2.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color("f6ecd4"))
 
 ## An army counter as on a staff map: the arm's symbol in the owner's colour, how many, and its strength.
 func _draw_army(a: Dictionary, font: Font) -> void:
@@ -659,6 +706,13 @@ func _nation_row(id: int) -> void:
 	flag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	flag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(flag)
+	var picture := TextureRect.new()
+	picture.texture = flag_of(id)
+	picture.custom_minimum_size = Vector2(24, 16)
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(picture)
 	var name_label := _text(row, str(world.map.nations[id].name), 13, UI.BRIGHT)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
