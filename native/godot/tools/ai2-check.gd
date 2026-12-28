@@ -97,7 +97,7 @@ func run() -> void:
 	check(a.can_control(0) and not a.can_control(foe), "the United States can deny chips; China cannot")
 	var rate1: float = a.compute_rate(foe)
 	check(a.impose_controls(0, foe).contains("export controls") and a.controlled(foe), "export controls on a rival")
-	check(absf(a.compute_rate(foe) - (rate1 - 1.0 * 0.5 * (1.25 if a._has(foe, "powerPlant") or a._has(foe, "nuclearReactor") else 1.0))) < 0.01, "its data centres run at half")
+	check(absf(a.compute_rate(foe) - (rate1 - a.industry.chips(foe) * 0.5 * (1.25 if a._has(foe, "powerPlant") or a._has(foe, "nuclearReactor") else 1.0))) < 0.01, "its data centres run at half")
 	w.game_time += 61.0
 	a._rival_operations()
 	check(a.smuggling.has(foe) and is_equal_approx(a.chip_factor(foe), 0.8), "a rival under controls smuggles chips in (80%)")
