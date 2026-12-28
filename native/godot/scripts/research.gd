@@ -503,6 +503,8 @@ func era_requirements(index: int) -> Array:
 					label = "Citizens (homes for %d: build housing%s)" % [int(eco.civ_cap), ", and link %d cut-off town%s by road" % [cut, "" if cut == 1 else "s"] if cut > 0 else ""]
 			"discoveries":
 				label = "Discoveries"
+				# A country with few fields of its own (real_nations.gd) is asked for four in five of those it can finish.
+				need = minf(need, floorf(preload("res://scripts/real_nations.gd").within_reach(world, index) * 0.8))
 				have = completed_count()
 			"power":
 				label = "Power generation (MW)"

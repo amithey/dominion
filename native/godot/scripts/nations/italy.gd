@@ -42,7 +42,7 @@ const DATA := {
 		"navalHelicopter": "NH90 NFH",
 		"heavyLift": "CH-47F Chinook",
 		"ifv": "Dardo IFV",
-		"reconVehicle": "Centauro II",
+		"reconVehicle": "VTLM Lince",
 	},
 	"capabilities": {
 		"units": ["stealthFighter", "sixthGen", "destroyer", "abmLauncher"],

@@ -99,6 +99,7 @@ func run() -> void:
 	enemy_silo.owner = 1
 	check(w.missiles.launch("tactical", w.start, enemy_silo).contains("cannot") and w.missiles.local_count(silos[0], "tactical") == 1, "explicit enemy launch platform rejected without consuming stock")
 	w.missiles.stock.hypersonic = 1
+	w.map.nations[0].id = "india"   # her hypersonic missile is a programme; the American one is in service (2026-12)
 	check(w.missiles.launch("hypersonic", w.start).contains("Future") and w.missiles.stock.hypersonic == 1, "old save inventory cannot bypass programme gate")
 	w.research.progress[A.PROGRAM] = {"stage": 3, "work": 0, "paid": false}
 	w.research._recompute()

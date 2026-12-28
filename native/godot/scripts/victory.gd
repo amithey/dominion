@@ -62,10 +62,15 @@ func future_done() -> int:
 			n += 1
 	return n
 
+## Whether the nation has the programmes of its own that a victory by technology rests on (real_nations.gd).
+func tech_power(owner: int) -> bool:
+	return preload("res://scripts/factions.gd").identity(w, owner) in preload("res://scripts/real_nations.gd").TECH_POWERS
+
 func tech_ready(owner: int) -> bool:
 	var r = w.research
 	if r == null:
 		return false
+	if not tech_power(owner): return false
 	if owner == 0:
 		return r.era >= FUTURE_ERA and future_done() >= FUTURE_DISCOVERIES
 	return r.ai_tech(owner) >= 10.0
@@ -184,13 +189,13 @@ func standings() -> Array:
 			continue
 		if leader_land < 0 or shares[owner] > shares[leader_land]:
 			leader_land = owner
-		if leader_tech < 0 or w.research.ai_tech(owner) > w.research.ai_tech(leader_tech):
+		if tech_power(owner) and (leader_tech < 0 or w.research.ai_tech(owner) > w.research.ai_tech(leader_tech)):
 			leader_tech = owner
 	var capitals: int = w.buildings.filter(func(b): return b.owner > 0 and b.key == "hq" and not b.dead).size()
 	var out := [{"path": "Conquest", "you": "%d rival capital%s left" % [capitals, "" if capitals == 1 else "s"], "rival": ""}]
 	out.append({"path": "Dominance", "you": "%d%% of the land (%d%% needed, 5 min)%s" % [roundi(shares[0] * 100), roundi(LAND_SHARE * 100), _left(0, land_since, LAND_HOLD)],
 		"rival": "" if leader_land < 0 else "%s %d%%%s" % [d.name_of(leader_land), roundi(shares[leader_land] * 100), _left(leader_land, land_since, LAND_HOLD)]})
-	out.append({"path": "Technology", "you": "%s, %d of %d Future discoveries%s" % [w.research.eras[w.research.era].name, future_done(), FUTURE_DISCOVERIES, _left(0, tech_since, TECH_HOLD)],
+	out.append({"path": "Technology", "you": "Not open to this nation: it has too few advanced programmes of its own. Its other paths are open." if not tech_power(0) else "%s, %d of %d Future discoveries%s" % [w.research.eras[w.research.era].name, future_done(), FUTURE_DISCOVERIES, _left(0, tech_since, TECH_HOLD)],
 		"rival": "" if leader_tech < 0 else "%s technology %d/10%s" % [d.name_of(leader_tech), int(w.research.ai_tech(leader_tech)), _left(leader_tech, tech_since, TECH_HOLD)]})
 	var a: Dictionary = _civil_accounts()[0]
 	var missing := PackedStringArray()

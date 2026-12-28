@@ -105,7 +105,8 @@ static func id_of(w: Node, owner: int) -> String:
 static func operators(key: String) -> Array:
 	if key in ["mineLayer", "mineClearer", "recoveryVehicle", "supplyTruck"]:
 		# Every national army's engineers; the regional entities keep their own documented rosters (regional_factions.gd).
-		return IDS.filter(func(id): return not id in preload("res://scripts/regional_factions.gd").IDS)
+		# (real_nations.gd adds theirs).
+		return IDS.filter(func(id): return preload("res://scripts/real_nations.gd").FORCES[key].has(id) or not id in preload("res://scripts/regional_factions.gd").IDS)
 	return IDS.duplicate() if key in ["machineGunTeam", "mortarTeam", "scoutTeam"] else names(key).keys()
 
 ## id -> model of role `key` for the nations that keep their names in the "force_names" of
@@ -124,6 +125,7 @@ static func names(key: String) -> Dictionary:
 	var out: Dictionary = NAMES.get(key, {}).duplicate()
 	out.merge(own_names(key), true)
 	out.merge(Diversity.names(key), true)
+	preload("res://scripts/real_nations.gd").amend_force(key, out)
 	return out
 
 static func name_for(w: Node, owner: int, key: String) -> String:

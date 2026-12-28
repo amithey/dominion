@@ -15,11 +15,11 @@ static func append_to(parent: Control, faction_id: String, resized := Callable()
 	stack.add_theme_constant_override("separation", 8)
 	parent.add_child(stack)
 	var toggle := Button.new()
-	toggle.text = "Strengths & weaknesses  +"
+	toggle.text = "What it has and lacks  +"
 	toggle.toggle_mode = true
 	toggle.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	toggle.custom_minimum_size.y = 36
-	toggle.tooltip_text = "Show this nation's gameplay advantages and trade-offs."
+	toggle.tooltip_text = "This nation's strengths, weaknesses, and what it has and lacks in reality."
 	stack.add_child(toggle)
 	var details := VBoxContainer.new()
 	details.add_theme_constant_override("separation", 8)
@@ -44,8 +44,23 @@ static func append_to(parent: Control, faction_id: String, resized := Callable()
 	air.add_theme_font_size_override("font_size", 13)
 	air.add_theme_color_override("font_color", UI.MUTED)
 	details.add_child(air)
+	var facts: Dictionary = preload("res://scripts/real_nations.gd").facts(faction_id)
+	for group in [["has", "HAS IN REALITY", UI.GOOD], ["develops", "IN DEVELOPMENT OR ON ORDER", UI.GOLD], ["lacks", "DOES NOT HAVE", UI.BAD]]:
+		if facts[group[0]].is_empty(): continue
+		var title := Label.new()
+		title.text = group[1]
+		title.add_theme_font_size_override("font_size", 12)
+		title.add_theme_color_override("font_color", group[2])
+		details.add_child(title)
+		var text := Label.new()
+		text.name = "Facts" + str(group[0]).capitalize()
+		text.text = ("  ·  " if group[0] == "lacks" else "\n").join(PackedStringArray(facts[group[0]]))
+		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		text.add_theme_font_size_override("font_size", 13)
+		text.add_theme_color_override("font_color", UI.TEXT)
+		details.add_child(text)
 	toggle.toggled.connect(func(on):
 		details.visible = on
-		toggle.text = "Strengths & weaknesses  −" if on else "Strengths & weaknesses  +"
+		toggle.text = "What it has and lacks  −" if on else "What it has and lacks  +"
 		if resized.is_valid():
 			resized.call_deferred())

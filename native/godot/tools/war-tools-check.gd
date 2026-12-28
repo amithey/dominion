@@ -33,7 +33,7 @@ func run() -> void:
 			check(not dated and id in C.IDS, "%s/%s: %s" % [key, id, name])
 	check(not C.names("carrier").has("russia"), "Russia's only carrier is in a long refit: no carrier for Russia")
 	check(C.operators("decoy") == ["russia", "ukraine"] or C.operators("decoy") == ["ukraine", "russia"], "decoys: the two armies documented using them at scale")
-	check(C.operators("mineLayer").size() == C.IDS.size() - preload("res://scripts/regional_factions.gd").IDS.size(), "every national army has engineers (the regional entities keep their own rosters)")
+	check(C.IDS.all(func(id): return (id in C.operators("mineLayer")) == (id == "houthis" or not id in preload("res://scripts/regional_factions.gd").IDS)), "every national army has engineers, and so have the Houthis with their mines (the other regional entities keep their own rosters)")
 
 	set_meta("match_config", {"map": "island", "players": 3, "nation": 0, "style": "sandbox"})
 	change_scene_to_file("res://world.tscn")

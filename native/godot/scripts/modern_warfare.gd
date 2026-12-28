@@ -193,6 +193,7 @@ static func apply(w: Node) -> void:
 	preload("res://scripts/balance.gd").apply(w)   # cost-efficiency corrections (BALANCE-2026-10-18.md)
 	preload("res://scripts/air_defence_systems.gd").apply(w)   # each nation's own SAM system, its name and data
 	preload("res://scripts/regional_factions.gd").restrict(w, preload("res://scripts/factions.gd").ARSENALS)
+	preload("res://scripts/real_nations.gd").apply(w)   # what each country really pursues, and what it needs for it
 	Data.apply(w)   # how far everything reaches, from its real range
 	preload("res://scripts/prices.gd").apply(w)   # what everything costs, from its real price
 	var types: Dictionary = w.map.missiles.types

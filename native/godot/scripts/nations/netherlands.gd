@@ -34,7 +34,7 @@ const DATA := {
 	"force_names": {
 		"tanker": "A330 MRTT",
 		"reconVehicle": "Fennek",
-		"asFrigate": "De Zeven Provincien-class",
+		"asFrigate": "Karel Doorman-class",
 		"landingShip": "Rotterdam-class",
 		"navalHelicopter": "NH90 NFH",
 		"heavyLift": "CH-47F Chinook",

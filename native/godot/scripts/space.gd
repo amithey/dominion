@@ -2,8 +2,8 @@ extends RefCounted
 ## The space layer. Research and sources: native/SPACE-RESEARCH-2026-10-04.md.
 ##
 ## Satellites, launched from a missile silo once Satellite Recon is researched
-## (nations without their own launchers buy a launch at +50%; Syria and
-## Afghanistan have no space programme):
+## (nations without their own launchers buy a launch at +50%; Syria, Afghanistan,
+## Yemen and South Sudan have no space programme):
 ##   recon     an imaging pass over the nation you watch every 40 s (staggered):
 ##             the land round its towns is seen through the fog for 12 s, its
 ##             buildings go on the map, and your intelligence on it grows by 3;
@@ -24,8 +24,8 @@ const KINDS := ["recon", "nav", "comms", "warning"]
 const COST := {"recon": {"money": 900, "silicon": 60}, "nav": {"money": 700, "silicon": 50}, "comms": {"money": 600, "silicon": 40}, "warning": {"money": 1000, "silicon": 60}}
 const NAMES := {"recon": "Reconnaissance satellite", "nav": "Navigation satellite", "comms": "Communications satellite", "warning": "Early-warning satellite"}
 const LAUNCHERS := ["usa", "china", "russia", "france", "italy", "india", "japan", "israel", "iran", "north_korea", "south_korea"]
-const NO_SPACE := ["syria", "afghanistan"]
-const GNSS := {"usa": "GPS", "china": "BeiDou", "russia": "GLONASS", "germany": "Galileo", "italy": "Galileo", "india": "NavIC", "japan": "QZSS"}
+const NO_SPACE := ["syria", "afghanistan", "yemen", "houthis", "south_sudan"]
+const GNSS := {"usa": "GPS", "china": "BeiDou", "russia": "GLONASS", "germany": "Galileo", "italy": "Galileo", "france": "Galileo", "netherlands": "Galileo", "india": "NavIC", "japan": "QZSS"}
 const ASAT := ["blue", "red", "russia", "india"]
 const ASAT_COST := 1500.0
 const PASS_SECONDS := 40.0

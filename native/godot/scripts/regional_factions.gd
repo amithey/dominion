@@ -53,10 +53,12 @@ const AI_PROFILES := {
 const HOUTHI_MISSILES := ["tactical", "ballistic", "cruise", "antiShip"]
 
 static func fields(id: String, key: String) -> bool:
+	var real: int = preload("res://scripts/real_nations.gd").verdict(id, key)
+	if real != 0: return real > 0
 	return key in COMMON or key in EQUIPMENT.get(id, []) or preload("res://scripts/arsenal_diversity_data.gd").roster(key).has(id)
 static func builds(id: String, key: String) -> bool:
 	if key == "missileSilo" and id == "houthis": return true   # its missile tunnels and launch sites
-	if key in ["silo", "missileSilo", "nuclearReactor", "strategicComplex", "specialLab"]: return false
+	if key in ["silo", "missileSilo", "strategicComplex", "specialLab"]: return false
 	if id in ["ethiopia", "south_sudan"] and key in ["port", "shipyard"]: return false
 	return true
 static func metadata(id: String) -> Dictionary:
@@ -67,7 +69,7 @@ static func apply(w: Node) -> void:
 	for key in DISCOVERIES: w.map.research.discoveries[key] = DISCOVERIES[key].duplicate(true)
 	# Shared operators, not national exclusivity: Nigeria fields both imported types.
 	for key in ["superTucano", "jf17"]:
-		w.unit_defs[key].nation = ["brazil" if key == "superTucano" else "pakistan", "nigeria"]
+		w.unit_defs[key].nation = ["brazil", "nigeria", "indonesia"] if key == "superTucano" else ["pakistan", "nigeria"]
 		w.unit_defs[key].desc = "A-29 ground support; cannot fight jets." if key == "superTucano" else "JF-17 multirole fighter; 15% less health, trains 20% faster."
 	var def: Dictionary = w.unit_defs.fpvTeam.duplicate(true)
 	def.merge({"nation": "houthis", "name": "Coastal Drone Battery", "requires": "microchips", "desc": "Ansar Allah coastal drone launcher. Requires imported electronics; fragile against aircraft."}, true)

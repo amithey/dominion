@@ -39,7 +39,7 @@ func run() -> void:
 	for id in F.IDS:
 		check((id in I.CHIP_FAB) == (id in ["usa", "china", "germany", "france", "italy", "netherlands", "uk", "japan", "south_korea", "israel", "india", "russia"]), "%s: Chip Fab only with a semiconductor industry" % id)
 	check(not "houthis" in I.CHIP_FAB and not "yemen" in I.CHIP_FAB and not "iran" in I.CHIP_FAB and not "turkiye" in I.CHIP_FAB, "the Houthis, Yemen, Iran and Türkiye import their chips")
-	check(I.NO_REACTOR == ["australia", "indonesia"], "Australia and Indonesia run research reactors only")
+	check(["australia", "indonesia", "germany", "italy", "saudi", "ethiopia"].all(func(id): return not id in I.REACTOR), "no power reactor in Australia, Indonesia, Germany, Italy, Saudi Arabia or Ethiopia")
 
 	# ---- the Houthis in play
 	await begin("houthis")
@@ -60,7 +60,7 @@ func run() -> void:
 
 	# ---- landlocked Ethiopia
 	await begin("ethiopia")
-	check(not w.unit_allowed(0, "submarine") and not w.unit_allowed(0, "seaDrone") and not w.unit_allowed(0, "himars"), "landlocked Ethiopia has no submarine, sea drone or HIMARS")
+	check(not w.unit_allowed(0, "submarine") and not w.unit_allowed(0, "seaDrone") and w.unit_allowed(0, "himars"), "landlocked Ethiopia has no submarine or sea drone, and its guided rockets are Chinese")
 	check(V.builds(w, 0, "aiDataCenter") and V.builds(w, 0, "techPark") and not V.builds(w, 0, "chipFab"), "Ethiopia (AI level 2) has a technology park and a data centre, but no fab")
 	check(w.unit_allowed(0, "jet") and w.unit_allowed(0, "akinci") and w.unit_allowed(0, "mlrs"), "and its documented jets, drones and rockets")
 
