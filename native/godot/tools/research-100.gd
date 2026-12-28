@@ -28,6 +28,7 @@ func load_match(cfg: Dictionary, difficulty := "normal") -> void:
 			break
 	if w.menu.get("_root") == null: w.menu.setup(w)
 	w.start_match(difficulty)
+	w.staff.asleep = true   # (whom the rivals appointed is chance: high_command.gd)
 	w.menu._root.hide()
 	for i in range(8): await physics_frame
 	w.set_physics_process(false)

@@ -17,6 +17,7 @@ func run() -> void:
 		quit(1)
 		return
 	w.start_match("easy")
+	w.staff.asleep = true   # (whom the rivals appointed is chance: high_command.gd)
 	paused = true
 	w.menu._root.hide()
 	w.economy.grant_test_resources()

@@ -26,6 +26,7 @@ func begin(id: String) -> void:
 			w = current_scene
 			break
 	w.start_match("normal")
+	w.staff.asleep = true   # (whom the rivals appointed is chance: high_command.gd)
 	w.menu.close()
 	for i in range(3): await physics_frame
 	w.set_physics_process(false)

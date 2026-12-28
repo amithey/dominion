@@ -93,6 +93,7 @@ func run() -> void:
 	if w.menu.get("_root") == null: w.menu.setup(w)
 	seed(20260928)
 	w.start_match("easy")
+	w.staff.asleep = true   # (whom the rivals appointed is chance: high_command.gd)
 	w.menu._root.hide()
 	w.set_physics_process(false)
 	w.effects.set_physics_process(false)

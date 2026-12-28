@@ -286,6 +286,8 @@ static func intercept_chance(w: Node, kind: String, m: Dictionary, defender: int
 	if kind == "saudiThaad": odds = {"shortBallistic": 0.8, "ballistic": 0.86}.get(cls, 0.0)
 	if odds <= 0.0:
 		return 0.0
+	if w.get("staff") != null:   # who commands the air defence (high_command.gd): a battery is used better or worse, but not for what it cannot do
+		odds += clampf(w.staff.value(defender, "interceptPct"), -0.15 * odds, 0.15 * odds)
 	if defender == 0 and w.research:
 		odds += w.research.bonus("interceptPct")
 		if kind == "abmLauncher" and cls == "hypersonic":

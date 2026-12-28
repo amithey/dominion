@@ -157,7 +157,7 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 	var cyber: bool = spies != null and spies.production_down(n.id) or preload("res://scripts/faction_powers.gd").production_blocked(world, n.id)
 	n.age = float(n.get("age", 0.0)) + delta   # (its own clock, for the buildings set aside)
 	n.next_build -= delta * (1.0 + preload("res://scripts/additional_powers.gd").bonus(world, n.id, "buildPct"))
-	n.next_train -= delta * preload("res://scripts/faction_powers.gd").production_mult(world, n.id) * (world.un.production_mult(n.id) if world.get("un") != null and world.un != null else 1.0) * maxf(0.1, 1.0 + float(preload("res://scripts/additional_factions.gd").profile(world, n.id).get("bonus", {}).get("prodPct", 0.0)) + preload("res://scripts/additional_powers.gd").bonus(world, n.id, "prodPct"))
+	n.next_train -= delta * preload("res://scripts/faction_powers.gd").production_mult(world, n.id) * (world.un.production_mult(n.id) if world.get("un") != null and world.un != null else 1.0) * maxf(0.1, 1.0 + float(preload("res://scripts/additional_factions.gd").profile(world, n.id).get("bonus", {}).get("prodPct", 0.0)) + preload("res://scripts/additional_powers.gd").bonus(world, n.id, "prodPct") + (world.staff.value(n.id, "trainPct") if world.get("staff") != null else 0.0))
 	n.next_attack -= delta
 	if world.get("disputes") != null: n.money += float(row(n).income) * world.disputes.income_bonus(n.id) * earns(n) * delta * s   # what it built in years of peace
 	n.next_defend -= delta
@@ -262,7 +262,7 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 		n.next_defend = 4.0
 		var centre: Vector3 = home.root.position
 		for u in world.units:
-			if u.dead or u.owner == n.id or not world.hostile(n.id, u.owner):
+			if u.dead or u.owner == n.id or not world.hostile(n.id, u.owner) or (world.operations != null and world.operations.barred(n.id, u)):
 				continue
 			if u.node.position.distance_to(centre) < 70.0:
 				var defenders: Array = world.units.filter(func(d): return d.owner == n.id and available(d) and world.effectiveness(d,u)>0)

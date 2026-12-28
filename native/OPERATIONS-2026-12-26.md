@@ -58,12 +58,42 @@ an armed movement strikes without asking for a cause.
 **The player** is asked at every attack in peace: an operation or a war, with what each costs. "Operation…" on a nation's card
 opens one from World Affairs. The standing orders in Diplomacy can skip the operation.
 
+## Where the fighting is
+
+Two orders from Amit on 2026-12-27: first that an operation should not be fought all over the map, then that no circle should be seen and
+that, as in life, the answer may come somewhere else. How it went in life:
+
+| Blow | Answer | After |
+| --- | --- | --- |
+| USA kills Soleimani in Baghdad, January 2020 | Iranian missiles at Ain al-Asad and at Erbil, both elsewhere in Iraq, some ninety minutes after a warning ([CSIS](https://missilethreat.csis.org/when-iran-attacks/)) | five days; both sides stood down |
+| USA on three Iranian nuclear sites, June 2025 | 14 missiles at Al Udeid in Qatar, a third country, announced beforehand ([Air & Space Forces](https://www.airandspaceforces.com/iran-missile-attack-al-udeid)) | one day; then a ceasefire |
+| India at Balakot, February 2019 | Pakistani aircraft in the Rajouri sector, another part of the border ([Stimson](https://stimson.org/2022/three-years-after-balakot-reckoning-with-two-claims-of-victory/)) | one day; the pilot was returned, others mediated |
+| India on Nur Khan and other air bases, May 2025 | Pakistan on Udhampur, Pathankot, Adampur, Bhuj and other sites ([Al Jazeera](https://www.aljazeera.com/news/2025/5/10/pakistan-launches-operation-bunyan-marsoos-what-we-know-so-far)) | the same morning; then a ceasefire |
+| USA on Libya, April 1986 | two missiles at Lampedusa in Italy, hostages killed in Beirut, and Lockerbie in 1988 ([Wikipedia](https://en.wikipedia.org/wiki/1986_Bombing_of_Libya)) | days to years, partly through others |
+
+So the answer is often elsewhere, usually later, sometimes in a third country or through others, and both sides often stop after one or two
+exchanges. In the game (`scripts/military_operations.gd`):
+
+- **Nothing is drawn on the map.** The limits are orders the soldiers have (`barred`; everything that picks a target asks it).
+- **Those who opened the operation** fire of their own accord within 75 m of the aim, and elsewhere only at armed men who came into their
+  land or fired at their side in the last twenty seconds. Of the buildings they pick only the aim and military ones. Pointing at anything
+  else asks the cabinet: strike there too (one step of overreach), all-out war, or leave it.
+- **Those who were struck are bound to no place.** They fire at armed men of the other side wherever they meet, short of the other's own land.
+- **An answer in kind** comes at a time and place of the struck side's choosing (`REPLIES`): where it was struck, the base the blow came
+  from, a weak spot elsewhere, ships at sea, or an armed group that nobody admits to. A rival says that it will answer, and does so 15 to 75
+  seconds later (6 at the place itself), even when the operation is over. Which way it prefers is its foreign policy (`replies` in
+  `national_doctrine.gd`): a trading nation defends the place, an armed movement works through others.
+- **The player** who was struck is asked where to answer, or keeps the right for later.
+- After two answers to answers a government goes no further than a few rockets, unless it calls the whole thing a war.
+
+An answer in a third country, at the other side's base there, is not in the game.
+
 ## Limits of this version
 
 - A rival with no soldiers that can get there fires rockets. They are seen in the air, and can be intercepted, once the missile work
   (branch claude/project-thread-5hs1vx, `missiles.salvo`) is joined with this; until then only the damage is seen. A rival whose missiles
   do not reach the target then opens no operation against it.
-- While an operation runs, both sides' units shoot at each other everywhere, not only inside the circle.
+- A clash without an aim (ninety seconds, when no operation can be opened) has no such limits.
 - Defence, front line and sandbox matches have no operations by rivals.
 
 Check: `tools/operations-check.gd`. Pictures: `tools/operations-views.gd`. Measure: `tools/rival-use-census.gd`.
@@ -83,5 +113,14 @@ Second round, eight other matches (seeds 61 to 68): sixteen operations, five of 
 the matches, at 22, 34, 33 and 35 minutes: Israel on Iran, Russia on the player, India on Pakistan, Turkiye on Iran; Germany joined one
 as an ally. The first three came after an operation between the same two. Five matches had no war in 40 minutes. The seeds differ from
 the first round, so this shows where the game stands now, not exactly how much the two rules did.
+
+Third round, 2026-12-27, while those who were struck were bound to the place too, and with everything up to PR 37 joined (seeds 61, 62, 63 and 66): fourteen operations and three
+wars, in two of the four matches, no script errors. Of 489 hits during operations 478 fell inside the circle; the other eleven came from
+rocket launchers and guns, on one missile silo and on scouts.
+
+Fourth round, the same day, with answers elsewhere and with everything up to PR 38 joined (the same four seeds): fifteen operations and
+four wars, all four in one match, no script errors. Governments answered eleven times: three contained it, four fired a few rockets at a base of the
+other side, and four answered in kind. Of those, three were planned for another place 17, 74 and 51 seconds later; two came, and the third
+match ended first. The fourth had an operation of its own under way already. The two that came were for the base and for a weak spot.
 
 Nobody has played this by hand yet.
