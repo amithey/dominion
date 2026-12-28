@@ -65,6 +65,7 @@ func _run() -> void:
 			w = current_scene
 			break
 	w.start_match("hard")
+	w.staff.asleep = true   # (whom the rivals appointed is chance: high_command.gd)
 	if w.menu.get("_root") != null: w.menu._root.hide()
 	paused = false
 	await process_frame

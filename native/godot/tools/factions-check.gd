@@ -47,6 +47,7 @@ func run() -> void:
 		quit(1)
 		return
 	w.start_match("easy")
+	w.staff.asleep = true   # (whom the rivals appointed is chance: high_command.gd)
 	check(w.map.nations[0].id == "israel", "Israel launches as player")
 	check(w.units.all(func(u): return u.get("faction_equipped", false)), "starting garrisons receive doctrines")
 	check(w.map.nations.map(func(n): return n.id) == ["israel", "russia", "india", "turkiye"], "four selected factions on a large map")
