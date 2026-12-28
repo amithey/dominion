@@ -53,6 +53,8 @@ static func normalize(options: Dictionary) -> Dictionary:
 		out.opening = "light"   # a campaign from the New Game screen: a town, workers and a small guard
 	if bool(options.get("progression", false)) and out.style != "sandbox" and not mode:
 		out.progression = true   # the era ladder (progression.gd): a campaign from the New Game screen
+	if bool(options.get("country", false)) and not mode:
+		out.country = true   # a country that already stands (homeland.gd): from the New Game screen, unless it says from scratch
 	out.fog = bool(options.get("fog", out.style != "sandbox")) if not (options.get("fog") is String) else str(options.fog) == "true"
 	if options.get("rivals") is Array:
 		out.rivals = []

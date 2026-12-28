@@ -86,9 +86,13 @@ func halls(owner := -1) -> Array:
 func of(b: Dictionary) -> Dictionary:
 	var k := key_of(b)
 	if not info.has(k):
-		var name: String = TOWN_NAMES[_named % TOWN_NAMES.size()]
-		if _named >= TOWN_NAMES.size(): name = "New " + name
-		_named += 1
+		# Its real name (gazetteer.gd); an invented one when its nation's list is spent.
+		var name: String = str(b.get("place", ""))
+		if name == "" and w.get("homeland") != null: name = w.homeland.name_for(b.key, int(b.owner))
+		if name == "":
+			name = TOWN_NAMES[_named % TOWN_NAMES.size()]
+			if _named >= TOWN_NAMES.size(): name = "New " + name
+			_named += 1
 		info[k] = {"name": name, "founder": int(b.owner), "owner": int(b.owner), "policy": "", "resistance": 0.0, "compliance": 0.0, "by": -1, "held": 0.0, "since": 0.0, "decided": true}
 		hall.found(info[k])
 	return info[k]

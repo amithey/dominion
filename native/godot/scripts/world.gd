@@ -248,6 +248,8 @@ var damage_profile := {}
 var infantry_keys := []
 var armor_keys := []
 var logistics: Node3D
+var fields: RefCounted     # fields.gd: the farmland round the villages
+var homeland: RefCounted   # homeland.gd: the country each nation starts with, and the real names of its towns
 var districts: RefCounted
 var district_hex := {}    # Vector2i -> building entity that owns the hex
 var transport_kind := ""
@@ -469,6 +471,9 @@ func _ready() -> void:
 	build_deposits()
 	for b in map.buildings:
 		place_building(b.key, Vector3(b.x, 0, b.z), int(b.owner), true)
+	homeland = preload("res://scripts/homeland.gd").new(self)
+	if bool(match_config.get("country", false)):
+		homeland.raise()   # a country that already stands: its cities, villages and roads
 	refresh_streets()
 	await build_navigation()
 	for u in map.units:
@@ -1285,6 +1290,7 @@ func place_district(key: String, at: Vector3, owner: int, built: bool, turn := 0
 	SiteClearing.fell(self, SiteClearing.conflicts(self, key, centre).trees)  # the whole hex is cleared
 	var entity := register_building(key, owner, built, root, parts.container, footprint, centre)
 	entity.pad = parts.pad
+	entity.country = parts.country   # a village's own ground: no paved street round it (town.gd)
 	entity.turn = turn
 	entity.block = Districts.second_block(key, centre)
 	entity.hex = logistics.world_hex(centre)
@@ -1397,6 +1403,8 @@ func refresh_streets() -> void:
 			if rows != null:
 				rows.set_instance_shader_parameter("streets",mask)
 	if town != null: town.refresh()
+	if fields == null: fields = preload("res://scripts/fields.gd").new(self)
+	fields.refresh()
 	logistics.rebuild_mesh()
 
 # ---------------------------------------------------------------- deposits
@@ -5478,6 +5486,30 @@ func forward_ground(at: Vector3, owner: int, land_owner: int) -> bool:
 			return false
 	return held >= 2
 
+## Why the hex at `at` cannot carry a district ("" when it can): its shore and its slope.
+func hex_ground_problem(at: Vector3, coastal := false) -> String:
+	var low := INF
+	var high := -INF
+	for k in range(6):
+		var a := deg_to_rad(30.0 + 60.0 * k)
+		var h := height_at(at.x + cos(a) * logistics.radius * 0.8, at.z + sin(a) * logistics.radius * 0.8)
+		low = minf(low, h)
+		high = maxf(high, h)
+	if coastal:
+		# Any sea within about a hex and a half, shallows included: the ships
+		# are launched into the nearest deep water (update_training).
+		if not coast_near(at, logistics.radius * 1.6):
+			return "Must be built on the coast"
+		if height_at(at.x, at.z) < float(map.seaLevel) + 0.3:
+			return "The centre of the hex must be dry land"
+	elif low < float(map.seaLevel) + 0.25 or height_at(at.x, at.z) < float(map.seaLevel) + 1.0:
+		# Dry ground across the hex is enough: a beach at its edge no longer
+		# rules out a whole coastal hex (it used to need 0.8 m everywhere).
+		return "Too close to the water"
+	if high - low > 6.0:
+		return "Hex too steep"
+	return ""
+
 func site_problem(key: String, at: Vector3, owner: int) -> String:
 	var def: Dictionary = building_defs[key]
 	var ladder: String = preload("res://scripts/progression.gd").building_blocked(self, owner, key)
@@ -5527,26 +5559,9 @@ func site_problem(key: String, at: Vector3, owner: int) -> String:
 		# lead, so it may.
 		if def.get("settlement") == null and logistics.road_through(hex):
 			return "A road or railway runs through this hex: build beside it"
-		var low := INF
-		var high := -INF
-		for k in range(6):
-			var a := deg_to_rad(30.0 + 60.0 * k)
-			var h := height_at(at.x + cos(a) * logistics.radius * 0.8, at.z + sin(a) * logistics.radius * 0.8)
-			low = minf(low, h)
-			high = maxf(high, h)
-		if def.get("coastal", false):
-			# Any sea within about a hex and a half, shallows included: the ships
-			# are launched into the nearest deep water (update_training).
-			if not coast_near(at, logistics.radius * 1.6):
-				return "Must be built on the coast"
-			if height_at(at.x, at.z) < float(map.seaLevel) + 0.3:
-				return "The centre of the hex must be dry land"
-		elif low < float(map.seaLevel) + 0.25 or height_at(at.x, at.z) < float(map.seaLevel) + 1.0:
-			# Dry ground across the hex is enough: a beach at its edge no longer
-			# rules out a whole coastal hex (it used to need 0.8 m everywhere).
-			return "Too close to the water"
-		if high - low > 6.0:
-			return "Hex too steep"
+		var ground := hex_ground_problem(at, def.get("coastal", false))
+		if ground != "":
+			return ground
 	var in_district := false
 	for b in buildings:
 		if b.dead:

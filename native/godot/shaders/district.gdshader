@@ -4,6 +4,7 @@
 //   1 residential   lush mown green lawn, garden path and clipped dark hedge
 //   2 industrial    dark charcoal weathered tarmac/concrete with subtle amber bay line
 //   3 farm          rich dark ploughed soil and green/golden crop rows
+//   5 village       rough meadow with trodden earth about the houses; its roads are lanes
 //   4 military      dark olive-khaki tactical tarmac with subtle bay markings
 // In a town a street runs round every hex, half of it on either side of the edge, so the streets of neighbours join into one
 // network with the blocks of houses between them (town.gd). `streets`: bit k = a driveway from the edge at k*60 deg to the yard,
@@ -53,6 +54,15 @@ void fragment() {
 			beside = dot(p, vec2(-n.y, n.x));
 			side = k;
 		}
+	}
+	// A village or a farm lies in its meadow: its edge is ragged, not six straight sides.
+	if ((style == 5 || style == 3) && apothem - edge < noise(world_pos.xz * 0.11 + seed) * 2.6 - 0.35 + noise(world_pos.xz * 0.9) * 0.5) {
+		bool lane = false;
+		for (int k = 0; k < 6; k++) {
+			vec2 n = vec2(cos(float(k) * 1.0471976), sin(float(k) * 1.0471976));
+			if ((streets & (1 << k)) != 0 && dot(p, n) > 3.0 && abs(dot(p, vec2(-n.y, n.x))) < 1.4) lane = true;
+		}
+		if (!lane) discard;
 	}
 	bool ring = (streets & 64) != 0;
 	bool shared = (streets & (256 << side)) != 0;
@@ -117,6 +127,12 @@ void fragment() {
 		float margin = smoothstep(1.3, 0.1, to_rim);
 		col = mix(col, meadow * 0.95, margin);
 		rough = 0.95;
+	} else if (style == 5) {
+		// Village: uneven meadow, worn to bare earth where people and beasts walk.
+		vec3 soil = texture(dirt_tex, w * 0.24).rgb * mix(vec3(0.62, 0.52, 0.40), vec3(0.95, 0.78, 0.58), aridity);
+		float worn = smoothstep(8.6, 4.4, rad + (noise(w * 0.07 + seed * 1.3) - 0.5) * 7.0) * 0.62 + smoothstep(0.60, 0.78, noise(w * 0.13 + seed)) * 0.4;
+		col = mix(meadow * mix(0.86, 1.08, grain), soil, clamp(worn, 0.0, 0.9));
+		rough = 0.96;
 	} else {
 		// Military: dark olive-drab / tactical tarmac with subtle bay markings and natural scrub verge.
 		col = srgb(vec3(0.26, 0.28, 0.23)) * mix(0.92, 1.06, luma(stone));
@@ -146,13 +162,14 @@ void fragment() {
 		float fade_in = ring ? 1.0 : smoothstep(3.6, 5.0, along);
 		float across = abs(dot(p, vec2(-n.y, n.x)));
 		road = max(road, (1.0 - smoothstep(half_w, half_w + 0.14, across)) * fade_in);
-		kerb = max(kerb, (1.0 - smoothstep(half_w + 0.24, half_w + 0.34, across)) * smoothstep(half_w, half_w + 0.14, across) * fade_in);
+		if (style != 5) kerb = max(kerb, (1.0 - smoothstep(half_w + 0.24, half_w + 0.34, across)) * smoothstep(half_w, half_w + 0.14, across) * fade_in);
+		if (style == 5) continue;
 		walk = max(walk, (1.0 - smoothstep(half_w + 0.85, half_w + 1.00, across)) * smoothstep(half_w + 0.24, half_w + 0.34, across) * fade_in);
-		if (style != 1) {
+		if (style != 1 && style != 5) {
 			dash = max(dash, (1.0 - smoothstep(0.045, 0.085, across)) * step(0.55, fract(along / 2.2)) * smoothstep(5.4, 6.2, along));
 		}
 	}
-	if (style == 3) {
+	if (style == 3 || style == 5) {
 		vec3 track = texture(dirt_tex, w * 0.35).rgb * 0.56;
 		col = mix(col, track, road);
 	} else if ((streets & 63) != 0) {

@@ -75,6 +75,11 @@ func tech_ready(owner: int) -> bool:
 		return r.era >= FUTURE_ERA and future_done() >= FUTURE_DISCOVERIES
 	return r.ai_tech(owner) >= 10.0
 
+## A nation that began with towns (homeland.gd) must have founded at least one more.
+func towns_needed(owner: int) -> int:
+	if w.get("homeland") == null or not w.homeland.began.has(owner): return TOWNS
+	return maxi(TOWNS, w.homeland.began_with(owner, "villageCenter") + w.homeland.began_with(owner, "cityCenter") + 2)
+
 func _civil_accounts() -> Array:
 	var accounts := []
 	var d: Node = w.diplomacy
@@ -141,7 +146,7 @@ func update(delta: float) -> void:
 		_track(owner, shares[owner] >= LAND_SHARE, land_since, LAND_HOLD, "dominance", winner)
 		_track(owner, tech_ready(owner), tech_since, TECH_HOLD, "technology", winner)
 		var a: Dictionary = accounts[owner]
-		_track(owner, a.towns >= TOWNS and a.services.size() == SERVICES.size() and a.money >= need, economic_since, PROSPERITY_HOLD, "economic", winner)
+		_track(owner, a.towns >= towns_needed(owner) and a.services.size() == SERVICES.size() and a.money >= need, economic_since, PROSPERITY_HOLD, "economic", winner)
 		_track(owner, a.embassy and a.peace and a.partners >= _partners_needed(owner), diplomatic_since, CIVIL_HOLD, "diplomatic", winner)
 
 	if not winner.is_empty(): _win(winner.owner, winner.path)
@@ -202,7 +207,7 @@ func standings() -> Array:
 	for service in SERVICES:
 		if not a.services.has(service): missing.append(SERVICES[service])
 	var services := "All four services supplied" if missing.is_empty() else "Still needed: " + ", ".join(missing)
-	out.append({"path": "Economic prosperity", "you": "%d/%d supplied towns (capital counts), $%d/$%d in reserve%s. %s. Maintain all for 5 minutes%s." % [a.towns, TOWNS, int(a.money), reserve(), " ($%d of it in great works)" % int(a.works) if float(a.get("works", 0.0)) > 0.0 else "", services, _left(0, economic_since, PROSPERITY_HOLD)], "rival": _civil_rival(economic_since, PROSPERITY_HOLD)})
+	out.append({"path": "Economic prosperity", "you": "%d/%d supplied towns (capital counts), $%d/$%d in reserve%s. %s. Maintain all for 5 minutes%s." % [a.towns, towns_needed(0), int(a.money), reserve(), " ($%d of it in great works)" % int(a.works) if float(a.get("works", 0.0)) > 0.0 else "", services, _left(0, economic_since, PROSPERITY_HOLD)], "rival": _civil_rival(economic_since, PROSPERITY_HOLD)})
 	out.append({"path": "Diplomatic coalition", "you": "%s; %s; %d/%d partners. Each needs +55 relations, a trade pact and either non-aggression or alliance; a rival needs one partner more. Maintain all for 3 minutes%s." % ["Embassy supplied" if a.embassy else "Supply an embassy", "At peace" if a.peace else "Make peace with every rival", a.partners, _partners_needed(), _left(0, diplomatic_since, CIVIL_HOLD)], "rival": _civil_rival(diplomatic_since)})
 	if w.get("directorate") != null and w.directorate != null:
 		out.append(w.directorate.standing())   # the AGI project (ai_directorate.gd)

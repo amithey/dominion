@@ -46,7 +46,7 @@ static func side_normal(k: int) -> Vector2:
 
 ## The street bits of the district on `hex` (added to the mask of its driveways).
 func street_bits(hex: Vector2i, b: Dictionary) -> int:
-	if b.key in NO_RING:
+	if b.key in NO_RING or b.get("country", false):
 		return 0
 	var bits := 0
 	var town := false
@@ -55,7 +55,7 @@ func street_bits(hex: Vector2i, b: Dictionary) -> int:
 		if near == null or near.dead or near.owner != b.owner:
 			continue
 		town = true
-		if not near.key in NO_RING:
+		if not near.key in NO_RING and not near.get("country", false):
 			bits |= 1 << (SHARED + k)
 	return bits | RING if town else 0
 
@@ -223,7 +223,7 @@ func _car() -> Mesh:
 ## How far `p` lies from the middle of the hex's edge streets, measured inward: 0 on the street's axis. INF where no block stands.
 func _depth(p: Vector3) -> Array:
 	var b = world.district_hex.get(world.logistics.world_hex(p))
-	if b == null or b.dead or b.key in NO_RING:
+	if b == null or b.dead or b.key in NO_RING or b.get("country", false):
 		return []
 	var v := Vector2(p.x - b.root.position.x, p.z - b.root.position.z)
 	var edge := 0.0

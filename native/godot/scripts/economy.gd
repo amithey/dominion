@@ -66,6 +66,7 @@ func farm_output() -> float:
 	var output := float(cfg.farmFood) * (1.0 + float(r.bonus("foodPct") if r else 0.0))
 	return output * (1.25 if civil_programme == "Farm grants" else 1.0)
 
+var running := 0.0   ## what the country the nation began with costs a second (homeland.gd)
 var _tick := 0.0
 
 func setup(world_node: Node, economy: Dictionary) -> void:
@@ -81,6 +82,7 @@ func setup(world_node: Node, economy: Dictionary) -> void:
 	res.oil = maxf(float(res.oil), 60.0)
 	civilians = float(cfg.startCivilians)
 	recalculate()
+	if world.get("homeland") != null: world.homeland.settle(self)   # a country that already stands has people in it
 
 func _process(delta: float) -> void:
 	if world == null:
@@ -103,6 +105,14 @@ func standing(key: String) -> int:
 	var n := 0
 	for b in world.buildings:
 		if b.owner == 0 and b.built and not b.dead and b.key == key:
+			n += 1
+	return n
+
+## The same, without what the nation began with (homeland.gd): its base administration already runs that.
+func added(key: String) -> int:
+	var n := 0
+	for b in world.buildings:
+		if b.owner == 0 and b.built and not b.dead and b.get("supplied", true) and b.key == key and not b.get("inherited", false):
 			n += 1
 	return n
 
@@ -164,7 +174,7 @@ func recalculate() -> void:
 		for key in caps:
 			caps[key] = maxf(caps[key], TEST_CAP)
 	# Taxes need administration; residential districts extend it (config.js admin).
-	admin = clampf(float(cfg.baseAdmin) + mini(owned("residential"), 3) * 0.05 + mini(owned("villageCenter"), 3) * 0.05 + owned("cityCenter") * 0.10 + (works.bonus(0, "admin") if works != null else 0.0), float(cfg.baseAdmin), 1.0)
+	admin = clampf(float(cfg.baseAdmin) + mini(added("residential"), 3) * 0.05 + mini(added("villageCenter"), 3) * 0.05 + added("cityCenter") * 0.10 + (works.bonus(0, "admin") if works != null else 0.0), float(cfg.baseAdmin), 1.0)
 	pop_cap = int(provided("pop")) + garrison
 	_plant = minf(provided("prodPct"), 0.30) + (REACTOR_PRODUCTION if reactor_fuelled and owned("nuclearReactor") > 0 else 0.0)
 	_depot_damage = minf(provided("dmgPct"), 0.25)
@@ -231,6 +241,7 @@ func tick() -> void:
 		for d in world.deposits:
 			if d.type == "fish" and d.pos.distance_to(b.root.position) <= 60: shoals += 1
 		food_in += (2.0 + mini(shoals, 2) * 2.0) * float(preload("res://scripts/additional_factions.gd").profile(world, 0).get("fishing", 1.0))
+	if world.get("homeland") != null: food_in += world.homeland.larder(food_in - food_out)
 	rates.food = food_in - food_out
 	if res.food + rates.food < 1 and civil.reserve > 0:
 		civil.release_food(1 - res.food - rates.food)
@@ -240,7 +251,7 @@ func tick() -> void:
 	# which civic buildings and discoveries raise.
 	happiness = clampf(60.0 + float(TAX_POLICIES[tax_policy].approval) + provided("happiness") + (r.bonus("happiness") if r else 0.0) - SHORTAGE_UNREST * shortages.size() - (COLD_UNREST if cold else 0.0), 0.0, 100.0)
 	health = clampf(55.0 + (12.0 if civil_programme == "Public clinics" else 0.0) + provided("health") + (r.bonus("health") if r else 0.0), 0.0, 100.0)
-	var growth := civilians * ((happiness - 45.0) / 50.0) * (health / 100.0) * 0.0025
+	var growth: float = (world.homeland.growing(civilians) if world.get("homeland") != null else civilians) * ((happiness - 45.0) / 50.0) * (health / 100.0) * 0.0025
 	if growth > 0.0:
 		growth *= preload("res://scripts/national_profile.gd").growth(world, 0)   # a young or an ageing population
 	if starving:
@@ -252,7 +263,10 @@ func tick() -> void:
 	# supplyCoverage, weighted by how many people each settlement houses).
 	# Markets and ports add a share of income (config.js incomePct).
 	rates.money = civilians * float(cfg.taxPerCivilian) * float(TAX_POLICIES[tax_policy].factor) * admin * supply_coverage() * (1.0 + income_pct() + (r.bonus("incomePct") if r else 0.0))
-	rates.money += float(land.money)
+	# The country it began with has schools, pensions and roads to pay for (homeland.gd).
+	running = world.homeland.running_cost(float(cfg.taxPerCivilian) * float(cfg.baseAdmin)) if world.get("homeland") != null else 0.0
+	rates.money -= running
+	rates.money += world.homeland.land_due(0, float(land.money)) if world.get("homeland") != null else float(land.money)
 	rates.money *= preload("res://scripts/faction_powers.gd").income_mult(world, 0)   # sanctions, sabotage, a closed strait
 	# Extractors on deposits, and iron from held mountains.
 	for key in ["oil", "iron", "silicon", "uranium", "gas"]:
@@ -285,8 +299,10 @@ func tick() -> void:
 	# A growing population burns fuel and uses electronics: oil from about 150
 	# people up, chips (silicon) once a city passes 400. Running short makes
 	# people unhappy (see happiness above, applied on the next tick).
-	var oil_use := maxf(civilians - 150.0, 0.0) * OIL_PER_PERSON
-	var chip_use := maxf(civilians - 400.0, 0.0) * CHIPS_PER_PERSON
+	# (What the country it began with needs is part of its running costs.)
+	var settled: float = world.homeland.people0 if world.get("homeland") != null else 0.0
+	var oil_use := maxf(civilians - settled - 150.0, 0.0) * OIL_PER_PERSON
+	var chip_use := maxf(civilians - settled - 400.0, 0.0) * CHIPS_PER_PERSON
 	rates.oil = rates.get("oil", 0.0) - oil_use
 	rates.silicon = rates.get("silicon", 0.0) - chip_use
 	# AI Data Centers burn chips and money (ai_directorate.gd).
@@ -295,7 +311,7 @@ func tick() -> void:
 	rates.money -= float(dc_use.get("money", 0.0))
 	shortages.clear()
 	# Four 180-second seasons; the final quarter needs household heating.
-	var heating := civilians * 0.006 if is_winter() else 0.0
+	var heating := maxf(civilians - settled, 0.0) * 0.006 if is_winter() else 0.0
 	if civil_programme == "Home insulation": heating *= 0.6
 	if world.get("works") != null: heating *= 1.0 - world.works.bonus(0, "heat")   # fusion heats the homes
 	rates.gas -= heating

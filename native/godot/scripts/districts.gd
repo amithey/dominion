@@ -12,7 +12,7 @@ extends RefCounted
 const STYLE := {
 	"hq": 0, "villageCenter": 0, "cityCenter": 0, "market": 0, "intelAgency": 0,
 	"school": 0, "library": 0, "university": 0, "hospital": 0, "cityHall": 0, "tvStation": 0, "policeStation": 0, "fireStation": 0, "railwayStation": 2, "lighthouse": 2, "worship": 0, "prison": 0, "embassy": 0, "stockExchange": 0,
-	"courthouse": 0, "bank": 0, "techPark": 0,
+	"courthouse": 0, "ministry": 0, "bank": 0, "techPark": 0,
 	"chipFab": 2, "aiDataCenter": 2, "fusionCell": 4, "strategicComplex": 4, "specialLab": 4, "nuclearReactor": 2, "solarFarm": 2,
 	"cottage": 1, "housing": 1, "residential": 1, "workerHouse": 1, "apartments": 1, "luxuryVillas": 1,
 	"warehouse": 2, "foodDepot": 2, "tankFactory": 2, "powerPlant": 2, "oilRefinery": 2,
@@ -26,9 +26,9 @@ const HOUSES := ["res://assets/House_A.glb", "res://assets/House_B.glb", "res://
 const BModels := preload("res://scripts/building_models.gd")   # the Blender-made buildings (assets/art/blender)
 const VERTICAL_SAM := ["uk", "germany", "france", "italy", "israel", "australia", "ukraine", "netherlands"]   # the nations that field a vertical-launch SAM system
 ## Buildings modelled in Blender, one glb each (assets/art/blender/KEY.glb), standing on their own hex slab.
-const BLENDER_MADE := ["workRoad", "workPort", "workAirport", "workFarm", "workHomes", "workDam", "workNuclear", "workEnergy", "workSolar", "workMine", "workIndustry", "workRail", "workWater", "workCapital", "workFusion", "workSpaceport", "workShield", "bunker", "aiDataCenter", "missileSilo", "fusionCell", "ammoDepot", "helipad", "forwardBase", "port", "shipyard", "strategicComplex", "samSite", "specialLab", "cityHall", "bank", "hospital", "school", "policeStation", "library", "market", "barracks", "tvStation", "techPark", "intelAgency", "tankFactory", "powerPlant", "warehouse", "commandCenter", "foodDepot", "waterTreatment", "courthouse", "cottage", "residential", "workerHouse", "luxuryVillas", "housing", "apartments", "villageCenter", "farm", "oilRefinery", "chipFab", "nuclearReactor", "solarFarm", "stadium", "park", "fishingWharf", "airfield", "fireStation", "railwayStation", "lighthouse", "worship", "prison", "embassy", "stockExchange", "hq", "cityCenter", "university", "museum", "mountainMine"]
+const BLENDER_MADE := ["ministry", "workRoad", "workPort", "workAirport", "workFarm", "workHomes", "workDam", "workNuclear", "workEnergy", "workSolar", "workMine", "workIndustry", "workRail", "workWater", "workCapital", "workFusion", "workSpaceport", "workShield", "bunker", "aiDataCenter", "missileSilo", "fusionCell", "ammoDepot", "helipad", "forwardBase", "port", "shipyard", "strategicComplex", "samSite", "specialLab", "cityHall", "bank", "hospital", "school", "policeStation", "library", "market", "barracks", "tvStation", "techPark", "intelAgency", "tankFactory", "powerPlant", "warehouse", "commandCenter", "foodDepot", "waterTreatment", "courthouse", "cottage", "residential", "workerHouse", "luxuryVillas", "housing", "apartments", "villageCenter", "farm", "oilRefinery", "chipFab", "nuclearReactor", "solarFarm", "stadium", "park", "fishingWharf", "airfield", "fireStation", "railwayStation", "lighthouse", "worship", "prison", "embassy", "stockExchange", "hq", "cityCenter", "university", "museum", "mountainMine"]
 ## Keys whose building is a complete composition (no yard props or landmarks added).
-const COMPLETE := ["workRoad", "workPort", "workAirport", "workFarm", "workHomes", "workDam", "workNuclear", "workEnergy", "workSolar", "workMine", "workIndustry", "workRail", "workWater", "workCapital", "workFusion", "workSpaceport", "workShield", "extractor", "mountainMine", "oilRefinery", "chipFab", "aiDataCenter", "fusionCell", "strategicComplex", "specialLab", "nuclearReactor", "solarFarm", "shipyard",
+const COMPLETE := ["ministry", "workRoad", "workPort", "workAirport", "workFarm", "workHomes", "workDam", "workNuclear", "workEnergy", "workSolar", "workMine", "workIndustry", "workRail", "workWater", "workCapital", "workFusion", "workSpaceport", "workShield", "extractor", "mountainMine", "oilRefinery", "chipFab", "aiDataCenter", "fusionCell", "strategicComplex", "specialLab", "nuclearReactor", "solarFarm", "shipyard",
 	"port", "fishingWharf", "ammoDepot", "missileSilo", "bunker", "samSite", "park", "stadium", "foodDepot", "powerPlant", "tvStation", "techPark", "intelAgency", "market", "library", "university", "museum", "cityHall", "hq", "cityCenter", "bank", "hospital", "school", "policeStation", "tankFactory", "warehouse", "commandCenter", "waterTreatment", "courthouse", "cottage", "residential", "workerHouse", "luxuryVillas", "housing", "apartments", "villageCenter", "fireStation", "railwayStation", "lighthouse", "worship", "prison", "embassy", "stockExchange"]
 var site := Vector3.ZERO   # the centre of the hex being built on
 var harbour_turn := 0.0   # a harbour faces the water (set in build)
@@ -40,6 +40,7 @@ var props_material: ShaderMaterial   # shaders/props.gdshader
 var _house_scenes := {}
 var _tinted := {}          # [source material, owner] -> toned copy
 var owner := 0             # nation of the district being built
+var country := false       # the district being built belongs to a village
 var city_size := 0         # districts that nation already has
 # Tallest a district's central building may stand, per style (metres).
 const MAX_HEIGHT := {0: 13.0, 1: 8.0, 2: 7.5, 3: 7.0, 4: 6.5}
@@ -76,7 +77,8 @@ func build(key: String, centre: Vector3, seed: float, owner_id := 0, size := 0) 
 	var sea = world.water_near(centre) if key in ["shipyard", "port", "fishingWharf"] else null
 	harbour_turn = atan2(sea.x - centre.x, sea.z - centre.z) if sea != null else 0.0
 	var pad := make_pad(centre, floor_y)
-	pad.set_instance_shader_parameter("style", style_of(key))
+	country = is_country(world, key, centre, owner_id)
+	pad.set_instance_shader_parameter("style", COUNTRY if country else style_of(key))
 	pad.set_instance_shader_parameter("seed", seed)
 	pad.set_instance_shader_parameter("solid", 1.0 if key in ["port", "shipyard", "airfield", "helipad", "forwardBase"] else 0.0)
 	var container := Node3D.new()
@@ -103,7 +105,7 @@ func build(key: String, centre: Vector3, seed: float, owner_id := 0, size := 0) 
 	props.mesh = st.commit()  # normals were set per primitive
 	props.material_override = props_material
 	container.add_child(props)
-	return {"pad": pad, "container": container, "floor_y": floor_y}
+	return {"pad": pad, "container": container, "floor_y": floor_y, "country": country}
 
 # ---------------------------------------------------------------- the tile
 
@@ -299,6 +301,37 @@ static func extractor_model(deposit: String) -> String:
 		kind = "iron"   # a deposit with no model of its own is worked as a mine
 	return "extractor_" + kind if BModels.has_blender("extractor_" + kind) else ""
 
+## Whether `key` at `at` is country, not town: a village hall, and the homes that lie nearer to it than to any city. They
+## stand on grass and trodden earth, with lanes in place of paved streets (district.gdshader style 5, town.gd).
+const COUNTRY := 5
+static func is_country(w: Node, key: String, at: Vector3, nation: int) -> bool:
+	if key == "villageCenter": return true
+	if key != "cottage": return false
+	var best := INF
+	var village := false
+	for b in w.buildings:
+		if b.dead or b.owner != nation or not b.key in ["hq", "cityCenter", "villageCenter"]: continue
+		var d := Vector2(b.root.position.x - at.x, b.root.position.z - at.z).length_squared()
+		if d < best:
+			best = d
+			village = b.key == "villageCenter"
+	return village and best < 60.0 * 60.0
+
+## The shape of a village's farmhouses: one farm alone on the American and Australian plains, huts about a cattle pen in
+## Africa's grasslands, houses spread over a slope behind their walls; else along one lane or round a green.
+static func hamlet(w: Node, nation: String, at: Vector3) -> String:
+	var style := home_style(nation)
+	if style == "us": return "hamletFarm"
+	if style == "africa": return "hamletRing"
+	var low := INF
+	var high := -INF
+	for k in range(6):
+		var h: float = w.height_at(at.x + cos(k * TAU / 6.0) * 14.0, at.z + sin(k * TAU / 6.0) * 14.0)
+		low = minf(low, h)
+		high = maxf(high, h)
+	if high - low > 3.2: return "hamletHill"
+	return "hamletLane" if posmod(roundi(at.x * 0.19 + at.z * 0.43), 2) == 0 else "hamletGreen"
+
 ## The commonest homes come as two different blocks (KEY and KEY_b): which one stands at `at`.
 const TWO_BLOCKS := ["cottage", "residential", "housing", "apartments"]
 static func second_block(key: String, at: Vector3) -> bool:
@@ -311,13 +344,16 @@ static func block_turn(key: String, at: Vector3) -> int:
 
 func main_building(key: String, container: Node3D, footprint: float, at := Vector3.ZERO) -> void:
 	var blend_name: String = key
+	if key == "ministry": blend_name = ["courthouse", "cityHall", "museum"][posmod(roundi(site.x * 0.13 + site.z * 0.29), 3)]   # (homeland.gd)
 	if blend_name in STYLED_CIVIC:
 		var civic_style := home_style(preload("res://scripts/factions.gd").identity(world, owner))
 		if civic_style != "euro" and BModels.has_blender(blend_name + "_" + civic_style):
 			blend_name = blend_name + "_" + civic_style
 	if key in HOME_KEYS:
 		var style := home_style(preload("res://scripts/factions.gd").identity(world, owner))
-		if second_block(key, site) and BModels.has_blender(key + "_b"):
+		if key == "cottage" and country:
+			blend_name = hamlet(world, preload("res://scripts/factions.gd").identity(world, owner), site)
+		elif second_block(key, site) and BModels.has_blender(key + "_b"):
 			blend_name = key + "_b"
 		if style != "euro" and BModels.has_blender(blend_name + "_" + style):
 			blend_name = blend_name + "_" + style

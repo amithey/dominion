@@ -108,6 +108,9 @@ func road_through(h: Vector2i) -> bool:
 			return true
 	return false
 
+const LANE_VERGE := Color("75683f")
+const LANE_EARTH := Color("8a7050")
+const LANE_RUT := Color("6b5439")
 const TRAFFIC_LANE := 1.05
 const BUILDING_CLEARANCE := 2.5
 
@@ -429,6 +432,7 @@ func rebuild_mesh() -> void:
 	var paint := Color("d9c27a")
 	var sleeper := Color("3f3127")
 	var broken := Color("5a3a2c")
+	var lanes := {}       # hex -> whether only lanes meet there
 	var junctions := {}   # hex -> kind of the links meeting there (outside districts)
 	for e in edges.values():
 		var shift: Vector3 = rail_offset(e.a, e.b) if e.kind == "rail" else Vector3.ZERO
@@ -462,7 +466,16 @@ func rebuild_mesh() -> void:
 					_strip(st, p - across * 1.05, p + across * 1.05, 0.24, 0.0, sleeper, 0.12)
 				for offset in [-0.55, 0.55]:
 					_strip(st, a, b, 0.12, offset, steel, 0.19)
+			elif e.get("lane", false):
+				# A village's lane: trodden earth with two ruts and grass down the middle.
+				_strip(st, a, b, 3.5, 0.0, LANE_VERGE, 0.06)
+				_strip(st, a, b, 2.7, 0.0, LANE_EARTH, 0.085)
+				for rut in [-0.62, 0.62]:
+					_strip(st, a, b, 0.42, rut, LANE_RUT, 0.1)
+				_strip(st, a, b, 0.4, 0.0, LANE_VERGE, 0.1)
+				if not lanes.has(hex): lanes[hex] = true
 			else:
+				lanes[hex] = false
 				# Two lanes: a verge, asphalt, white edge lines and a dashed centre line.
 				_strip(st, a, b, 5.4, 0.0, verge, 0.06)
 				_strip(st, a, b, 4.4, 0.0, asphalt, 0.09)
@@ -477,6 +490,9 @@ func rebuild_mesh() -> void:
 	# Where links meet outside a town, a round patch of the same surface joins them.
 	for hex in junctions:
 		var c := hex_center(hex)
+		if lanes.get(hex, false):
+			_disc(st, c, 1.75, LANE_EARTH, 0.092)
+			continue
 		_disc(st, c, 2.9 if junctions[hex] == "road" else 1.9, asphalt if junctions[hex] == "road" else ballast, 0.095)
 	st.generate_normals()
 	_mesh.mesh = st.commit()
@@ -507,11 +523,16 @@ func _strip(st: SurfaceTool, a: Vector3, b: Vector3, width: float, offset: float
 	for i in range(steps):
 		var p0 := a + dir * (float(i) / steps) + across * offset
 		var p1 := a + dir * (float(i + 1) / steps) + across * offset
-		var v := [p0 - across * width * 0.5, p0 + across * width * 0.5, p1 - across * width * 0.5, p1 + across * width * 0.5]
-		for j in range(4):
-			v[j].y = world.height_at(v[j].x, v[j].z) + lift
-		for index in [0, 2, 1, 1, 2, 3]:
-			st.add_vertex(v[index])
+		# A wide ribbon bends across as well, or the crown of a slope shows through its middle.
+		var lanes := 3 if width > 2.0 else 1
+		for lane in range(lanes):
+			var left := across * width * (float(lane) / lanes - 0.5)
+			var right := across * width * (float(lane + 1) / lanes - 0.5)
+			var v := [p0 + left, p0 + right, p1 + left, p1 + right]
+			for j in range(4):
+				v[j].y = world.height_at(v[j].x, v[j].z) + lift
+			for index in [0, 2, 1, 1, 2, 3]:
+				st.add_vertex(v[index])
 
 ## Faint hex outlines on land, shown while laying roads.
 func show_grid(visible: bool) -> void:

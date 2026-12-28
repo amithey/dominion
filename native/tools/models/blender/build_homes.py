@@ -8,6 +8,8 @@ yards and gardens behind them.   blender -b -P build_homes.py -- <out.glb> <vari
   luxuryVillas  villas with pools, terraces and clipped hedges
   housing       a closed block of four- and five-storey flats with shops at street level
   apartments    tower blocks over a row of shops, with a garden between them
+  hamlet*       the farmhouses of a village, in the shape its country gives it: hamletGreen round a pond, hamletLane along a lane,
+                hamletRing huts about a cattle pen, hamletHill spread over a slope behind dry-stone walls, hamletFarm one farm alone
   villageCenter a village green with a chapel and bell tower, a well, a market cross, an inn and cottages
 "b" is a second block of the same kind, so that two neighbours are not twins.
 
@@ -993,6 +995,217 @@ elif VAR == "apartments":
             plant(x, z, s)
         for k in range(3):
             park(1.2 + 1.9 * k, 1.6, 0.0)
+elif VAR.startswith("hamlet"):
+    EARTH = (0.86, 0.72, 0.56)
+
+    def yard(x, z, w, d, yaw=0.0):
+        """Trodden earth."""
+        with m.frame((x, 0, z), yaw=yaw):
+            pts = [(math.cos(math.tau * k / 14) * w / 2 * rng.uniform(0.86, 1.08), math.sin(math.tau * k / 14) * d / 2 * rng.uniform(0.86, 1.08)) for k in range(14)]
+            m.hull("earth", [(a, 0.17, b) for a, b in pts] + [(a * 1.06, -0.2, b * 1.06) for a, b in pts], tint=EARTH)
+
+    def home(x, z, yaw, w=None, d=None, floors=None):
+        w, d = w or rng.uniform(3.1, 4.1), d or rng.uniform(2.8, 3.3)
+        villa(x, z, yaw, w, d, floors or (2 if rng.random() < 0.28 else 1), ridge_across=rng.random() < 0.25 and STYLE in ("euro", "us"), flh=2.55)
+
+    def barn(x, z, yaw, w=4.2, d=5.2, h=2.7, red=False):
+        """Boards on a stone foot, big doors, hay in the loft."""
+        tone = hexc("9a3326") if red else {"arab": WALLS[1], "india": WALLS[5], "africa": WALLS[1], "med": WALLS[1]}.get(STYLE, (0.46, 0.36, 0.28))
+        role = "wood" if STYLE in ("euro", "us", "asia") else "plaster"
+        with m.frame((x, 0, z), yaw=yaw), dwelling(0, 0, w, d, h + 1.8):
+            slab(role, (-w / 2, -0.5, -d / 2), (w / 2, h, d / 2), tone, back=True)
+            slab(STONE, (-w / 2 - 0.05, -0.55, -d / 2 - 0.05), (w / 2 + 0.05, 0.4, d / 2 + 0.05), (0.8, 0.78, 0.74), back=True)
+            with m.frame((0, 0, 0), yaw=math.pi / 2):
+                roof_gable(-d / 2, d / 2, -w / 2, w / 2, h, w * (0.18 if FLAT else 0.42), "roof_slate" if STYLE in ("euro", "asia", "us") else ROOF, (0.8, 0.76, 0.72), role, tone, over=0.35)
+            for sx in (-1, 1):
+                a, b = sorted((sx * 0.05, sx * 1.15))
+                slab("wood", (a, 0.1, d / 2), (b, 2.15, d / 2 + 0.08), (0.3, 0.22, 0.17) if not red else WH)
+                if red:
+                    slab("wood", (a + 0.12, 0.25, d / 2 + 0.05), (b - 0.12, 2.0, d / 2 + 0.1), tone)
+            if not FLAT:
+                panel("dark", -0.45, h + 0.15, 0.45, h + 0.95, d / 2 + 0.02)
+                slab("sandbag", (-0.4, h + 0.15, d / 2 - 0.3), (0.4, h + 0.55, d / 2 + 0.05), hexc("d8b860"))
+
+    def stack(x, z, r=0.75):
+        if STYLE in ("us", "euro") and rng.random() < 0.6:                                   # round bales
+            for k in range(3):
+                with m.frame((x + (k % 2) * 1.0, 0, z + (k // 2) * 0.9), yaw=rng.uniform(0, 3)):
+                    m.pipe("sandbag", (-0.4, 0.5, 0), (0.4, 0.5, 0), 0.46, 10, tint=hexc("d8b860"))
+        else:
+            m.cyl("sandbag", (x, 0.0, z), r, 0.7, 10, r2=r * 1.12, tint=hexc("cda850"))
+            m.cyl("sandbag", (x, 0.7, z), r * 1.12, 1.1, 10, r2=0.06, tint=hexc("d8b860"))
+
+    def drystone(pts, h=0.62):
+        """A wall of field stones from point to point."""
+        for (ax, az), (bx, bz) in zip(pts, pts[1:]):
+            L = math.hypot(bx - ax, bz - az)
+            with m.frame(((ax + bx) / 2, 0, (az + bz) / 2), yaw=math.atan2(-(bz - az), bx - ax)):
+                n = max(1, int(L / 0.8))
+                for k in range(n):
+                    slab("stone", (-L / 2 + k * L / n, -0.4, -0.17), (-L / 2 + (k + 1) * L / n, h * rng.uniform(0.82, 1.12), 0.17), (rng.uniform(0.62, 0.86),) * 3, back=True)
+
+    def rail(pts, h=0.95):
+        """A paddock's fence."""
+        for (ax, az), (bx, bz) in zip(pts, pts[1:]):
+            L = math.hypot(bx - ax, bz - az)
+            with m.frame(((ax + bx) / 2, 0, (az + bz) / 2), yaw=math.atan2(-(bz - az), bx - ax)):
+                n = max(1, round(L / 1.5))
+                tone = WH if STYLE == "us" else (0.5, 0.4, 0.32)
+                for k in range(n + 1):
+                    xx = -L / 2 + k * L / n
+                    slab("wood", (xx - 0.05, -0.2, -0.05), (xx + 0.05, h, 0.05), tone, back=True)
+                for y in (0.42, 0.78):
+                    slab("wood", (-L / 2, y, -0.025), (L / 2, y + 0.09, 0.025), tone, back=True, bottom=True)
+
+    def beast(x, z, yaw, cow=True):
+        """A cow, or a sheep or goat."""
+        k = 1.0 if cow else 0.6
+        tone = rng.choice([hexc("5a3a26"), hexc("e8e2d6"), hexc("2a2522"), hexc("a8744a")]) if cow else hexc("e6dfd0")
+        with m.frame((x, 0.12, z), yaw=yaw):
+            m.box("leaf", (-0.24 * k, 0.45 * k, -0.55 * k), (0.24 * k, 1.0 * k, 0.5 * k), bevel=0.1 * k, seg=1, tint=tone)
+            m.box("leaf", (-0.13 * k, 0.72 * k, 0.5 * k), (0.13 * k, 1.08 * k, 0.9 * k), bevel=0.05 * k, seg=1, tint=tuple(c * 0.85 for c in tone))
+            for sx in (-0.16, 0.16):
+                for sz in (-0.42, 0.36):
+                    slab("leaf", ((sx - 0.05) * k, 0, (sz - 0.05) * k), ((sx + 0.05) * k, 0.5 * k, (sz + 0.05) * k), tuple(c * 0.7 for c in tone), back=True)
+
+    def well(x, z):
+        m.cyl(STONE, (x, 0.0, z), 0.6, 0.75, 12)
+        m.cyl("dark", (x, 0.74, z), 0.46, 0.03, 12)
+        for sx in (-0.5, 0.5):
+            m.pipe("wood", (x + sx, 0.6, z), (x + sx, 1.9, z), 0.05, 6)
+        m.hull(ROOF if not FLAT else "wood", [(x - 0.75, 1.85, z - 0.55), (x + 0.75, 1.85, z - 0.55), (x - 0.75, 1.85, z + 0.55), (x + 0.75, 1.85, z + 0.55), (x - 0.75, 2.35, z), (x + 0.75, 2.35, z)])
+
+    def cart(x, z, yaw):
+        with m.frame((x, 0, z), yaw=yaw):
+            slab("wood", (-0.5, 0.55, -0.9), (0.5, 0.7, 0.9), (0.5, 0.4, 0.3), back=True, bottom=True)
+            for sx in (-0.5, 0.5):
+                slab("wood", (sx - 0.04, 0.7, -0.9), (sx + 0.04, 1.0, 0.9), (0.45, 0.35, 0.27), back=True)
+                m.pipe("wood", (sx * 1.24 - 0.04, 0.42, 0.0), (sx * 1.24 + 0.04, 0.42, 0.0), 0.42, 10, tint=(0.35, 0.27, 0.2))
+            slab("sandbag", (-0.42, 0.7, -0.8), (0.42, 1.15, 0.7), hexc("d8b860"), back=True)
+
+    def orchard(x, z, nx, nz, gap=1.7, size=0.5):
+        for i in range(nx):
+            for j in range(nz):
+                plant(x + (i - (nx - 1) / 2) * gap, z + (j - (nz - 1) / 2) * gap, size * rng.uniform(0.9, 1.15))
+
+    def hut(x, z, r, face):
+        with m.frame((x, 0, z), yaw=face), dwelling(0, 0, r * 2, r * 2, 3.2):
+            m.cyl("plaster", (0, -0.4, 0), r, 2.2, 14, tint=pick(WALLS))
+            m.tube("plaster", (0, 0.75, 0), r + 0.03, r - 0.05, 0.3, 14, tint=hexc("7a4030"))
+            panel("dark", -0.34, 0.1, 0.34, 1.5, r + 0.05)
+            m.cyl("sandbag", (0, 1.65, 0), r + 0.45, 1.5, 14, r2=0.05, tint=hexc("a88c4c"))
+            m.cyl("wood", (0, 3.05, 0), 0.1, 0.25, 6, tint=(0.4, 0.3, 0.2))
+
+    shape = VAR[6:]
+    if shape == "Green":                                                                    # houses about a green with its pond
+        m.polygon("turf", [(math.cos(math.tau * k / 18) * 3.7, math.sin(math.tau * k / 18) * 3.0) for k in range(18)], 0.19, tint=hexc("7fa05a"))
+        yard(0, 0, 11.5, 10.5)
+        m.polygon("turf", [(math.cos(math.tau * k / 18) * 3.7, math.sin(math.tau * k / 18) * 3.0) for k in range(18)], 0.24, thick=0.04, tint=hexc("7fa05a"))
+        m.polygon("paint", [(-0.9 + math.cos(math.tau * k / 14) * 1.6, 0.2 + math.sin(math.tau * k / 14) * 1.1) for k in range(14)], 0.28, thick=0.03, tint=hexc("3f7f8c"))
+        well(1.9, -0.6)
+        for i, a in enumerate((20, 75, 128, 180, 232, 300)):
+            t = math.radians(a + rng.uniform(-5, 5))
+            r = rng.uniform(6.5, 7.1)
+            x, z = math.cos(t) * r, math.sin(t) * r
+            face = math.atan2(-x, -z) + rng.uniform(-0.2, 0.2)
+            (barn if i == 4 else home)(x, z, face, *((3.4, 4.0, 2.5) if i == 4 else ()))
+        stack(4.6, -7.6)
+        cart(3.4, 3.2, 0.7)
+        veg_plot(-8.4, 3.6, 1.8, 2.4, 0.4)
+        washing(-2.0, 0.6, 9.2)
+        for x, z, s in ((2.4, 1.5, 0.95), (-8.6, -3.6, 0.8), (8.8, -1.8, 0.75), (1.0, -8.6, 0.8), (5.8, 7.4, 0.7), (-4.8, 8.2, 0.7)):
+            plant(x, z, s)
+        beast(-3.0, 2.0, 1.0, False)
+        beast(-2.2, 2.6, 2.4, False)
+    elif shape == "Lane":                                                                   # one lane, a house and a long yard behind each gate
+        m.box("earth", (-10.2, -0.2, -1.1), (10.2, 0.17, 1.1), tint=EARTH)
+        for s in (-1, 1):
+            x = -7.6
+            for i in range(4):
+                w = rng.uniform(3.2, 3.9)
+                if s > 0 and i == 3:
+                    barn(x + 1.0, 4.6, math.pi, 3.4, 4.4, 2.5)
+                else:
+                    home(x + w / 2 - 1.0, s * rng.uniform(3.1, 3.5), 0.0 if s < 0 else math.pi, w, 2.9)
+                    if i % 2 == 0:
+                        veg_plot(x + w / 2 - 1.0, s * 6.6, 2.4, 1.8)
+                x += w + rng.uniform(0.6, 1.1)
+            drystone([(-6.6, s * 8.0), (-2.2, s * 8.2), (2.4, s * 8.1), (6.4, s * 8.0)], 0.5)
+        well(0.2, -1.9)
+        stack(-3.0, 6.5)
+        washing(1.4, 4.0, -6.6)
+        cart(5.0, 0.5, 1.5)
+        beast(3.6, 7.0, 0.4)
+        for x, z, s in ((-8.9, 1.9, 0.8), (8.9, -2.0, 0.8), (-4.8, -6.8, 0.7), (5.4, -7.0, 0.7), (0.0, 6.6, 0.65), (-6.6, 6.8, 0.7)):
+            plant(x, z, s)
+    elif shape == "Ring":                                                                   # a family's huts about the night pen of its cattle
+        yard(0, 0, 15.5, 15.0)
+        n = 22
+        for k in range(n):
+            if k in (4, 5):
+                continue                                                                    # the way in
+            t = math.tau * k / n
+            m.pipe("wood", (math.cos(t) * 3.1, -0.2, math.sin(t) * 3.1), (math.cos(t) * 3.2, rng.uniform(1.0, 1.35), math.sin(t) * 3.2), 0.07, 5, tint=(0.5, 0.4, 0.3))
+            if k not in (3,):
+                t2 = math.tau * (k + 1) / n
+                for y in (0.45, 0.85):
+                    m.pipe("wood", (math.cos(t) * 3.15, y, math.sin(t) * 3.15), (math.cos(t2) * 3.15, y + 0.05, math.sin(t2) * 3.15), 0.05, 4, tint=(0.5, 0.4, 0.3))
+        for x, z, a in ((-1.2, 0.4, 0.4), (0.8, -1.0, 2.0), (0.4, 1.2, 4.0), (-0.8, -1.6, 5.2)):
+            beast(x, z, a)
+        for i in range(8):
+            t = math.radians(18 + 45 * i + rng.uniform(-5, 5))
+            r = rng.uniform(6.6, 7.4)
+            hut(math.cos(t) * r, math.sin(t) * r, rng.uniform(1.15, 1.55), math.atan2(-math.cos(t), -math.sin(t)))
+        for k in range(3):                                                                  # granaries on legs
+            t = math.radians(62 + 118 * k)
+            x, z = math.cos(t) * 4.9, math.sin(t) * 4.9
+            for sx, sz in ((-0.3, -0.3), (0.3, -0.3), (-0.3, 0.3), (0.3, 0.3)):
+                m.pipe("wood", (x + sx, -0.2, z + sz), (x + sx, 0.6, z + sz), 0.05, 4)
+            m.cyl("plaster", (x, 0.6, z), 0.55, 1.0, 10, tint=WALLS[2])
+            m.cyl("sandbag", (x, 1.55, z), 0.8, 0.8, 10, r2=0.04, tint=hexc("a88c4c"))
+        for x, z, s in ((0.3, -9.0, 1.1), (-8.8, 4.2, 0.9), (8.4, 4.4, 0.8), (4.4, 0.4, 0.8)):
+            plant(x, z, s)
+    elif shape == "Hill":                                                                   # few houses, each on its own terrace
+        for i, (x, z, a) in enumerate(((-4.8, -4.6, 0.5), (4.4, -5.2, -0.35), (5.6, 3.6, -1.3), (-5.4, 4.2, 1.1), (0.2, 0.0, 0.2))):
+            yard(x, z + 0.3, 5.8, 5.2, a)
+            (barn if i == 2 else home)(x, z, a, *((3.4, 4.2, 2.4) if i == 2 else ()))
+        drystone([(-9.2, -1.6), (-6.0, -1.0), (-2.6, -2.2), (0.6, -3.4), (3.2, -2.2), (8.8, -1.2)])
+        drystone([(-8.6, 7.0), (-4.6, 7.6), (-0.6, 6.0), (2.8, 7.2), (7.0, 7.6)])
+        drystone([(-0.6, 6.0), (-1.4, 3.4), (-3.0, 1.6)])
+        veg_plot(1.4, 4.6, 2.8, 1.8, 0.3)
+        stack(8.2, 0.8)
+        orchard(-1.0, -7.4, 3, 2, 1.6, 0.5)
+        for x, z, a in ((2.2, 8.4, 0.5), (3.4, 8.2, 2.0), (0.8, 8.6, 1.1), (-8.0, 0.4, 0.9)):
+            beast(x, z, a, False)
+        for x, z, s in ((-8.8, -3.2, 0.9), (8.8, -3.4, 0.8), (-2.2, 8.4, 0.8), (3.0, 1.6, 0.7)):
+            plant(x, z, s)
+    else:                                                                                   # Farm: a house, a red barn, silos, a wind pump, a paddock
+        yard(0.8, 0.6, 12.5, 9.0)
+        villa(-5.4, 3.8, 0.5, 4.8, 3.9, 2)
+        barn(3.6, -4.4, 0.0, 5.2, 6.6, 3.3, red=True)
+        for x, z, h in ((7.6, -5.2, 6.4), (7.7, -2.6, 5.2)):
+            m.cyl("metal", (x, -0.3, z), 1.1, h, 14, tint=(0.95, 0.95, 0.95))
+            m.dome("metal", (x, h - 0.3, z), 1.12, 0.75, 14, 4, tint=(0.8, 0.82, 0.84))
+        shed(-1.6, -5.8, 0.2, 2.8, 2.2)
+        for sx in (-0.6, 0.6):                                                               # the wind pump
+            for sz in (-0.6, 0.6):
+                m.pipe("steel_dark", (-6.6 + sx, -0.2, -3.6 + sz), (-6.6, 6.4, -3.6), 0.05, 4)
+        for k in range(12):
+            t = math.tau * k / 12
+            quads("metal", [q for q in ([(-6.6 + math.cos(t + u) * r, 6.5 + math.sin(t + u) * r, -3.2) for u, r in ((-0.1, 0.25), (-0.16, 1.15), (0.16, 1.15), (0.1, 0.25))],)] +
+                  [[(-6.6 + math.cos(t + u) * r, 6.5 + math.sin(t + u) * r, -3.21) for u, r in ((0.1, 0.25), (0.16, 1.15), (-0.16, 1.15), (-0.1, 0.25))]], WH)
+        slab("metal", (-6.62, 6.2, -5.0), (-6.58, 6.9, -3.9), hexc("a8372c"), back=True)
+        m.cyl("metal", (-4.9, 0.0, -3.4), 0.9, 0.55, 14, tint=(0.8, 0.8, 0.8))
+        m.cyl("paint", (-4.9, 0.5, -3.4), 0.8, 0.06, 14, tint=hexc("4a8a98"))
+        rail([(0.4, 3.2), (8.4, 2.4), (7.2, 7.4), (1.0, 8.4), (0.4, 3.2)])
+        for x, z, a in ((2.6, 5.0, 0.4), (4.8, 4.2, 2.2), (5.8, 6.0, 3.6), (3.4, 6.8, 5.0)):
+            beast(x, z, a)
+        stack(-0.6, -8.0)
+        veg_plot(-8.4, 1.0, 1.8, 2.6, 0.2)
+        fence(-8.0, -2.4, 7.4, gap=(-5.4, -4.4))
+        park(-1.4, 2.4, 0.6)
+        for x, z, s in ((-8.4, 5.4, 1.0), (-2.4, 5.8, 0.8), (-8.8, -1.0, 0.7), (0.2, -8.9, 0.6)):
+            plant(x, z, s)
 elif VAR == "villageCenter":
     m.cyl("turf", (0.0, 0.13, 2.0), 5.0, 0.04, 28, tint=hexc("6a9a50"))                                    # the village green
     chapel = dwelling(-0.4, -6.0, 6.6, 5.0, 8.0)
