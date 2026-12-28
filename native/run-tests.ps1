@@ -151,6 +151,7 @@ $tests = @(
     @('people and government: who lives where, migration, flight, regions and mayors, budget day, a capital that falls', @('--script', 'res://tools/regions-check.gd'), 'REGIONS CHECK OK', 300),
     @('the late game: great works in stages, overruns, the Games, towns rebuilt, aid abroad, the rivals doing the same, saves', @('--script', 'res://tools/late-game-check.gd'), 'LATE-GAME PASS', 300),
     @('the high command: four posts, schools with a price, the chief''s measure, truth and flattery, fame, the rivals'' generals, saves', @('--script', 'res://tools/high-command-check.gd'), 'HIGH-COMMAND PASS', 300),
+    @('battle groups: bought on land, in the air and at sea, their commanders, deputies, divisions, transports, rivals, saves', @('--script', 'res://tools/battle-groups-check.gd'), 'BATTLE-GROUPS PASS', 300),
     @('operations and wars: one aim, limits, four answers, no town taken, rivals by their policy, the choice put to you, saves', @('--script', 'res://tools/operations-check.gd'), 'PASS operations-check', 300),
     @('a world like the real one: no war without a cause, quarrels that grow and are settled, truces, policies abroad and at home, forbidden weapons, armed groups, saves', @('--script', 'res://tools/world-order-check.gd'), 'PASS world-order-check', 300),
     @('rivals use what you can: army, towns chosen and held, raids, landings, terms, sanctions, promises, ultimatums, blockades, saves', @('--script', 'res://tools/rivals-check.gd'), 'RIVALS PASS', 300),

@@ -4,7 +4,7 @@ extends Control
 ## for each soldier: a load is never invisible); over the player's own units that
 ## stand idle for want of supplies, why: "NO FUEL", "NO AMMUNITION"
 ## (war_costs.gd sets unit.operating_shortage); over any unit in sight, its
-## rank in gold chevrons (veterancy.gd) and a star for the general aboard
+## rank in gold chevrons (veterancy.gd) and a star for the commander of a battle group aboard
 ## (generals.gd). Health bars are health_overlay.gd's.
 
 const FAR := 420.0            # beyond this camera distance no marker is drawn
@@ -272,7 +272,7 @@ func _cargo(u: Dictionary, cam: Camera3D, view: Rect2, font: Font) -> void:
 	draw_string(font, Vector2(x, box.position.y + 17), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("ffffff"))
 
 ## Gold chevrons for a unit's rank, beside its health bar; a star and a name
-## for a general aboard.
+## for the commander of a battle group aboard.
 func _insignia(u: Dictionary, cam: Camera3D, view: Rect2, font: Font, fog) -> void:
 	if fog != null and not fog.shows(u):
 		return
@@ -298,6 +298,7 @@ func _insignia(u: Dictionary, cam: Camera3D, view: Rect2, font: Font, fog) -> vo
 				star.append(p + Vector2(-33, -10) + Vector2(cos(a), sin(a)) * rad)
 			draw_colored_polygon(star, gold)
 			if int(u.owner) == 0:
+				draw_string_outline(font, p + Vector2(-26, -24), g.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color(0.05, 0.07, 0.07, 0.9))
 				draw_string(font, p + Vector2(-26, -24), g.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, gold)
 
 func _garrisons(cam: Camera3D, view: Rect2, font: Font, grid: Dictionary) -> void:

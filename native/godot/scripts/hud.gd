@@ -351,7 +351,7 @@ func _build_top_bar() -> void:
 			["diplomacy", "Diplomacy", "G", "Diplomacy (G)", func(): toggle_diplomacy()],
 			["market", "Market", "M", "World market (M)", func(): toggle_panel("market")],
 			["intel", "Intel", "I", "Intelligence (I)", func(): toggle_panel("intel")],
-			["defence", "Defence", "K", "Defence (K): generals, veterans and the nuclear alert", func(): toggle_panel("defence")],
+			["defence", "Defence", "K", "Defence (K): high command, battle groups, veterans and the nuclear alert", func(): toggle_panel("defence")],
 			["un", "UN", "U", "United Nations (U): the Security Council and the General Assembly", func(): toggle_panel("un")],
 			["land", "Territory", "T", "Territory (T)", func(): toggle_panel("territory")],
 			["capital", "Works", "N", "National Works (N): regions and their budget, great works, rebuilding towns, aid abroad", func(): toggle_panel("works")],
@@ -1872,16 +1872,20 @@ func _update_selection() -> void:
 			_sel_info.text += "
 %s%s" % [V.rank_name(one), (" - %d xp to %s" % [ceili(next), V.RANKS[V.rank(one) + 1]]) if next >= 0.0 else " - top rank"]
 			if world.generals != null:
-				var gen = world.generals.general_of(one)
+				var gen = world.generals.group_of(one)
 				if gen != null:
-					_sel_info.text += "
-General aboard: %s (level %d): %s." % [gen.name, int(gen.level), world.generals.traits_text(gen)]
+					_sel_info.text += "\n%s, under %s (level %d)%s: %s." % [world.generals.title(gen), gen.name, int(gen.level), ", who rides here" if one.has("general") else "", world.generals.traits_text(gen)]
 		else:
 			var V := preload("res://scripts/veterancy.gd")
 			var ranked: int = units.filter(func(u): return V.rank(u) > 0).size()
 			if ranked > 0:
 				_sel_info.text += "
 %d of them veterans or better." % ranked
+			var grouped: int = units.filter(func(u): return int(u.owner) == 0 and int(u.get("battle_group", 0)) > 0).size()
+			if grouped > 0 and world.generals != null:
+				var led = world.generals.group_of(units[0])
+				var whole: bool = led != null and units.all(func(u): return int(u.get("battle_group", 0)) == int(led.id))
+				_sel_info.text += "\n" + ("%s, under %s." % [world.generals.title(led), led.name] if whole else "%d of them in battle groups." % grouped)
 		for fighter in units.filter(func(u): return u.key == "sixthGen"):
 			var wing: int = world.Future.mates(world, fighter).size()
 			_sel_info.text += "\nBattle group: %d of %d loyal wingmen in formation; they strike its target and meet whatever attacks the group." % [wing, world.Future.WINGMEN]
@@ -2592,6 +2596,12 @@ func toggle_panel(mode: String, force_open := false) -> void:
 		return
 	_show_side("" if side_mode == mode and not force_open else mode)
 
+## The Defence window at the battle groups (battle_groups_panel.gd).
+func open_battle_groups() -> void:
+	toggle_panel("defence", true)
+	_panels.defence_tab = "generals"
+	refresh_side()
+
 ## The National Works window at one of its tabs: works, rebuild or aid (works_panel.gd).
 func open_works(which: String) -> void:
 	toggle_panel("works", true)
@@ -2677,7 +2687,7 @@ func refresh_side() -> void:
 			if _works_panel == null: _works_panel = preload("res://scripts/works_panel.gd").new(self, _panels)
 			_works_panel.draw()
 		"defence":
-			_panels.defence()  # side_panels.gd: generals, veterans, the nuclear alert
+			_panels.defence()  # side_panels.gd: high command, battle groups, veterans, the nuclear alert
 		"ordnance":
 			_panels.ordnance()  # side_panels.gd: missiles, nuclear warheads, storage sites, transfers
 		"un":

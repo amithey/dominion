@@ -149,7 +149,7 @@ static func _defence(hud: Node, box: VBoxContainer, accent: Color) -> void:
 		_figure(box, "DEFCON %d" % lvl, "the world's nuclear alert", accent, UI.BAD if lvl <= 2 else Color(0, 0, 0, 0))
 		_figure(box, "DEFCON %d" % int(w.defcon.posture[0]), "your forces' alert", accent)
 	if w.generals != null:
-		_figure(box, "%d / %d" % [w.generals.of(0).size(), w.generals.MAX_PLAYER], "generals in the field", accent)
+		_figure(box, str(w.generals.of(0).size()), "battle groups", accent)
 	if w.get("staff") != null: _figure(box, "%d / 4" % w.staff.desk[0].posts.size(), "posts of the high command filled", accent)
 	var c: Array = preload("res://scripts/veterancy.gd").census(w)
 	_figure(box, str(c[1] + c[2] + c[3]), "veteran units (%d elite, %d heroic)" % [c[2], c[3]], accent)

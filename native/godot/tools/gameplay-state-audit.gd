@@ -451,6 +451,9 @@ func run() -> void:
 		w.generals.assign(g_aud, g_cmd)
 		var g_how: Dictionary = w.spawn_unit("towedHowitzer", w.start + Vector3(2, 0, 0), 0)
 		var g_drn: Dictionary = w.spawn_unit("heavyBomberDrone", w.start + Vector3(-2, 0, 0), 0)
+		var g_air: Dictionary = w.generals._new(0, "Gen. Wing", ["airpower", "drones"], "air")
+		w.generals.add(g_aud, [g_how])
+		w.generals.add(g_air, [g_drn])
 		check(w.generals.damage_mult(g_how) > 1.15 and w.generals.damage_mult(g_drn) > 1.15, "Master Gunner and Drone Warfare traits cover towedHowitzer and heavyBomberDrone")
 		w.kill(g_how); w.kill(g_drn); w.kill(g_cmd)
 	w.research._bonus["dmgArty"] = 0.25
