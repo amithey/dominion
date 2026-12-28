@@ -298,6 +298,8 @@ static func intercept_chance(w: Node, kind: String, m: Dictionary, defender: int
 			odds += w.directorate.intercept_bonus(defender)   # AI battle management
 	if preload("res://scripts/factions.gd").identity(w, defender) == "israel":
 		odds += 0.05
+	if w.get("directorate") != null and w.directorate != null:
+		odds += w.directorate.industry.intercept_bonus(defender, kind)   # AI inside this battery (ai_industry.gd)
 	if cls in ["shortBallistic", "ballistic", "hypersonic", "icbm"]:
 		var evasion := 0.0
 		if int(m.owner) == 0 and w.research:

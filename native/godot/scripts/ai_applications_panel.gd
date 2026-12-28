@@ -57,7 +57,7 @@ static func draw(sp, a) -> void:
 			hud._button(buttons, "Suspend", func(): return apps.suspend(0, k), true)
 		elif bool(r.validated):
 			why = apps.commission_blocked(0, k)
-			hud._button(buttons, "Resume" if commissioned else "Commission $%d" % roundi(apps.price(k, true)), func(): return apps.commission(0, k), why == "", "good")
+			hud._button(buttons, "Resume" if commissioned else "Commission $%d and %d AI systems" % [roundi(apps.price(k, true)), apps.systems_needed(k)], func(): return apps.commission(0, k), why == "", "good")
 		elif apps.projects.get(0, "") == k:
 			why = apps.eligible(0, k)
 			hud._button(buttons, "Pause trials", func(): return apps.pause(0), true)
@@ -84,7 +84,7 @@ static func draw(sp, a) -> void:
 	if apps.category == "state":
 		var sales: VBoxContainer = hud._card()
 		sales.add_child(hud._text("AI exports", 15, hud.UI.CREAM, true))
-		sp._wrap(sales, "Sell compute, models and services to a nation at peace: $900 (more for second generation), relations +10, their models train faster, you see part of their networks. Once per 240 s.", 12)
+		sp._wrap(sales, "Sell a package of 5 AI systems to a nation at peace: $900 (more for second generation), relations +10, their models train faster, you see part of their networks. Once per 240 s.", 12)
 		for target in sp._targets(hud.world.diplomacy):
 			var t: int = target
 			var why: String = apps.export_blocked(0, t)

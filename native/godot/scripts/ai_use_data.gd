@@ -113,10 +113,10 @@ const USE := {
 		"surveillance": ["developing", "'Smart city' projects with camera networks."],
 		"revenue": ["developing", "The tax and customs authority applies e-invoicing analytics."],
 		"export": ["developing", "A state AI company plans to sell compute and models abroad."]},
-	"brazil": {"revenue": ["fielded", "The federal revenue service uses machine learning to flag fraud and select inspections."]},
+	"brazil": {"counterDrone": ["developing", "Its light attack aircraft are to find and shoot down drones with an AI system."], "revenue": ["fielded", "The federal revenue service uses machine learning to flag fraud and select inspections."]},
 	"indonesia": {"revenue": ["developing", "Tax core-system modernisation with analytics."]},
-	"egypt": {"surveillance": ["developing", "Camera networks in new cities."], "revenue": ["developing", "E-invoicing across the economy."]},
-	"pakistan": {"surveillance": ["developing", "'Safe city' camera projects in large cities with foreign suppliers."], "revenue": ["developing", "The revenue board is digitising audits."]},
+	"egypt": {"counterDrone": ["developing", "Its industry offers interceptor drones and counter-drone systems."], "surveillance": ["developing", "Camera networks in new cities."], "revenue": ["developing", "E-invoicing across the economy."]},
+	"pakistan": {"counterDrone": ["developing", "The army has shown interceptor drones of its own."], "surveillance": ["developing", "'Safe city' camera projects in large cities with foreign suppliers."], "revenue": ["developing", "The revenue board is digitising audits."]},
 	"iran": {
 		"surveillance": ["fielded", "A UN fact-finding mission found cameras, drones and an app used to enforce the dress code."],
 		"infoShield": ["fielded", "A national intranet and filtering cut off foreign platforms."],

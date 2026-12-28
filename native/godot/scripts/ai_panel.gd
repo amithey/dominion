@@ -1,5 +1,7 @@
 extends RefCounted
 ## The AI tab of the Defence window (ai_directorate.gd), in four small pages:
+##   Overview    what to do next, the road from chip to product, what AI gives now
+##   Weapons     the weapons of this nation that carry AI (ai_weapons_data.gd)
 ##   Compute     the AI level and training run, compute and its split, the
 ##               economy (automation and retraining)
 ##   Doctrine    the autonomy doctrine and the AI treaties
@@ -11,7 +13,8 @@ const POOL_HELP := {
 	"military": "Autonomy, seekers, fusion cell, air defence",
 	"economy": "Research, income, production",
 	"intel": "Operations reserve, cyber defence, analysis",
-	"frontier": "Training runs: the next AI level",
+	"frontier": "The next AI level; at your limit it makes AI systems",
+	"products": "The end product: for weapons, services and sale",
 }
 
 static func _applications(sp, a) -> void:
@@ -26,6 +29,7 @@ static func draw(sp) -> void:
 	var limit: int = a.AIData.ceiling(hud.world, 0)
 	var pages := [["Overview", "overview"]]
 	if limit >= 1: pages += [["Compute", "compute"], ["Programmes", "applications"]]
+	if not a.industry.rows(0).is_empty(): pages.append(["Weapons", "weapons"])
 	if limit >= 2: pages.append(["Operations", "operations"])
 	if limit >= 3: pages.append(["Rules", "doctrine"])
 	if limit >= 4: pages.append(["AGI race", "agi"])
@@ -34,6 +38,8 @@ static func draw(sp) -> void:
 	match a.ui_tab:
 		"applications":
 			_applications(sp, a)
+		"weapons":
+			_weapons(sp, a)
 		"agi":
 			_agi(sp, a)
 		"doctrine":
@@ -70,9 +76,11 @@ static func _overview(sp, a) -> void:
 	elif float(a.st[0].rate) <= 0.0: next_step = "Build an AI Data Centre (Civic & research) for compute."
 	elif lvl < mini(cap, limit): next_step = "Compute is raising your level. Give Training runs more in Compute."
 	elif lvl < limit: next_step = "Research %s to go further." % LEVEL_NEEDS.get(lvl + 1, "more")
-	else: next_step = "You are at %s's limit. Spend compute on the economy and the army." % nation
+	elif a.industry.rows(0).keys().any(func(k): return a.industry.blocked(0, k) == ""): next_step = "You have AI systems in store: put them into a weapon (Weapons)."
+	else: next_step = "You have reached the limit of %s. Your compute now makes AI systems for weapons, services and sale." % nation
 	var todo: VBoxContainer = hud._card(hud.UI.GOOD if limit > 0 else Color(0, 0, 0, 0))
 	todo.add_child(hud._text("Next: " + next_step, 15, hud.UI.CREAM, true))
+	if limit > 0: _chain(sp, a, nation, limit)
 	# The ladder.
 	var ladder: VBoxContainer = hud._card()
 	ladder.add_child(hud._text("Your level: %d, %s" % [lvl, a.LEVEL_NAMES[lvl]], 15, hud.UI.CREAM, true))
@@ -101,6 +109,66 @@ static func _overview(sp, a) -> void:
 	else:
 		why.add_child(hud._text("%s cannot field AI" % nation, 14, hud.UI.CREAM, true))
 		sp._wrap(why, "It has no chips, data centres or research base to build on.", 13, hud.UI.TEXT)
+
+## The road from the chip to the finished product, with this nation's own numbers, and what the product does for it now.
+static func _chain(sp, a, nation: String, limit: int) -> void:
+	var hud = sp.hud
+	var world: Node = hud.world
+	var ind = a.industry
+	var id: String = a.Factions.identity(world, 0)
+	var supply: Array = ind.supply_row(id)
+	var card: VBoxContainer = hud._card()
+	card.add_child(hud._text("From chip to product", 15, hud.UI.CREAM, true))
+	var cut: bool = ind.cut_off(0)
+	sp._wrap(card, "1. Chips: %s %s. %s Data centres work at %d%%." % [nation, ind.KIND_NAMES[supply[0]],
+		"Your supplier has stopped selling to you: end the quarrel to get chips again." if cut else str(supply[3]), roundi(ind.chips(0) * a.chip_factor(0) * 100.0)], 13, hud.UI.BAD if cut else hud.UI.TEXT)
+	var dc: int = a.data_centres(0)
+	sp._wrap(card, "2. Computing power: %.1f a second, %d data centre%s." % [float(a.st[0].rate), dc, "" if dc == 1 else "s"], 13)
+	sp._wrap(card, "3. The model: level %d of %d, built on %s." % [a.level(0), limit, ind.model_name(id)], 13)
+	var flow: float = ind.making(0)
+	var pace := "none being made"
+	if ind.systems(0) >= int(ind.STORE): pace = "the store is full"
+	elif flow > 0.0: pace = "one more every %d seconds" % ceili(ind.UNIT_COST / flow)
+	elif a.level(0) <= 0: pace = "the first need AI level 1"
+	sp._wrap(card, "4. The product, AI systems: %d in store, %s." % [ind.systems(0), pace], 13, hud.UI.GOLD)
+	var rows: Dictionary = ind.rows(0)
+	var services := 0
+	for key in a.applications.rows.get(0, {}):
+		if a.applications.factor(0, key) > 0.0: services += 1
+	var weapons := "no weapon of %s carries AI" % nation if rows.is_empty() else "%d of %d weapons fitted" % [ind.fitted.get(0, {}).size(), rows.size()]
+	sp._wrap(card, "5. In use: %s, %d service%s running." % [weapons, services, "" if services == 1 else "s"], 13)
+	var gives := PackedStringArray()
+	var b: Dictionary = a.bonuses()
+	for row in [["incomePct", "income"], ["researchPct", "research"], ["prodPct", "production"], ["foodPct", "food"], ["trainPct", "training"], ["interceptPct", "interception"]]:
+		if float(b.get(row[0], 0.0)) >= 0.005: gives.append("%s +%d%%" % [row[1], roundi(float(b[row[0]]) * 100.0)])
+	sp._wrap(card, "What AI gives you now: %s." % (", ".join(gives) if not gives.is_empty() else "nothing yet"), 13, hud.UI.GOOD if not gives.is_empty() else hud.UI.MUTED)
+
+const STATUS := {"own": "In service, made at home", "bought": "In service, bought abroad", "trial": "On order or on trial"}
+
+## The weapons of this nation that carry AI in life: what it does in each, and a button to fit it.
+static func _weapons(sp, a) -> void:
+	var hud = sp.hud
+	var ind = a.industry
+	var top: VBoxContainer = hud._card(hud.UI.GOLD)
+	top.add_child(hud._text("Weapons with AI", 17, hud.UI.CREAM, true))
+	sp._wrap(top, "These are the weapons of your country that carry AI in reality. Fitting one covers every unit of its kind, those you have and those you will train.", 12)
+	top.add_child(hud._text("AI systems in store: %d" % ind.systems(0), 14, hud.UI.GOLD))
+	for key in ind.rows(0):
+		var k: String = key
+		var row: Array = ind.rows(0)[k]
+		var what: Dictionary = ind.Weapons.FUNCTIONS[row[0]]
+		var on: bool = ind.is_fitted(0, k)
+		var card: VBoxContainer = hud._card(hud.UI.GOOD if on else Color(0, 0, 0, 0))
+		card.add_child(hud._text("%s: %s" % [ind.unit_name(0, k), what.name.to_lower()], 15, hud.UI.CREAM, true))
+		sp._wrap(card, "%s. %s." % [row[2], STATUS["trial" if k == "wingman" else row[1]]], 12, hud.UI.MUTED)
+		sp._wrap(card, str(what.desc), 12)
+		if on:
+			sp._wrap(card, "Fitted, working at %d%%." % roundi(ind.strength(0, k, row[0]) * 100.0), 12, hud.UI.GOOD)
+			continue
+		var cost: Array = ind.price(0, k)
+		var why: String = ind.blocked(0, k)
+		hud._button(hud._row(card), "Fit: $%d%s" % [cost[0], "" if cost[1] == 0 else " and %d AI systems" % cost[1]], func(): return ind.fit(0, k), why == "", "good").tooltip_text = why
+		if why != "": sp._wrap(card, why, 11, hud.UI.MUTED)
 
 static func _compute(sp, a) -> void:
 	var hud = sp.hud

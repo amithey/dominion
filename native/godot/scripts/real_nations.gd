@@ -81,7 +81,10 @@ const NAMES := {
 ## Discoveries open only to these nations. A fusion or a quantum programme means a national programme that exists today.
 const QUANTUM := ["usa", "china", "uk", "germany", "france", "japan", "south_korea", "netherlands", "australia", "india", "israel", "italy", "russia"]
 const FUSION := ["usa", "china", "uk", "germany", "france", "japan", "south_korea", "italy", "russia", "india"]
+## A programme for an uncrewed aircraft that flies with fighters: flying, being built or funded (native/AI-INDUSTRY-2026-12-28.md).
+const UNCREWED_WINGMEN := ["usa", "china", "germany", "france", "uk", "japan", "australia", "turkiye", "south_korea", "india", "russia", "italy", "netherlands"]
 const RESEARCH := {
+	"collaborativeCombatAircraft": UNCREWED_WINGMEN,
 	"quantumComputing": QUANTUM,
 	"fusionPower": FUSION,
 	"stealthTech": ["usa", "china", "germany", "russia", "india", "japan", "turkiye", "israel", "uk", "south_korea", "australia", "italy", "netherlands", "france"],
@@ -211,7 +214,7 @@ static func has_programme(id: String) -> bool:
 	for table in [catalog.UNIT_PROGRAMS, catalog.MISSILE_PROGRAMS, load("res://scripts/cbrn_data.gd").PROGRAMMES]:
 		for key in table:
 			if id in table[key]: return true
-	return false
+	return load("res://scripts/ai_weapons_data.gd").has_trial(id)
 
 ## The discoveries of this match (after every other table: modern_warfare.apply).
 static func apply(w: Node) -> void:
@@ -324,6 +327,17 @@ static func facts(id: String) -> Dictionary:
 	put.call("has" if id in space.LAUNCHERS else "lacks", "Own space launches", "")
 	if id in space.NO_SPACE: put.call("lacks", "Satellites", "")
 	put.call("has" if id in industry.CHIP_FAB else "lacks", "Chip factories", "")
+	var ai_data = load("res://scripts/ai_data.gd")
+	var ai_weapons = load("res://scripts/ai_weapons_data.gd")
+	var ai_limit := int(ai_data.entry(id).ceiling)
+	if ai_limit >= ai_data.NEEDS.militaryAI: put.call("has", "Artificial intelligence industry", "level %d of 5 at most, on %s" % [ai_limit, load("res://scripts/ai_industry.gd").model_name(id)])
+	elif ai_limit >= 1: put.call("has", "Civil artificial intelligence", "level %d of 5 at most" % ai_limit)
+	else: put.call("lacks", "Artificial intelligence", "")
+	var in_service: Array = ai_weapons.names(id, ["own", "bought"])
+	if in_service.is_empty(): put.call("lacks", "Weapons with AI in service", "")
+	else: put.call("has", "Weapons with AI", ", ".join(PackedStringArray(in_service)))
+	var on_trial: Array = ai_weapons.names(id, ["trial"])
+	if not on_trial.is_empty(): put.call("develops", "Weapons with AI", ", ".join(PackedStringArray(on_trial)))
 	if id in FUSION: put.call("develops", "Fusion power", "")
 	if id in LANDLOCKED: put.call("lacks", "A coast, ports and a navy", "")
 	return out

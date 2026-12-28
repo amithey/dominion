@@ -104,7 +104,11 @@ func run() -> void:
 	a.alloc.military = 100.0
 	seconds(a, 1)
 	check(a.military(0) > 0.99, "full military compute")
-	var drone_src := {"owner": 0, "key": "drone"}
+	var drone_src := {"owner": 0, "key": "loiterer"}
+	check(a.damage_mult(drone_src) < 1.05 and is_equal_approx(a.jam_factor(0, "loiterer"), 1.0), "a drone without AI inside gains nothing from the rules (ai_industry.gd)")
+	w.economy.res.money = 50000.0
+	a.industry.stock[0] = 10.0
+	check(a.industry.fit(0, "loiterer").begins_with("AI fitted"), "AI systems are fitted into the loitering munitions")
 	check(a.damage_mult(drone_src) > 1.1, "on the loop: drones strike harder")
 	check(a.jam_factor(0) < 0.75 and a.jam_factor(0) > 0.6, "on the loop: drones a third harder to jam")
 	a.set_doctrine("out")
@@ -124,17 +128,18 @@ func run() -> void:
 	check(w.nearest_enemy(seeker, 60.0) == aa, "it chooses the air-defence vehicle over the nearer tank")
 	a.set_doctrine("in")
 	check(not a.seeks(seeker) and w.nearest_enemy(seeker, 60.0) == tank, "with a human in the loop it takes the nearest")
-	check(is_equal_approx(w.jam_factor(seeker), w.space.jam_factor(0) if w.space != null else 1.0), "in the loop: no jamming protection")
+	var in_loop: float = w.jam_factor(seeker)
+	check(in_loop > 0.5 and in_loop < (w.space.jam_factor(0) if w.space != null else 1.0), "in the loop: only the drone's own eyes protect it from jamming")
 	a.set_doctrine("on")
-	check(w.jam_factor(seeker) < (w.space.jam_factor(0) if w.space != null else 1.0), "the world's jamming roll asks the doctrine")
+	check(w.jam_factor(seeker) < in_loop, "the world's jamming roll asks the doctrine")
 	# Damage through world.damage.
 	a.set_doctrine("in")
 	tank.hp = 10000.0
-	w.damage(tank, 100.0, {"owner": 0, "key": "drone", "dead": true})
+	w.damage(tank, 100.0, {"owner": 0, "key": "loiterer", "dead": true})
 	var loss_in: float = 10000.0 - tank.hp
 	a.set_doctrine("on")
 	tank.hp = 10000.0
-	w.damage(tank, 100.0, {"owner": 0, "key": "drone", "dead": true})
+	w.damage(tank, 100.0, {"owner": 0, "key": "loiterer", "dead": true})
 	check(10000.0 - tank.hp > loss_in * 1.1, "world.damage applies the AI bonus")
 
 	# ---- the Targeting Fusion Cell

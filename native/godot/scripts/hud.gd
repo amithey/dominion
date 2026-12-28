@@ -1795,6 +1795,7 @@ func _update_selection() -> void:
 			var unit_name: String = world.unit_defs.get(k, {}).get("name", k)
 			parts.append(unit_name if int(counts[k]) == 1 else "%d %s" % [counts[k], unit_name if unit_name.ends_with("s") else unit_name + "s"])
 		_sel_sub.text = ", ".join(parts)
+		if units.size() == 1 and int(lead.owner) == 0 and world.directorate != null and world.directorate.industry.is_fitted(0, str(lead.key)): _sel_sub.text += "  ·  AI inside"
 		_sel_hp.visible = true
 		_sel_hp.max_value = max_hp
 		_sel_hp.value = hp

@@ -67,7 +67,7 @@ func run() -> void:
 	for res in w.economy.res: w.economy.res[res] = 100000.0
 	var hq: Vector3 = w.buildings.filter(func(b): return b.owner == 0 and b.key == "hq")[0].root.position
 	var placed := []
-	for key in ["aiDataCenter", "aiDataCenter", "aiDataCenter", "aiDataCenter", "fusionCell", "missileSilo", "policeStation", "tvStation", "bank", "samSite", "hospital", "university", "shipyard"]:
+	for key in ["aiDataCenter", "aiDataCenter", "aiDataCenter", "aiDataCenter", "aiDataCenter", "aiDataCenter", "aiDataCenter", "aiDataCenter", "fusionCell", "missileSilo", "policeStation", "tvStation", "bank", "samSite", "hospital", "university", "shipyard"]:
 		var site = w.test_site(key, hq + Vector3(randf_range(-60, 60), 0, randf_range(-60, 60)))
 		if site != null:
 			w.place_building(key, site, 0, true)
@@ -93,6 +93,7 @@ func run() -> void:
 	var rel_us: float = d.rel(0, 1)
 	for k in NEW + ["strategic"]:
 		apps.row(0, k).validated = true
+		a.industry.stock[0] = 40.0
 		apps.commission(0, k)
 	apps.refresh()
 	var running: Array = NEW.filter(func(k): return apps.factor(0, k) > 0.0)
@@ -173,6 +174,7 @@ func run() -> void:
 	buyer.money = 5000.0
 	var rel: float = d.rel(0, 2)
 	var cash: float = w.economy.res.money
+	a.industry.stock[0] = 40.0
 	check(apps.export_blocked(0, 1) != "", "no sale to an enemy: %s" % apps.export_blocked(0, 1))
 	var sold: String = apps.export_to(0, 2)
 	check(d.rel(0, 2) >= rel + 9.9 and w.economy.res.money > cash and float(buyer.money) < 5000.0, "a package sold: %s" % sold.left(80))

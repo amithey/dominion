@@ -5,13 +5,16 @@ extends RefCounted
 ## Compute comes from the nation's industry (ai_data.gd "compute", once Machine
 ## Learning is researched) and from AI Data Centers (1 a second each, a quarter
 ## more with a Power Plant or a Nuclear Reactor, a quarter as much without
-## chips; each burns silicon and money). The player splits it four ways:
+## chips; each burns silicon and money). How much a data centre gives depends on
+## the chips the nation may buy (ai_industry.gd). The player splits it five ways:
 ##   Military AI       powers the military effects below
 ##   Economy           research and income
 ##   Intelligence      fills the operations reserve that AI cyber campaigns
 ##                     spend, and the cyber defence against rivals' campaigns
 ##   Training runs     raise the AI level (0..5), as far as research allows:
 ##                     Machine Learning 2, Military AI 3, Frontier Models 4
+##   AI systems        the end product: systems ready to install in weapons and
+##                     services, or to sell (ai_industry.gd)
 ## A pool gives its full effect at 0.4 compute a second per AI level (0.3 for
 ## intelligence); less compute, less effect.
 ##
@@ -25,8 +28,8 @@ extends RefCounted
 ##         frequent: your own units struck, or civilians, which costs war
 ##         support and brings the Security Council in
 ## At AI level 3 with the doctrine on or out, loitering munitions and
-## interceptor drones pick their own targets (air defences first, then
-## artillery, then armour). The Targeting Fusion Cell passes every target to
+## interceptor drones fitted with AI (ai_industry.gd) pick their own targets (air
+## defences first, then artillery, then armour). The Targeting Fusion Cell passes every target to
 ## every gun: artillery deadlier and accurate, missiles and guided rockets
 ## less likely to stray.
 ## AI cyber campaigns hit several rivals at once and need no agent, only
@@ -72,10 +75,11 @@ const LEVEL_NAMES := ["None", "Narrow AI", "Machine learning at scale", "Militar
 const LEVEL_COST := [0.0, 150.0, 400.0, 900.0, 1800.0, 4000.0]
 ## The research that lets the level rise (the highest first).
 const CAPS := [["frontierModels", 4], ["militaryAI", 3], ["machineLearning", 2]]
-const POOLS := ["military", "economy", "intel", "frontier"]
-const POOL_NAMES := {"military": "Military AI", "economy": "Economy", "intel": "Intelligence and cyber", "frontier": "Training runs"}
+const POOLS := ["military", "economy", "intel", "frontier", "products"]
+const POOL_NAMES := {"military": "Military AI", "economy": "Economy", "intel": "Intelligence and cyber", "frontier": "Training runs", "products": "AI systems"}
 const NEED := {"military": 0.4, "economy": 0.4, "intel": 0.3}
-const RIVAL_ALLOC := {"military": 35.0, "economy": 25.0, "intel": 15.0, "frontier": 25.0}
+const PLAYER_ALLOC := {"military": 30.0, "economy": 30.0, "intel": 20.0, "frontier": 20.0, "products": 20.0}
+const RIVAL_ALLOC := {"military": 35.0, "economy": 25.0, "intel": 15.0, "frontier": 25.0, "products": 10.0}
 const DOCTRINES := ["in", "on", "out"]
 const DOCTRINE_NAMES := {"in": "Human in the loop", "on": "Human on the loop", "out": "Human out of the loop"}
 const DOCTRINE_DESC := {
@@ -134,7 +138,7 @@ const DISCOVERIES := {
 
 var w: Node
 var st := {}            # owner -> {level, train, reserve, doctrine, rate}
-var alloc := {"military": 30.0, "economy": 30.0, "intel": 20.0, "frontier": 20.0}   # the player's split
+var alloc := PLAYER_ALLOC.duplicate()   # the player's split
 var campaign := {}      # the player's AI cyber campaign under way: {targets, ends}
 var cyber_ready := 0.0  # when the player may launch the next
 var cyber_target := -1  # the rival chosen in the AI tab
@@ -165,10 +169,12 @@ var _econ_shown := -1.0
 var _t := 0.0
 var _doctrine_t := 0.0
 var applications: RefCounted
+var industry: RefCounted   # ai_industry.gd: chips, AI systems and the weapons that carry them
 
 func _init(world: Node) -> void:
 	w = world
 	applications = preload("res://scripts/ai_applications.gd").new(self, w)
+	industry = preload("res://scripts/ai_industry.gd").new(self, w)
 	for owner in range(w.map.nations.size()):
 		st[owner] = {"level": 0, "train": 0.0, "reserve": 0.0, "doctrine": "in", "rate": 0.0}
 		_auto[owner] = AIData.rating(w, owner, "autonomy")
@@ -260,7 +266,7 @@ func compute_rate(owner: int) -> float:
 			each *= 1.25
 		if owner == 0 and w.economy != null and float(w.economy.res.get("silicon", 0.0)) <= 0.5:
 			each *= 0.25   # no chips to replace the burnt-out ones
-		each *= chip_factor(owner)
+		each *= industry.chips(owner) * chip_factor(owner)
 		rate += each * dc
 	return rate
 
@@ -314,12 +320,15 @@ func damage_mult(source: Dictionary, target := {}) -> float:
 	var sonar: float = applications.factor(o, "undersea")
 	if sonar > 0.0 and (str(target.get("key", "")) in SUBMARINES or preload("res://scripts/war_tools.gd").is_submarine(target)):
 		f += 0.2 * sonar
+	var unit_key := str(source.key)
+	var submarine: bool = str(target.get("key", "")) in SUBMARINES or preload("res://scripts/war_tools.gd").is_submarine(target)
+	f += industry.damage_bonus(o, unit_key, target, submarine)   # the AI inside this weapon
 	if m <= 0.0 and applications.factor(o, "autonomy") <= 0.0:
 		return f
 	var doc := doctrine(o)
 	if key in DRONE_KEYS or str(source.key) in DRONE_KEYS:
 		f += 0.06 * applications.factor(o, "autonomy")
-	if doc != "in" and (key in DRONE_KEYS or str(source.key) in DRONE_KEYS):
+	if doc != "in" and industry.strength(o, unit_key, "seek") + industry.strength(o, unit_key, "team") > 0.0:   # only a weapon with AI inside acts alone
 		f += 0.04 * level(o) * m * (0.6 + 0.1 * float(_auto.get(o, 1)))
 	if key in ARTY_KEYS and fusion(o):
 		f += 0.15 * m
@@ -327,10 +336,14 @@ func damage_mult(source: Dictionary, target := {}) -> float:
 		f += 0.06 * m
 	return f
 
-## A factor on the chance jamming brings `owner`'s drones down.
-func jam_factor(owner: int) -> float:
+## A factor on the chance jamming brings `owner`'s drones of kind `key` down ("" = one with AI inside).
+func jam_factor(owner: int, key := "") -> float:
 	var m := military(owner)
 	var integration: float = 1.0 - 0.1 * applications.factor(owner, "autonomy")
+	if key != "":
+		var alone: float = industry.strength(owner, key, "seek")
+		if alone <= 0.0: return integration   # no AI inside: it needs its pilot's link whatever the rules say
+		integration *= 1.0 - 0.5 * alone
 	match doctrine(owner):
 		"on": return maxf(0.1, (1.0 - 0.3 * m) * integration)
 		"out": return maxf(0.1, (1.0 - 0.85 * m) * integration)
@@ -347,7 +360,7 @@ func guidance(owner: int) -> float:
 ## Whether `unit` picks its own target (world.nearest_enemy).
 func seeks(unit: Dictionary) -> bool:
 	var o := int(unit.owner)
-	return level(o) >= 3 and doctrine(o) != "in" and (str(unit.key) in SEEKERS or _base(str(unit.key)) in SEEKERS)
+	return level(o) >= 3 and doctrine(o) != "in" and industry.strength(o, str(unit.key), "seek") > 0.0 and (str(unit.key) in SEEKERS or _base(str(unit.key)) in SEEKERS)
 
 ## How much an autonomous seeker wants `e` (distance is divided by it).
 func value_of(e: Dictionary) -> float:
@@ -577,6 +590,7 @@ func update(delta: float) -> void:
 	_early_warning()
 	_agi_second()
 	applications.update()
+	industry.rivals()
 	_reputation_t += 1.0
 	if _reputation_t >= 300.0:
 		_reputation_t = 0.0
@@ -608,6 +622,7 @@ func _second(owner: int) -> void:
 			_level_up(owner, lvl + 1)
 	elif lvl > cap(owner) and owner == 0:
 		pass   # research is never lost
+	industry.second(owner)
 	_incidents(owner)
 
 func _level_up(owner: int, lvl: int) -> void:
@@ -786,7 +801,7 @@ func capture() -> Dictionary:
 	for k in _rival_ops: ops[str(k)] = _rival_ops[k].duplicate()
 	return {"st": rows, "alloc": alloc.duplicate(), "campaign": campaign.duplicate(true), "cyber_ready": cyber_ready, "incidents": inc, "log": log.duplicate(true), "rival_cyber": rc,
 		"retraining": retraining, "controls": ctl, "smuggling": smg, "signed": sig, "influence_ready": influence_ready, "theft_ready": theft_ready, "rival_ops": ops,
-		"early_warning": early_warning.keys().map(func(o): return int(o)), "agi": _keyed(agi), "safety": safety, "sabotage_ready": sabotage_ready, "runaways": _keyed(runaways), "applications": applications.capture()}
+		"early_warning": early_warning.keys().map(func(o): return int(o)), "agi": _keyed(agi), "safety": safety, "sabotage_ready": sabotage_ready, "runaways": _keyed(runaways), "applications": applications.capture(), "industry": industry.capture()}
 
 static func _keyed(src: Dictionary) -> Dictionary:
 	var out := {}
@@ -800,7 +815,8 @@ func restore(data: Dictionary) -> void:
 	for k in data.get("st", {}):
 		var row: Dictionary = data.st[k]
 		st[int(k)] = {"level": int(row.get("level", 0)), "train": float(row.get("train", 0.0)), "reserve": float(row.get("reserve", 0.0)), "doctrine": str(row.get("doctrine", "in")), "rate": float(row.get("rate", 0.0))}
-	alloc = {"military": 30.0, "economy": 30.0, "intel": 20.0, "frontier": 20.0}
+	alloc = PLAYER_ALLOC.duplicate()
+	if data.has("alloc") and not data.alloc.has("products"): alloc.products = 0.0   # (a save from before AI systems keeps its split)
 	for p in data.get("alloc", {}):
 		if alloc.has(p): alloc[p] = float(data.alloc[p])
 	campaign = data.get("campaign", {}).duplicate(true)
@@ -848,6 +864,7 @@ func restore(data: Dictionary) -> void:
 	_reputation_t = 0.0
 	_doctrine_t = 0.0
 	applications.restore(data.get("applications", {}))
+	industry.restore(data.get("industry", {}))
 	for owner in st.keys():
 		_refresh(owner)
 	applications.refresh()
@@ -886,6 +903,8 @@ func control_blocked(target: int) -> String:
 		return "%s is already under export controls." % d.name_of(target)
 	if can_control(target):
 		return "%s makes its own chip tools." % d.name_of(target)
+	if industry.barred(target):
+		return "%s is barred from these chips already." % d.name_of(target)
 	return ""
 
 ## `by` denies advanced chips to `target` for ten minutes.
@@ -1040,7 +1059,7 @@ func steal(by: int, target: int, force := "") -> String:
 		if randf() < 0.4:
 			d.change(by, target, -30.0)
 			text += " It was exposed (-30 relations)."
-			if can_control(target) and not controlled(by):
+			if can_control(target) and not controlled(by) and not industry.barred(by):
 				impose_controls(target, by)
 	_note(text)
 	w.hud.notice(text)
@@ -1082,7 +1101,7 @@ func _rival_operations() -> void:
 		if level(0) >= level(owner) + 2 and now >= float(ops.theft):
 			steal(owner, 0)
 			ops.theft = now + 420.0 + randf() * 180.0
-		if can_control(owner) and level(0) >= 2 and not controlled(0) and now >= float(ops.controls):
+		if can_control(owner) and level(0) >= 2 and not controlled(0) and not industry.barred(0) and now >= float(ops.controls):
 			impose_controls(owner, 0)
 			ops.controls = now + 900.0
 		if not ops.has("sabotage"):
@@ -1412,9 +1431,11 @@ func standing() -> Dictionary:
 # ---------------------------------------------------------------- collaborative combat aircraft
 
 func has_cca(owner: int) -> bool:
+	if not Factions.identity(w, owner) in preload("res://scripts/real_nations.gd").UNCREWED_WINGMEN:
+		return false
 	if owner == 0:
 		return w.research != null and w.research.done("collaborativeCombatAircraft")
-	return level(owner) >= 3 and w.research != null and w.research.ai_tech(owner) >= 6.0 and AIData.rating(w, owner, "autonomy") >= 3
+	return level(owner) >= 3 and w.research != null and w.research.ai_tech(owner) >= 6.0
 
 ## A fighter just trained takes a loyal wingman with it (world.gd, ai.gd).
 func escort_fighter(unit: Dictionary) -> void:

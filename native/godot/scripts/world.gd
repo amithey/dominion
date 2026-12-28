@@ -6603,7 +6603,7 @@ func blast(shooter: Dictionary, at: Vector3, dmg: float, radius: float, size: fl
 ## How widely a unit's shots scatter from its nation's fire control (unit_quality.gd):
 ## 1 for the shared unit, more for old sights, less for the best.
 func scatter(unit: Dictionary) -> float:
-	return clampf(2.0 - float(unit.get("accuracy", 1.0)) - Vet.aim(unit) - (directorate.aim(int(unit.owner)) if directorate != null else 0.0), 0.7, 1.6)
+	return clampf(2.0 - float(unit.get("accuracy", 1.0)) - Vet.aim(unit) - (directorate.aim(int(unit.owner)) + 0.12 * directorate.industry.strength(int(unit.owner), str(unit.key), "aim") if directorate != null else 0.0), 0.7, 1.6)
 
 ## The chance an older guided missile goes astray (60% of its accuracy shortfall, at most 35%).
 func astray(unit: Dictionary) -> bool:
@@ -6615,7 +6615,7 @@ func guidance(unit: Dictionary) -> float:
 
 ## Satellite communications (space.gd): halves the chance jamming downs a drone.
 func jam_factor(unit: Dictionary) -> float:
-	return (space.jam_factor(int(unit.owner)) if space != null else 1.0) * (directorate.jam_factor(int(unit.owner)) if directorate != null else 1.0)
+	return (space.jam_factor(int(unit.owner)) if space != null else 1.0) * (directorate.jam_factor(int(unit.owner), str(unit.key)) if directorate != null else 1.0)
 
 func _fire_gun(unit: Dictionary, enemy: Dictionary, power := 1.0) -> void:
 	var aim: Vector3 = enemy.node.position + Vector3.UP * (3.0 if enemy.get("is_building", false) else (1.3 if enemy.vehicle else 1.2))
