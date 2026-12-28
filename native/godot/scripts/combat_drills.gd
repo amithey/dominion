@@ -808,20 +808,37 @@ func _fire_on(u: Dictionary) -> void:
 	w.effects.tracer(u.node.position + Vector3.UP * 1.5, spot)
 	for foe in _foes(int(u.owner), s.at, 6.0): w.soldiers.suppress(foe, 0.25 if _weight(u) >= 2.0 else 0.12)
 
-## Rival squads use the same ground: they go round a pinned enemy, and pull a broken squad out.
+## Rival squads use the same ground: they go round a pinned enemy or rush him, keep down one in cover, break into a building
+## that is held against them, and pull a broken squad out.
 func _rivals() -> void:
 	var on := {}
+	var held := {}
+	var covered := {}
 	for u in w.units:
 		if u.dead or int(u.owner) == 0 or not foot(u): continue
 		for perk in choices(u).slice(0, 1): choose(u, choices(u)[randi() % choices(u).size()])
 		if u.has("drill") or u.has("retreating") or Soldiers._sheltered(u) or u.enemy == null: continue
 		if float(u.hp) < float(u.max_hp) * 0.3 and w.game_time - float(u.get("last_hit", -100.0)) < 4.0 and randf() < 0.35:
 			retreat([u])
-		elif not u.enemy.get("is_building", false) and foot(u.enemy) and w.soldiers.pinned(u.enemy):
-			on.get_or_add("%d %d" % [u.owner, u.enemy.node.get_instance_id()], []).append(u)
+		elif u.enemy.get("is_building", false):
+			if not _holders(u.enemy).is_empty(): held.get_or_add("%d %d" % [u.owner, u.enemy.node.get_instance_id()], []).append(u)
+		elif foot(u.enemy):
+			(on if w.soldiers.pinned(u.enemy) else covered).get_or_add("%d %d" % [u.owner, u.enemy.node.get_instance_id()], []).append(u)
 	for key in on:
 		if on[key].size() >= 3:
-			order("flank", on[key].slice(0, 8), on[key][0].enemy.node.position, true)
+			var men: Array = on[key].slice(0, 8)
+			var at: Vector3 = men[0].enemy.node.position
+			order("assault" if men.size() >= 5 and _centre(men).distance_to(at) < 40.0 and randf() < 0.4 else "flank", men, at, true)
+			return
+	for key in held:
+		if held[key].size() >= 5 and held[key].size() > _holders(held[key][0].enemy).size() and randf() < 0.5:
+			order("breach", held[key].slice(0, 10), held[key][0].enemy.root.position, true)
+			return
+	for key in covered:
+		if covered[key].size() >= 4 and w.soldiers.in_cover(covered[key][0].enemy) and randf() < 0.3:
+			var men: Array = covered[key].slice(0, 8)
+			men.sort_custom(func(a, b): return _weight(a) > _weight(b))
+			order("suppress", men.slice(0, ceili(men.size() / 2.0)), men[0].enemy.node.position, true)
 			return
 
 # ---------------------------------------------------------------- saves

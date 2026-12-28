@@ -64,6 +64,7 @@ func run() -> void:
 	seed(20260928)
 	w.start_match("easy")
 	w.menu._root.hide()
+	for i in w.politics.state: w.politics.state[i].laws.merge({"economy": 1, "welfare": 1}, true)   # (home policies aside: this is about the powers)
 	w.set_physics_process(false)
 	w.effects.set_physics_process(false)
 	w.missiles.set_physics_process(false)
@@ -126,10 +127,12 @@ func run() -> void:
 	w.kill(bat)
 	# Aegis cruiser: missile defence at sea.
 	var aegis: Dictionary = w.spawn_unit("aegisCruiser", sea, 0)
+	w.economy.res.money = 1000000.0   # four hundred interceptors at a real price
 	var r_ball := rate(aegis, "ballistic", 1, 400)
 	var bonus: float = w.research.bonus("interceptPct")
 	check(absf(r_ball - (0.8 + bonus)) < 0.08, "an Aegis cruiser stops ~%d%% of ballistic missiles at sea (%.2f)" % [int((0.8 + bonus) * 100), r_ball])
-	check(Modern.REACH.aegisCruiser > Modern.REACH.abmLauncher, "farther out than a land battery")
+	var Reach := preload("res://scripts/missile_data.gd")
+	check(Reach.defence_reach(w, 0, "aegisCruiser", "ballistic") > Reach.defence_reach(w, 0, "saudiThaad", "ballistic"), "farther out than a land battery")
 	w.kill(aegis)
 	# Akinci: a heavy drone, not a jammer's toy.
 	var ak: Dictionary = w.spawn_unit("akinci", field, 0)

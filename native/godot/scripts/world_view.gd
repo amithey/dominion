@@ -159,7 +159,7 @@ func _apply() -> void:
 	# calls for nothing. Only the land and the sea stay; towns and armies are drawn here as symbols.
 	if blend > 0.6:
 		for node in [world.terrain_node, world.sea_node]:
-			node.set_layer_mask_value(GROUND_LAYER, true)
+			for tile in node.get_children(): tile.set_layer_mask_value(GROUND_LAYER, true)
 		world.camera.cull_mask = 1 << (GROUND_LAYER - 1)
 	else:
 		world.camera.cull_mask = EVERYTHING if blend < 0.35 else EVERYTHING & ~(1 << (HIDE_LAYER - 1))
@@ -272,6 +272,8 @@ func _draw() -> void:
 		var pulse := 0.5 + 0.5 * sin(_clock * 4.0 + b.x)
 		draw_circle(p, 9.0 + 5.0 * pulse, Color(1.0, 0.45, 0.16, 0.16))
 		draw_circle(p, 4.0 + 2.0 * pulse, Color(1.0, 0.62, 0.22, 0.6))
+	_draw_life()
+	var halls := []
 	for b in world.buildings:
 		if b.dead or b.key == "hq" or (world.fog != null and not world.fog.shows(b)):
 			continue
@@ -279,9 +281,12 @@ func _draw() -> void:
 		if not b.key in ["cityCenter", "villageCenter"]:
 			draw_rect(Rect2(p - Vector2(1.5, 1.5), Vector2(3, 3)), colour_of(b.owner).lightened(0.25))   # a town is the sum of its buildings
 			continue
-		var s := 4.5 if b.key == "cityCenter" else 3.5
+		# A town is as large as the people in it; a village that died is a hollow mark.
+		var people: float = world.townsfolk.people_in(b) if world.get("townsfolk") != null else 60.0
+		var s := clampf(2.0 + sqrt(people) * 0.2, 2.5, 7.0)
+		halls.append([b, p, s])
 		draw_rect(Rect2(p - Vector2(s, s), Vector2(s, s) * 2.0).grow(1.5), Color("141716"))
-		draw_rect(Rect2(p - Vector2(s, s), Vector2(s, s) * 2.0), colour_of(b.owner))
+		draw_rect(Rect2(p - Vector2(s, s), Vector2(s, s) * 2.0), colour_of(b.owner), not (world.get("townsfolk") != null and world.townsfolk.empty(b)))
 	# Missiles on their way, whoever fired them, if anyone of yours can see them.
 	for m in world.missiles.flying if world.missiles != null else []:
 		if m.get("node") != null and is_instance_valid(m.node) and m.node.is_visible_in_tree():
@@ -292,10 +297,50 @@ func _draw() -> void:
 		if a.goal != null:
 			_arrow(_on_screen(a.at), _on_screen(a.goal), UI.GOLD)
 	_layout()
+	_draw_names(halls)
 	for n in nations:
 		_draw_nation(n)
 	for a in armies:
 		_draw_army(a, font)
+
+## The lights of the towns at night, seen from far above, and people on the move between them.
+func _draw_life() -> void:
+	if world.get("townsfolk") == null or not world.townsfolk.enabled(): return
+	var dark := clampf(float(world.weather.night) if world.get("weather") != null else 0.0, 0.0, 1.0) * smoothstep(0.25, 0.8, blend)
+	for b in world.towns.halls() if dark > 0.05 else []:
+		if world.fog != null and not world.fog.shows(b): continue
+		var p := _on_screen(b.root.position)
+		var r := 5.0 + sqrt(world.townsfolk.people_in(b)) * 0.9
+		for k in range(4): draw_circle(p, r * (1.0 - k * 0.22), Color(1.0, 0.76, 0.36, 0.13 * dark))
+	for s in world.townsfolk.streams:
+		if s.owner != 0 or (not s.fled and s.n < 0.12): continue
+		var a := _on_screen(s.from)
+		var b := _on_screen(s.to)
+		var colour := Color("ff9a5c") if s.fled else Color("cfd8c0")
+		draw_dashed_line(a, b, Color(colour, 0.35), 1.0, 5.0)
+		for k in range(4): draw_circle(a.lerp(b, fposmod(_clock * 0.05 + k * 0.25, 1.0)), 2.4 if s.fled else 1.6, colour)
+
+## Names of the towns, the largest first, where there is room for them.
+func _draw_names(halls: Array) -> void:
+	var taken: Array[Rect2] = []
+	for n in nations: taken.append(n.plate)
+	for a in armies: taken.append(a.rect)
+	halls.sort_custom(func(a, b): return a[2] > b[2])
+	var font := ThemeDB.fallback_font
+	for h in halls:
+		var size := 13 if h[0].key == "cityCenter" else 11
+		var text: String = world.towns.name_of(h[0])
+		var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		for at: Vector2 in [h[1] + Vector2(h[2] + 5.0, size * 0.36), h[1] + Vector2(-width - h[2] - 5.0, size * 0.36), h[1] + Vector2(-width * 0.5, h[2] + size + 2.0)]:
+			var box := Rect2(at - Vector2(2, size), Vector2(width + 4.0, size + 4.0))
+			if taken.any(func(r): return r.intersects(box)): continue
+			taken.append(box)
+			draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 4, Color(0.05, 0.06, 0.06, 0.85))
+			draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color("f6ecd4") if h[0].key == "cityCenter" else Color("d8d2c0"))
+			break
+
+func flag_of(id: int) -> Texture2D:
+	return preload("res://scripts/flags.gd").texture(preload("res://scripts/factions.gd").identity(world, id))
 
 ## Lines between capitals: the open nation's wars and treaties, or your own.
 func _draw_relations() -> void:
@@ -343,7 +388,7 @@ func _layout() -> void:
 		var p := _on_screen(n.at)
 		var size := _name_size(n)
 		var width: float = UI.serif().get_string_size(str(world.map.nations[n.id].name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-		n.plate = _clear(Rect2(p + Vector2(-width * 0.5 - 10.0, -28.0 - size), Vector2(width + 20.0, size + 10.0)), placed, -1.0)
+		n.plate = _clear(Rect2(p + Vector2(-width * 0.5 - 10.0 - size * 0.9, -28.0 - size), Vector2(width + 20.0 + size * 1.8, size + 10.0)), placed, -1.0)
 		n.rect = n.plate.merge(Rect2(p - Vector2(12, 12), Vector2(24, 24))) if n.plate.get_center().distance_to(p) < 60.0 else n.plate
 	for n in nations:
 		placed.append(Rect2(_on_screen(n.at) - Vector2(12, 12), Vector2(24, 24)))   # the capital's star stays in sight
@@ -378,7 +423,9 @@ func _draw_nation(n: Dictionary) -> void:
 	draw_rect(box, Color(UI.INK, 0.88))
 	draw_rect(Rect2(box.position, Vector2(4.0, box.size.y)), colour)
 	draw_rect(box, UI.GOLD if n.id == picked else Color(standing_colour(n.id), 0.8), false, 2.0 if n.id == picked else 1.0)
-	draw_string(serif, box.position + Vector2(11.0, size + 2.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color("f6ecd4"))
+	var flag := flag_of(n.id)
+	if flag != null: draw_texture_rect(flag, Rect2(box.position + Vector2(9.0, 5.0), Vector2(size * 1.5, size)), false)
+	draw_string(serif, box.position + Vector2(11.0 + size * 1.8, size + 2.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color("f6ecd4"))
 
 ## An army counter as on a staff map: the arm's symbol in the owner's colour, how many, and its strength.
 func _draw_army(a: Dictionary, font: Font) -> void:
@@ -458,7 +505,7 @@ func handle(event: InputEvent) -> bool:
 		var mine: Array = world.units.filter(func(u): return u.selected and not u.dead and u.owner == 0 and u.dmg > 0.0)
 		if mine.is_empty():
 			return false
-		world.engagement.authorize(army.owner, func(): attack_army(mine, army))
+		world.engagement.authorize(army.owner, func(): attack_army(mine, army), {"at": army.at, "unit": army.units[0], "target": "its troops at the border"})
 		return true
 	return false
 
@@ -606,7 +653,8 @@ func _sync_panel() -> void:
 	_fit_panel()
 	var d: Node = world.diplomacy
 	var desk = world.hud.zoom_ui.state if world.hud.zoom_ui != null and world.hud.zoom_ui.made() else null
-	var signature: String = (desk.dossier_signature(picked) if desk != null else "") + str([picked, _said, sendable().size() if picked > 0 else 0, size.y])
+	var signature: String = (desk.dossier_signature(picked) if desk != null else "") + str([picked, _said, sendable().size() if picked > 0 else 0, size.y]) + (str(world.operations.list.filter(func(o): return picked in [int(o.by), int(o.on)]).map(func(o): return [o.id, roundi(float(o.done) * 20.0), ceili(world.operations.left(o) / 5.0), roundi(float(o.over))]), world.operations.blocked(0, picked) != "") if world.operations != null and picked > 0 else "")
+	if picked > 0 and world.disputes != null: signature += "%s %s" % [world.disputes.state_text(picked), world.disputes.talks_blocked(picked).left(12)]
 	for id in range(d.n):
 		signature += "|%s %d %.0f" % [standing(id), roundi(d.rel(0, id)) if id > 0 else 0, land_share(id)]
 	# (not under a held mouse button: a rebuilt button would lose the click)
@@ -658,6 +706,13 @@ func _nation_row(id: int) -> void:
 	flag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	flag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(flag)
+	var picture := TextureRect.new()
+	picture.texture = flag_of(id)
+	picture.custom_minimum_size = Vector2(24, 16)
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(picture)
 	var name_label := _text(row, str(world.map.nations[id].name), 13, UI.BRIGHT)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -696,6 +751,23 @@ func _nation_card(id: int) -> void:
 		elif d.allied(id, other): friends.append("you" if other == 0 else d.name_of(other))
 	var story := _text(_card, "At war with: %s\nAllied with: %s" % [", ".join(wars) if not wars.is_empty() else "no one", ", ".join(friends) if not friends.is_empty() else "no one"], 13)
 	story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if world.disputes != null and world.disputes.enabled() and not d.defeated(id):
+		var Doctrine := preload("res://scripts/national_doctrine.gd")
+		var abroad: Dictionary = Doctrine.of(world, id)
+		var home: Dictionary = Doctrine.home(world, id)
+		if id > 0:
+			for line in [["Abroad: %s" % abroad.name, abroad.words], ["At home: %s" % home.name, home.words]]:
+				var policy := _text(_card, line[0], 13, UI.CREAM)
+				policy.tooltip_text = line[1]
+				policy.mouse_filter = Control.MOUSE_FILTER_PASS
+			if world.defcon != null and world.defcon.nuclear(id): _text(_card, "The bomb: %s" % Doctrine.NUCLEAR_WORDS[int(world.politics.state[id].laws.nuclear)], 13, UI.MUTED).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			if not d.at_war(0, id):
+				var heat: float = world.disputes.heat(0, id)
+				var quarrel := _text(_card, world.disputes.state_text(id), 13, WAR if heat >= world.disputes.TENSE else (UI.GOLD if heat >= 1.0 else UI.MUTED))
+				quarrel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if id > 0 and world.operations != null:
+		for o in [world.operations.of(0, id), world.operations.of(id, 0)]:
+			if not o.is_empty(): _text(_card, world.operations.line(o), 13, UI.GOLD if int(o.by) == 0 else WAR).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var pages = world.hud.zoom_ui.state if world.hud.zoom_ui != null and world.hud.zoom_ui.made() else null
 	if id > 0 and not d.defeated(id) and pages != null and world.politics.enabled:
 		pages.tabs(_card, id)   # demands and peace terms, pressure, secrets (zoom_world.gd)
@@ -708,6 +780,16 @@ func _nation_card(id: int) -> void:
 	grid.add_theme_constant_override("h_separation", 5)
 	grid.add_theme_constant_override("v_separation", 5)
 	_card.add_child(grid)
+	if id > 0 and not d.defeated(id):   # a quarrel comes first
+		if not d.at_war(0, id) and world.disputes != null and world.disputes.heat(0, id) >= 1.0:
+			_action(grid, "Settle it (%d%%)" % roundi(world.disputes.talks_chance(id) * 100.0), func(): _say(world.disputes.talks(id)), world.disputes.talks_blocked(id), ALLY)
+			_action(grid, "Give way $%d" % int(world.disputes.CONCESSION), func(): _say(world.disputes.concede(id)), "" if float(world.economy.res.get("money", 0.0)) >= world.disputes.CONCESSION else "Not enough money")
+		if not d.at_war(0, id) and world.operations != null and world.operations.enabled():
+			var ours: Dictionary = world.operations.of(0, id)
+			if ours.is_empty(): _action(grid, "Operation…", func(): _say(world.hud._operation(id)), world.operations.blocked(0, id), UI.GOLD)
+			else:
+				_action(grid, "End operation", func(): _say(world.operations.stop(ours)), "", ALLY)
+				_action(grid, "Go on 90 s", func(): _say(world.operations.extend(ours)), "" if int(ours.extended) < world.operations.EXTENSIONS else "Extended twice already", UI.GOLD)
 	_action(grid, "Go there", func(): _visit(id))
 	if id == 0:
 		_action(grid, "Cabinet", func(): world.hud.toggle_cabinet())

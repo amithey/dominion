@@ -115,8 +115,9 @@ static func effect(w: Node, kind: String, owner: int, value: float, duration: fl
 	w.power_effects.append(e)
 	return e
 static func bonus(w: Node, owner: int, kind: String) -> float:
+	var works: float = w.works.bonus(owner, kind) if w.get("works") != null else 0.0   # what its great works add (great_works.gd)
 	if w.power_effects.is_empty():
-		return 0.0
+		return works
 	var value: float = Regional.bonus(w, owner, kind)
 	for e in w.power_effects:
 		if e.kind == "extra_" + kind and int(e.nation) == owner and float(e.until) > w.game_time:
@@ -124,7 +125,7 @@ static func bonus(w: Node, owner: int, kind: String) -> float:
 			if w.diplomacy.defeated(source) or (e.kind in ["extra_deterred", "extra_voyage"] and w.diplomacy.at_war(source, owner)): continue
 			if e.has("ally") and (w.diplomacy.defeated(int(e.ally)) or not w.diplomacy.allied(source, int(e.ally))): continue
 			value = maxf(value, float(e.value))
-	return value
+	return value + works
 static func use_food_diplomacy(w: Node, owner: int, target: int) -> void:
 	var e := effect(w, "extra_food_aid", target, 150, 86400, owner)
 	e.eta = 30.0 * (1.0 - bonus(w, owner, "voyage"))
@@ -332,8 +333,9 @@ static func use(w: Node, owner: int, target: int) -> String:
 			use_forward_deterrence(w, owner, target)
 			return "%s extends its nuclear deterrent over %s: rivals will not start a war with it." % [me, who]
 		"netherlands":
+			var stops: String = "only work slower" if Policies.prepared(w, target) else "stand still for a minute, then work slower"
 			use_chip_embargo(w, owner, target)
-			return "%s withholds its chip tools from %s: its factories stand still for a minute, then work slower, and its income falls until the embargo is lifted." % [me, who]
+			return "%s withholds its chip tools from %s: its factories %s, and its income falls until the embargo is lifted." % [me, who, stops]
 		"italy":
 			use_energy_partnership(w, owner, target)
 			return "%s invests in %s's energy sector: contracts bring oil and gas home." % [me, who]

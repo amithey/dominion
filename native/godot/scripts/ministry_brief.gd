@@ -12,6 +12,7 @@ const OFFICES := {
 	"market": ["Treasury · World Market", "president"],
 	"intel": ["Intelligence Directorate", "spymaster"],
 	"territory": ["Ministry of the Interior", "president"],
+	"works": ["Ministry of Public Works and Development", "president"],
 	"defence": ["Ministry of Defence · General Staff", "general"],
 	"ordnance": ["Strategic Rocket & Ordnance Command", "general"],
 	"un": ["Permanent Mission to the United Nations", "president"],
@@ -39,6 +40,7 @@ static func fill(hud: Node, box: VBoxContainer, mode: String) -> void:
 		"market": _market(hud, box, accent)
 		"intel": _intel(hud, box, accent)
 		"territory": _territory(hud, box, accent)
+		"works": preload("res://scripts/works_panel.gd").brief(w, box, accent, _figure)
 		"defence": _defence(hud, box, accent)
 		"ordnance": _ordnance(hud, box, accent)
 		"un": _un(hud, box, accent)
@@ -147,7 +149,8 @@ static func _defence(hud: Node, box: VBoxContainer, accent: Color) -> void:
 		_figure(box, "DEFCON %d" % lvl, "the world's nuclear alert", accent, UI.BAD if lvl <= 2 else Color(0, 0, 0, 0))
 		_figure(box, "DEFCON %d" % int(w.defcon.posture[0]), "your forces' alert", accent)
 	if w.generals != null:
-		_figure(box, "%d / %d" % [w.generals.of(0).size(), w.generals.MAX_PLAYER], "generals on your staff", accent)
+		_figure(box, "%d / %d" % [w.generals.of(0).size(), w.generals.MAX_PLAYER], "generals in the field", accent)
+	if w.get("staff") != null: _figure(box, "%d / 4" % w.staff.desk[0].posts.size(), "posts of the high command filled", accent)
 	var c: Array = preload("res://scripts/veterancy.gd").census(w)
 	_figure(box, str(c[1] + c[2] + c[3]), "veteran units (%d elite, %d heroic)" % [c[2], c[3]], accent)
 

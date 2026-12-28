@@ -57,6 +57,7 @@ func run() -> void:
 			break
 	if w.menu.get("_root") == null: w.menu.setup(w)
 	w.start_match("easy")
+	w.staff.asleep = true   # (whom the rivals appointed is chance: high_command.gd)
 	w.menu._root.hide()
 	w.set_physics_process(false)
 	w.effects.set_physics_process(false)
@@ -196,7 +197,7 @@ func run() -> void:
 	# ------------------------------------------------ the DF-17
 	var df: Dictionary = w.spawn_unit("df17", land(Vector3(-40, 0, -40)), 0)
 	var hex: float = float(w.map.logistics.hexRadius) * sqrt(3.0)
-	check(absf(df.range - hex * 6.0) < 1.0, "a DF-17 reaches six hexes (%d m)" % int(df.range))
+	check(absf(df.range - 365.4) < 1.0, "a DF-17 reaches its real 2,000 km (%d m)" % int(df.range))
 	var flying: int = w.missiles.flying.size()
 	var hall: Dictionary = w.place_building("barracks", land(Vector3(40, 0, -60)), 1, true)
 	w.fire_weapon(df, hall, "hgv")
@@ -348,6 +349,7 @@ func run() -> void:
 	w.research._recompute()
 	var after_gpi: float = Modern.intercept_chance(w, "abmLauncher", {"type": "hypersonic", "owner": 1}, 0)
 	check(absf(after_gpi - before_gpi - 0.3) < 0.001, "the Glide Phase Interceptor doubles hypersonic interception (%.2f -> %.2f)" % [before_gpi, after_gpi])
+	w.economy.res.money = 1000000.0   # five hundred interceptors at a real price
 	var r_gpi := rate(battery, "hypersonic", 1, 500)
 	check(absf(r_gpi - after_gpi) < 0.07, "measured: %.2f of hypersonic missiles stopped" % r_gpi)
 	w.kill(battery)
@@ -356,7 +358,7 @@ func run() -> void:
 	check(not Modern.dome(w, m0, lonely, 0.5), "without Golden Dome nothing fires from orbit")
 	w.research.progress.goldenDome.stage = 3
 	w.research._recompute()
-	w.economy.res.money = 100000.0
+	w.economy.res.money = 1000000.0
 	var cash: float = w.economy.res.money
 	var shots := 0
 	var kills := 0

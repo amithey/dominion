@@ -5,14 +5,13 @@ const _AddFactions := preload("res://scripts/additional_factions.gd")
 const _WarTools := preload("res://scripts/war_tools.gd")
 const GUN := {"tank": 1.2, "heavyTank": 1.6, "apc": 0.25, "aaVehicle": 0.25,
 	"gunboat": 0.6, "corvette": 1.0, "destroyer": 1.6}
-const INTERCEPT := {"samSite": 5.0, "samLauncher": 5.0, "irisT": 6.0,
-	"abmLauncher": 18.0, "saudiThaad": 18.0, "laserAD": 0.35,
-	"railgunShip": 2.0, "aegisCruiser": 12.0, "type45": 10.0}
-const SALVO := {"bomb": 4.0, "missile": 6.0, "sam": 5.0, "atgm": 3.0,
-	"fpv": 1.5, "laser": 0.35, "railgun": 2.0, "hgv": 14.0,
-	"guided": 8.0, "thermobaric": 6.0, "brahmos": 12.0, "swarm": 7.0,
-	"rockets": 3.0, "rocket": 1.0, "torpedo": 7.0, "shell_arc": 2.0,
-	"rocket_salvo": 6.0, "kamikaze": 0.0, "detonate": 0.0, "mortar": 0.65}
+## What a shot costs, on the curve of prices.gd and then a quarter of it: a unit of the game fires far more often than one in
+## life. Interceptors, nation by nation: prices.gd intercept() and anti_air().
+const SALVO := {"bomb": 4.0, "missile": 9.0, "sam": 20.0, "atgm": 6.0,
+	"fpv": 0.7, "laser": 0.05, "railgun": 2.0, "hgv": 45.0,
+	"guided": 15.0, "thermobaric": 6.0, "brahmos": 35.0, "swarm": 20.0,
+	"rockets": 3.0, "rocket": 1.0, "torpedo": 40.0, "shell_arc": 2.0,
+	"rocket_salvo": 8.0, "kamikaze": 0.0, "detonate": 0.0, "mortar": 0.65}
 static func fuel_per_metre(u: Dictionary) -> float:
 	if not u.get("vehicle", false): return 0.0
 	if u.has("_fuel_m"): return float(u._fuel_m)
@@ -44,6 +43,7 @@ static func can_pay(w: Node, owner: int, money: float, oil := 0.0) -> bool:
 	return false
 static func pay(w: Node, owner: int, money: float, oil := 0.0, kind := "") -> bool:
 	if not is_finite(money) or not is_finite(oil) or money < 0.0 or oil < 0.0: return false
+	if kind in ["shots", "intercepts"] and w.get("staff") != null: money *= 1.0 + w.staff.value(owner, "shotCost")
 	if owner == 0:
 		if w.economy == null: return false
 		var res: Dictionary = w.economy.res
@@ -75,6 +75,7 @@ static func travel(w: Node, u: Dictionary, from: Vector3, to: Vector3) -> bool:
 	var fm := fuel_per_metre(u)
 	if fm <= 0.0: return true
 	var oil := Vector2(to.x - from.x, to.z - from.z).length() * fm
+	if w.get("staff") != null: oil *= 1.0 + w.staff.value(int(u.owner), "fuelPct")   # the chief of logistics (high_command.gd)
 	if oil <= 0.0: return true
 	var upos: Vector3 = u.node.position if (u.has("node") and u.node != null and is_instance_valid(u.node)) else from
 	var supplied_field := _WarTools.near_supply_truck(w, int(u.owner), upos)
@@ -90,6 +91,9 @@ static func travel(w: Node, u: Dictionary, from: Vector3, to: Vector3) -> bool:
 	return true
 static func shot(w: Node, u: Dictionary, weapon: String) -> bool:
 	var cost := shot_cost(u, weapon)
+	if weapon == "sam":   # the round its own nation fires, not one price for all
+		var own: float = preload("res://scripts/prices.gd").anti_air(w, int(u.owner), str(u.key))
+		if own >= 0.0: cost = own
 	var upos: Vector3 = u.node.position if (u.has("node") and u.node != null and is_instance_valid(u.node)) else Vector3.ZERO
 	var supplied_field := _WarTools.near_supply_truck(w, int(u.owner), upos)
 	if supplied_field:

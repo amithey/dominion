@@ -158,6 +158,8 @@ func run() -> void:
 	e.tick()
 	check(float(rival_us.money) > lord_before, "the client pays its tribute to its patron")
 	# A raid on you: your country cannot become a puppet, but you lose your leader.
+	# (no ordinary enemy agents meanwhile: one of them may rob the treasury on the same tick)
+	e.enemy_next = INF
 	e.puppets.clear()
 	d.declare_war(1, 0)
 	money = w.economy.res.money

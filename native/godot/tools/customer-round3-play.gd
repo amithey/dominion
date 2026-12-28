@@ -243,7 +243,7 @@ func run() -> void:
 		await click_at(world_point(bar[0].root.position))
 		await shot("barracks-selected")
 		for i in range(4):
-			var b := find_control("Soldier")
+			var b := find_control("Rifle Squad")
 			if b == null: b = find_control("Rifle")
 			if b == null: b = find_control("Infantry")
 			if b: await click_at(to_window(b.get_global_rect().get_center()))

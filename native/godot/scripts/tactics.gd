@@ -60,13 +60,19 @@ static func reachable(unit: Dictionary, target: Dictionary) -> bool:
 static func pick_target(w: Node, unit: Dictionary, radius: float, engaged_with := -1) -> Variant:
 	var own: int = unit.owner
 	var foes: Array = w.diplomacy.enemies_of(own) if w.diplomacy != null else []
+	var limited: Array = w.operations.foes_of(own) if w.get("operations") != null and not w.operations.list.is_empty() else []   # an operation, with its limits
+	foes = foes + limited
 	if foes.is_empty():
 		return null
 	var best = null
 	var best_score := INF
 	var ignore: Dictionary = unit.get("ignore", {})
 	var at: Vector3 = unit.node.position
-	var r2 := radius * radius
+	# Another aircraft is seen and shot at from as far as the air-to-air missiles reach (missile_data.gd).
+	var far := maxf(radius, float(unit.get("air_range", 0.0)))
+	var r2 := far * far
+	# An aeroplane that holds over a place flies a circle far wider than it looks: it guards the place, not where it happens to be.
+	var post = unit.get("orbit") if unit.has("load") and unit.get("target") == null and unit.key in w.FIXED_WING else null
 	var lists: Array = []
 	if w.perf_opts and not (unit.get("fly", false) or unit.get("naval", false)):
 		var span := ceili(radius / w.GRID)
@@ -98,22 +104,30 @@ static func pick_target(w: Node, unit: Dictionary, radius: float, engaged_with :
 				continue
 			var op: Vector3 = other.node.position
 			var d2 := (op.x - at.x) * (op.x - at.x) + (op.z - at.z) * (op.z - at.z)
+			var seen2 := d2
+			if post != null:
+				d2 = minf(d2, (op.x - post.x) * (op.x - post.x) + (op.z - post.z) * (op.z - post.z))
 			if d2 > r2:
 				continue
 			if engaged_with >= 0:
 				var fighting = other.get("enemy")
 				if not (fighting is Dictionary) or int(fighting.get("owner", -1)) != engaged_with:
 					continue
+			if not limited.is_empty() and other.owner in limited and w.operations.barred(own, other):
+				continue
 			if not ignore.is_empty() and float(ignore.get(other.node.get_instance_id(), -1.0)) > w.game_time:
 				continue
 			var d := sqrt(d2)
-			if d > unit.range and not reachable(unit, other):
+			if d > radius and not w.airborne(other):
+				continue
+			var reach: float = w.reach_of(unit, other)
+			if d > reach and not reachable(unit, other):
 				continue
 			# Fog of war: the player's units fire on what their side sees, or what
 			# is within their own sight (fog_of_war.gd).
 			# (Its own sight first: the side's view is the costlier test, and is worked out
 			# once a tick per target however many units are looking: fog_of_war.shows_now.)
-			if fog_on and d > my_sight:
+			if fog_on and seen2 > my_sight * my_sight:
 				if own == 0 and not w.fog.shows_now(other):
 					continue
 				if own > 0 and int(other.owner) == 0 and not w.fog.rival_spots(own, other):
@@ -121,10 +135,10 @@ static func pick_target(w: Node, unit: Dictionary, radius: float, engaged_with :
 			var eff: float = w.effectiveness(unit, other)
 			if eff <= 0.01:
 				continue
-			if (other.get("fly", false) or other.get("naval", false)) and _Modern.hidden(w, other, d, radius, own):
+			if (other.get("fly", false) or other.get("naval", false)) and _Modern.hidden(w, other, sqrt(seen2), far, own):
 				continue  # a stealth aircraft or submarine is seen only close in
-			var score: float = d / maxf(unit.range, 1.0) - eff * 0.5 - (1.0 - other.hp / maxf(other.max_hp, 1.0)) * 0.4
-			if d <= unit.range:
+			var score: float = d / maxf(reach, 1.0) - eff * 0.5 - (1.0 - other.hp / maxf(other.max_hp, 1.0)) * 0.4
+			if d <= reach:
 				score -= 1.0
 			if int(other.get("escorted", 0)) > 0:
 				score += 1.5   # its loyal wingmen draw the fire (future_weapons.command)
@@ -166,7 +180,7 @@ static func pick_target(w: Node, unit: Dictionary, radius: float, engaged_with :
 			var bp: Vector3 = b.root.position
 			if absf(bp.x - at.x) > radius + 20.0 or absf(bp.z - at.z) > radius + 20.0:
 				continue
-			if not w.hostile(own, b.owner) or w.effectiveness(unit, b) <= 0.01:
+			if not w.hostile(own, b.owner) or w.effectiveness(unit, b) <= 0.01 or (b.owner in limited and w.operations.barred(own, b)):
 				continue
 			if own == 0 and fog_on and not w.fog.shows(b):
 				continue
@@ -187,24 +201,25 @@ static func keep_target(w: Node, unit: Dictionary, delta: float) -> bool:
 	var enemy: Dictionary = unit.enemy
 	if unit.has("ground_attack"):
 		return true  # a bombardment order holds until another order
-	if enemy.dead or not w.hostile(unit.owner, enemy.owner):
+	if enemy.dead or not w.hostile(unit.owner, enemy.owner) or (w.get("operations") != null and w.operations.barred(unit.owner, enemy, unit.get("forced", false))):
 		drop(unit)
 		return false
 	var gap: float = w.gap_to(unit, enemy)
-	if gap > unit.range and not reachable(unit, enemy):
+	var reach: float = w.reach_of(unit, enemy)
+	if gap > reach and not reachable(unit, enemy):
 		drop(unit)
 		return false
-	# A jet pulls out about 80 m to turn for a new pass (world.move_craft): it
+	# A jet pulls out 80 to 120 m to turn for a new pass (world.move_craft): it
 	# keeps its target through the turn instead of forgetting it half way.
-	var leash: float = maxf(unit.aggro, unit.range) * 1.6 + (100.0 if unit.key in w.FIXED_WING else 0.0)
+	var leash: float = maxf(unit.aggro, reach) * 1.6 + (maxf(100.0, float(unit.speed) * 5.5) if unit.key in w.FIXED_WING else 0.0)
 	if unit.key == "carrier":
-		leash = maxf(leash, _WarTools.STRIKE_REACH * 1.2)   # its aircraft reach far
+		leash = maxf(leash, _WarTools.strike_reach(w, unit) * 1.2)   # its aircraft reach far
 	if not unit.get("forced", false) and gap > leash:
 		drop(unit)
 		return false
 	# A chase that does not close the distance is given up for a while.
 	# Aircraft are exempt: they fly through, turn and come back by design.
-	if gap > unit.range and not unit.get("fly", false) and not (unit.key == "carrier" and gap <= _WarTools.STRIKE_REACH):   # (a carrier stands off on purpose)
+	if gap > reach and not unit.get("fly", false) and not (unit.key == "carrier" and gap <= _WarTools.strike_reach(w, unit)):   # (a carrier stands off on purpose)
 		if not is_same(unit.get("chase_of"), enemy) or gap < float(unit.get("chase_best", INF)) - 1.5:
 			unit.chase_of = enemy
 			unit.chase_best = gap
@@ -220,7 +235,7 @@ static func keep_target(w: Node, unit: Dictionary, delta: float) -> bool:
 	if unit.retarget <= 0.0 and not unit.get("forced", false):
 		unit.retarget = RETARGET
 		var better = pick_target(w, unit, maxf(unit.aggro, unit.range))
-		if better != null and not is_same(better, enemy) and w.gap_to(unit, better) <= unit.range and (gap > unit.range or better.hp < enemy.hp * 0.5):
+		if better != null and not is_same(better, enemy) and w.gap_to(unit, better) <= w.reach_of(unit, better) and (gap > reach or better.hp < enemy.hp * 0.5):
 			unit.enemy = better
 	return true
 
@@ -258,7 +273,7 @@ static func formation(selected: Array, point: Vector3) -> Array:
 		var members: Array = groups[g]
 		if members.is_empty():
 			continue
-		var spacing := 8.5 if g != 1 else 2.8   # hulls keep 6.5 m apart: slots must be wider
+		var spacing := 8.5 if g != 1 else (5.6 if members.any(func(i): return selected[i].has("squad")) else 2.8)   # hulls keep 6.5 m apart: slots must be wider; a squad is five men across
 		var width := maxi(1, ceili(sqrt(members.size() * (1.0 if g != 1 else 2.2))))
 		# Hand out slots left to right in the order units already stand across
 		# the line of march, so nobody crosses a comrade's path.
@@ -330,7 +345,7 @@ static func crowd_push(w: Node, unit: Dictionary, at: Vector3, still := false) -
 				if passing and other.node.position.distance_to(other.target) > 5.0:
 					yield_share = 0.2   # a friend on its way hardly shoves one that stands: it steers round it
 				# Hulls are about seven metres long: two vehicles keep 6.5 m apart.
-				var clearance: float = (1.1 if not (unit.vehicle or other.vehicle) else 3.4) + (3.1 if unit.vehicle and other.vehicle else 0.0)
+				var clearance: float = ((2.6 if unit.has("squad") and other.has("squad") else 1.1) if not (unit.vehicle or other.vehicle) else 3.4) + (3.1 if unit.vehicle and other.vehicle else 0.0)
 				if d2 < clearance * clearance and passing and other.vehicle:
 					# A hull driving past is held off by hard_push at a shorter distance than this clearance, so pushed
 					# along the line between them the one standing was bulldozed ahead of it, at walking pace, all the

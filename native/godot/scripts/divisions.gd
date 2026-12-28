@@ -14,6 +14,8 @@ extends RefCounted
 ## (spy_rings.gd), and send reserves to what they believe you are preparing to attack.
 
 const Generals := preload("res://scripts/generals.gd")
+const Command := preload("res://scripts/ai_command.gd")
+const RAID_TIME := 25.0        # how long a raid strikes before it turns for home
 const STEP := 1.0
 const FEWEST := 3
 const BASE_COUNT := 6
@@ -154,6 +156,13 @@ func experience(d: Dictionary) -> float:
 
 # ---------------------------------------------------------------- orders and plans
 
+## What the high command changes (high_command.gd).
+func _staff(owner: int, stat: String) -> float:
+	return w.staff.value(owner, stat) if w.get("staff") != null else 0.0
+
+func prep_max(owner: int) -> float:
+	return maxf(0.0, PREP_MAX + _staff(owner, "prepMax"))
+
 func silent(d: Dictionary) -> bool:
 	return float(d.silent_until) > w.game_time
 
@@ -165,10 +174,10 @@ func estimate(d: Dictionary, kind: String, point: Vector3) -> Dictionary:
 	var slowest := INF
 	for u in men: slowest = minf(slowest, float(u.speed))
 	var foes: Array = w.units.filter(func(u): return not u.dead and u.owner != d.owner and w.hostile(d.owner, u.owner) and u.dmg > 0.0 and u.node.position.distance_to(point) < 75.0 and (d.owner != 0 or w.fog == null or w.fog.shows(u)))
-	var ours := power(men) * (1.0 + (PREP_MAX if kind in OFFENSIVE else 0.0)) * (0.6 + 0.4 * float(d.org) / 100.0)
+	var ours := power(men) * (1.0 + (prep_max(d.owner) if kind in OFFENSIVE else 0.0)) * (0.6 + 0.4 * float(d.org) / 100.0)
 	var theirs := power(foes) * 1.2
 	var charted: bool = d.owner != 0 or w.fog == null or not w.fog.enabled or w.fog.watches(point)
-	return {"eta": way / maxf(slowest * float(WAYS[d.way][1]), 0.5) if slowest < INF else 0.0, "fuel": way * FUEL * men.filter(func(u): return u.get("vehicle", false)).size(), "foes": foes.size(), "seen": charted,
+	return {"eta": way / maxf(slowest * float(WAYS[d.way][1]), 0.5) if slowest < INF else 0.0, "fuel": way * FUEL * maxf(0.3, 1.0 + _staff(d.owner, "fuelPct")) * men.filter(func(u): return u.get("vehicle", false)).size(), "foes": foes.size(), "seen": charted,
 		"odds": clampf(ours / maxf(ours + theirs, 0.01), 0.02, 0.98)}
 
 ## Gives an order. An offensive one becomes a plan and waits for `execute`; the rest are obeyed at once. "" or why not.
@@ -318,27 +327,27 @@ func update(delta: float) -> void:
 
 func _live(d: Dictionary, men: Array, dt: float) -> void:
 	if not d.plan.is_empty():
-		d.prep = minf(PREP_MAX, float(d.prep) + PREP_STEP * dt * (0.5 if float(d.org) < 50.0 else 1.0))
+		d.prep = minf(prep_max(d.owner), float(d.prep) + PREP_STEP * dt * maxf(0.3, 1.0 + _staff(d.owner, "prepPct")) * (0.5 if float(d.org) < 50.0 else 1.0))
 	var fighting: int = men.filter(func(u): return w.game_time - float(u.get("last_hit", -99.0)) < 4.0 or u.get("enemy") != null).size()
 	var moving: int = men.filter(func(u): return u.target != null).size()
 	var g = general_of(d)
 	var share := float(fighting) / men.size()
 	if fighting > 0:
-		d.org = maxf(0.0, float(d.org) - dt * 0.55 * share * (0.75 if g != null and "cautious" in g.traits else 1.0))
+		d.org = maxf(0.0, float(d.org) - dt * 0.55 * share * maxf(0.4, 1.0 + _staff(d.owner, "orgLoss")) * (0.75 if g != null and "cautious" in g.traits else 1.0))
 	elif moving * 2 > men.size():
 		d.org = maxf(20.0, float(d.org) - dt * 0.04)
 	else:
-		d.org = minf(100.0, float(d.org) + dt * (1.2 if d.order == "reserve" else 0.4) * (0.2 if float(d.supply) < 30.0 else 1.0) * (1.25 if g != null and "logistician" in g.traits else 1.0))
+		d.org = minf(100.0, float(d.org) + dt * (1.2 if d.order == "reserve" else 0.4) * (0.2 if float(d.supply) < 30.0 else 1.0) * (1.25 if g != null and "logistician" in g.traits else 1.0) * (1.0 + _staff(d.owner, "orgGain")))
 	# Supply: from the nearest supplied town of its own, less with distance; none when surrounded.
 	var from := centre(d)
 	var near := INF
 	for b in w.buildings:
 		if b.owner == d.owner and b.built and not b.dead and b.key in ["hq", "cityCenter", "villageCenter"] and b.get("supplied", true): near = minf(near, b.root.position.distance_to(from))
 	if w.get("reach") != null: near = minf(near, w.reach.supplies(d.owner, from))   # a base abroad
-	var reach := 260.0 + (60.0 * mini(2, w.towns.centre_count(d.owner, "junction")) if w.get("towns") != null else 0.0)
+	var reach := 260.0 + (60.0 * mini(2, w.towns.centre_count(d.owner, "junction")) if w.get("towns") != null else 0.0) + _staff(d.owner, "reach")
 	if d.cut: d.supply = maxf(0.0, float(d.supply) - dt * 0.8)
 	elif near > reach: d.supply = maxf(25.0, float(d.supply) - dt * 0.25)
-	else: d.supply = minf(100.0, float(d.supply) + dt * 1.5)
+	else: d.supply = minf(100.0, float(d.supply) + dt * 1.5 * maxf(0.3, 1.0 + _staff(d.owner, "supplyGain")))
 	if float(d.supply) <= 0.0 and randf() < dt / 45.0 and men.size() > 1:
 		var gone: Dictionary = men[randi() % men.size()]
 		if not gone.get("vehicle", false) and not gone.has("general"):
@@ -357,9 +366,11 @@ func _live(d: Dictionary, men: Array, dt: float) -> void:
 			d.reached = true
 			for u in men: u.erase("rail")
 			if d.order == "raid":
-				_carry(d, "withdraw", from)
+				d.strike_until = w.game_time + RAID_TIME
+				if d.owner > 0: _wreck(d, men)
 			elif d.owner == 0 and d.order in ["attack", "defend", "line"]:
 				w.hud.notice("%s has arrived." % d.name, d.goal)
+		if d.order == "raid" and d.get("reached", false) and w.game_time >= float(d.get("strike_until", 0.0)): _carry(d, "withdraw", from)
 		if d.get("reached", false) and d.order in ["defend", "line"]:
 			for u in men:
 				if u.target == null: u.dug_in = true
@@ -374,6 +385,13 @@ func _live(d: Dictionary, men: Array, dt: float) -> void:
 	if g != null and fighting == 0 and d.order in ["defend", "line"] and d.get("reached", false) and "reckless" in g.traits and float(d.org) > 60.0:
 		var prey = _nearest_foe(d.owner, from, 70.0)
 		if prey != null: w.order_move(men.slice(0, maxi(1, men.size() / 2)), prey, true)
+
+## A rival's raid sets about the works it came for. (Yours shoots at what you point it at, and at whoever is there.)
+func _wreck(d: Dictionary, men: Array) -> void:
+	for b in w.buildings:
+		if not b.dead and w.hostile(d.owner, int(b.owner)) and b.root.position.distance_to(d.goal) < 20.0:
+			w.order_attack(men.filter(func(u): return u.get("enemy") == null), b)
+			return
 
 func _still_there(d: Dictionary, id: int) -> bool:
 	return members(d).any(func(u): return u.node.get_instance_id() == id)
@@ -503,7 +521,11 @@ func damage_mult(u: Dictionary) -> float:
 	return m
 
 func taken_mult(u: Dictionary) -> float:
-	return (0.85 if u.has("dug_in") and u.target == null else 1.0) * (1.4 if u.has("rail") else 1.0)
+	var m := 1.0
+	if w.get("staff") != null and u.has("division"):
+		var less: float = w.staff.value(int(u.owner), "attackTaken")
+		if less != 0.0 and float(by_id(int(u.division)).get("attack_until", 0.0)) > w.game_time: m += less
+	return m * (0.85 + _staff(int(u.owner), "dugIn") if u.has("dug_in") and u.target == null else 1.0) * (1.4 if u.has("rail") else 1.0)
 
 func speed_mult(u: Dictionary) -> float:
 	return float(WAYS.rail[1]) if u.has("rail") else 1.0
@@ -511,7 +533,7 @@ func speed_mult(u: Dictionary) -> float:
 # ---------------------------------------------------------------- the rivals
 
 ## An attack wave of ai.gd as a prepared division. False when it should simply march (too few, or no room on the staff).
-func ai_attack(owner: int, squad: Array, target: Dictionary) -> bool:
+func ai_attack(owner: int, squad: Array, target: Dictionary, kind := "attack") -> bool:
 	if not w.towns.enabled(): return false   # (defence and front line matches keep their own pace)
 	for d in of(owner):
 		if not d.plan.is_empty(): return true   # one attack in preparation at a time
@@ -521,21 +543,23 @@ func ai_attack(owner: int, squad: Array, target: Dictionary) -> bool:
 	if d.is_empty(): return false
 	d.auto = false
 	if w.reach != null and w.reach.ai_lift(d, target.root.position): return true   # across the water
-	var kind := "encircle" if squad.size() >= 10 and randf() < 0.35 else "attack"
 	if command(d, kind, target.root.position) != "":
 		disband(d)
 		return false
 	d.ready_at = w.game_time + 25.0
+	d.busy_until = w.game_time + Command.OPERATION
 	return true
 
 func _rivals_watch() -> void:
-	for d in all:
+	for d in all.duplicate():
 		if d.owner == 0 or d.has("joint") or d.has("lift"): continue
 		if not d.plan.is_empty() and w.game_time >= float(d.ready_at): execute(d)
 		elif d.plan.is_empty() and d.get("reached", false) and d.order == "attack" and float(d.org) < 40.0: _carry(d, "reserve", centre(d))
+		elif d.plan.is_empty(): Command.watch(w, d)
+	Command.offer_terms(w)
 	# They see your preparations, and strengthen what they think you mean to attack: a feint draws them as well as the truth.
 	var mine: Array = of(0).filter(func(d): return not d.plan.is_empty() and w.game_time - float(d.plan.since) > 35.0 and not d.plan.has("told"))
-	if mine.is_empty() or randf() > 0.35: return
+	if mine.is_empty() or (w.get("staff") != null and w.staff.unseen(0)) or randf() > 0.35: return
 	var d: Dictionary = mine[randi() % mine.size()]
 	d.plan.told = true
 	var owner := -1

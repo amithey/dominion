@@ -6,7 +6,7 @@ DOMINION is a real-time strategy game of nations for Windows: cities, supply, re
 It is built with Godot 4.7 in `native/godot`. Steam is the intended distribution target; this repository does not claim a
 published Steam release.
 
-**Current version: 1.2.0 ALPHA.** Playable start to finish, but little tested: expect rough edges.
+**Current version: 1.3.0 ALPHA.** Playable start to finish, but little tested: expect rough edges.
 
 ## Play
 
@@ -20,31 +20,26 @@ victory or defeat. If something goes wrong, use **Report a problem** (About, Esc
 
 From a source checkout on Windows, double-click `Start-Game.bat`, or run `dist/DOMINION.exe` after a release build.
 
-## What is new in 1.2.0 ALPHA
+## What is new in 1.3.0 ALPHA
 
-- **Three levels of command:** the interface changes with the mouse wheel. Close: squads, five battle drills and rules
-  of fire. Middle: divisions, plans, towns that change hands with their buildings, occupation and mayors. Far: blocs,
-  ministers, laws, elections, crises and peace terms. Politics can be switched off in New Game, and older hotkeys
-  still work.
-- **Policies that last:** sanctions, export controls and other national policies stay in force until they are lifted,
-  for you and for rivals.
-- **Units with weight:** tanks take time to turn and to stop, reverse with their front to the enemy, and steer round
-  corners. Wheels and tracks turn, helicopters circle their target, and soldiers move in a loose string.
-- **Real cities:** blocks of houses round courtyards in seven regional styles, streets that join from district to
-  district, traffic, and lit windows and street lamps at night. In war, houses fall one by one, are rebuilt inside
-  scaffolding, and troops take a town block by block.
-- **Guns, rockets and missiles:** bursts with tracers, and a flight path, motor and smoke of its own for every
-  missile, shell, bomb and torpedo. New strikes, ricochets, flares and sounds.
-- **Nuclear and tactical weapons:** stores you can see, lorry shipments that can be ambushed, a launch countdown you
-  can call off, air or ground bursts, warnings on screen, and a new mushroom cloud.
-- **Day, night and seasons:** four days a year with sunrise, moonlight and morning mist. Snow comes down from the
-  heights, leaves turn on the hills first, and lakes freeze in cold lands.
-- **Every unit detailed:** plates, crew kit, commanders in their hatches, painted jets, weathered ships, and new
-  robots.
-- **Every building remade:** roofs, windows, signs and yards, with rain streaks, rust, moss and snow.
-- **Steadier:** a damaged save is refused before the running match is touched, and memory is freed when a match ends.
-- **Fixes:** rivals no longer stop short of a landing at sea, soldiers no longer give up a march at the corner of a
-  lake, and tanks no longer circle in a street.
+- **A country from the start:** a capital, cities and villages under their real names, joined by roads, with people who
+  move, pay taxes and flee. Regions with a budget of their own, and mayors who build. If the capital falls, the
+  government goes on from another city. New Game can still start from scratch.
+- **Every nation as in life:** all 31 nations have the units, weapons and buildings the real ones have, no more and no
+  less, and their own flags.
+- **A world with reasons:** wars need a cause. Quarrels grow over borders, ore and deeds, and can be talked over. A
+  limited operation is not a war.
+- **Rivals that use the whole game:** they besiege towns, land troops, raid, sanction, threaten and make terms, also
+  among themselves.
+- **Missiles, drones and aircraft as in life:** reach, speed and flight path by type, interceptors that can miss,
+  fuel, tankers, forward bases and evasive turns.
+- **Prices and squads:** every nation has a market of its own, and a soldier is trained as a whole squad.
+- **National projects:** 191 of them, six or seven for each nation, with loans, delays and audits. Rebuild towns and
+  send aid when money piles up.
+- **The high command:** generals for the posts that run a war; whom you choose matters.
+- **Fewer messages:** urgent ones open a card, the rest join one icon a subject.
+- **Faster:** new graphics levels and lighter battles, measured on a real graphics card.
+- **Fixes:** a crash on the first start, and a match that stood still after an order to fire at the ground.
 
 Earlier versions are described in [native/README.md](native/README.md) and on the
 [releases page](https://github.com/amithey/dominion/releases).
@@ -77,7 +72,8 @@ installed and played for personal use.
 
 Third-party work keeps its own licence. The Godot Engine is MIT-licensed. The art in `assets/` (Kenney, Quaternius,
 ambientCG, Poly Haven) is CC0 / public domain, with the details in [assets/models/EXTERNAL_ASSETS.md](assets/models/EXTERNAL_ASSETS.md)
-and the licence files beside each pack. The Cinzel and Fira Sans fonts are under the SIL Open Font License 1.1
+and the licence files beside each pack. The names, places and
+populations of real cities and villages (`native/godot/scripts/gazetteer.gd`) come from GeoNames (geonames.org), CC BY 4.0. The Cinzel and Fira Sans fonts are under the SIL Open Font License 1.1
 (`native/godot/ui/fonts`). The installer ships [THIRD-PARTY-NOTICES.txt](native/installer/THIRD-PARTY-NOTICES.txt).
 Everything else (vehicles, ships, aircraft, effects, sounds, portraits and the interface) is original to DOMINION, made
 in code, in Blender or with image generation.

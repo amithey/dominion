@@ -102,6 +102,7 @@ func conduct(owner: int, kind: String) -> String:
 	for i in range(d.n):
 		if i != owner and not d.defeated(i):
 			d.change(owner, i, -float(k.relations))
+			if w.get("disputes") != null and d.rel(owner, i) < 10.0: w.disputes.note(owner, i, "test")
 	d.changed.emit()
 	if w.get("defcon") != null and w.defcon != null:
 		w.defcon.tension = minf(79.0, w.defcon.tension + float(k.tension))

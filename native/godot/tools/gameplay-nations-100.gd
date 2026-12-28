@@ -203,7 +203,7 @@ func nation_checks(index: int) -> void:
 	var barracks: Dictionary = w.buildings.filter(func(b): return b.owner == 0 and b.key == "barracks" and not b.dead)[0]
 	var soldiers: int = mine("soldier").size()
 	w.queue_unit(barracks, "soldier")
-	for i in range(int(w.unit_defs.soldier.trainTime) + 3): w.update_training(1.0)
+	for i in range(ceili(float(w.unit_defs.soldier.trainTime) / preload("res://scripts/additional_factions.gd").train_mult(w, 0, "soldier")) + 3): w.update_training(1.0)
 	check(mine("soldier").size() == soldiers + 1, "%s: the barracks trains a soldier" % id)
 	# 4: the tank factory turns out the nation's own tank.
 	var factory: Dictionary = w.buildings.filter(func(b): return b.owner == 0 and b.key == "tankFactory" and not b.dead)[0]
@@ -347,7 +347,7 @@ func pangaea_checks() -> void:
 	# 23: peace.
 	w.diplomacy.set_score(0, foe.id, 60.0)
 	var offers := 0
-	while w.diplomacy.at_war(0, foe.id) and offers < 15:
+	while w.diplomacy.at_war(0, foe.id) and offers < 80:   # (a rival far stronger than you says yes one time in twenty)
 		w.diplomacy.offer_peace(foe.id)
 		offers += 1
 	check(not w.diplomacy.at_war(0, foe.id), "peace is made (%d offers)" % offers)
@@ -368,10 +368,11 @@ func pangaea_checks() -> void:
 	w.missiles.stock["cruise"] = 1
 	var target_hq = hq(w.ai.nations[2].id)
 	var hp0: float = target_hq.hp
+	w.map.nations[0].missile_km = {"cruise": 20000.0}   # (its real range: missiles-real-check.gd)
 	var launched: String = w.missiles.launch("cruise", target_hq.root.position)
 	check(launched != "" and not launched.begins_with("No") and not launched.begins_with("Missiles launch"), "a cruise missile leaves the silo (%s)" % launched)
-	sim(40.0, false, func(): return w.missiles.flying.is_empty())
-	check(target_hq.hp < hp0 or target_hq.dead, "and strikes a far capital (%d -> %d)" % [int(hp0), int(maxf(target_hq.hp, 0.0))])
+	sim(160.0, false, func(): return w.missiles.flying.is_empty())   # (a cruise missile needs a minute or more across a continent)
+	check(target_hq.hp < hp0 or target_hq.dead, "and strikes a far capital (%d -> %d, %d still flying, intercepted: %s)" % [int(hp0), int(maxf(target_hq.hp, 0.0)), w.missiles.flying.size(), w.intercepts])
 	# 28: spies.
 	w.place_building("intelAgency", find_site("intelAgency", 1, 10), 0, true)
 	w.economy.recalculate()

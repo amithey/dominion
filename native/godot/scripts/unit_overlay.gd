@@ -144,7 +144,10 @@ func construction_markers() -> Array:
 		var screen: Vector2 = world.camera.unproject_position(at)
 		if not get_viewport_rect().has_point(screen): continue
 		var status := "BUILDING"
-		if int(b.get("builders", 0)) == 0 and not b.def.get("water", false):
+		if preload("res://scripts/great_works.gd").is_work(str(b.get("key", ""))):
+			var r: Dictionary = world.works.book(0, b.key)
+			status = "STOPPED" if r.get("hold", false) else ("WAITING FOR MONEY" if r.get("waiting", false) else "CONTRACTORS")
+		elif int(b.get("builders", 0)) == 0 and not b.def.get("water", false):
 			var assigned: bool = world.units.any(func(u): return not u.dead and is_same(u.get("build_site"), b))
 			status = "WORKER EN ROUTE" if assigned else "NEEDS WORKER"
 		out.append({"at":screen, "status":status, "progress":clampf(float(b.progress), 0.0, 1.0)})
@@ -155,7 +158,7 @@ func _construction(font: Font) -> void:
 		var text := "%s · %d%%" % [mark.status, mini(99, floori(mark.progress * 100.0))]
 		var width := text_width(font, text, 13) + 16.0
 		var box := Rect2(mark.at - Vector2(width * 0.5, 20), Vector2(width, 24))
-		var accent := Color("e89a78") if mark.status == "NEEDS WORKER" else Color("e8c66a")
+		var accent := Color("e89a78") if mark.status in ["NEEDS WORKER", "WAITING FOR MONEY", "STOPPED"] else Color("e8c66a")
 		draw_rect(box.grow(1), Color("151818"))
 		draw_rect(box, Color("242928"))
 		draw_string(font, box.position + Vector2(8, 15), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, accent)
@@ -189,7 +192,7 @@ func _rings(cam: Camera3D, view: Rect2) -> void:
 		if u.dead or not bool(u.get("selected", false)) or int(u.owner) != 0 or u.get("stowed", false):
 			continue
 		if u.key == "carrier":
-			_ring(u, preload("res://scripts/war_tools.gd").STRIKE_REACH, Color(0.45, 0.85, 1.0, 0.75), cam, view)   # the air wing's reach
+			_ring(u, preload("res://scripts/war_tools.gd").strike_reach(world, u), Color(0.45, 0.85, 1.0, 0.75), cam, view)   # the air wing's reach
 			drawn += 1
 		elif float(u.dmg) > 0.0 and float(u.range) >= RING_FROM and not u.get("fly", false):
 			_ring(u, float(u.range), Color(0.95, 0.8, 0.4, 0.6), cam, view)
@@ -331,7 +334,7 @@ static func _building_accent(key: String, def: Dictionary) -> Color:
 		return Color("68c466")
 	if key in ["powerPlant", "nuclearReactor", "oilRefinery", "solarFarm", "warehouse", "extractor", "mountainMine", "waterTreatment", "port", "railwayStation", "offshoreRig"]:
 		return Color("e29c45")
-	if def.get("cat", "") == "military" or key in ["barracks", "tankFactory", "airfield", "helipad", "samSite", "bunker", "missileSilo", "ammoDepot", "commandCenter", "shipyard", "fusionCell", "strategicComplex"]:
+	if def.get("cat", "") == "military" or key in ["barracks", "tankFactory", "airfield", "helipad", "forwardBase", "samSite", "bunker", "missileSilo", "ammoDepot", "commandCenter", "shipyard", "fusionCell", "strategicComplex"]:
 		return Color("b8c668")
 	return Color("64b8e8")
 

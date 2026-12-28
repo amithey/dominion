@@ -28,7 +28,7 @@ const HPM_RADIUS := 45.0
 const HPM_RELOAD := 6.0
 const HPM_KILLS := ["drone", "loiterer", "shahed", "seaDrone", "harop", "heavyBomberDrone", "carrierDrone", "interceptorDrone"]   # small/medium drones, not the large wingmen
 const WINGMEN := 2
-const DOME_COST := 150.0
+const DOME_COST := 311.0   # a space-based interceptor, about $12 million (prices.gd)
 ## Golden Dome's chance per missile, by class: built against ballistic missiles
 ## in their boost and mid-course, weaker against low cruise missiles.
 const DOME := {"cruise": 0.2, "seaSkimmer": 0.1, "shortBallistic": 0.4, "ballistic": 0.6, "hypersonic": 0.35, "supersonic": 0.25, "glide": 0.15, "underwater": 0.0, "icbm": 0.6}
@@ -177,7 +177,19 @@ static func update(w: Node, delta: float) -> void:
 				command(w, u)
 
 ## Fries every hostile drone within reach of `hpm`. Returns how many.
+## With more of a swarm close behind, it holds its pulse until they are all within reach, or the first is nearly on it.
 static func pulse(w: Node, hpm: Dictionary) -> int:
+	var inside := 0
+	var coming := 0
+	var nearest := INF
+	for other in w.units:
+		if other.dead or not other.key in HPM_KILLS or not w.hostile(hpm.owner, other.owner): continue
+		var gap := Vector2(other.node.position.x - hpm.node.position.x, other.node.position.z - hpm.node.position.z).length()
+		nearest = minf(nearest, gap)
+		if gap < HPM_RADIUS: inside += 1
+		elif gap < HPM_RADIUS * 1.6 and not hpm.moving: coming += 1
+	if inside == 0 or (coming > 0 and nearest > HPM_RADIUS * 0.5):
+		return 0
 	var fried := 0
 	var paid := false
 	for other in w.units:
@@ -185,7 +197,7 @@ static func pulse(w: Node, hpm: Dictionary) -> int:
 			continue
 		if Vector2(other.node.position.x - hpm.node.position.x, other.node.position.z - hpm.node.position.z).length() < HPM_RADIUS:
 			if not paid:
-				if not preload("res://scripts/war_costs.gd").pay(w, int(hpm.owner), 0.35, 0.0, "intercepts"): return 0
+				if not preload("res://scripts/war_costs.gd").pay(w, int(hpm.owner), 0.05, 0.0, "intercepts"): return 0
 				paid = true
 			w.damage(other, maxf(float(other.hp), float(other.max_hp)) * 4.0, hpm)
 			fried += 1
@@ -200,7 +212,7 @@ static func covered(w: Node, at: Vector3, owner: int) -> bool:
 		if u.dead or u.key != "hpmVehicle" or not w.hostile(owner, u.owner) or w.disabled(u):
 			continue
 		if Vector2(u.node.position.x - at.x, u.node.position.z - at.z).length() < HPM_RADIUS:
-			if preload("res://scripts/war_costs.gd").pay(w, int(u.owner), 0.35, 0.0, "intercepts"): return true
+			if preload("res://scripts/war_costs.gd").pay(w, int(u.owner), 0.05, 0.0, "intercepts"): return true
 	return false
 
 ## The battle group: one sixth-generation fighter and its loyal wingmen, each
@@ -355,7 +367,7 @@ static func follow(w: Node, u: Dictionary) -> void:
 	var at: Vector3 = leader.node.position
 	var airborne: bool = leader.get("air_state", "ready") == "ready"
 	var leg = leader.get("egress") if leader.get("egress") != null else (leader.target if leader.target != null else (leader.enemy.node.position if leader.enemy != null and not leader.enemy.dead else null))
-	if airborne and leg != null:
+	if airborne and (leg != null or leader.has("load")):   # (a fighter that holds over a place flies a wide, steady circle: they keep station on it there too)
 		# A straight leg: hold the slot off the fighter's wing. It steers for a
 		# point 40 m beyond its slot (so it never turns back on an overshoot) and
 		# matches the fighter's speed, faster when behind its slot, slower ahead.
@@ -365,7 +377,7 @@ static func follow(w: Node, u: Dictionary) -> void:
 		var carrot: Vector3 = place + forward * 18.0
 		u.slot_goal = Vector3(carrot.x, 0, carrot.z)
 		var behind: float = Vector2(place.x - u.node.position.x, place.z - u.node.position.z).dot(Vector2(forward.x, forward.z))
-		u.speed = float(leader.speed) * clampf(1.0 + behind / 14.0, 0.7, 1.85)
+		u.speed = float(leader.get("air_speed", leader.speed)) * clampf(1.0 + behind / 14.0, 0.7, 1.85)
 	else:
 		# Circling (or over the airfield while the fighter is serviced): the
 		# fighter's own circle, a little ahead or behind it.

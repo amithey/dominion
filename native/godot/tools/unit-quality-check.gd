@@ -164,13 +164,14 @@ func run() -> void:
 	check(is_equal_approx(guarded - plain, 0.1), "spying on a rival United States is 10 points harder than on Brazil (%.2f / %.2f)" % [guarded, plain])
 
 	# 4: duels between two rivals (the same difficulty on both sides), four tanks a
-	# side, 22 m apart, five rounds each; a mirror match as the control.
+	# side, 22 m apart, five rounds each; a mirror match as the control. That one is as good as tossing a coin, and no two runs
+	# fall the same, so it takes twelve rounds: in five, one side took them all once in a while.
 	var duels := [["israel", "ukraine", "Merkava 4 against T-64BV", 4], ["ukraine", "afghanistan", "T-64BV against captured T-62", 4], ["saudi", "saudi", "M1A2S against M1A2S (equal)", -1]]
 	for duel in duels:
 		var wins := 0
 		var losses := 0
 		var left := []
-		for round in range(5):
+		for round in range(5 if int(duel[3]) > 0 else 12):
 			seed(round * 7919 + duel[2].length())
 			# (the stronger side is rival 2, which shoots second: the weaker gets the edge of the turn order)
 			w.map.nations[1].id = duel[1]
@@ -202,7 +203,7 @@ func run() -> void:
 		if int(duel[3]) > 0:
 			check(wins >= int(duel[3]), "%s: %d of 5 won (tanks left %s)" % [duel[2], wins, ", ".join(PackedStringArray(left))])
 		else:
-			check(wins >= 1 and losses >= 1, "%s: each side wins some (%d won, %d lost: %s)" % [duel[2], wins, losses, ", ".join(PackedStringArray(left))])
+			check(wins >= 2 and losses >= 2, "%s: each side wins some (%d won, %d lost: %s)" % [duel[2], wins, losses, ", ".join(PackedStringArray(left))])
 	print("\nUNIT_QUALITY: %d passed, %d failed" % [passed, errors.size()])
 	for f in errors: print("  FAILED: " + f)
 	print("UNIT_QUALITY PASS" if errors.is_empty() else "UNIT_QUALITY FAIL")

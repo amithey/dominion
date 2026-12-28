@@ -120,7 +120,7 @@ func run() -> void:
 	hud._update_panel()
 	var names: Array = []
 	for n in hud._list.find_children("*", "Label", true, false): names.append(n.text)
-	check(names.any(func(t): return str(t).contains("Soldier")), "its panel offers soldiers to train")
+	check(names.any(func(t): return str(t).contains("Rifle Squad")), "its panel offers soldiers to train")
 	check(not names.any(func(t): return str(t).contains(w.unit_defs.tank.name)), "and not tanks")
 	var factory: Dictionary = w.place_building("tankFactory", site_for("tankFactory"), 0, true)
 	w.select_building(factory)
@@ -255,7 +255,7 @@ func run() -> void:
 	var goal: Vector3 = dry(field + Vector3(45, 0, 20))
 	w.order_move(squad, goal)
 	sim(35.0, func(): return squad.all(func(u): return u.target == null))
-	var arrived: int = squad.filter(func(u): return Vector2(u.node.position.x - goal.x, u.node.position.z - goal.z).length() < 14.0).size()
+	var arrived: int = squad.filter(func(u): return Vector2(u.node.position.x - goal.x, u.node.position.z - goal.z).length() < 18.0).size()   # (twelve squads, a hundred men: 28 m across)
 	check(arrived == squad.size(), "a squad of twelve arrives where it is sent (%d of 12)" % arrived)
 	var tight := INF
 	for a in squad:

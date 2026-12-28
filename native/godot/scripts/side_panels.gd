@@ -42,7 +42,7 @@ var diplomacy_tab := "nations"
 var stats_metric := "overview"
 var stats_hidden := {}
 var intel_tab := "operations"
-var defence_tab := "generals"
+var defence_tab := "command"
 var ordnance_tab := "warheads"
 var arsenal_country := ""
 var arsenal_domain := "land"
@@ -151,6 +151,20 @@ func _nation_card(id: int) -> void:
 	var score: float = d.rel(0, id)
 	var colour := Color("c0564a").lerp(Color("8a9396"), clampf((score + 100.0) / 100.0, 0.0, 1.0)) if score < 0.0 else Color("8a9396").lerp(Color("5fae63"), clampf(score / 100.0, 0.0, 1.0))
 	hud._meter(info, score + 100.0, 200.0, colour, "%+d  ·  %s" % [int(score), hud._relation_word(score)])
+	if hud.world.disputes != null and hud.world.disputes.enabled():   # its policies, and what is between you
+		var Doctrine := preload("res://scripts/national_doctrine.gd")
+		for row in [[Doctrine.of(hud.world, id), "Abroad"], [Doctrine.home(hud.world, id), "At home"]]:
+			var policy: Label = hud._text("%s: %s. %s" % [row[1], row[0].name, row[0].words], 13, hud.UI.TEXT)
+			policy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			card.add_child(policy)
+		if not d.at_war(0, id):
+			var quarrel: Label = hud._text(hud.world.disputes.state_text(id), 13, hud.UI.BAD if hud.world.disputes.heat(0, id) >= hud.world.disputes.TENSE else hud.UI.MUTED)
+			quarrel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			card.add_child(quarrel)
+			if hud.world.disputes.heat(0, id) >= 1.0:
+				var settle: HBoxContainer = hud._row(card, 6)
+				hud._button(settle, "Settle it (%d%%)" % roundi(hud.world.disputes.talks_chance(id) * 100.0), hud.world.disputes.talks.bind(id), hud.world.disputes.talks_blocked(id) == "", "good").tooltip_text = "Talks: %d influence. %s" % [int(hud.world.disputes.TALK_COST), hud.world.disputes.talks_blocked(id)]
+				hud._button(settle, "Give way ($%d)" % int(hud.world.disputes.CONCESSION), hud.world.disputes.concede.bind(id), float(hud.world.economy.res.money) >= hud.world.disputes.CONCESSION)
 	# Whom they fight and whom they stand with, among the other nations.
 	var fights := PackedStringArray()
 	var friends := PackedStringArray()
@@ -185,6 +199,8 @@ func _nation_card(id: int) -> void:
 	var contact: Button = hud._button(actions, "Contact", hud.open_diplomatic_contact.bind(id), true, "good")
 	contact.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	contact.tooltip_text = "Open a channel to this government: proposals, firm language, trade."
+	if not d.at_war(0, id) and hud.world.aid != null and hud.world.aid.enabled():
+		hud._button(actions, "Aid", func(): hud.open_works("aid"), true).tooltip_text = "Money, weapons or rebuilding for this nation: National Works (N)."
 	if not d.at_war(0, id):
 		hud._button(actions, "Declare war", hud._declare.bind(id), true, "bad")
 	var P := preload("res://scripts/faction_powers.gd")
@@ -847,6 +863,47 @@ func _exchange(m: Node) -> void:
 			market_res = pick
 			hud.refresh_side())
 		hud._side_rows.add_child(b)
+	_arms_market()
+
+## What this nation pays for its soldiers, its arms and its interceptors, and to whom (prices.gd).
+func _arms_market() -> void:
+	var w: Node = hud.world
+	var Prices := preload("res://scripts/prices.gd")
+	var id: String = Prices.id_of(w, 0)
+	if not Prices.SOLDIERS.has(id): return
+	hud._heading("Arms market · %s" % w.map.nations[0].name)
+	var rows := [["Rifle squad", "%d men, %d weeks of training" % [Prices.men(id, "soldier"), roundi(Prices.weeks(id, "soldier"))], "soldier"]]
+	for key in ["tank", "artillery", "jet", "stealthFighter", "drone", "samLauncher", "destroyer"]:
+		if w.unit_defs.has(key) and w.unit_allowed(0, key): rows.append([w.unit_defs[key].name, Prices.source(w, 0, key), key])
+	var card: VBoxContainer = hud._card(hud.UI.EDGE)
+	for r in rows:
+		var cost: Dictionary = w.research.unit_cost(r[2], w.unit_defs[r[2]].cost)
+		_arms_row(card, r[0], "%s · in life about %s" % [r[1], Prices.text(Prices.millions(id, r[2]))], "$%d" % int(cost.get("money", 0)))
+	_note(card, "Money only; the training list also shows the materials.")
+	hud._heading("Interceptors · price of one shot")
+	var shots: VBoxContainer = hud._card(hud.UI.EDGE)
+	for r in [["Air defence missile", "samSite"], ["Missile defence interceptor", "abmLauncher"], ["Shoulder-launched missile", "manpads"]]:
+		_arms_row(shots, r[0], "in life about %s" % Prices.text(Prices.round_millions(id, r[1])), "$%d" % roundi(Prices.intercept(w, 0, r[1])))
+	_note(shots, "Against aircraft and helicopters a shot costs half. A price follows the seller: it rises when your relations with him are bad, and most of all in war.")
+	var dear := []
+	for res in hud.world.market.resources():
+		var local: float = w.market.local_price(res)
+		if absf(local - 1.0) > 0.02: dear.append("%s %+d%%" % [res, roundi((local - 1.0) * 100.0)])
+	if not dear.is_empty(): _note(shots, "Your buying price against the world price: %s." % ", ".join(dear))
+
+func _arms_row(parent: Control, title: String, line: String, price: String) -> void:
+	var row: HBoxContainer = hud._row(parent, 8)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override("separation", 0)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(words)
+	words.add_child(hud._text(title, 14, hud.UI.CREAM))
+	var small: Label = hud._text(line, 12, hud.UI.MUTED)
+	small.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.add_child(small)
+	var amount: Label = hud._text(price, 15, hud.UI.CREAM, true)
+	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(amount)
 
 ## A grey hint that wraps to the window's width.
 func _note(parent: Control, text: String) -> void:
@@ -1070,12 +1127,14 @@ func _territory_yours() -> void:
 ## The Defence window: the general staff, the units' ranks, and the nuclear
 ## alert (generals.gd, veterancy.gd, defcon.gd).
 func defence() -> void:
-	_tabs([["Generals", "generals"], ["Veterans", "veterans"], ["Nuclear alert", "nuclear"], ["AI", "ai"], ["Arsenal", "arsenal"]], defence_tab, func(v): defence_tab = v)
+	_tabs([["High command", "command"], ["Field", "generals"], ["Veterans", "veterans"], ["Nuclear", "nuclear"], ["AI", "ai"], ["Arsenal", "arsenal"]], defence_tab, func(v): defence_tab = v)
 	match defence_tab:
 		"arsenal":
 			preload("res://scripts/arsenal_diversity_panel.gd").draw(self)
 		"ai":
 			preload("res://scripts/ai_panel.gd").draw(self)
+		"command":
+			preload("res://scripts/high_command_panel.gd").draw(self)
 		"veterans":
 			_veterans()
 		"nuclear":
@@ -1114,6 +1173,9 @@ func _generals() -> void:
 				hud.world.cam_focus = who.unit.node.position
 				return "")
 			hud._button(row, "Dismiss general", func(): return g.dismiss(who), true, "bad")
+		if int(gen.level) >= 2 and hud.world.staff != null:
+			var up: Button = hud._button(row, "Promote", func(): return hud.world.staff.promote(who))
+			up.tooltip_text = "Leaves the field and joins the high command as %s, without a fee." % hud.world.staff.POSTS[hud.world.staff.seat_for(who)[0]][0]
 	var offer: VBoxContainer = hud._card()
 	offer.add_child(hud._text("Candidates  ·  $%d an appointment  ·  new ones in %ds" % [int(g.hire_cost()), maxi(0, ceili(g._next_offer - hud.world.game_time))], 15, hud.UI.CREAM, true))
 	for i in range(g.candidates.size()):

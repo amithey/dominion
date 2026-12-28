@@ -26,6 +26,7 @@ func begin(id: String) -> void:
 			w = current_scene
 			break
 	w.start_match("normal")
+	w.staff.asleep = true   # (whom the rivals appointed is chance: high_command.gd)
 	w.menu.close()
 	for i in range(3): await physics_frame
 	w.set_physics_process(false)
@@ -37,7 +38,7 @@ func run() -> void:
 		check(A.has(id) != (id in NONE), "%s: a SAM system, or none" % id)
 	for id in A.SYSTEMS:
 		var s: Dictionary = A.SYSTEMS[id]
-		var ok: bool = s.odds.size() == A.CLASSES.size() and str(s.name) != "" and float(s.reach) > 0.0 and float(s.reload) > 0.0 and float(s.aircraft) > 0.0
+		var ok: bool = s.odds.size() == A.CLASSES.size() and str(s.name) != "" and float(preload("res://scripts/missile_data.gd").SITES[id][0]) > 0.0 and float(s.reload) > 0.0 and float(s.aircraft) > 0.0
 		for o in s.odds: ok = ok and float(o) >= 0.0 and float(o) <= 0.97
 		check(ok, "%s: %s has a full, sane data row" % [id, s.name])
 	check(A.SYSTEMS.israel.odds[0] > A.SYSTEMS.iraq.odds[0] and A.SYSTEMS.usa.odds[3] > A.SYSTEMS.brazil.odds[3], "a modern long-range system stops more than a short-range one")
@@ -54,12 +55,12 @@ func run() -> void:
 	await begin("usa")
 	check(V.builds(w, 0, "samSite"), "the United States can build a SAM site")
 	check(str(w.building_defs.samSite.name) == "Patriot PAC-3 Battery", "the build menu calls it a Patriot PAC-3 battery (%s)" % str(w.building_defs.samSite.name))
-	check(str(w.building_defs.samSite.desc).contains("cruise missiles") and str(w.building_defs.samSite.desc).contains("165"), "its card gives the interception and reach")
+	check(str(w.building_defs.samSite.desc).contains("cruise missiles") and str(w.building_defs.samSite.desc).contains("160 km"), "its card gives the interception and reach")
 	var site: Dictionary = w.place_building("samSite", w.snap_to_hex(w.start + Vector3(60, 0, 60)), 0, true)
 	check(str(site.def.name) == "Patriot PAC-3 Battery", "the placed battery carries the name")
 	var chance := M.intercept_chance(w, "samSite", {"type": "ballistic", "owner": 1}, 0)
 	check(absf(chance - 0.50) < 0.08, "it stops about half of ballistic missiles (%.2f)" % chance)
-	check(A.reach(w, 0) == 165.0 and A.reload_time(w, 0) == 2.6 and A.aircraft_damage(w, 0) == 48.0, "its reach, reload and aircraft damage are its own")
+	check(absf(A.reach(w, 0) - 126.4) < 0.1 and A.reload_time(w, 0) == 2.6 and A.aircraft_damage(w, 0) == 48.0, "its reach, reload and aircraft damage are its own")
 	check(A.title(w, 0) == "a Patriot PAC-3 battery", "messages name it (%s)" % A.title(w, 0))
 
 	print("AIR_DEFENCE_SYSTEMS %s %d" % ["FAIL" if not errors.is_empty() else "PASS", passed])

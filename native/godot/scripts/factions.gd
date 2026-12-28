@@ -92,7 +92,9 @@ static func equip(w: Node, unit: Dictionary) -> void:
 	var m := for_unit(w, unit)
 	unit.hp *= float(m.hp)
 	unit.max_hp *= float(m.hp)
-	unit.range *= float(m.range)
+	# A weapon with a real reach has its nation's own already (missile_data.fit); what it is refitted with adds to it (glide bombs, a fibre-optic drone).
+	if preload("res://scripts/missile_data.gd").unit_km(identity(w, int(unit.owner)), str(unit.key)) <= 0.0 or m.upgraded:
+		unit.range *= float(m.range)
 	if float(m.range) > 1.0:
 		unit.aggro = maxf(float(unit.aggro), float(unit.range))
 	unit.speed *= float(m.speed)

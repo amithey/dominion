@@ -1,6 +1,6 @@
 extends SceneTree
 ## The aircraft carrier made clear and sound (native/FIXES-2026-10-20.md, 8): the air wing's reach is one number
-## (240 m) used everywhere (the selection panel's RANGE, the blue ring, the brief, the stand-off); the wing is shown
+## (her aircraft's combat radius) used everywhere (the selection panel's RANGE, the blue ring, the brief, the stand-off); the wing is shown
 ## (on deck, flying, rearming, lost); an enemy in reach is struck and one beyond it is not; orders-only mode launches
 ## only at what you point at; the wing can be recalled; a lost aircraft is replaced for $400 (and waits when the
 ## money is short); the carrier never sails up to an enemy to use its guns; the wing survives a save (on deck,
@@ -50,25 +50,26 @@ func run() -> void:
 	check(sea != null and sea != Vector3.ZERO, "the fixture found open sea")
 	var carrier: Dictionary = w.spawn_unit("carrier", sea, 0)
 	var size: int = T.wing_size(w, carrier)
+	var reach: float = T.strike_reach(w, carrier)
 	var home: Vector3 = carrier.node.position
 	for u in w.units.duplicate():
-		if u.owner == 1 and u.node.position.distance_to(home) <= T.STRIKE_REACH + 20.0:
+		if u.owner == 1 and u.node.position.distance_to(home) <= reach + 20.0:
 			w.kill(u)
 	for b in w.buildings.duplicate():
-		if b.owner == 1 and b.root.position.distance_to(home) <= T.STRIKE_REACH + 20.0:
+		if b.owner == 1 and b.root.position.distance_to(home) <= reach + 20.0:
 			b.dead = true
 
 	# ---- one number for the reach
-	check(is_equal_approx(T.STRIKE_REACH, 420.0) and T.standoff(w, carrier) < T.STRIKE_REACH and T.standoff(w, carrier) > 150.0, "the wing's reach is %d m and the carrier stands off inside it (%d m)" % [int(T.STRIKE_REACH), int(T.standoff(w, carrier))])
-	check(str(w.unit_defs.carrier.desc).contains("240 m") or str(w.unit_defs.carrier.desc).contains("420 m"), "the carrier's description names the reach")
-	check(preload("res://scripts/brief.gd").unit(w, "carrier").points.any(func(p): return str(p).contains("240 m") or str(p).contains("420 m")), "and so does its brief")
+	check(is_equal_approx(reach, w.AirOperations.Frames.radius(w.AirOperations.Frames.of_owner(w, 0, "carrierJet"))) and T.standoff(w, carrier) < reach and T.standoff(w, carrier) > 150.0, "the wing's reach is %d m and the carrier stands off inside it (%d m)" % [int(reach), int(T.standoff(w, carrier))])
+	check(str(w.unit_defs.carrier.desc).contains("combat radius"), "the carrier's description names the reach")
+	check(preload("res://scripts/brief.gd").unit(w, "carrier").points.any(func(p): return str(p).contains("combat radius")), "and so does its brief")
 	carrier.selected = true
 	w.hud._update_panel()
 	await process_frame
 	var plates: Array = texts(w.hud._sel_stats)
-	check(plates.has("%d m" % int(T.STRIKE_REACH)) and plates.has(str(int(round(float(w.unit_defs.carrierJet.dmg) * w.research.damage_mult(carrier))))), "the panel's RANGE and ATTACK are the wing's, not the guns' (%s)" % str(plates))
+	check(plates.has("%d m" % int(reach)) and plates.has(str(int(round(float(w.unit_defs.carrierJet.dmg) * w.research.damage_mult(carrier))))), "the panel's RANGE and ATTACK are the wing's, not the guns' (%s)" % str(plates))
 	var panel: Array = texts(w.hud._wing_row)
-	check(panel.any(func(t): return str(t).begins_with("AIR WING") and str(t).contains("%d m" % int(T.STRIKE_REACH))) and panel.any(func(t): return str(t).contains("%d on deck" % size)), "the selection shows the air wing: %s" % str(panel.slice(0, 2)))
+	check(panel.any(func(t): return str(t).begins_with("AIR WING") and str(t).contains("%d m" % int(reach))) and panel.any(func(t): return str(t).contains("%d on deck" % size)), "the selection shows the air wing: %s" % str(panel.slice(0, 2)))
 	check(panel.any(func(t): return str(t) == "Launch: automatic") and panel.has("Recall wing"), "with its two buttons")
 
 	# ---- an enemy in reach is struck, one beyond it is not
@@ -82,7 +83,7 @@ func run() -> void:
 	var recalled: int = T.recall(w, carrier)
 	check(recalled >= 1 and flying(carrier).all(func(u): return u.air_state == "returning"), "Recall sends every aircraft home (%d)" % recalled)
 	for i in range(400):
-		for u in flying(carrier): w.AirOperations.update(w, u, 0.1)
+		for u in flying(carrier): w.move_craft(u, 0.1)
 		T.update(w, 0.25)
 		w.game_time += 0.25
 		if flying(carrier).is_empty(): break
@@ -92,9 +93,9 @@ func run() -> void:
 	w.game_time += T.REARM + T.HOLD + 1.0
 	tick(1.0)
 	carrier.wing.next = 0.0
-	var far: Dictionary = w.spawn_unit("destroyer", home + Vector3(T.STRIKE_REACH + 90.0, 0, 0), 1)
+	var far: Dictionary = w.spawn_unit("destroyer", home + Vector3(reach + 90.0, 0, 0), 1)
 	tick(1.0)
-	check(flying(carrier).is_empty() and T.wing_info(w, carrier).aboard == size, "an enemy %d m away, beyond the reach, is not struck" % int(T.STRIKE_REACH + 90.0))
+	check(flying(carrier).is_empty() and T.wing_info(w, carrier).aboard == size, "an enemy %d m away, beyond the reach, is not struck" % int(reach + 90.0))
 	w.kill(far)
 
 	# ---- orders only
@@ -106,14 +107,14 @@ func run() -> void:
 	carrier.wing.next = 0.0
 	tick(1.0)
 	check(flying(carrier).size() >= 1, "and the wing goes at once at the enemy it was told to strike")
-	check(carrier.target == null and Vector2(near2.node.position.x - carrier.node.position.x, near2.node.position.z - carrier.node.position.z).length() <= T.STRIKE_REACH, "the carrier stays where it is: the target is in reach")
+	check(carrier.target == null and Vector2(near2.node.position.x - carrier.node.position.x, near2.node.position.z - carrier.node.position.z).length() <= reach, "the carrier stays where it is: the target is in reach")
 	T.set_auto(carrier, true)
 
 	# ---- the carrier does not sail up to its enemy
 	w.kill(near2)
 	T.recall(w, carrier)
 	for i in range(200):
-		for u in flying(carrier): w.AirOperations.update(w, u, 0.1)
+		for u in flying(carrier): w.move_craft(u, 0.1)
 		T.update(w, 0.25); w.game_time += 0.25
 	var distant: Dictionary = w.spawn_unit("destroyer", home + Vector3(380, 0, 0), 1)
 	w.order_attack([carrier], distant)

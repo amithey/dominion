@@ -33,7 +33,7 @@ func run() -> void:
 			check(not dated and id in C.IDS, "%s/%s: %s" % [key, id, name])
 	check(not C.names("carrier").has("russia"), "Russia's only carrier is in a long refit: no carrier for Russia")
 	check(C.operators("decoy") == ["russia", "ukraine"] or C.operators("decoy") == ["ukraine", "russia"], "decoys: the two armies documented using them at scale")
-	check(C.operators("mineLayer").size() == C.IDS.size() - preload("res://scripts/regional_factions.gd").IDS.size(), "every national army has engineers (the regional entities keep their own rosters)")
+	check(C.IDS.all(func(id): return (id in C.operators("mineLayer")) == (id == "houthis" or not id in preload("res://scripts/regional_factions.gd").IDS)), "every national army has engineers, and so have the Houthis with their mines (the other regional entities keep their own rosters)")
 
 	set_meta("match_config", {"map": "island", "players": 3, "nation": 0, "style": "sandbox"})
 	change_scene_to_file("res://world.tscn")
@@ -198,16 +198,18 @@ func run() -> void:
 		tick(0.5)
 		var wing: Array = w.units.filter(func(u): return not u.dead and u.key == "carrierJet" and u.get("carrier") == carrier)
 		check(wing.size() >= 1 and int(carrier.wing.aboard) == aboard0 - wing.size(), "aircraft take off from the deck against a target in reach (%d flying)" % wing.size())
-		check(wing.size() >= 1 and wing[0].enemy != null and int(wing[0].enemy.owner) == 1 and str(wing[0].air_state) == "ready", "and fly at an enemy in reach")
+		check(wing.size() >= 1 and wing[0].enemy != null and int(wing[0].enemy.owner) == 1 and str(wing[0].air_state) in ["takeoff", "ready"], "and fly at an enemy in reach")
 		var shown: int = carrier.deck_planes.filter(func(n): return n.visible).size()
 		check(shown == int(carrier.wing.aboard), "the deck shows the aircraft still aboard (%d)" % shown)
 		check(w.unit_defs.carrierJet.name == "F/A-18E Super Hornet", "the American wing flies Super Hornets")
 		if not wing.is_empty():
 			var plane: Dictionary = wing[0]
 			plane.ammo = 0
+			plane.stores = {"air": 0, "ground": 0, "gun": 0}
+			plane.air_state = "ready"
 			plane.node.position = carrier.node.position + Vector3(30, 24, 0)
-			for i in range(200):
-				w.AirOperations.update(w, plane, 0.1)
+			for i in range(600):
+				w.move_craft(plane, 0.1)
 				if plane.dead: break
 			check(plane.dead and plane.get("stowed", false), "a spent aircraft flies home and lands aboard, without a wreck")
 			check(carrier.wing.rearming.size() >= 1, "and is rearmed below decks")

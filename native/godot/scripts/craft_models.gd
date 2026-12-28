@@ -28,7 +28,7 @@ const RTS_AIR_LENGTH := {
 	"superTucano": 7.2, "lightFighter": 7.6, "jf17": 7.8, "attackJet": 8.0,
 	"stealthFighter": 8.2, "raptor": 8.4, "carrierJet": 8.2, "jet": 8.5, "ewJet": 8.6,
 	"sixthGen": 8.8, "wingman": 5.4, "heavyLift": 10.2, "maritimePatrol": 10.4,
-	"aewc": 10.6, "bomber": 11.6, "raider": 10.2,
+	"aewc": 10.6, "tanker": 11.4, "bomber": 11.6, "raider": 10.2,
 }
 
 const Finish := preload("res://scripts/field_finish.gd")
@@ -39,6 +39,7 @@ const FINISH_COLOR := {
 	"patrol": Color("7c858c"), "drone": Color("8a9297"), "shahed": Color("9a9b8f"),
 }
 
+const Welded := preload("res://scripts/welded.gd")
 static var _materials := {}
 
 static func slug(text: String) -> String:
@@ -73,7 +74,7 @@ static func _finish_for(key: String, is_ship: bool) -> String:
 			return "stealth"
 		"bomber":
 			return "bomber"
-		"aewc", "maritimePatrol":
+		"aewc", "maritimePatrol", "tanker":
 			return "patrol"
 		"drone", "loiterer", "carrierDrone", "akinci", "harop", "heavyBomberDrone", "interceptorDrone":
 			return "drone"
@@ -95,6 +96,8 @@ static func _search_dir(dir: String, key: String, text: String) -> String:
 ## Ships and aircraft without a model of their own that share one with their nearest relative.
 const RELATIVES := {
 	"ewJet": {"su_34ew": "jet__su_30mki", "g550_oron": "aewc__g550_oron"},
+	# One airframe under several flags (native/tools/models/blender/build_tankers.py).
+	"tanker": {"voyager_kc3": "tanker__a330_mrtt", "kc_30a": "tanker__a330_mrtt", "kc_330_cygnus": "tanker__a330_mrtt", "kc_767j": "tanker__kc_767a", "il_78m_90a": "tanker__il_78m", "il_78mki": "tanker__il_78m", "il_78mp": "tanker__il_78m"},
 	"heavyLift": {"ch_53k_king_stallion": "heavyLift__ch_53k_pereh"},
 	"carrier": {"nam_atlantico": "carrier__hyuga_class"},                            # a flat-decked helicopter carrier
 	"asFrigate": {"constellation_class": "asFrigate__fremm", "hetman_ivan_mazepa": "corvette__ada_class"},   # the designs they are built on
@@ -111,6 +114,9 @@ static func path_for(w: Node, owner: int, key: String) -> String:
 	var relative: String = RELATIVES.get(key, {}).get(slug(name), "")
 	if relative != "":
 		return dir + relative + ".glb"
+	relative = dir + preload("res://scripts/real_nations.gd").look(key, slug(name)) + ".glb"
+	if ResourceLoader.exists(relative):
+		return relative
 	if not is_ship and key in ["carrierJet", "carrierDrone"]:
 		var id: String = preload("res://scripts/factions.gd").identity(w, owner)
 		var wing_name: String = str(preload("res://scripts/war_tools.gd").WING_AIRCRAFT.get(id, ""))
@@ -200,6 +206,13 @@ static func _shader_material(w: Node, owner: int, finish: String, role: String, 
 	_materials[id] = m
 	return m
 
+## The one material of a craft whose parts were welded on import (welded.gd).
+static func _whole(w: Node, owner: int, finish: String, is_ship: bool) -> Material:
+	var id := "%d:%s:whole:%d" % [owner, finish, 1 if is_ship else 0]
+	if not _materials.has(id):
+		_materials[id] = Welded.unit_material(func(role): return _shader_material(w, owner, finish, role, is_ship))
+	return _materials[id]
+
 ## Munitions and small drones too slim for a roundel: it stood out past the wing. They wear a band of the nation's colour round the
 ## body instead, and the unmanned boats one across the stern. Key -> where along the length it lies, from the tail (0) to the nose (1).
 const BANDED := {"loiterer": [0.30, 0.44], "shahed": [0.24, 0.34], "harop": [0.36, 0.46], "seaDrone": [0.10, 0.20]}
@@ -269,6 +282,9 @@ static func build_file(w: Node, path: String, owner: int, key_override := "") ->
 		for s_idx in range(mesh.get_surface_count()):
 			var src: Material = mesh.surface_get_material(s_idx)
 			var rname: String = src.resource_name if src != null else "paint"
+			if rname == Welded.NAME:
+				mi.set_surface_override_material(s_idx, _whole(w, owner, finish, is_ship))
+				continue
 			mi.set_surface_override_material(s_idx, _shader_material(w, owner, finish, rname, is_ship) if not banded else _banded_material(w, owner, finish, rname, file_key, is_ship))
 
 	var cbox: Node = raw.get_node_or_null("Collision_Box")

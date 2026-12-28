@@ -5,7 +5,7 @@ extends SceneTree
 ## every few seconds idle forces are sent at the nearest enemy they can hurt.
 ## Along the way it watches for trouble and writes everything it saw to
 ## build/playtest/<name>.json.
-##   godot --headless --path . --script res://tools/full-game-playtest.gd -- name=g1 map=island players=4 level=normal seed=1 cap=10800
+##   godot --headless --path . --script res://tools/full-game-playtest.gd -- name=g1 map=island players=4 level=normal seed=1 cap=10800 country=1 profile=1 save=1500,1850
 class QuietMenu extends "res://scripts/menu.gd":
 	func load_settings() -> void: world.apply_ui_scale()
 	func save_settings() -> void: pass
@@ -240,7 +240,7 @@ func describe(e: Dictionary) -> String:
 	return "%s owner=%d hp=%d/%d %s ground=%.1f water=%s visible=%s %s" % [e.key, e.owner, int(e.hp), int(e.max_hp), pos_s(p), w.height_at(p.x, p.z), str(w.is_water(p)), str(e.node.is_visible_in_tree()), " ".join(tags)]
 
 func run() -> void:
-	var cfg := {"map": args.get("map", "island"), "players": int(args.get("players", "4")), "nation": int(args.get("nation", "0")), "style": "standard", "pace": 1.0}
+	var cfg := {"map": args.get("map", "island"), "players": int(args.get("players", "4")), "nation": int(args.get("nation", "0")), "style": "standard", "pace": 1.0, "country": args.get("country", "0") == "1"}
 	var lv := str(args.get("level", "normal"))
 	cfg["levels"] = [lv, lv, lv, lv, lv, lv, lv]
 	set_meta("match_config", cfg)
@@ -274,9 +274,25 @@ func run() -> void:
 	var victory_t := -1.0
 	var tick := 0
 	var last_wall := Time.get_ticks_msec()
+	var profiled: bool = args.get("profile", "0") == "1"
+	w.profiling = profiled
+	var saved := {}
 	while w.game_time < cap:
 		await game_wait(5.0)
 		tick += 1
+		for at in str(args.get("save", "")).split(",", false):   # the match as it stands then, for step-profile.gd
+			if w.game_time >= float(at) and not saved.has(at):
+				saved[at] = true
+				DirAccess.make_dir_recursive_absolute("res://build/audit")
+				var file := FileAccess.open("res://build/audit/late-%s-%s.json" % [args.get("name", "game"), at], FileAccess.WRITE)
+				file.store_string(JSON.stringify(w.saves.capture()))
+				file.close()
+		if profiled and tick % 60 == 0:   # every five minutes: what a step of this war costs, and the longest stall of each part
+			var worst: Array = w.prof_worst.keys()
+			worst.sort_custom(func(a, b): return w.prof_worst[a] > w.prof_worst[b])
+			print("PT PROFILE t=%d units=%d buildings=%d %s" % [int(w.game_time), w.units.size(), w.buildings.size(), w.profile_report()])
+			print("PT WORST t=%d %s" % [int(w.game_time), ", ".join(worst.slice(0, 16).map(func(k): return "%s %.0f ms" % [k.strip_edges(), w.prof_worst[k] / 1000.0]))])
+			w.prof.clear(); w.prof_worst.clear(); w.prof_frames = 0
 		if w.game_over != "" and not w.continuing_after_end:
 			print("PT GAMEOVER %s at t=%d" % [w.game_over, int(w.game_time)])
 			if w.game_over == "victory": victory_t = w.game_time

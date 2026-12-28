@@ -187,7 +187,9 @@ func run() -> void:
 		d.make_peace(0, 2)
 	check(calm > fierce, "an easy government makes peace more readily than a hard one (%d against %d of 200)" % [calm, fierce])
 	d.set_score(0, 1, -50.0)
-	check(d.ai_wants_war(1, 0), "a government whose relations have collapsed wants war")
+	check(not d.ai_wants_war(1, 0), "a government that hates you has no cause for war yet")
+	w.disputes.note(0, 1, "strike")
+	check(d.ai_wants_war(1, 0), "given one, it wants war")
 	d.set_flag(d.nap, 0, 1, true)
 	check(not d.ai_wants_war(1, 0), "not while a non-aggression pact holds")
 	d.set_flag(d.nap, 0, 1, false)
@@ -260,11 +262,16 @@ func run() -> void:
 	var feud := false
 	for i in range(200):
 		d.set_score(1, 2, -90.0)
-		d.tick()
+		w.game_time = maxf(w.game_time, 1500.0) + 5.0
+		w.disputes.note(2, 1, "border")
+		w.disputes.note(1, 2, "border")
+		w.disputes.of(1, 2).heat = 100.0
+		w.disputes.of(1, 2).hot = 100.0
+		w.disputes._live(1, 2, w.disputes.of(1, 2), 5.0)
 		if d.at_war(1, 2):
 			feud = true
 			break
-	check(feud, "a bitter feud between rivals turns into war")
+	check(feud, "a quarrel between rivals that comes to a head turns into war")
 	var cease := false
 	for i in range(300):
 		d.tick()
@@ -289,8 +296,14 @@ func run() -> void:
 	check(corps_mend > plain_mend, "cold relations mend faster with a Diplomatic Corps (%+.1f against %+.1f)" % [corps_mend, plain_mend])
 	d.set_score(0, 1, -10.0)
 	d.set_score(0, 2, -10.0)
+	w.disputes.quarrels.clear()
+	w.disputes.base[w.disputes.key(0, 1)] = -10.0
+	w.disputes.base[w.disputes.key(0, 2)] = -10.0
+	w.disputes.note(0, 2, "tariffs")
+	w.disputes.of(0, 2).heat = 40.0
 	d.tick()
-	check(d.rel(0, 2) < d.rel(0, 1), "a hard government's relations with you sour faster")
+	check(d.rel(0, 2) < d.rel(0, 1), "relations sour with a government that has a quarrel with you")
+	w.disputes.quarrels.clear()
 	d.set_score(0, 2, -10.0)
 	d.set_flag(d.pact, 0, 2, true)
 	d.tick()

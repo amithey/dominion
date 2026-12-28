@@ -104,13 +104,13 @@ func run() -> void:
 		for cls in profile:
 			if float(profile[cls]) > float(profile[best]): best = cls
 		var reach: float = float(def.get("range", 20))
-		if key == "carrier": reach = preload("res://scripts/war_tools.gd").STRIKE_REACH
 		tested += 1
 		# ---------------- A: inside reach
 		var u: Dictionary = w.spawn_unit(key, sea if naval else base, 0)
 		if u.is_empty():
 			K.fail("order-reach", key, "could not be spawned")
 			continue
+		if key == "carrier": reach = preload("res://scripts/war_tools.gd").strike_reach(w, u)
 		if fly: u.air_state = "ready"
 		var spot: Vector3 = u.node.position + Vector3(minf(reach * 0.6, 60.0), 0, 0)
 		if not naval or best != "naval":
@@ -133,8 +133,12 @@ func run() -> void:
 			u.node.position = Vector3(enemy.node.position.x - 6.0 if not enemy.get("is_building", false) else enemy.root.position.x - 6.0, 22.0, enemy.node.position.z if not enemy.get("is_building", false) else enemy.root.position.z)
 		var hp0: float = enemy.hp
 		var gap0: float = gap(u, enemy)
+		if best == "air": enemy.dmg = 0.0   # (whether it obeys is asked, not who wins the duel)
 		w.order_attack([u], enemy)
 		step(25.0 if not key in ["carrier"] else 14.0)
+		for more in range(3):   # a missile at an aircraft misses now and then (missile_data.connects): give it more shots
+			if best != "air" or enemy.dead or enemy.hp < hp0 - 0.5 or u.dead: break
+			step(15.0)
 		var hurt: bool = enemy.dead or enemy.hp < hp0 - 0.5 or (key == "carrier" and w.units.any(func(x): return not x.dead and is_same(x.get("carrier"), u)))
 		var spent: bool = u.dead and (key in ["suicideSquad", "harop", "loiterer", "seaDrone", "shahed", "coastalDrone", "fpvTeam", "shaheenDrone"] or def.get("desc", "").contains("One use") or def.get("desc", "").contains("one use"))
 		if hurt or spent:

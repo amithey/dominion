@@ -347,7 +347,7 @@ func _colour(b: Dictionary, stuff: String) -> Color:
 
 ## Pieces of the wall fly out of a fresh wound, dust jets from it, and for a moment more keeps letting go.
 func _burst(b: Dictionary, hit: Dictionary, r: float) -> void:
-	var low: bool = str(w.get("quality")) == "low"
+	var low: bool = preload("res://scripts/graphics_levels.gd").sparse(w)
 	_spall(b, hit, r, int((5.0 + 9.0 * r) * (0.5 if low else 1.0)))
 	if w.get("effects") != null:
 		w.effects.wall_burst(hit.at, hit.normal, r, _dust(stuff_of(hit)))
@@ -665,7 +665,7 @@ func _come_down(f: Dictionary, delta: float) -> bool:
 		b._heap.scale.y = lerpf(0.02, f.heap, smoothstep(0.35, 1.0, k))
 	if w.get("effects") == null:
 		return k >= 1.0
-	var low: bool = str(w.get("quality")) == "low"
+	var low: bool = preload("res://scripts/graphics_levels.gd").sparse(w)
 	f.owed += delta * (22.0 if low else 48.0) / f.time * clampf(f.reach / 3.0, 0.7, 2.0)
 	var shapes: Array = STUFF[f.stuff][0]
 	var opts := {"stay": LIE, "yard": b.root.global_position + Vector3.UP * 0.1, "yard_reach": 9.5 if b.has("pad") else float(b.footprint) * 0.55}

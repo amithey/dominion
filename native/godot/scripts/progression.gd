@@ -31,9 +31,10 @@ const BUILDINGS := {
 	"cityCenter": 1, "railwayStation": 1, "lighthouse": 1, "worship": 1, "prison": 2, "embassy": 2, "stockExchange": 2, "residential": 1, "library": 1, "port": 1, "tvStation": 1, "intelAgency": 1, "fireStation": 1, "park": 1, "waterTreatment": 1,
 	"tankFactory": 1, "shipyard": 1, "airfield": 1, "samSite": 1,
 	"apartments": 2, "luxuryVillas": 2, "museum": 2, "stadium": 2, "university": 2, "hospital": 2, "cityHall": 2, "policeStation": 2, "courthouse": 2, "oilRefinery": 2, "techPark": 2,
-	"helipad": 2, "ammoDepot": 2, "missileSilo": 2, "commandCenter": 2,
+	"helipad": 2, "forwardBase": 2, "ammoDepot": 2, "missileSilo": 2, "commandCenter": 2,
 	"powerPlant": 3, "solarFarm": 3, "chipFab": 3,
 	"nuclearReactor": 4, "strategicComplex": 4, "specialLab": 4, "aiDataCenter": 4, "fusionCell": 4,
+	"workRail": 3, "workWater": 3, "workCapital": 3, "workFusion": 4, "workSpaceport": 4, "workShield": 4, "workRoad": 3, "workPort": 3, "workAirport": 3, "workFarm": 3, "workHomes": 3, "workDam": 3, "workNuclear": 3, "workEnergy": 3, "workSolar": 3, "workMine": 3, "workIndustry": 4,   # great works (great_works.gd)
 }
 ## Units by their base class (additional_factions.base maps national units to these).
 const UNITS := {
@@ -86,6 +87,8 @@ static func _name(w: Node, era: int) -> String:
 
 ## Why `owner` may not build `key` yet ("" when it may).
 static func building_blocked(w: Node, owner: int, key: String) -> String:
+	if w.get("works") != null and w.GreatWorks.is_work(key):
+		return w.works.blocked(owner, key)
 	if not on(w):
 		return ""
 	var need := building_era(key)

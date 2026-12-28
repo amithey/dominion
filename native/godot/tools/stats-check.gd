@@ -82,6 +82,10 @@ func run() -> void:
 		for i in range(list.size() - 1):
 			list[i].shown = 700.0 if float(list[-1].t) - float(list[i].t) >= 120.0 else 1000.0
 	w.game_time = maxf(w.game_time, 300.0)
+	# The match may have made this very headline a moment ago, and a notice said twice in 20 seconds is said once
+	# (hud.notice); and a full log of 120 lines does not grow.
+	w.hud._recent_notices.clear()
+	w.hud.notice_log.clear()
 	var log0: int = w.hud.notice_log.size()
 	H._headline()
 	check(H.headlines >= 1 and w.hud.notice_log.size() == log0 + 1 and str(w.hud.notice_log[-1]).contains("Statistics:"), "a big move makes a headline: %s" % str(w.hud.notice_log[-1]))

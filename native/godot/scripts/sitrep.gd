@@ -22,6 +22,7 @@ extends RefCounted
 ## The HUD shows the live alerts as a banner, the minimap pings where you are hit, the Situation report
 ## window (L) summarises the last minutes by category, and when a battle ends a short report says how it went.
 
+const NewsDesk := preload("res://scripts/news_desk.gd")
 const WINDOW := {"warning": 45.0, "enemy": 60.0, "attack": 25.0, "loss": 40.0, "kill": 40.0, "war": 60.0, "econ": 60.0, "done": 30.0, "world": 20.0}
 const TITLES := {"warning": "Intelligence warnings", "enemy": "Enemy forces sighted", "attack": "Under attack", "loss": "Lost", "kill": "Destroyed", "war": "Diplomacy and war", "econ": "Economy", "done": "Completed", "world": "Other news"}
 const ORDER := ["warning", "enemy", "attack", "loss", "kill", "war", "econ", "done", "world"]
@@ -108,7 +109,7 @@ func attacker_name(source: Dictionary, from: int) -> String:
 	return str(w.map.nations[from].name) if from < w.map.nations.size() else "an enemy"
 
 func _mark(e: Dictionary) -> void:
-	if w != null and w.get("audio") != null and not w.get_tree().paused:
+	if w != null and w.get("audio") != null and not w.get_tree().paused and not e.get("quiet", false):
 		w.audio.scene_mix.report(e)
 	if int(SEV[e.sev]) >= 1:
 		unread += 1
@@ -177,7 +178,7 @@ func building_lost(b: Dictionary) -> void:
 		_battle.bkilled = int(_battle.get("bkilled", 0)) + 1
 
 ## Every message the HUD shows is also an entry, by its wording.
-func from_notice(text: String, pos := Vector3.INF) -> Dictionary:
+func from_notice(text: String, pos := Vector3.INF, urgent := "") -> Dictionary:
 	var low := text.to_lower()
 	var cat := "world"
 	var sev := "info"
@@ -206,7 +207,12 @@ func from_notice(text: String, pos := Vector3.INF) -> Dictionary:
 		sev = "warn"
 	elif low.contains("complete") or low.contains("finished") or low.contains("ready") or low.contains("built") or low.contains("trained") or low.contains("discovered") or low.contains("researched") or low.contains("arrived") or low.contains("put ashore") or low.contains("opened"):
 		cat = "done"
-	return record(cat, sev, "msg:" + text.left(80), text, pos)
+	# What the news desk only writes down is no warning: no sound, no count on the Log button.
+	var where: Dictionary = NewsDesk.place(text, cat, sev, str(w.map.nations[0].name) if not w.map.nations.is_empty() else "")
+	if urgent != "": where = {"subject": urgent, "level": NewsDesk.URGENT, "sev": "crit"}
+	var quiet: bool = where.level == NewsDesk.LOG and not w.all_messages
+	# (the same news with other figures, such as land lost at one place and the next, is one entry that counts)
+	return record(cat, "info" if quiet else (sev if where.level == NewsDesk.REPLY else str(where.sev)), "msg:" + NewsDesk.kind(text).left(80), text, pos, 0.0, {"desk": where, "quiet": quiet})
 
 ## ---------------------------------------------------------------- battles
 
@@ -323,6 +329,7 @@ func alerts() -> Array:
 		var e: Dictionary = events[i]
 		if now - float(e.last) > max_window:
 			break
+		if e.cat != "warning" and e.has("desk") and e.desk.level != NewsDesk.REPLY: continue   # the dock shows it: not twice
 		var live: float = WARNING_SECONDS if e.cat == "warning" else ALERT_SECONDS
 		if e.cat in ["warning", "enemy", "attack", "loss"] and int(SEV[e.sev]) >= 1 and now - float(e.last) <= live:
 			out.append(_fresh(e))

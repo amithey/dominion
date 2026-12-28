@@ -52,7 +52,7 @@ const UNITS := {
 	"irisT": {"name": "IRIS-T SLM", "nation": "green", "hp": 300, "dmg": 45, "range": 90, "cooldown": 2.0, "aggro": 100, "speed": 10,
 		"fly": false, "naval": false, "cost": {"money": 950, "iron": 60, "silicon": 45}, "trainTime": 26, "pop": 3,
 		"requires": "guidedMunitions",
-		"desc": "European Union only. A highly effective air defence: shoots down aircraft and drones 90 m out, stops 95% of cruise missiles and 45% of ballistic ones."},
+		"desc": "Germany only. A highly effective air defence: shoots down aircraft and drones 90 m out, stops 95% of cruise missiles and 45% of ballistic ones."},
 }
 
 const PROFILES := {
@@ -96,12 +96,6 @@ static func apply(w: Node) -> void:
 		w.building_defs[b].trains = list
 	for key in DISCOVERIES:
 		w.map.research.discoveries[key] = DISCOVERIES[key].duplicate(true)
-	# The launchers reach six and five hexes.
-	var hex: float = float(w.map.logistics.hexRadius) * sqrt(3.0)
-	w.unit_defs.df17.range = hex * 6.0
-	w.unit_defs.df17.aggro = hex * 6.0
-	w.unit_defs.shahedLauncher.range = hex * 5.0
-	w.unit_defs.shahedLauncher.aggro = hex * 5.0
 
 ## "blue", "red", "green" or "gold": the nation `owner` plays.
 static func identity(w: Node, owner: int) -> String:

@@ -52,7 +52,7 @@ func sync_desk(top: float, bottom: float) -> void:
 		return
 	var s: Dictionary = p.state[0]
 	var moods: Array = p.BLOCS.keys().map(func(b): return roundi(float(s.mood[b])))
-	if desk.stale([page, moods, roundi(s.capital), s.laws, s.budget, s.bill, open_role, open_law, s.ministers.keys().map(func(r): return [s.ministers[r].name, int(s.ministers[r].loyalty) / 5]), int(s.plot) / 5, s.rigged, s.delegate, int(float(s.next_vote) - world.game_time) / 10, roundi(p.budget_cost(0) * 10.0)]):
+	if desk.stale([page, moods, roundi(s.capital), s.laws, s.budget, s.bill, open_role, open_law, s.ministers.keys().map(func(r): return [s.ministers[r].name, int(s.ministers[r].loyalty) / 5]), int(s.plot) / 5, s.rigged, s.delegate, int(float(s.next_vote) - world.game_time) / 10, roundi(p.budget_cost(0) * 10.0), [world.works.rate, roundi(world.works.owed(0) / 20.0), world.works.standing(0).size()] if world.works != null else []]):
 		desk.tabs(desk.rows, PAGES.keys().map(func(k): return [k, PAGES[k], page == k, func(): page = k]))
 		match page:
 			"power": _power(p, s)
@@ -155,6 +155,23 @@ func _budget(p: RefCounted, s: Dictionary) -> void:
 			b.custom_minimum_size = Vector2(28, 24)
 			if d < 0:
 				var v: Label = desk.label(h, ["Slashed", "Low", "Normal", "High", "Lavish"][step + 2], 12, UI.GOOD if step > 0 else (UI.BAD if step < 0 else UI.MUTED))
+				v.custom_minimum_size.x = 50
+				v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var works: RefCounted = world.works
+	if works != null and works.enabled():   # the great works of the nation (great_works.gd)
+		if works.running(0) > 0.0: desk.pair("Running great works", "%.1f a second" % -works.running(0), UI.BAD, "Staff, power and repairs of what stands")
+		if works.owed(0) > 0.0: desk.pair("Owed for great works", "$%d" % roundi(works.owed(0)), UI.BAD, "Paid back from the day each work stands: $%.1f a second now" % works.instalments(0))
+		var h: HBoxContainer = desk.line(desk.rows)
+		h.tooltip_text = "A part of the income goes to the fund for your national projects, until you change it (National Works, N)."
+		h.mouse_filter = Control.MOUSE_FILTER_PASS
+		desk.label(h, "National projects", 13, UI.CREAM).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var at: int = maxi(0, works.RATES.find(works.rate))
+		for d in [-1, 1]:
+			var b: Button = desk.button(h, "−" if d < 0 else "+", func(): works.rate = works.RATES[at + d], "", "" if at + d >= 0 and at + d < works.RATES.size() else "That is the limit")
+			b.size_flags_horizontal = Control.SIZE_SHRINK_END
+			b.custom_minimum_size = Vector2(28, 24)
+			if d < 0:
+				var v: Label = desk.label(h, "%d%%" % roundi(works.rate * 100.0), 12, UI.GOOD if works.rate > 0.0 else UI.MUTED)
 				v.custom_minimum_size.x = 50
 				v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
@@ -392,6 +409,16 @@ func waiting() -> Array:
 		if float(g.plot) > 45.0: out.append(["Talk of a coup: %d" % roundi(g.plot), UI.BAD, func(): _page("power"), "Please the army, or change ministers"])
 		var low: Array = p.BLOCS.keys().filter(func(b): return float(g.mood[b]) < p.ANGRY)
 		if not low.is_empty(): out.append(["%s: angry" % p.BLOCS[low[0]][0], UI.BAD, func(): _page("power"), p.BLOCS[low[0]][3]])
+	if world.disputes != null:
+		for i in range(1, world.diplomacy.n):
+			if world.disputes.heat(0, i) >= world.disputes.TENSE and not world.diplomacy.at_war(0, i) and not s.involves(i): out.append(["%s: %s, %d of 100" % [_who(i), world.disputes.matter(0, i), roundi(world.disputes.heat(0, i))], UI.BAD if world.disputes.heat(0, i) >= world.disputes.WAR else UI.GOLD, func(): _open(i, "talk"), "A quarrel that can end in war. Settle it, or give way."])
+	if world.operations != null:
+		for o in world.operations.list:
+			var foe: int = int(o.on) if int(o.by) == 0 else int(o.by)
+			if 0 in [int(o.by), int(o.on)]: out.append([world.operations.line(o), UI.GOLD if int(o.by) == 0 else UI.BAD, func(): _open(foe, "talk"), "One aim, short of war"])
+	if world.cells != null:
+		for g in world.cells.groups:
+			if int(g.host) == 0: out.append(["%s hides in your country" % ("The " + str(g.name).trim_prefix("the ")), UI.BAD, func(): world.world_view._say(world.cells.hunt(g)), "Hunt them: $%d" % int(world.cells.HUNT_COST)])
 	for b in world.reach.blockades:
 		if b.on == 0: out.append(["%s closes your sea: %d%%" % [_who(int(b.by)), roundi(b.strength * 100.0)], UI.BAD, func(): _open(int(b.by), "force"), "Your sea trade has stopped. Drive its ships off, or give way."])
 		elif b.by == 0: out.append(["Blockade of %s: %d%%" % [_who(int(b.on)), roundi(b.strength * 100.0)], UI.GOLD if b.strength > 0.0 else UI.CREAM, func(): _open(int(b.on), "reach"), "More ships, more pressure"])

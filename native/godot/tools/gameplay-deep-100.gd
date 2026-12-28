@@ -169,6 +169,8 @@ func run() -> void:
 	var red: Dictionary = ai.nations[0]
 	var red_hq: Dictionary = ai.hq(red.id)
 	w.diplomacy.declare_war(0, red.id)
+	# What five minutes of training brought is a matter of dice (three riflemen rightly do not rush a tank): give it an army that can.
+	for i in range(3): w.spawn_unit("rocketSoldier", dry(red_hq.root.position + Vector3(-14, 0, i * 4.0)), red.id)
 	var intruder: Dictionary = w.spawn_unit("tank", dry(red_hq.root.position + Vector3(35, 0, 0)), 0)
 	intruder.dmg = 0.0
 	sim(12.0)
@@ -275,6 +277,7 @@ func run() -> void:
 	check(w.diplomacy.rel(0, 2) <= rels[0] - 29.0 and w.diplomacy.rel(0, 3) <= rels[1] - 29.0, "a nuclear strike costs 30 relations with every nation")
 	# Launching.
 	var shots0: int = ms.stored()
+	w.map.nations[0].missile_km = {"tactical": 20000.0}   # (its real range: missiles-real-check.gd)
 	var said: String = ms.launch("tactical", hq(1).root.position)
 	check(ms.stored() == shots0 - 1 and not ms.flying.is_empty(), "a stored missile launches from the silo (%s)" % said)
 	var flight: Dictionary = ms.flying[-1]
@@ -527,8 +530,8 @@ func run() -> void:
 	var border := -1
 	var home1: Vector3 = hq(1).root.position
 	for i in range(t.owner_of.size()):
-		# (land out of town: inside it, the nation's buildings rightly outweigh eight tanks)
-		if t.owner_of[i] == 1 and t.center(i).distance_to(home1) > 35.0 and t.center(i).distance_to(home1) < 160.0 and not w.buildings.any(func(b): return b.owner == 1 and not b.dead and b.root.position.distance_to(t.center(i)) < 25.0) and w.height_at(t.center(i).x, t.center(i).z) > 1.5 and w.normal_at(t.center(i).x, t.center(i).z).y > 0.9:
+		# (land out of town and not bought: a nation's buildings, and land it paid for, rightly outweigh eight tanks)
+		if t.owner_of[i] == 1 and not t.purchased.has(i) and not t.purchased.has(str(i)) and t.center(i).distance_to(home1) > 35.0 and t.center(i).distance_to(home1) < 160.0 and not w.buildings.any(func(b): return b.owner == 1 and not b.dead and b.root.position.distance_to(t.center(i)) < 25.0) and w.height_at(t.center(i).x, t.center(i).z) > 1.5 and w.normal_at(t.center(i).x, t.center(i).z).y > 0.9:
 			border = i
 			break
 	check(border >= 0, "the rival holds open land to contest (cell %d)" % border)
@@ -551,6 +554,7 @@ func run() -> void:
 		var boomer: Dictionary = w.spawn_unit("nuclearSub", sea2, 0)
 		check(w.missiles.launch_ships(0).has(boomer), "a nuclear submarine counts as a launcher")
 		w.missiles.stock["cruise"] = 1
+		w.map.nations[0].missile_km = {"cruise": 20000.0}   # (its real range: missiles-real-check.gd)
 		var fired: String = w.missiles.launch("cruise", hq(1).root.position, boomer)
 		check(not w.missiles.flying.is_empty() and w.missiles.flying[-1].from.distance_to(boomer.node.position) < 5.0, "and fires from the sea (%s)" % fired)
 		for m in w.missiles.flying: m.node.queue_free()

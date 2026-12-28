@@ -260,7 +260,7 @@ func _recompute() -> void:
 		for stat in news:
 			_add(stat, float(news[stat]))
 	# Poisoned and sick towns (wmd.gd), and UN sanctions (un.gd).
-	for sys in ["wmd", "un", "directorate", "crisis", "politics"]:   # (directorate: the AI economy pool, ai_directorate.gd)
+	for sys in ["wmd", "un", "directorate", "crisis", "politics", "staff"]:   # (directorate: the AI economy pool, ai_directorate.gd)
 		if world != null and world.get(sys) != null:
 			var fx: Dictionary = world.get(sys).bonuses()
 			for stat in fx:
@@ -471,6 +471,13 @@ func add_points(amount: float) -> void:
 
 # ---------------------------------------------------------------- eras
 
+## What a new colony stands on at the start (match_setup.gd): buildings beyond these came with the country (homeland.gd).
+const COLONY := 5
+## A country that began with towns is asked for one more than it had, or what a colony is asked for if that is more.
+func _beyond(key: String, need: float) -> float:
+	var had: int = world.homeland.began_with(0, key) if world.get("homeland") != null else 0
+	return maxf(need, had + 1.0) if had > 0 else need
+
 ## Each requirement of the next era: [label, have, need].
 func era_requirements(index: int) -> Array:
 	if index >= eras.size():
@@ -486,15 +493,19 @@ func era_requirements(index: int) -> Array:
 			"villages":
 				label = "Village Centres"
 				have = eco.standing("villageCenter")  # linked to the capital or not
+				need = _beyond("villageCenter", need)
 			"cities":
 				label = "City Centres"
 				have = eco.standing("cityCenter")
+				need = _beyond("cityCenter", need)
 			"buildings":
 				label = "Buildings"
 				have = world.buildings.filter(func(b): return b.owner == 0 and b.built and not b.dead).size()
+				if world.get("homeland") != null: need += maxi(0, world.homeland.began_with(0, "buildings") - COLONY)
 			"civilians":
 				label = "Citizens"
 				have = eco.civilians
+				if world.get("homeland") != null: need += roundf(world.homeland.people0 / 10.0) * 10.0
 				var cut := 0
 				for b in world.buildings:
 					if b.owner == 0 and b.built and not b.dead and not b.get("supplied", true) and float(b.def.provides.get("civCap", 0.0)) > 0.0:
@@ -503,6 +514,8 @@ func era_requirements(index: int) -> Array:
 					label = "Citizens (homes for %d: build housing%s)" % [int(eco.civ_cap), ", and link %d cut-off town%s by road" % [cut, "" if cut == 1 else "s"] if cut > 0 else ""]
 			"discoveries":
 				label = "Discoveries"
+				# A country with few fields of its own (real_nations.gd) is asked for four in five of those it can finish.
+				need = minf(need, floorf(preload("res://scripts/real_nations.gd").within_reach(world, index) * 0.8))
 				have = completed_count()
 			"power":
 				label = "Power generation (MW)"
@@ -547,6 +560,17 @@ func _check_era() -> void:
 
 ## Rival nations gain a tech level every few minutes (faster on harder
 ## difficulties); each level adds 5% income and 3% damage and armour.
+## The summit is slow to climb: from level 3 each level takes longer than the one before, so a rival's technology victory
+## (victory.gd) comes after about 45 minutes on hard and close to an hour on normal and easy, not after 37 on all three.
+const RIVAL_LEVEL_CALM := 360.0    # seconds for a level at no aggression, and at full
+const RIVAL_LEVEL_KEEN := 190.0
+const RIVAL_CLIMB_FROM := 3.0
+const RIVAL_CLIMB := 0.12
+
+## How much dearer the next step is for this rival than the first ones were.
+static func rival_climb(n: Dictionary) -> float:
+	return 1.0 + RIVAL_CLIMB * maxf(0.0, float(n.get("tech", 0.0)) - RIVAL_CLIMB_FROM)
+
 func ai_tick() -> void:
 	if world.ai == null:
 		return
@@ -554,7 +578,7 @@ func ai_tick() -> void:
 		if n.defeated:
 			continue
 		var aggression := float(world.ai.row(n).get("aggression", 0.35))   # its own difficulty
-		n.tech = float(n.get("tech", 0.0)) + 10.0 / lerpf(260.0, 150.0, aggression) * preload("res://scripts/national_profile.gd").ai_research(world, n.id)
+		n.tech = float(n.get("tech", 0.0)) + 10.0 / (lerpf(RIVAL_LEVEL_CALM, RIVAL_LEVEL_KEEN, aggression) * rival_climb(n)) * preload("res://scripts/national_profile.gd").ai_research(world, n.id)
 		n.tech += 0.01 * world.economy.civil.partnerships(n.id, "University")
 		n.tech = minf(n.tech, 10.0)
 

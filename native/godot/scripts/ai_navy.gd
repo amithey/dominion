@@ -106,7 +106,7 @@ static func _defend(w: Node, n: Dictionary, home: Dictionary, ships: Array, enem
 			continue
 		for b in mine:
 			if Vector2(foe.node.position.x - b.root.position.x, foe.node.position.z - b.root.position.z).length() <= DEFEND_REACH:
-				var free: Array = ships.filter(func(s): return (s.get("target") == null and s.get("enemy") == null or w.flat_distance(s, foe) < 200.0) and w.effectiveness(s, foe) > 0.01)
+				var free: Array = ships.filter(func(s): return (s.get("target") == null and s.get("enemy") == null and not w.reach.on_station(s) or w.flat_distance(s, foe) < 200.0) and w.effectiveness(s, foe) > 0.01)
 				if not free.is_empty():
 					w.order_attack(free.slice(0, 6), foe)
 				return
@@ -128,7 +128,7 @@ static func _sortie(w: Node, ai: Node, n: Dictionary, home: Dictionary, ships: A
 	if w.game_time < float(st.next_sortie):
 		return
 	# A task force of the warships that are idle (the escort of a landing keeps its own).
-	var idle: Array = ships.filter(func(s): return not s.get("escorting", false))
+	var idle: Array = ships.filter(func(s): return not s.get("escorting", false) and not w.reach.on_station(s))
 	var want: int = 2 + int(preload("res://scripts/war_tools.gd").navy(w, n.id) * 4.0)
 	if idle.size() < 2:
 		st.next_sortie = w.game_time + 40.0
@@ -248,7 +248,7 @@ static func _troops(w: Node, ai: Node, n: Dictionary, ship: Dictionary, home: Di
 	var out := []
 	var left: int = Air.room(ship)
 	var dock: Vector3 = ship.node.position
-	var pool: Array = w.units.filter(func(u): return int(u.owner) == n.id and ai.available(u) and not u.get("naval", false) and not u.get("fly", false) and u.key != "worker" and u.get("board") == null and u.get("target") == null and Vector2(u.node.position.x - dock.x, u.node.position.z - dock.z).length() < 260.0)
+	var pool: Array = w.units.filter(func(u): return int(u.owner) == n.id and ai.available(u) and not u.get("naval", false) and not u.get("fly", false) and u.key != "worker" and u.get("board") == null and not preload("res://scripts/ai_command.gd").busy(w, u) and u.get("target") == null and Vector2(u.node.position.x - dock.x, u.node.position.z - dock.z).length() < 260.0)
 	pool.sort_custom(func(a, b): return Vector2(a.node.position.x - dock.x, a.node.position.z - dock.z).length() < Vector2(b.node.position.x - dock.x, b.node.position.z - dock.z).length())
 	for u in pool:
 		var p := Air.places(w, ship, u)

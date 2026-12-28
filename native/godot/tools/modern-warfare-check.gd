@@ -32,6 +32,7 @@ func run() -> void:
 			break
 	if w.menu.get("_root") == null: w.menu.setup(w)
 	w.start_match("easy")
+	w.staff.asleep = true   # (whom the rivals appointed is chance: high_command.gd)
 	w.menu._root.hide()
 	w.set_physics_process(false)
 	w.effects.set_physics_process(false)
@@ -39,6 +40,7 @@ func run() -> void:
 	w.economy.grant_test_resources()
 	# Probability/weapon tests require funded ammunition for both sides.
 	for n in w.ai.nations: n.money = 1000000.0
+	w.economy.res.money = 10000000.0   # thousands of interceptors at real prices
 	w.diplomacy.declare_war(0, 1)
 	# ------------------------------------------------ the units
 	var all := Modern.UNITS.keys()
@@ -129,7 +131,7 @@ func run() -> void:
 	for i in range(int(5.0 / DT)):
 		Modern.update(w, DT)
 	check(hurt.hp >= 55.0 and hurt.hp <= 65.0, "a medic heals a wounded soldier (30 -> %d in 5 s)" % int(hurt.hp))
-	var aa: Dictionary = w.spawn_unit("aaVehicle", near(Vector3(-80, 0, -80)), 1)
+	var aa: Dictionary = w.spawn_unit("samLauncher", near(Vector3(-80, 0, -80)), 1)
 	var f35: Dictionary = w.spawn_unit("stealthFighter", aa.node.position + Vector3(50, 28, 0), 0)
 	f35.air_state = "ready"
 	var mig: Dictionary = w.spawn_unit("jet", aa.node.position + Vector3(0, 26, 55), 0)

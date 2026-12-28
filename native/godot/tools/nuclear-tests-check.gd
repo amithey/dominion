@@ -47,6 +47,7 @@ func run() -> void:
 	check(d.rel(0, 3) < rel0 and w.research.points > pts0 and u.queue.size() > q0, "the world condemns it, your scientists learn, and the Council takes it up")
 	check(nt.blocked("underground").contains("readied"), "the test site needs time before the next")
 	d.set_score(3, 0, -50.0)
+	w.disputes.note(0, 3, "strike")   # (a cause: disputes.gd)
 	check(not d.ai_wants_war(3, 0), "a rival that dislikes you does not start a war with a proven deterrent")
 	nt.deterred.clear()
 	check(d.ai_wants_war(3, 0), "without it, it would")

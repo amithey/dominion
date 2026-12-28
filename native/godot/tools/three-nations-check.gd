@@ -93,7 +93,7 @@ func run() -> void:
 	check(Vector2(hq().root.position.x, hq().root.position.z).distance_to(baghdad) < 25.0, "Iraq starts at Baghdad on the Middle East map")
 	check(w.unit_defs.jet.name == "F-16IQ Fighting Falcon" and w.unit_defs.tank.name == "M1A1M Abrams" and w.research.unit_locked("submarine") != "" and w.research.unit_locked("himars") != "" and w.research.unit_locked("stealthFighter") != "", "Iraq fields F-16IQs and Abrams; no submarines, guided rockets or stealth fighters")
 	var at: Vector3 = hq().root.position
-	check(w.site_problem("nuclearReactor", at, 0).begins_with("Not built by") and w.site_problem("missileSilo", at, 0).begins_with("Not built by") and Variants.builds(w, 0, "barracks"), "Iraq builds no nuclear reactor and no missile silo (%s)" % w.site_problem("nuclearReactor", at, 0))
+	check(w.site_problem("nuclearReactor", at, 0).begins_with("No nuclear") and w.site_problem("missileSilo", at, 0).begins_with("Not built by") and Variants.builds(w, 0, "barracks"), "Iraq builds no nuclear reactor and no missile silo (%s)" % w.site_problem("nuclearReactor", at, 0))
 	check(Arsenal.foreign(w, w.research.def_of("nuclearProgram").get("nation", "")) != "" and Arsenal.foreign(w, w.research.def_of("ballisticTech").get("nation", "")) != "", "Iraq researches no nuclear programme and no ballistic missiles")
 	w.economy.grant_test_resources()
 	if not P.owned(w, 0, "barracks"): place("barracks", 0, at)
@@ -119,7 +119,7 @@ func run() -> void:
 	var wrong: Array = start.filter(func(u): return not Variants.fields(u.key, "syria"))
 	check(wrong.is_empty() and start.any(func(u): return u.key == "drone") and not start.any(func(u): return u.key == "jet"), "Syria's starting army holds only what it fields (drones for the jets)")
 	var soldier: Dictionary = w.spawn_unit("soldier", w.land_point(hq().root.position, 30.0), 0)
-	check(soldier.max_hp >= float(w.unit_defs.soldier.hp) * 1.09, "Syria's infantry: battle-hardened, +10%% health (%d of %d)" % [int(soldier.max_hp), int(w.unit_defs.soldier.hp)])
+	check(soldier.max_hp >= (float(w.unit_defs.soldier.hp) * 8.0 / 9.0) * 1.09, "Syria's infantry: battle-hardened, +10%% health (%d of %d)" % [int(soldier.max_hp), int(w.unit_defs.soldier.hp)])
 	check(float(w.unit_defs.shaheenDrone.cost.money) < float(w.unit_defs.fpvTeam.cost.money) and w.research.unit_locked("shaheenDrone") != "Syria only", "the Shaheen drone team: cheaper than an FPV team ($%d against $%d)" % [int(w.unit_defs.shaheenDrone.cost.money), int(w.unit_defs.fpvTeam.cost.money)])
 	for other in range(1, 4): w.diplomacy.set_score(0, other, 0.0)
 	check(Powers.blocked(w, 0) != "", "Reconstruction Aid needs a partner (%s)" % Powers.blocked(w, 0))
@@ -138,7 +138,7 @@ func run() -> void:
 	await begin({"map": "crown", "players": 4, "nation": idx("afghanistan"), "rivals": [idx("pakistan"), 0, 4]})
 	print("== Afghanistan")
 	at = hq().root.position
-	var built: Array = ["nuclearReactor", "missileSilo", "shipyard"].filter(func(k): return w.site_problem(k, at, 0) == "" or not w.site_problem(k, at, 0).begins_with("Not built by"))
+	var built: Array = ["nuclearReactor", "missileSilo", "shipyard"].filter(func(k): return w.site_problem(k, at, 0) == "" or not (w.site_problem(k, at, 0).begins_with("Not built by") or w.site_problem(k, at, 0).begins_with("No nuclear") or w.site_problem(k, at, 0).begins_with("Landlocked")))
 	check(built.is_empty(), "Afghanistan builds no nuclear reactor, no missile silo and no naval shipyard (%s)" % w.site_problem("nuclearReactor", at, 0))
 	none = locked(["jet", "gunship", "gunboat", "corvette", "destroyer", "submarine", "samLauncher", "himars", "seaDrone", "bomber", "stealthFighter"])
 	check(none.is_empty() and w.research.unit_locked("helicopter") == "" and w.unit_defs.helicopter.name == "UH-60 (captured)", "Afghanistan: no air force but captured helicopters, no navy, no strategic air defence%s" % ("" if none.is_empty() else " (open: %s)" % str(none)))
@@ -147,7 +147,7 @@ func run() -> void:
 	var foreign: Array = ["nuclearProgram", "navalEngineering", "ballisticTech", "stealthTech"].filter(func(k): return Arsenal.foreign(w, w.research.def_of(k).get("nation", "")) == "")
 	check(foreign.is_empty(), "Afghanistan researches no nuclear programme, naval engineering, missiles or stealth")
 	var rifle: Dictionary = w.spawn_unit("soldier", w.land_point(at, 30.0), 0)
-	check(rifle.max_hp >= float(w.unit_defs.soldier.hp) * 1.14 and preload("res://scripts/national_profile.gd").cost_mult(w, 0, "soldier") < 0.85, "Afghan infantry: +15%% health (%d), 20%% cheaper" % int(rifle.max_hp))
+	check(rifle.max_hp >= (float(w.unit_defs.soldier.hp) * 8.0 / 9.0) * 1.14 and preload("res://scripts/national_profile.gd").cost_mult(w, 0, "soldier") < 0.85, "Afghan infantry: +15%% health (%d), 20%% cheaper" % int(rifle.max_hp))
 	var pak := owner_of("pakistan")
 	check(w.diplomacy.rel(0, pak) < -20.0 and w.diplomacy.rel(0, owner_of("russia")) > w.diplomacy.rel(0, pak), "Afghanistan starts hostile to Pakistan (%d), on better terms with Russia (%d)" % [int(w.diplomacy.rel(0, pak)), int(w.diplomacy.rel(0, owner_of("russia")))])
 	# The suicide squad: beside a Pakistani depot, it detonates.
@@ -187,7 +187,7 @@ func run() -> void:
 	check(w.diplomacy.rel(0, owner_of("russia")) < r_russia - 3.0, "...and the world's opinion of Afghanistan falls")
 	# F10 does not open what the nation does not have.
 	preload("res://scripts/cheats.gd").everything(w)
-	check(not w.research.done("nuclearProgram") and w.site_problem("nuclearReactor", at, 0).begins_with("Not built by") and locked(["jet", "corvette"]).is_empty(), "even the testing cheat gives Afghanistan no nuclear programme, reactor, jets or navy")
+	check(not w.research.done("nuclearProgram") and w.site_problem("nuclearReactor", at, 0).begins_with("No nuclear") and locked(["jet", "corvette"]).is_empty(), "even the testing cheat gives Afghanistan no nuclear programme, reactor, jets or navy")
 	# A save keeps the nation and its effects.
 	var data: Dictionary = JSON.parse_string(JSON.stringify(w.saves.capture()))
 	w.saves.restore(data)

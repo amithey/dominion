@@ -10,7 +10,7 @@ const EVERY := 0.25
 ## What the strip and the dock carry at each level. A screen that is open keeps its button.
 const CHIPS := [["money", "oil"], ["money", "food", "iron", "oil", "silicon", "uranium", "gas"], ["money"]]
 const EXTRAS := [["army", "missiles", "defcon"], ["army", "citizens", "land", "missiles", "support", "defcon"], ["research", "land", "support", "defcon"]]
-const SCREENS := [["log", "defence", "menu"], ["diplomacy", "market", "intel", "defence", "land", "log", "menu"], ["cabinet", "research", "diplomacy", "market", "intel", "defence", "un", "log", "menu"]]
+const SCREENS := [["log", "defence", "menu"], ["diplomacy", "market", "intel", "defence", "land", "capital", "log", "menu"], ["cabinet", "research", "diplomacy", "market", "intel", "defence", "un", "capital", "log", "menu"]]
 
 var hud: Node
 var world: Node

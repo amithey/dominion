@@ -26,11 +26,19 @@ var incidents := {}    # nation ID -> how many incidents it has swallowed
 var policy := "limited"  # the cabinet's standing orders: "limited" or "war"
 
 func active(a: int,b: int) -> bool:
+	return window(a,b) or (world.get("operations")!=null and world.operations.active(a,b))
+
+## A clash without an aim: ninety seconds in which shots are not yet a war.
+func window(a: int,b: int) -> bool:
 	return (a==0 or b==0) and float(operations.get(str(maxi(a,b)),0))>world.game_time
 
 ## Seconds left in the operation against `id`, or 0.
 func left(id: int) -> float:
-	return maxf(float(operations.get(str(id),0))-world.game_time,0.0)
+	var longest := maxf(float(operations.get(str(id),0))-world.game_time,0.0)
+	if world.get("operations")!=null:
+		for o in [world.operations.of(0,id),world.operations.of(id,0)]:
+			if not o.is_empty(): longest = maxf(longest,world.operations.left(o))
+	return longest
 
 func doctrine_text() -> String:
 	return "Limited operation · no declaration of war" if policy=="limited" else "Full war · the strike opens a declared war"
@@ -38,9 +46,15 @@ func doctrine_text() -> String:
 # ---------------------------------------------------------------- your orders
 
 ## The cabinet asks before the first shot at a nation you are not fighting.
-func authorize(id: int, action: Callable) -> void:
+func authorize(id: int, action: Callable, mark := {}) -> void:
+	if id>0 and world.get("operations")!=null and world.operations.beyond(id,mark):
+		_beyond(id,mark,action)
+		return
 	if id<=0 or world.diplomacy.at_war(0,id) or (active(0,id) and policy=="limited"):
 		action.call()
+		return
+	if policy=="limited" and world.get("operations")!=null and world.operations.enabled():
+		_choose([id],mark,action)
 		return
 	var mode := policy
 	world.hud.ask("Attack %s?\n%s\nTheir government answers as it sees fit: a protest, a strike of its own, or war. Cancel leaves the order unissued." % [world.diplomacy.name_of(id),
@@ -50,9 +64,18 @@ func authorize(id: int, action: Callable) -> void:
 
 func authorize_area(at: Vector3,radius: float,action: Callable) -> void:
 	var targets := affected(at,radius)
+	for id in targets:
+		if world.get("operations")!=null and world.operations.beyond(id,{"at":at}):
+			var there = _building_at(id,at,radius)
+			_beyond(id,{"at":at,"building":there,"target":str(there.def.name)} if there!=null else {"at":at,"target":"place"},func():authorize_area(at,radius,action))
+			return
 	targets = targets.filter(func(id):return not world.diplomacy.at_war(0,id) and not (active(0,id) and policy=="limited"))
 	if targets.is_empty():
 		action.call()
+		return
+	if policy=="limited" and targets.size()==1 and world.get("operations")!=null and world.operations.enabled():
+		var hit = _building_at(targets[0],at,radius)
+		_choose(targets,{"at":at,"building":hit,"target":str(hit.def.name)} if hit!=null else {},action)
 		return
 	var names := PackedStringArray()
 	for id in targets:
@@ -64,6 +87,57 @@ func authorize_area(at: Vector3,radius: float,action: Callable) -> void:
 			begin(id,mode)
 		action.call(),func():pass,"AUTHORIZE STRIKE")
 
+func _building_at(id: int,at: Vector3,radius: float) -> Variant:
+	var hit = null
+	for b in world.buildings:
+		if b.owner==id and not b.dead and Vector2(b.root.position.x-at.x,b.root.position.z-at.z).length()<=radius+float(b.footprint)*0.5: hit = b
+	return hit
+
+## An operation is under way, and you point at something that is no part of it.
+func _beyond(id: int, mark: Dictionary, action: Callable) -> void:
+	var ops: RefCounted = world.operations
+	var ours: Dictionary = ops.of(0,id)
+	if ours.is_empty():   # (it is theirs against you: what you do beyond defending yourself is an operation of your own, or a war)
+		_choose([id],mark if mark.get("building")!=null or mark.get("unit")!=null else {},action)
+		return
+	var d: Node = world.diplomacy
+	var what: String = str(mark.get("target","place"))
+	world.hud.choose("BEYOND THE OPERATION","%s is no part of your operation against %s. Your soldiers hold their fire there, unless they are shot at.\n\nThe further an operation spreads, the closer it comes to war." % [what.capitalize() if what!="place" else "This place",d.name_of(id)],[
+		["Strike there too","",func():
+			if d.at_war(0,id): action.call()
+			elif ops.of(0,id).is_empty(): world.hud.notice("The operation is over: the order was not given.")
+			else:
+				ops.widen(ops.of(0,id),mark.at,what.to_lower())
+				action.call(),"The operation takes in this place as well. They count it against you"],
+		["All-out war","bad",func():
+			begin(id,"war")
+			action.call(),"Declared, against the whole country"],
+		["Leave it","",func():pass,"The operation keeps to its aim"]])
+
+## The order needs a word from the cabinet: an operation with one aim, or a war. Both are put to it with what they cost.
+func _choose(ids: Array, mark: Dictionary, action: Callable) -> void:
+	var id: int = ids[0]
+	var ops: RefCounted = world.operations
+	var d: Node = world.diplomacy
+	var clicked: bool = not mark.is_empty()
+	var aim: String = ops.aim_at(mark.get("building") if mark.get("building")!=null else mark.get("unit",{}))
+	if not clicked or ops.blocked(0,id)!="":
+		mark = {}
+	var answers := []
+	if clicked and ops.blocked(0,id)=="":
+		answers.append([ops.AIMS[aim].name,"",func():
+			if ops.open(0,id,aim,mark).is_empty(): begin(id,"limited")
+			action.call(),"%s %s Three minutes; no town changes hands." % [str(mark.target),ops.AIMS[aim].words]])
+	else:
+		answers.append(["Limited clash (90 s)","",func():
+			begin(id,"limited")
+			action.call(),"Ninety seconds, no aim and no declaration of war"])
+	answers.append(["All-out war","bad",func():
+		begin(id,"war")
+		action.call(),"Declared, against the whole country: allies join, towns change hands, and it ends with a treaty"])
+	answers.append(["Cancel","",func():pass])
+	world.hud.choose("AUTHORIZE STRIKE","Attack %s: an operation or a war?\n\nAn operation has one aim, a place and three minutes. Beyond that it grows into a war. A war is against the whole country.\n\n%s" % [d.name_of(id),ops.case_text(0,id)],answers)
+
 ## The state acts: war outright, or an operation the other side must answer.
 func begin(id: int, mode: String) -> void:
 	if mode=="war":
@@ -72,6 +146,7 @@ func begin(id: int, mode: String) -> void:
 	open(id)
 	incidents[str(id)] = int(incidents.get(str(id),0))+1
 	world.diplomacy.change(0,id,-18.0)
+	if world.get("disputes") != null: world.disputes.note(0,id,"strike")
 	for grid in [world.diplomacy.alliance,world.diplomacy.pact,world.diplomacy.nap]:
 		world.diplomacy.set_flag(grid,0,id,false)
 	world.hud.notice("Limited operation against %s. Relations -18; their forces may defend themselves." % world.diplomacy.name_of(id))
@@ -100,7 +175,7 @@ func answer(id: int) -> void:
 	pressure += float(int(d.army_strength(id))-int(d.army_strength(0)))*2.0 + randf()*30.0
 	# A first incident is never called a war: a government protests or answers
 	# in kind, and only a grievance it has already swallowed can become one.
-	if pressure>=105.0 and swallowed>0:
+	if pressure>=105.0 and swallowed>0 and _has_cause(id):
 		d.declare_war(id,0,"%s calls your operation an act of war!" % d.name_of(id))
 	elif pressure>=55.0:
 		open(id)
@@ -110,6 +185,10 @@ func answer(id: int) -> void:
 	else:
 		d.change(0,id,-8.0)
 		world.hud.notice("%s protests and contains the incident. Relations sour further." % d.name_of(id))
+
+## Soldiers who stray over a border just after a ceasefire are no reason for a new war: it takes a cause (disputes.gd).
+func _has_cause(id: int) -> bool:
+	return world.get("disputes") == null or not world.disputes.enabled() or world.disputes.cause(id,0) != ""
 
 ## The punitive column a government sends when it answers in kind: whatever it
 ## has to hand, at your nearest holding.
@@ -132,9 +211,13 @@ func raid(id: int) -> void:
 	var d: Node = world.diplomacy
 	if id<=0 or d.at_war(0,id) or d.defeated(id) or active(0,id):
 		return
+	if world.get("operations")!=null and not world.operations.rival_open(id,0).is_empty():
+		incidents[str(id)] = int(incidents.get(str(id),0))+1
+		return
 	open(id)
 	incidents[str(id)] = int(incidents.get(str(id),0))+1
 	d.change(0,id,-12.0)
+	if world.get("disputes") != null: world.disputes.note(id,0,"strike")
 	for grid in [d.alliance,d.pact,d.nap]:
 		d.set_flag(grid,0,id,false)
 	punish(id)
@@ -162,7 +245,7 @@ func ask_player(id: int) -> void:
 ## grievance, and a government that runs out of patience declares war itself.
 func punish_reply(id: int) -> void:
 	incidents[str(id)] = int(incidents.get(str(id),0))+1
-	if int(incidents[str(id)])>=4 and world.diplomacy.rel(0,id)<-70.0:
+	if int(incidents[str(id)])>=4 and world.diplomacy.rel(0,id)<-70.0 and _has_cause(id):
 		world.diplomacy.declare_war(id,0,"%s will swallow no more: it has declared war." % world.diplomacy.name_of(id))
 
 # ---------------------------------------------------------------- upkeep

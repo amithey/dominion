@@ -254,6 +254,7 @@ func systems_checks() -> void:
 	w.research._recompute()
 	var abm: Dictionary = w.spawn_unit("abmLauncher", w.land_point(hq().root.position, 18.0), 0)
 	var n1: int = w.intercepts.size()
+	hq().hp = hq().max_hp   # (interceptors can miss: the cruise missiles that got through must not leave it to fall to this one)
 	var bm: Dictionary = w.missiles.fly("ballistic", foe_hq.root.position + Vector3.UP * 3.0, hq().root.position, foe)
 	sim(25.0, false, func(): return not bm in w.missiles.flying)
 	check(w.intercepts.slice(n1).any(func(t): return t.by == "abmLauncher"), "a missile defence battery engages a ballistic missile")
@@ -316,7 +317,7 @@ func systems_checks() -> void:
 	check(mine("soldier").size() == soldiers, "and trains nothing while cut off")
 	w.logistics.build(route, "road", 0)
 	w.logistics.update_supply()
-	for i in range(int(w.unit_defs.soldier.trainTime) + 4): w.update_training(1.0)
+	for i in range(ceili(float(w.unit_defs.soldier.trainTime) / preload("res://scripts/additional_factions.gd").train_mult(w, 0, "soldier")) + 4): w.update_training(1.0)
 	check(camp.get("supplied", false) and mine("soldier").size() == soldiers + 1, "mend the road: supplied again, and the soldier is trained")
 
 	# ------------------------------------------------ people and seasons (18-22)

@@ -147,11 +147,12 @@ static func group_of(key: String) -> String:
 ## Price multiplier for `key` (a unit, or "missile" for a silo's missiles).
 static func cost_mult(w: Node, owner: int, key: String) -> float:
 	var p := of(w, owner)
-	if p.get("unit_costs", {}).has(key): return float(p.unit_costs[key])
+	var market: float = preload("res://scripts/prices.gd").factor(w, owner, key)   # what it costs this nation in life (prices.gd)
+	if p.get("unit_costs", {}).has(key): return float(p.unit_costs[key]) * market
 	var costs: Dictionary = p.get("costs", {})
 	if key == "missile":
-		return float(costs.get("missile", 1.0))
-	return float(costs.get(group_of(key), 1.0))
+		return float(costs.get("missile", 1.0)) * market
+	return float(costs.get(group_of(key), 1.0)) * market
 
 ## A rival nation's income, research pace and damage (the player's come
 ## through the bonus stats instead).

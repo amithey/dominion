@@ -37,6 +37,7 @@ static func run(w: Node) -> void:
 	if jet.node.position.distance_to(before)<0.1:
 		failures.append("Fixed-wing aircraft stopped at its waypoint")
 	jet.ammo = 1
+	jet.stores = {"air": 0, "ground": 1, "gun": 0}
 	w.AirOperations.consume(jet)
 	if w.fire(jet,building):
 		failures.append("Empty aircraft fired")
@@ -62,7 +63,7 @@ static func run(w: Node) -> void:
 		w.move_craft(jet,1.0/60.0)
 		if jet.air_state == "ready":
 			break
-	if jet.air_state != "ready" or jet.ammo != w.AirOperations.CAPACITY.jet or service_time<11.9 or not visited.has("landing") or not visited.has("parked") or not visited.has("takeoff"):
+	if jet.air_state != "ready" or jet.ammo != w.AirOperations.capacity(jet) or service_time<11.9 or not visited.has("landing") or not visited.has("parked") or not visited.has("takeoff"):
 		failures.append("Return / landing / timed rearm / takeoff cycle failed: %s" % jet.air_state)
 	jet.ammo = 2
 	var save: Dictionary = w.saves.capture()
@@ -71,6 +72,7 @@ static func run(w: Node) -> void:
 		failures.append("Save omitted aircraft ammunition")
 	base.dead = true
 	jet.ammo = 0
+	jet.stores = {"air": 0, "ground": 0, "gun": 0}
 	jet.air_state = "returning"
 	w.move_craft(jet,0.1)
 	if jet.air_state != "no base":
@@ -84,7 +86,7 @@ static func run(w: Node) -> void:
 			u.selected = false
 		restored[0].selected = true
 		w.hud._update_selection()
-		if not "Ammo 2/4" in w.hud._sel_info.text:
+		if not "Passes: " in w.hud._sel_info.text:
 			failures.append("Aircraft selection omitted ammunition")
 		if "--capture-operations" in OS.get_cmdline_user_args():
 			await w.capture_view("res://build/aircraft-ammunition.png",restored[0].node.position,90.0,0.65,30)

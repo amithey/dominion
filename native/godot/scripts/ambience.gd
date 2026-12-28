@@ -83,7 +83,7 @@ func _ready() -> void:
 	_ack = AudioStreamPlayer.new()
 	_ack.stream = ack_stream
 	_ack.bus = "Interface" if AudioServer.get_bus_index("Interface") >= 0 else "Master"
-	_ack.volume_db = -10.0
+	_ack.volume_db = -16.0
 	_ack.pitch_scale = 0.62   # lower than a button: a radio's acknowledgement
 	add_child(_ack)
 	for f in range(FLOCKS):

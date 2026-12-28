@@ -28,6 +28,7 @@ extends RefCounted
 const DRONES := ["drone", "loiterer", "fpvTeam", "seaDrone", "shahed", "harop", "interceptorDrone", "heavyBomberDrone", "carrierDrone", "wingman"]   # jammable
 const KAMIKAZE := ["loiterer", "seaDrone", "shahed", "harop", "interceptorDrone"]
 const Arsenal := preload("res://scripts/national_arsenal.gd")
+const Data := preload("res://scripts/missile_data.gd")
 const Future := preload("res://scripts/future_weapons.gd")
 const FactionArsenal := preload("res://scripts/faction_arsenal.gd")
 const JAM_RADIUS := 55.0
@@ -45,6 +46,12 @@ const CLASS_OF := {"cruise": "cruise", "cluster": "cruise", "emp": "cruise", "an
 	"bunkerMissile": "shortBallistic", "thermobaricMissile": "cruise", "antiRadar": "supersonic",
 	"dirtyBomb": "shortBallistic", "chemical": "shortBallistic", "chlorine": "shortBallistic", "riotAgent": "shortBallistic",
 	"incapacitant": "shortBallistic", "anthrax": "shortBallistic", "bioweapon": "shortBallistic"}
+## A missile in flight is classed by how its nation's own flies (missile_data.gd): a BrahMos is a supersonic cruise missile.
+const CLASS_OF_PATH := {"quasi": "shortBallistic", "lob": "shortBallistic", "ballistic": "ballistic", "glide": "hypersonic", "fast": "supersonic", "loft": "supersonic", "cruise": "cruise", "skim": "seaSkimmer"}
+static func class_of(m: Dictionary) -> String:
+	if str(m.type) in ["hypersonic", "df17"] or not m.has("path") or preload("res://scripts/wmd.gd").is_nuclear(str(m.type)):
+		return CLASS_OF.get(m.type, "cruise")
+	return CLASS_OF_PATH[m.path]
 const INTERCEPT := {
 	# SAM site, mobile SAM, ABM battery, laser, the Verdant Union's IRIS-T SLM,
 	# and the railgun (future_weapons.gd: cheap shots, nearly half the hypersonics)
@@ -62,9 +69,8 @@ const INTERCEPT := {
 	"underwater":     {"samSite": 0.0, "samLauncher": 0.0, "abmLauncher": 0.0, "laserAD": 0.0, "irisT": 0.0, "railgunShip": 0.0, "aegisCruiser": 0.0},
 	"icbm":           {"samSite": 0.03, "samLauncher": 0.0, "abmLauncher": 0.55, "laserAD": 0.0, "irisT": 0.0, "railgunShip": 0.1, "aegisCruiser": 0.5},
 }
-## How far each defender reaches, and how long it takes to fire again.
-const REACH := {"samSite": 140.0, "samLauncher": 115.0, "abmLauncher": 230.0, "laserAD": 60.0, "irisT": 120.0, "railgunShip": 150.0, "aegisCruiser": 250.0, "type45": 200.0, "saudiThaad": 253.0}
-const RELOAD := {"samSite": 2.2, "samLauncher": 3.0, "abmLauncher": 6.0, "laserAD": 1.5, "irisT": 2.5, "railgunShip": 1.5, "aegisCruiser": 3.0, "type45": 3.0, "saudiThaad": 6.0}
+## How long each defender takes to fire again (how far it reaches: missile_data.gd).
+const RELOAD := {"samSite": 2.2, "samLauncher": 3.0, "abmLauncher": 6.0, "laserAD": 1.5, "irisT": 2.5, "railgunShip": 1.5, "aegisCruiser": 3.0, "type45": 3.0, "saudiThaad": 6.0, "ironDome": 1.5}
 
 const UNITS := {
 	"fpvTeam": {"name": "FPV Drone Team", "hp": 80, "dmg": 55, "range": 30, "cooldown": 5.0, "aggro": 34, "speed": 8.5,
@@ -94,7 +100,7 @@ const UNITS := {
 	"abmLauncher": {"name": "Missile Defence Battery", "hp": 280, "dmg": 0, "range": 0, "cooldown": 0, "aggro": 0, "speed": 9,
 		"fly": false, "naval": false, "cost": {"money": 900, "iron": 80, "oil": 10, "silicon": 45}, "trainTime": 26, "pop": 3,
 		"requires": "missileDefence",
-		"desc": "Arrow / THAAD-style interceptors: 86% against a ballistic missile, 30% against a hypersonic one, 55% against an ICBM, out to 230 m. Two batteries make two layers."},
+		"desc": "Arrow / THAAD-style interceptors: 86% against a ballistic missile, 30% against a hypersonic one, 55% against an ICBM. Two batteries make two layers."},
 	"loiterer": {"name": "Loitering Munition", "hp": 40, "dmg": 160, "range": 14, "cooldown": 1.0, "aggro": 60, "speed": 20,
 		"fly": true, "naval": false, "cost": {"money": 180, "oil": 5, "silicon": 12}, "trainTime": 8, "pop": 1,
 		"requires": "droneSwarms",
@@ -170,10 +176,6 @@ static func apply(w: Node) -> void:
 	var droneSwarms: Dictionary = discoveries.get("droneSwarms", {})
 	if not droneSwarms.is_empty():
 		droneSwarms.desc = "Drones, FPV teams and loitering munitions deal +40% damage; drones cost 30% less. Unlocks the Loitering Munition."
-	# HIMARS reaches four hexes (its card says so; it used to stop at 34 m).
-	var hex: float = float(w.map.logistics.hexRadius) * sqrt(3.0)
-	w.unit_defs.himars.range = hex * 4.0
-	w.unit_defs.himars.aggro = hex * 4.0
 	Arsenal.apply(w)   # each nation's own weapons
 	Future.apply(w)    # weapons still in development
 	FactionArsenal.apply(w)   # the five newer factions' own weapons
@@ -191,9 +193,12 @@ static func apply(w: Node) -> void:
 	preload("res://scripts/balance.gd").apply(w)   # cost-efficiency corrections (BALANCE-2026-10-18.md)
 	preload("res://scripts/air_defence_systems.gd").apply(w)   # each nation's own SAM system, its name and data
 	preload("res://scripts/regional_factions.gd").restrict(w, preload("res://scripts/factions.gd").ARSENALS)
+	preload("res://scripts/real_nations.gd").apply(w)   # what each country really pursues, and what it needs for it
+	Data.apply(w)   # how far everything reaches, from its real range
+	preload("res://scripts/prices.gd").apply(w)   # what everything costs, from its real price
 	var types: Dictionary = w.map.missiles.types
 	for key in types:
-		var odds: Dictionary = INTERCEPT[CLASS_OF.get(key, "cruise")]
+		var odds: Dictionary = INTERCEPT[class_of({"type": key, "path": Data.path_of(w, 0, key)})]
 		types[key].desc = "%s Interception: SAM site %d%%, missile defence %d%%." % [str(types[key].desc).split(" Interception:")[0], int(odds.samSite * 100), int(odds.abmLauncher * 100)]
 
 # ---------------------------------------------------------------- capabilities
@@ -271,25 +276,28 @@ static func update(w: Node, delta: float) -> void:
 
 ## Chance that defender `kind` (owned by `defender`) stops missile `m`.
 static func intercept_chance(w: Node, kind: String, m: Dictionary, defender: int) -> float:
-	var odds: float = INTERCEPT[CLASS_OF.get(m.type, "cruise")].get(kind, 0.0)
+	var cls := class_of(m)
+	var odds: float = INTERCEPT[cls].get(kind, 0.0)
 	if kind == "samSite":
-		var own: float = preload("res://scripts/air_defence_systems.gd").odds(w, defender, CLASS_OF.get(m.type, "cruise"))
+		var own: float = preload("res://scripts/air_defence_systems.gd").odds(w, defender, cls)
 		if own >= 0.0: odds = own   # the nation's own system (air_defence_systems.gd)
-	if kind == "type45": odds = {"cruise": 0.7, "seaSkimmer": 0.65, "shortBallistic": 0.25}.get(CLASS_OF.get(m.type, "cruise"), 0.0)
-	if kind == "saudiThaad": odds = {"shortBallistic": 0.8, "ballistic": 0.86}.get(CLASS_OF.get(m.type, "cruise"), 0.0)
+	if kind == "ironDome": odds = {"cruise": 0.8, "seaSkimmer": 0.6, "shortBallistic": 0.15}.get(cls, 0.0)
+	if kind == "type45": odds = {"cruise": 0.7, "seaSkimmer": 0.65, "shortBallistic": 0.25}.get(cls, 0.0)
+	if kind == "saudiThaad": odds = {"shortBallistic": 0.8, "ballistic": 0.86}.get(cls, 0.0)
 	if odds <= 0.0:
 		return 0.0
+	if w.get("staff") != null:   # who commands the air defence (high_command.gd): a battery is used better or worse, but not for what it cannot do
+		odds += clampf(w.staff.value(defender, "interceptPct"), -0.15 * odds, 0.15 * odds)
 	if defender == 0 and w.research:
 		odds += w.research.bonus("interceptPct")
-		if kind == "abmLauncher" and CLASS_OF.get(m.type, "cruise") == "hypersonic":
+		if kind == "abmLauncher" and cls == "hypersonic":
 			odds += w.research.bonus("hgvIntercept")   # Glide Phase Interceptor
 	elif defender > 0 and w.research:
-		odds += 0.01 * w.research.ai_tech(defender)
+		odds += 0.01 * w.research.ai_tech(defender) + (w.works.bonus(defender, "interceptPct") if w.get("works") != null else 0.0)
 		if w.get("directorate") != null and w.directorate != null:
 			odds += w.directorate.intercept_bonus(defender)   # AI battle management
 	if preload("res://scripts/factions.gd").identity(w, defender) == "israel":
 		odds += 0.05
-	var cls: String = CLASS_OF.get(m.type, "cruise")
 	if cls in ["shortBallistic", "ballistic", "hypersonic", "icbm"]:
 		var evasion := 0.0
 		if int(m.owner) == 0 and w.research:
@@ -299,76 +307,79 @@ static func intercept_chance(w: Node, kind: String, m: Dictionary, defender: int
 		odds *= 1.0 - evasion
 	return clampf(odds, 0.0, 0.97)
 
-## Every air defence the missile passes gets one shot at it: the terminal dive
-## for a missile on a high arc, any time for one flying low. Returns true when
-## the missile is destroyed.
+## Every air defence the missile passes gets one engagement: against a warhead on a high arc only as it dives, unless the
+## battery reaches out of the atmosphere. A missile in the air (`m.node`) is met by interceptors that fly (interceptors.gd);
+## one that is only a set of numbers is settled at once. Returns true when it is destroyed.
 static func intercept(w: Node, m: Dictionary, at: Vector3, f: float) -> bool:
+	if m.has("node"):
+		return w.missiles.interceptors.consider(m, at, f)
 	if not m.has("engaged"):
 		m.engaged = {}
 	if dome(w, m, at, f):
 		return true
-	var dive: bool = not m.arc or f > 0.55   # up high on its arc, only an ABM reaches it
 	for d in defenders(w):
 		var id: int = d.node.get_instance_id()
 		if m.engaged.has(id) or not w.hostile(d.owner, int(m.owner)):
 			continue
-		if not dive and d.kind not in ["abmLauncher", "saudiThaad"]:
-			continue
+		if m.arc and f <= 0.55 and not Data.in_space(w, int(d.owner), d.kind):
+			continue   # up high on its arc, only an exo-atmospheric interceptor reaches it
 		if not m.arc and d.kind == "abmLauncher" and f < 0.3:
 			continue
-		if Vector2(d.node.position.x - at.x, d.node.position.z - at.z).length() > _reach(w, d):
+		if Vector2(d.node.position.x - at.x, d.node.position.z - at.z).length() > Data.defence_reach(w, int(d.owner), d.kind, class_of(m), Data.radar_aloft(w, int(d.owner), d.node.position)):
 			continue
 		var chance := intercept_chance(w, d.kind, m, d.owner)
-		if chance <= 0.0:
-			continue
-		if float(d.ent.get("intercept_ready", 0.0)) > w.game_time or (d.kind == "samSite" and float(d.ent.get("aa_reload", 0.0)) > 0.0):
-			continue   # reloading; it may still get its shot while the missile is in reach
-		if not preload("res://scripts/war_costs.gd").pay(w, int(d.owner), float(preload("res://scripts/war_costs.gd").INTERCEPT.get(d.kind, 5.0)), 0.0, "intercepts"):
+		if chance <= 0.0 or reloading(w, d):
+			continue   # (reloading: it may still get its shot while the missile is in reach)
+		if not preload("res://scripts/war_costs.gd").pay(w, int(d.owner), preload("res://scripts/prices.gd").intercept(w, int(d.owner), d.kind, class_of(m)), 0.0, "intercepts"):
 			preload("res://scripts/war_costs.gd").blocked(w, d.ent, "interceptor budget")
 			continue
 		m.engaged[id] = true
-		d.ent.intercept_ready = w.game_time + _reload(w, d)
-		if d.kind == "samSite":
-			d.ent.aa_reload = _reload(w, d)
-		var from: Vector3 = d.node.position + Vector3.UP * (5.0 if d.kind == "samSite" else 3.0)
+		start_reload(w, d)
 		var hit := randf() < chance
-		w.intercepts.append({"type": m.type, "by": d.kind, "hit": hit, "owner": int(m.owner)})
-		if d.kind == "laserAD":
-			w.effects.beam(from, at)
-		else:
-			w.effects.projectile("missile", from, at, func(p): w.effects.blast("flak", p, 1.2 if hit else 0.4, {"on_ground": false, "crater": false}))
-		_report(w, m, d, hit)
+		settle(w, m, d, hit)
 		if hit:
 			return true
 	return false
 
-static func _reach(w: Node, d: Dictionary) -> float:
-	return preload("res://scripts/air_defence_systems.gd").reach(w, int(d.owner)) if d.kind == "samSite" else float(REACH[d.kind])
+static func reloading(w: Node, d: Dictionary) -> bool:
+	return float(d.ent.get("intercept_ready", 0.0)) > w.game_time or (d.kind == "samSite" and float(d.ent.get("aa_reload", 0.0)) > 0.0)
+
+static func start_reload(w: Node, d: Dictionary) -> void:
+	d.ent.intercept_ready = w.game_time + _reload(w, d)
+	if d.kind == "samSite":
+		d.ent.aa_reload = _reload(w, d)
+
+## An engagement is over: it is counted, and told to the player.
+static func settle(w: Node, m: Dictionary, d: Dictionary, hit: bool) -> void:
+	w.intercepts.append({"type": m.type, "by": d.kind, "hit": hit, "owner": int(m.owner)})
+	_report(w, m, d, hit)
 
 static func _reload(w: Node, d: Dictionary) -> float:
 	return preload("res://scripts/air_defence_systems.gd").reload_time(w, int(d.owner)) if d.kind == "samSite" else float(RELOAD[d.kind])
 
 ## Golden Dome: one shot from orbit at a missile fired at the player, wherever
 ## it flies, while the treasury can pay for the interceptor.
-static func dome(w: Node, m: Dictionary, at: Vector3, f: float) -> bool:
-	if int(m.owner) == 0 or m.engaged.has("dome") or w.research == null or w.research.bonus("goldenDome") <= 0.0:
-		return false
-	if not w.hostile(0, int(m.owner)) or (m.arc and f < 0.3):
-		return false
-	var cls: String = CLASS_OF.get(m.type, "cruise")
-	var chance: float = float(Future.DOME.get(cls, 0.0))
+static func dome(w: Node, m: Dictionary, _at: Vector3, f: float) -> bool:
+	var chance := dome_pay(w, m) if dome_ready(w, m, f) else 0.0
 	if chance <= 0.0:
 		return false
-	if not preload("res://scripts/war_costs.gd").pay(w, 0, Future.DOME_COST, 0.0, "intercepts"):
-		return false
+	var hit := randf() < chance
+	settle(w, m, {"kind": "goldenDome", "owner": 0}, hit)
+	return hit
+
+static func dome_ready(w: Node, m: Dictionary, f: float) -> bool:
+	return not (int(m.owner) == 0 or m.engaged.has("dome") or w.research == null or w.research.bonus("goldenDome") <= 0.0 or not w.hostile(0, int(m.owner)) or (m.arc and f < 0.3))
+
+## Pays for that shot; its chance to strike (0 when there is none, or no money).
+static func dome_pay(w: Node, m: Dictionary) -> float:
+	var cls := class_of(m)
+	var chance: float = float(Future.DOME.get(cls, 0.0))
+	if chance <= 0.0 or not preload("res://scripts/war_costs.gd").pay(w, 0, Future.DOME_COST, 0.0, "intercepts"):
+		return 0.0
 	m.engaged.dome = true
 	if cls in ["shortBallistic", "ballistic", "hypersonic", "icbm", "glide"] and w.research.ai_tech(int(m.owner)) >= 6.0:
 		chance *= 0.8   # a rival's manoeuvring warheads
-	var hit := randf() < chance
-	w.intercepts.append({"type": m.type, "by": "goldenDome", "hit": hit, "owner": int(m.owner)})
-	w.effects.projectile("missile", at + Vector3(randf_range(-30, 30), 140.0, randf_range(-30, 30)), at, func(p): w.effects.blast("flak", p, 1.2 if hit else 0.4, {"on_ground": false, "crater": false}))
-	_report(w, m, {"kind": "goldenDome", "owner": 0}, hit)
-	return hit
+	return chance
 
 ## Air defences able to shoot at missiles: SAM sites and the mobile batteries.
 static func defenders(w: Node) -> Array:
@@ -379,13 +390,15 @@ static func defenders(w: Node) -> Array:
 	for u in w.units:
 		if u.key in ["samLauncher", "abmLauncher", "laserAD", "irisT", "railgunShip", "aegisCruiser", "type45", "saudiThaad"] and not u.dead and not w.disabled(u):
 			out.append({"kind": u.key, "node": u.node, "owner": u.owner, "ent": u})
+		elif u.key == "aaVehicle" and not u.dead and Data.iron_dome(w, int(u.owner), "aaVehicle") and not w.disabled(u):
+			out.append({"kind": "ironDome", "node": u.node, "owner": u.owner, "ent": u})
 	return out
 
 static func _report(w: Node, m: Dictionary, d: Dictionary, hit: bool) -> void:
 	if w.hud == null:
 		return
-	var name: String = w.missiles.def_of(m.type).get("name", "missile")
-	var by: String = {"samSite": preload("res://scripts/air_defence_systems.gd").title(w, int(d.owner)), "samLauncher": "a mobile SAM", "abmLauncher": "a missile defence battery", "laserAD": "a laser", "irisT": "an IRIS-T battery", "railgunShip": "a railgun", "goldenDome": "Golden Dome", "aegisCruiser": "an Aegis cruiser", "type45": "a Type 45 destroyer", "saudiThaad": "a THAAD battery"}[d.kind]
+	var name: String = m.get("label", w.missiles.def_of(m.type).get("name", "missile"))
+	var by: String = {"samSite": preload("res://scripts/air_defence_systems.gd").title(w, int(d.owner)), "samLauncher": "a mobile SAM", "abmLauncher": "a missile defence battery", "laserAD": "a laser", "irisT": "an IRIS-T battery", "railgunShip": "a railgun", "goldenDome": "Golden Dome", "aegisCruiser": "an Aegis cruiser", "type45": "a Type 45 destroyer", "saudiThaad": "a THAAD battery", "ironDome": "Iron Dome"}[d.kind]
 	if int(m.owner) == 0:
 		w.hud.notice(("Your %s was shot down by %s." if hit else "Your %s slipped past %s.") % [name, by])
 	elif d.owner == 0:

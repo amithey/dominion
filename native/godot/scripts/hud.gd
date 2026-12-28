@@ -12,11 +12,13 @@ extends CanvasLayer
 ## - bottom right, the minimap; notices appear as small cards at the top.
 ## Buttons call back into world.gd; the panels refresh four times a second.
 
+const Prices := preload("res://scripts/prices.gd")
 const UI := preload("res://scripts/ui_theme.gd")
+const NewsDesk := preload("res://scripts/news_desk.gd")
 const BUILD_MENU := {
 	"Economy": ["villageCenter", "cityCenter", "farm", "cottage", "apartments", "luxuryVillas", "housing", "residential", "workerHouse", "warehouse", "foodDepot", "extractor", "offshoreRig", "fishingPlatform", "fishingWharf", "mountainMine", "market", "railwayStation", "stockExchange", "lighthouse", "port", "bank", "oilRefinery", "powerPlant", "solarFarm"],
 	"Civic & research": ["school", "library", "university", "techPark", "chipFab", "aiDataCenter", "hospital", "waterTreatment", "museum", "park", "stadium", "cityHall", "tvStation", "policeStation", "fireStation", "worship", "prison", "embassy", "courthouse", "intelAgency", "nuclearReactor"],
-	"Military": ["barracks", "tankFactory", "shipyard", "helipad", "airfield", "ammoDepot", "missileSilo", "fusionCell", "strategicComplex", "specialLab", "samSite", "bunker", "commandCenter"],
+	"Military": ["barracks", "tankFactory", "shipyard", "helipad", "airfield", "forwardBase", "ammoDepot", "missileSilo", "fusionCell", "strategicComplex", "specialLab", "samSite", "bunker", "commandCenter"],
 }
 ## The build list in groups under each tab, in the order a city grows.
 const BUILD_GROUPS := {
@@ -25,7 +27,7 @@ const BUILD_GROUPS := {
 		["Trade and industry", ["market", "port", "railwayStation", "stockExchange", "lighthouse", "bank", "oilRefinery", "powerPlant", "solarFarm"]]],
 	"Civic & research": [["Education and science", ["school", "library", "university", "techPark", "chipFab", "aiDataCenter"]],
 		["Public services", ["hospital", "waterTreatment", "museum", "park", "stadium", "cityHall", "tvStation", "policeStation", "fireStation", "courthouse", "worship", "prison", "embassy"]], ["State", ["intelAgency", "nuclearReactor"]]],
-	"Military": [["Training", ["barracks", "tankFactory", "shipyard", "helipad", "airfield"]], ["Defence", ["bunker", "commandCenter", "samSite"]],
+	"Military": [["Training", ["barracks", "tankFactory", "shipyard", "helipad", "airfield", "forwardBase"]], ["Defence", ["bunker", "commandCenter", "samSite"]],
 		["Strategic", ["ammoDepot", "missileSilo", "fusionCell"]], ["Weapons of mass destruction", ["strategicComplex", "specialLab"]]],
 }
 const RESOURCES := [
@@ -352,6 +354,7 @@ func _build_top_bar() -> void:
 			["defence", "Defence", "K", "Defence (K): generals, veterans and the nuclear alert", func(): toggle_panel("defence")],
 			["un", "UN", "U", "United Nations (U): the Security Council and the General Assembly", func(): toggle_panel("un")],
 			["land", "Territory", "T", "Territory (T)", func(): toggle_panel("territory")],
+			["capital", "Works", "N", "National Works (N): regions and their budget, great works, rebuilding towns, aid abroad", func(): toggle_panel("works")],
 			["log", "Log", "L", "Situation report (L): what is happening to you, grouped, and every message of the match", func(): toggle_log()],
 			["menu", "Menu", "", "Menu (Esc)", func(): world.menu.open_pause() if world.menu and world.menu._root != null else null]]:
 		if b[0] == "log":
@@ -664,7 +667,11 @@ func _bar(key: String, title: String, desc: String, cost: Dictionary, seconds: f
 	b.theme_type_variation = "RowButton"
 	b.focus_mode = Control.FOCUS_NONE
 	var instruction_help: String = "Pick a site on the map." if world.building_defs.has(key) else ""
-	if world.unit_defs.has(key): instruction_help = "Train one. The cost is paid now."
+	if world.unit_defs.has(key):
+		var men: int = Prices.men(Prices.id_of(world, 0), key)
+		instruction_help = "Train one. The cost is paid now." if men <= 1 else "Trains one squad: its %d men come out together. The cost is paid now." % men
+		var real: String = Prices.card(world, 0, key)
+		if real != "": instruction_help += "\n" + real
 	b.tooltip_text = "%s\n%s%s" % [instruction_help, desc, "\nUnavailable: " + locked if locked != "" else ""]
 	b.set_meta("cost", cost)
 	b.set_meta("locked", locked != "")
@@ -1231,7 +1238,7 @@ func _process(delta: float) -> void:
 	_refresh = 0.0
 	_command_row.get_node("BuildDock").set_pressed_no_signal(prod_open and _prod.visible)
 	for screen in _screen_buttons:
-		var active: bool = (_rs != null and _rs.visible) if screen == "research" else ((_cabinet != null and _cabinet.visible) if screen == "cabinet" else side_mode == ("territory" if screen == "land" else screen))
+		var active: bool = (_rs != null and _rs.visible) if screen == "research" else ((_cabinet != null and _cabinet.visible) if screen == "cabinet" else side_mode == {"land": "territory", "capital": "works"}.get(screen, screen))
 		_screen_buttons[screen].set_pressed_no_signal(active)
 	# Fit notices into the free lane between both docks, including when the
 	# construction list and a diplomatic window are open at the same time.
@@ -1600,7 +1607,8 @@ func _action_bars(b: Dictionary) -> void:
 			continue  # another nation's own weapon
 		var cost: Dictionary = world.research.unit_cost(u, def.cost) if world.research else def.cost
 		var locked: String = world.research.unit_locked(u) if world.research else ""
-		_bar(u, def.name, def.desc, cost, float(def.get("trainTime", 10)), locked, func(): world.queue_unit(_selected, u))
+		var men: int = Prices.men(Prices.id_of(world, 0), u)
+		_bar(u, def.name + (" · %d men" % men if men > 1 else ""), def.desc, cost, float(def.get("trainTime", 10)) / preload("res://scripts/additional_factions.gd").train_mult(world, 0, u), locked, func(): world.queue_unit(_selected, u))
 
 func _update_enabled() -> void:
 	for b in _list.find_children("*", "Button", true, false):
@@ -1696,7 +1704,7 @@ func _update_selection() -> void:
 		_sel.visible = true
 		_show_pic(b.key)
 		_medal_owner(b.owner)
-		_sel_title.text = UI.caps(b.def.name)
+		_sel_title.text = UI.caps(b.def.name if not world.GreatWorks.is_work(b.key) else world.works.name_for(b.owner, b.key))
 		_sel_sub.text = "Under construction · " + world.Construction.stage_name(float(b.progress)) if not b.built else String(b.def.get("cat", "")).capitalize()
 		if b.built and world.territory.RINGS_MAX.has(b.key):
 			_sel_sub.text = {"hq": "Capital", "cityCenter": "City", "villageCenter": "Village"}[b.key]
@@ -1709,7 +1717,11 @@ func _update_selection() -> void:
 			_sel_hp.value = b.hp
 		var lines := []
 		if not b.built:
-			lines.append("%d%% built%s" % [int(b.progress * 100), "" if b.builders > 0 else " — waiting for a worker"])
+			if world.GreatWorks.is_work(b.key):
+				var r: Dictionary = world.works.book(b.owner, b.key)
+				lines.append("%d%% built. %s. %s" % [int(b.progress * 100), world.works.STAGES[mini(int(r.get("stage", 0)), 3)], "Stopped." if r.get("hold", false) else ("Waiting for the money of this stage." if r.get("waiting", false) else "Contractors are at work.")])
+			else:
+				lines.append("%d%% built%s" % [int(b.progress * 100), "" if b.builders > 0 else " — waiting for a worker"])
 		else:
 			lines.append("Health %d/%d. %s" % [int(b.hp), int(b.max_hp), b.def.desc])
 			if not b.get("supplied", true):
@@ -1768,7 +1780,7 @@ func _update_selection() -> void:
 		# Attack after research and the nation's own system; accuracy from its fire control.
 		# A carrier's numbers are its aircraft's: what a jet of the wing hits for, and how far the wing flies (its own guns only defend it).
 		var shown_attack: float = float(world.unit_defs.get("carrierJet", {}).get("dmg", lead.dmg)) if lead.key == "carrier" else float(lead.dmg)
-		var shown_range: float = preload("res://scripts/war_tools.gd").STRIKE_REACH if lead.key == "carrier" else float(lead.range)
+		var shown_range: float = preload("res://scripts/war_tools.gd").strike_reach(world, lead) if lead.key == "carrier" else float(lead.range)
 		_show_stats({"ATTACK": "%d" % int(round(shown_attack * world.research.damage_mult(lead))), "ACCURACY": "%d%%" % mini(100, int(round(100.0 * float(lead.get("accuracy", 1.0))))), "RANGE": "%d m" % int(shown_range),
 			"SPEED": "%.1f m/s" % float(lead.speed), "HEALTH": "%d%%" % int(round(100.0 * hp / maxf(max_hp, 1.0)))})
 		# A group is a small card: the numbers of one of them say little about the rest, and the ground is needed.
@@ -1808,6 +1820,10 @@ func _update_selection() -> void:
 				var home = u.get("carrier") if u.get("carrier") != null else u.get("air_base")
 				if home != null and not home.dead:
 					_sel_info.text += "\nRecovery: %s - ~%d m action radius" % [world.missiles.asset_name(home), roundi(world.AirOperations.action_radius(u))]
+				if u.has("load"):
+					_sel_info.text += "\n%s" % world.AirOperations.Frames.card(u.airframe)
+					if u.has("offload"):
+						_sel_info.text += "\nFuel to give: %d t" % roundi(float(u.offload))
 				_sel_fuel.add_theme_stylebox_override("fill", UI.plate(Color("d85a4a") if fuel < 20.0 else Color("e0a94a"), Color("8a2a22") if fuel < 20.0 else Color("9a6b22"), Color(0, 0, 0, 0), 0.0, Color(1, 1, 1, 0.25)))
 			if u.owner == 0:
 				var range_line := "Map point: hover battlefield"
@@ -1820,9 +1836,20 @@ func _update_selection() -> void:
 							var why: String = world.AirOperations.mission_blocked(world, u, point)
 							range_line = "Map point: " + ("within flight range" if why == "" else why)
 				_sel_info.text += "\n" + range_line
-			var state: String = "rearming %.0fs" % float(u.service_left) if u.air_state == "rearming" else str(u.air_state)
+			var state: String = "refuelling and rearming %.0fs" % float(u.service_left) if u.air_state == "rearming" else str({"field": "landed in the field", "settling": "landing in the field", "refuel": "taking fuel" if u.get("on_pipe", false) else "going to the tanker", "rollout": "landing", "taxi_in": "taxiing", "taxi_out": "taxiing"}.get(u.air_state, u.air_state))
 			if u.key == "scoutHelicopter":
 				_sel_info.text = "Unarmed scout - %s" % state
+			elif u.key == "tanker":
+				_sel_info.text += "\nUnarmed tanker - %s" % state
+			elif u.has("load"):
+				var left: Dictionary = world.AirOperations.stores(u)
+				var racks := []
+				for row in [["air", "air-to-air"], ["ground", "ground"], ["gun", "gun"]]:
+					if int(u.load[row[0]]) > 0:
+						racks.append("%s %d/%d" % [row[1], int(left[row[0]]), int(u.load[row[0]])])
+				if u.has("flares") and world.AirOperations.flares_of(u) > 0:
+					racks.append("flares %d" % int(u.flares))
+				_sel_info.text += ("\n" if _sel_info.text != "" else "") + "Passes: %s - %s" % [", ".join(racks) if not racks.is_empty() else "none", state]
 			elif world.AirOperations.CAPACITY.has(u.key):
 				_sel_info.text += ("\n" if _sel_info.text != "" else "") + "Ammo %d/%d - %s" % [u.ammo, world.AirOperations.CAPACITY[u.key], state]
 		elif units.any(func(u): return world.can_bombard(u)):
@@ -1833,6 +1860,10 @@ func _update_selection() -> void:
 		var halted: Array = units.filter(func(u): return u.owner == 0 and str(u.get("operating_shortage", "")) != "")
 		if not halted.is_empty():
 			_sel_info.text += "\nHALTED (%d): %s. Buy it on the World market or restore your income." % [halted.size(), preload("res://scripts/unit_overlay.gd").shortage_text(str(halted[0].operating_shortage)).to_lower()]
+		# The men of the squads chosen, and their replacements (squads.gd).
+		var squads: Array = units.filter(func(u): return u.has("squad") and not u.dead)
+		if not squads.is_empty() and world.squads != null:
+			_sel_info.text += "\n" + world.squads.describe(squads)
 		# Rank and general (veterancy.gd, generals.gd).
 		if units.size() == 1:
 			var V := preload("res://scripts/veterancy.gd")
@@ -2334,7 +2365,7 @@ func _fill_wing(own: Array) -> void:
 		return
 	for c in carriers:
 		var info: Dictionary = WT.wing_info(world, c)
-		var head := _text("AIR WING  ·  strike reach %d m" % int(WT.STRIKE_REACH), 16, UI.GOOD, true)
+		var head := _text("AIR WING  ·  strike reach %d m" % int(WT.strike_reach(world, c)), 16, UI.GOOD, true)
 		head.tooltip_text = "How far from the carrier its aircraft fly to strike. The carrier's own guns (24 m) only defend it; the aircraft are its weapon."
 		_wing_row.add_child(head)
 		_wing_row.add_child(_text(WT.wing_text(world, c), 14, UI.CREAM))
@@ -2438,7 +2469,7 @@ func _fill_queue(queue: Array, progress := 0.0) -> void:
 # icon and a close button, then cards. It is only as tall as its content.
 
 const SCREENS := {"diplomacy": ["diplomacy", "Diplomacy"], "market": ["market", "World market"],
-	"intel": ["intel", "Intelligence"], "territory": ["land", "Territory"], "defence": ["defence", "Defence"], "ordnance": ["missile", "Strategic Arsenal"], "un": ["un", "United Nations"]}
+	"intel": ["intel", "Intelligence"], "territory": ["land", "Territory"], "works": ["capital", "National Works"], "defence": ["defence", "Defence"], "ordnance": ["missile", "Strategic Arsenal"], "un": ["un", "United Nations"]}
 
 var _win: PanelContainer
 var _win_icon: TextureRect
@@ -2465,6 +2496,7 @@ var trade_qty := 25
 var route_nation := -1
 var route_res := "oil"
 var route_dir := "export"
+var _works_panel: RefCounted  # works_panel.gd: the National Works window
 var _panels: RefCounted       # side_panels.gd: the Diplomacy and Intelligence windows
 var spy_target := 1
 var spy_op := "buildNetwork"
@@ -2560,6 +2592,12 @@ func toggle_panel(mode: String, force_open := false) -> void:
 		return
 	_show_side("" if side_mode == mode and not force_open else mode)
 
+## The National Works window at one of its tabs: works, rebuild or aid (works_panel.gd).
+func open_works(which: String) -> void:
+	toggle_panel("works", true)
+	_works_panel.tab = which
+	refresh_side()
+
 func _mark_side_dirty() -> void:
 	if side_mode != "":
 		_side_dirty = true
@@ -2635,6 +2673,9 @@ func refresh_side() -> void:
 			_panels.intel()  # side_panels.gd: target tabs, grouped operations, agents, dossiers
 		"territory":
 			_panels.territory()  # side_panels.gd: your land and the nations' shares
+		"works":
+			if _works_panel == null: _works_panel = preload("res://scripts/works_panel.gd").new(self, _panels)
+			_works_panel.draw()
 		"defence":
 			_panels.defence()  # side_panels.gd: generals, veterans, the nuclear alert
 		"ordnance":
@@ -2811,7 +2852,8 @@ func _button(parent: Control, text: String, action: Callable, enabled := true, t
 		b.add_theme_stylebox_override("normal", UI.plate(Color("5a2a24"), Color("2a1210"), Color("b06a58"), 9.0))
 		b.add_theme_stylebox_override("hover", UI.plate(Color("7a382f"), Color("3a1a16"), UI.BRIGHT, 9.0, Color(1, 1, 1, 0.18)))
 	b.pressed.connect(func():
-		_say(action.call())
+		var said = action.call()   # what happened, for the player; an action with nothing to say returns nothing
+		if said is String: _say(said)
 		refresh_side())
 	parent.add_child(b)
 	return b
@@ -2865,10 +2907,10 @@ func _standing_orders() -> void:
 	var card := _card(GOLD)
 	card.add_child(_text(UI.caps("Standing orders"), 14, GOLD, true))
 	_label(card, "How your government labels an attack on a nation you are not at war with. Your soldiers obey either way; the label decides how they react.", UI.MUTED, 13)
-	_segments(card, [["Limited operation", "limited"], ["Full war", "war"]], e.policy, func(v):
+	_segments(card, [["Military operation", "limited"], ["All-out war", "war"]], e.policy, func(v):
 		e.policy = v
 		notice("Standing orders: %s." % e.doctrine_text()))
-	_label(card, "Limited operation: 90 seconds of fighting, no declaration of war. They may contain it, answer in kind or call it war." if e.policy == "limited" else "Full war: the strike comes with a declaration of war, and their allies may join them.",
+	_label(card, "Operation: each attack asks for one aim, a place and three minutes, without a declaration of war. They may contain it, answer in kind or call it war." if e.policy == "limited" else "Full war: the strike comes with a declaration of war, and their allies may join them.",
 		UI.TEXT, 13)
 	var running := PackedStringArray()
 	for id in range(1, world.diplomacy.n):
@@ -2877,10 +2919,35 @@ func _standing_orders() -> void:
 	if not running.is_empty():
 		_label(card, "Operations under way: " + "   ".join(running), UI.BRIGHT, 13)
 
+## A military operation against `id`: which aim. `only` skips the choice.
+func _operation(id: int, only := "") -> String:
+	var ops = world.operations
+	var d: Node = world.diplomacy
+	var why: String = ops.blocked(0, id)
+	if why != "":
+		notice(why + ".")
+		return why + "."
+	if only != "":
+		if ops.open(0, id, only).is_empty(): notice("Your services know of no such target in %s." % d.name_of(id))
+		return ""
+	var answers := []
+	var words := PackedStringArray()
+	for aim in ops.AIMS:
+		var mark: Dictionary = ops.target_for(aim, 0, id)
+		if mark.is_empty(): continue
+		words.append("%s: %s" % [ops.AIMS[aim].name, mark.target])
+		answers.append([ops.AIMS[aim].name, "", func(): ops.open(0, id, aim), ops.AIMS[aim].words])
+	if answers.is_empty():
+		notice("Your services know of no target in %s. Scout it first." % d.name_of(id))
+		return ""
+	answers.append(["Cancel", "", func(): pass])
+	choose("MILITARY OPERATION", "One aim in %s, a place and three minutes, and no declaration of war. Point at an aim to read what it takes.\n\n%s\n\n%s" % [d.name_of(id), ops.case_text(0, id), "\n".join(words)], answers)
+	return ""
+
 func _declare(id: int) -> String:
 	var d: Node = world.diplomacy
 	var allies: Array = range(1, d.n).filter(func(i): return i != id and not d.defeated(i) and d.allied(i, id)) if d.has_method("allied") else []
-	choose("DECLARE WAR", "Go to war with %s?%s Relations with the world will suffer, and the Security Council may take it up." % [d.name_of(id), (" Its allies may join it: %s." % ", ".join(PackedStringArray(allies.map(func(i): return d.name_of(i))))) if not allies.is_empty() else ""],
+	choose("DECLARE WAR", "All-out war with %s? Everything of theirs becomes a target, towns change hands, and it ends with a treaty or with one of you. For one aim there is a military operation.%s The Security Council may take it up.%s" % [d.name_of(id), (" Its allies may join it: %s." % ", ".join(PackedStringArray(allies.map(func(i): return d.name_of(i))))) if not allies.is_empty() else "", "\n\n" + world.operations.case_text(0, id) if world.operations != null else ""],
 		[["Cancel", "", func(): pass], ["Declare war", "bad", func(): d.declare_war(0, id)]])
 	return ""
 
@@ -2949,7 +3016,7 @@ func _show_letter() -> void:
 	# all game. After a minute of game time a yes-or-no letter is refused; a
 	# letter with several answers is set aside. Your own decisions (a strike to
 	# authorise, a war to declare) wait for you.
-	var own_decision: bool = strike or letter[3] in ["DECLARE WAR", "NUCLEAR RELEASE", "CLEARING THE SITE"] or str(letter[0]).begins_with("The route crosses")
+	var own_decision: bool = strike or letter[3] in ["DECLARE WAR", "MILITARY OPERATION", "NUCLEAR RELEASE", "CLEARING THE SITE"] or str(letter[0]).begins_with("The route crosses")
 	if not own_decision:
 		var box := _letter_box
 		var several: bool = not answers.is_empty()
@@ -3088,18 +3155,14 @@ var _minimap: Control
 var _log_box: PanelContainer
 var _log_rows: VBoxContainer
 
-## A short message in the feed along the bottom edge: a slim, see-through line,
+## A message. The news desk (news_desk.gd) decides where it shows: a card that opens by itself, an icon of the dock,
+## the Log alone, or, for the answer to what you just did, the feed along the bottom edge: a slim, see-through line,
 ## three at most, each gone after 5 s.
+const LOG_KEEPS := 240
 var _recent_notices := {}   # text -> when it last appeared (real seconds)
 
-## Whether a message reports something that happened (to the dock) rather than answering your last click (a toast).
-func _is_event(text: String, event: Dictionary) -> bool:
-	for reply in ["Not enough", "Cannot", "Can't", "No ", "Queue", "Army capacity", "Select", "Too ", "Place", "Needs", "Choose", "Pick ", "Click", "Right-click", "Press", "Build ", "Research ", "Already", "Nothing", "Game saved", "Game loaded", "Autosave"]:
-		if text.begins_with(reply):
-			return false
-	return str(event.sev) != "info" or str(event.cat) in ["war", "attack", "loss", "warning", "enemy"]
-
-func notice(text: String, at := Vector3.INF) -> void:
+## `urgent`: the subject (news_desk.gd) under which it opens a card whatever its wording, for a caller who knows its weight.
+func notice(text: String, at := Vector3.INF, urgent := "") -> void:
 	var now: float = Time.get_ticks_msec() / 1000.0
 	for previous in _recent_notices.keys():
 		if now - float(_recent_notices[previous]) >= 20.0:
@@ -3111,17 +3174,18 @@ func notice(text: String, at := Vector3.INF) -> void:
 	var t: int = int(world.game_time) if world != null else 0
 	var event: Dictionary = {}
 	if world != null and world.get("sitrep") != null:
-		event = world.sitrep.from_notice(text, at)
+		event = world.sitrep.from_notice(text, at, urgent)
 	notice_log.append("%02d:%02d   %s" % [t / 60, t % 60, text])
-	if notice_log.size() > 120:
+	if notice_log.size() > LOG_KEEPS:
 		notice_log.pop_front()
 	if _log_box != null and _log_box.visible:
 		_fill_log()
-	# What happened (an attack, a loss, a war, a shortage) goes to the dock and stays there until it is dealt with;
-	# only the replies to what you just did ("Not enough money") flash along the bottom, briefly.
-	if _dock != null and not event.is_empty() and _is_event(text, event):
-		_dock.post(str(event.key), str(event.cat), str(event.sev), text, at)
-		return
+	if _dock != null and event.has("desk"):
+		var desk: Dictionary = event.desk
+		if desk.level == NewsDesk.LOG and not world.all_messages: return
+		if desk.level != NewsDesk.REPLY:
+			_dock.post(desk.subject, str(event.cat), str(desk.sev), text, at, NewsDesk.SUBJECTS[desk.subject], desk.level == NewsDesk.URGENT and event.cat != "warning")   # (a warning has its red banner)
+			return
 	var card := PanelContainer.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(UI.INK, 0.94)

@@ -25,6 +25,7 @@ const HOLD := 45.0
 const HOLD_CAPITAL := 90.0
 const GARRISON := 50.0
 const STEP := 1.0
+const SABOTAGE_EVERY := 80.0   # seconds between two acts in an unguarded town at full resistance
 ## Blown up by their own crews rather than handed over.
 const SCUTTLED := ["missileSilo", "strategicComplex", "specialLab", "nuclearReactor"]
 ## What each occupation policy does a second to resistance and compliance, its output, and its words.
@@ -58,6 +59,7 @@ var province_of := PackedInt32Array()
 var cut := {}               # nation -> {cell: true}: land no road, coast or neighbour hex joins to a town of its own
 var truces: Array = []      # local ceasefires: {a, b, at, r, until}
 var spare := true           # the player's troops leave town buildings standing
+var own_towns := {}         # nation -> how many towns it holds that nobody occupies (counted every two seconds)
 var taken := 0              # (statistics) towns the player has taken
 var _t := 0.0
 var _slow := 0.0
@@ -84,9 +86,13 @@ func halls(owner := -1) -> Array:
 func of(b: Dictionary) -> Dictionary:
 	var k := key_of(b)
 	if not info.has(k):
-		var name: String = TOWN_NAMES[_named % TOWN_NAMES.size()]
-		if _named >= TOWN_NAMES.size(): name = "New " + name
-		_named += 1
+		# Its real name (gazetteer.gd); an invented one when its nation's list is spent.
+		var name: String = str(b.get("place", ""))
+		if name == "" and w.get("homeland") != null: name = w.homeland.name_for(b.key, int(b.owner))
+		if name == "":
+			name = TOWN_NAMES[_named % TOWN_NAMES.size()]
+			if _named >= TOWN_NAMES.size(): name = "New " + name
+			_named += 1
 		info[k] = {"name": name, "founder": int(b.owner), "owner": int(b.owner), "policy": "", "resistance": 0.0, "compliance": 0.0, "by": -1, "held": 0.0, "since": 0.0, "decided": true}
 		hall.found(info[k])
 	return info[k]
@@ -129,6 +135,7 @@ func update(delta: float) -> void:
 		_slow = 0.0
 		for b in halls():
 			if occupied(b): _occupation(b, slow)
+		_count_own()
 		_hold_provinces(slow)
 		_find_cut()
 	hall.update(dt)
@@ -156,7 +163,7 @@ func _siege(b: Dictionary, dt: float) -> void:
 	var r := of(b)
 	r.owner = int(b.owner)
 	var here := troops_near(b.root.position, CENTRE + float(b.footprint) * 0.3)
-	var foes: Array = here.keys().filter(func(o): return o != b.owner and w.hostile(o, b.owner))
+	var foes: Array = here.keys().filter(func(o): return o != b.owner and w.hostile(o, b.owner) and (w.operations == null or not w.operations.active(o, b.owner)))   # (no town changes hands in an operation: military_operations.gd)
 	var held: bool = here.keys().any(func(o): return o == b.owner or (not o in foes and w.diplomacy.allied(o, b.owner)))
 	if foes.size() != 1 or held or truce_at(b.root.position):
 		r.held = maxf(0.0, float(r.held) - dt * (2.0 if held else 0.5))
@@ -189,6 +196,7 @@ func capture_town(town: Dictionary, by: int, peaceful := false) -> void:
 	var r := of(town)
 	var capital: bool = town.key == "hq"
 	if w.get("joint") != null: w.joint.town_taken(town, by)
+	if w.get("staff") != null and not peaceful: w.staff.town_taken(from, by)   # the fame of generals
 	var all := buildings_of(town)
 	var standing := 0.0
 	for b in all: standing += float(b.hp) / maxf(float(b.max_hp), 1.0)
@@ -229,6 +237,7 @@ func capture_town(town: Dictionary, by: int, peaceful := false) -> void:
 		r.compliance = 20.0 if peaceful else 5.0
 		r.decided = by != 0
 	hall.changed_hands(r, by, freed)
+	if w.get("townsfolk") != null: w.townsfolk.changed_hands(town, from, by)
 	if w.support != null:
 		w.support.change(from, -8.0 * w.support.sensitivity(from))
 		w.support.change(by, 4.0)
@@ -246,6 +255,7 @@ func capture_town(town: Dictionary, by: int, peaceful := false) -> void:
 		if s != null and s.has_method("town_taken"): s.town_taken(town, from, by, freed)
 	if capital:
 		if w.ai != null: w.ai._hq_cache.clear()
+		if w.get("regions") != null: w.regions.capital_fell(town, from)
 		w.check_game_over()
 	if by == 0 and not freed and w.game_over == "":
 		w.hud.choose("OCCUPATION", "%s is yours, with %d of its buildings standing. What do your soldiers do first?" % [r.name, all.filter(func(b): return not b.dead).size()], FIRST.keys().map(func(k): return [FIRST[k][0], "bad" if k == "loot" else ("good" if k == "aid" else ""), func(): first_order(town, k), FIRST[k][3]]))
@@ -265,7 +275,7 @@ func hand_over(b: Dictionary, by: int) -> void:
 	if w.AirOperations.is_base(b):
 		for u in w.units:
 			if u.dead or not is_same(u.get("air_base"), b): continue
-			if not u.get("ferrying", false) and String(u.get("air_state", "")) in ["parked", "rearming", "taxi_in", "taxi_out", "standby"]:
+			if not u.get("ferrying", false) and String(u.get("air_state", "")) in ["parked", "rearming", "taxi_in", "rollout", "taxi_out", "standby"]:
 				w.kill(u)
 			else:
 				u.air_base = null
@@ -449,7 +459,7 @@ func _occupation(b: Dictionary, dt: float) -> void:
 		if b.owner == 0: w.economy.res.money = maxf(0.0, w.economy.res.money - dt)
 	r.quiet = quiet
 	var risk: float = dt * (0.5 if hall.has_decree(r, "curfew") else 1.0) * (1.0 - 0.45 * minf(quiet, 1.0))
-	if float(r.resistance) >= 25.0 and randf() < risk * float(r.resistance) / 100.0 / 45.0:
+	if float(r.resistance) >= 25.0 and randf() < risk * float(r.resistance) / 100.0 / SABOTAGE_EVERY:
 		_sabotage(b, r)
 	if float(r.resistance) >= 50.0 and randf() < risk * float(r.resistance) / 100.0 / 90.0:
 		_cell(b, r, 2)
@@ -502,11 +512,15 @@ func output_of(town: Dictionary) -> float:
 	if str(r.policy) == "" and float(r.resistance) > 0.0: m *= 1.0
 	return m * hall.output(r)
 
-## A nation's income for what it has taken and lost (a rival's income does not count its towns otherwise).
+## A rival's income for the towns it has founded, taken and lost (it does not count them otherwise). Yours grows with your
+## towns and citizens; without this a rival earned at the fortieth minute what it earned at the first.
+const TOWN_INCOME := 0.06      # for each town of its own beyond the capital
+const TOWN_INCOME_MAX := 0.45
 func income_mult(owner: int) -> float:
 	if not enabled(): return 1.0
 	var m := 1.0
 	if owner > 0:
+		m += minf(TOWN_INCOME * maxi(0, int(own_towns.get(owner, 0)) - 1), TOWN_INCOME_MAX)
 		for k in info:
 			var r: Dictionary = info[k]
 			if int(r.owner) == owner and str(r.policy) != "": m += 0.12 * float(POLICIES[r.policy].out)
@@ -575,6 +589,11 @@ func province_at(at: Vector3) -> Dictionary:
 	if province_of.is_empty(): return {}
 	var i: int = w.territory.cell_of(at)
 	return provinces[province_of[i]] if i >= 0 and i < province_of.size() and province_of[i] >= 0 else {}
+
+func _count_own() -> void:
+	own_towns.clear()
+	for b in halls():
+		if not occupied(b): own_towns[int(b.owner)] = int(own_towns.get(int(b.owner), 0)) + 1
 
 func holder(p: Dictionary) -> int:
 	return w.territory.owner_of[int(p.cell)]

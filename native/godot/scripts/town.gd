@@ -19,11 +19,11 @@ const ROAD := 1.9            # half the width of a street, metres
 const PAVEMENT := 3.0        # house fronts stand this far from the middle of the street
 const LANE := 0.95
 ## Quays, runways, fields and bases behind wire have no street round them.
-const NO_RING := ["airfield", "helipad", "port", "shipyard", "fishingWharf", "lighthouse", "farm", "mountainMine", "missileSilo", "bunker", "samSite", "strategicComplex", "extractor"]
+const NO_RING := ["airfield", "helipad", "forwardBase", "port", "shipyard", "fishingWharf", "lighthouse", "farm", "mountainMine", "missileSilo", "bunker", "samSite", "strategicComplex", "extractor", "workRail", "workWater", "workRoad", "workPort", "workFarm", "workDam", "workNuclear", "workEnergy", "workSolar", "workMine", "workIndustry", "workFusion", "workSpaceport", "workShield"]
 const PLANTED := [0, 1]      # district styles with trees along the pavement (districts.STYLE)
 const PAINT := ["e8e6df", "b9bcc0", "2b2d31", "8c1c1c", "1f3f73", "35523a", "c9b27c", "5d6770", "d8d4c8", "46505a"]
 const SEEN := 210.0          # cars drive within this distance of the point the camera looks at
-const TRAFFIC := {"high": 34, "balanced": 20, "low": 8}
+const TRAFFIC := {"ultra": 34, "high": 34, "balanced": 20, "low": 8, "minimum": 4}
 
 var world: Node
 var _clock := 0.0
@@ -46,7 +46,7 @@ static func side_normal(k: int) -> Vector2:
 
 ## The street bits of the district on `hex` (added to the mask of its driveways).
 func street_bits(hex: Vector2i, b: Dictionary) -> int:
-	if b.key in NO_RING:
+	if b.key in NO_RING or b.get("country", false):
 		return 0
 	var bits := 0
 	var town := false
@@ -55,7 +55,7 @@ func street_bits(hex: Vector2i, b: Dictionary) -> int:
 		if near == null or near.dead or near.owner != b.owner:
 			continue
 		town = true
-		if not near.key in NO_RING:
+		if not near.key in NO_RING and not near.get("country", false):
 			bits |= 1 << (SHARED + k)
 	return bits | RING if town else 0
 
@@ -223,7 +223,7 @@ func _car() -> Mesh:
 ## How far `p` lies from the middle of the hex's edge streets, measured inward: 0 on the street's axis. INF where no block stands.
 func _depth(p: Vector3) -> Array:
 	var b = world.district_hex.get(world.logistics.world_hex(p))
-	if b == null or b.dead or b.key in NO_RING:
+	if b == null or b.dead or b.key in NO_RING or b.get("country", false):
 		return []
 	var v := Vector2(p.x - b.root.position.x, p.z - b.root.position.z)
 	var edge := 0.0

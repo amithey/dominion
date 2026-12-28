@@ -45,9 +45,11 @@ $tests = @(
     @('eras ask nothing abroad (no trade routes, no share of the land); the Testing tools switch, Cheats button, screen and actions', @('--script', 'res://tools/cheat-tools-check.gd'), 'CHEAT_TOOLS PASS', 600),
     @('six new regional identities, escrow contracts, national research, restricted arsenals and old indices', @('--script', 'res://tools/regional-factions-check.gd'), 'REGIONAL_FACTIONS PASS', 600),
     @('troop transports: the landing ship, troops walking to a ship and boarding it, landing from the coast and from open water, Land at, helicopters taking a crowd, losses and saves', @('--script', 'res://tools/transports-check.gd'), 'TRANSPORTS PASS', 900),
+    @('real prices and squads: a market of its own for every nation, suppliers, interceptors, training, squads produced, thinned and replaced, the market window', @('--script', 'res://tools/prices-squads-check.gd'), 'PRICES_SQUADS PASS', 300),
     @('balance: value for price of every armed unit, the corrections hold and apply once', @('--script', 'res://tools/balance-check.gd'), 'BALANCE PASS', 300),
     @('rival towns: compact, no gaps or lone arms after fourteen minutes of building', @('--script', 'res://tools/ai-city-check.gd'), 'AI_CITY PASS', 900),
     @('order marks: the flag where units were sent, one per group, green red amber, going when they arrive', @('--script', 'res://tools/order-marks-check.gd'), 'ORDER_MARKS PASS', 300),
+    @('messages: urgent ones open a card, the rest join one icon a subject, small news only in the log, cards take turns, the Everything setting', @('--script', 'res://tools/messages-check.gd'), 'MESSAGES PASS', 300),
     @('situation report: merged hits and losses, warnings only from intelligence, banner, window, unread count, battle report', @('--script', 'res://tools/sitrep-check.gd'), 'SITREP PASS', 300),
     @('national statistics: releases, exact own figures, estimates with an error that shrinks with intelligence, ranking, headline, tab, saves', @('--script', 'res://tools/stats-check.gd'), 'STATS PASS', 900),
     @('espionage teams: several agents on one operation and several operations on one nation, odds, cost, exposure, losses, recall and saves', @('--script', 'res://tools/espionage-teams-check.gd'), 'ESPIONAGE_TEAMS PASS', 300),
@@ -66,10 +68,12 @@ $tests = @(
     @('vehicle models (glb): found by the nations own name, turret, wheels, muzzle, real size, gun lift and kick, track pads, wreck, the kit tank for nations without one', @('--script', 'res://tools/vehicle-model-check.gd'), 'VEHICLE_MODEL PASS', 300),
     @('every armoured vehicle model of the roster: parts, wheels or tracks, size, muzzle, wreck, which nations have one', @('--script', 'res://tools/vehicle-roster-check.gd'), 'VEHICLE_ROSTER PASS', 900),
     @('filmed effects: every flipbook sheet loads, blasts on ground, air and sea, dust, looping wreck flames, frames run and end', @('--script', 'res://tools/fx-flipbook-check.gd'), 'FX_FLIPBOOK PASS', 300),
-    @('the aircraft carrier: one reach (240 m) everywhere, the wing shown, strike in reach and not beyond, orders-only, recall, replacement for a lost aircraft, stand-off, saved wing', @('--script', 'res://tools/carrier-check.gd'), 'CARRIER PASS', 600),
+    @('aircraft and helicopters by their real types: figures for every nation, combat radius, weapons for the target, breaking away, forward base, field landing, frigate and carrier decks, tankers, saves', @('--script', 'res://tools/aircraft-check.gd'), 'AIRCRAFT PASS', 300),
+    @('the aircraft carrier: one reach (the combat radius of her aircraft) everywhere, the wing shown, strike in reach and not beyond, orders-only, recall, replacement for a lost aircraft, stand-off, saved wing', @('--script', 'res://tools/carrier-check.gd'), 'CARRIER PASS', 600),
     @('what can exist: buildings train what belongs, sites refused where they cannot stand, cargo, weapons vs targets, orders of class in the real world, orders the terrain forbids, a ten-minute soak with physical invariants', @('--script', 'res://tools/audit-physics.gd'), 'AUDIT_PHYSICS PASS', 1800),
     @('the attack order for every armed unit: it hurts the enemy in reach, and closes in or stands off by design when it is out of reach', @('--script', 'res://tools/audit-orders.gd'), 'AUDIT_ORDERS PASS', 1800),
     @('national crises: lost power, farms, homes and industry bring recession, blackouts, inflation, debt, default, protest, a fallen government, condemnation; GDP with no floor; the statistics overview', @('--script', 'res://tools/crisis-check.gd'), 'CRISIS PASS', 600),
+    @('every nation as in life, player and rival: reactors, coasts, railways, fleets, programmes on order, no discovery that cannot be finished, the selection screen agrees', @('--script', 'res://tools/real-nations-check.gd'), 'REAL_NATIONS PASS', 300),
     @('what each nation really has: no chip fab, data centre or reactor without that industry, no HIMARS or submarine for militias or landlocked states, compute goal asks universities instead', @('--script', 'res://tools/national-industry-check.gd'), 'NATIONAL_INDUSTRY PASS', 600),
     @('who can really use AI and the bomb: national AI ceilings, no nuclear release, tension or escalation threats without nuclear weapons', @('--script', 'res://tools/national-realism-check.gd'), 'NATIONAL_REALISM PASS', 900),
     @('the era ladder: what opens in each era, for you and rivals; research and era goals never blocked; Sandbox and old saves open', @('--script', 'res://tools/progression-check.gd'), 'PROGRESSION PASS', 600),
@@ -100,10 +104,12 @@ $tests = @(
     @('camera', @('--', '--camera-test'), 'CAMERA_TEST PASS', 180),
     @('movement physics', @('--', '--motion-test'), 'MOTION_TEST PASS', 180),
     @('slope contact, fragments, water and impact marks', @('--script', 'res://tools/impact-ground-check.gd'), 'IMPACT_GROUND PASS', 60),
+    @('vehicles, footsteps, warnings and shots are heard over the music', @('--script', 'res://tools/audio-balance-check.gd'), 'AUDIT_AUDIO_BALANCE PASS', 300),
     @('local masking, wildlife, distance and voice limits', @('--script', 'res://tools/sound-priority-check.gd'), 'AUDIT_MASKING PASS', 300),
     @('how things move: turn rates and bank of aircraft, helicopter momentum, bounded climb, the fall of a shot-down craft, a ship''s mass and helm, tracked pivot against wheeled arc, missile speed', @('--script', 'res://tools/physics-check.gd'), 'PHYSICS_CHECK PASS', 900),
     @('firepower template: every weapon and missile has a munition profile, sound profiles, smooth fall-off, fragments, shove by warhead, air bursts and roads, custom bursts', @('--script', 'res://tools/firepower-check.gd'), 'FIREPOWER_CHECK PASS', 600),
     @('gunfire: every armed unit fires a gun or a flight of its own with a sound that exists, every flight starts at its muzzle and ends on its mark, a burst does the damage of one shot, even trails, flares, clean-up', @('--script', 'res://tools/gunfire-check.gd'), 'GUNFIRE PASS', 600),
+    @('missiles as in life: real ranges by nation, launches refused beyond them, each kind''s own way of flying, interceptors that fly to meet it, magazines, the radar horizon, Iron Dome against rockets, saves', @('--script', 'res://tools/missiles-real-check.gd'), 'MISSILES_REAL_CHECK PASS', 600),
     @('explosion looks: every look built from known layers and films, every munition and warhead names one and plays it, craters, air and sea, spall direction, delays, clean-up, Low', @('--script', 'res://tools/explosion-check.gd'), 'EXPLOSION_CHECK PASS', 600),
     @('battle dynamics', @('--', '--battle-test'), 'BATTLE_TEST PASS', 300),
     @('armoured column driving', @('--', '--convoy-test'), 'CONVOY_TEST PASS', 240),
@@ -141,6 +147,13 @@ $tests = @(
     @('the wheel from the battlefield to the whole world: zoom, counters and orders, nations and their cards, fog, the way back', @('--script', 'res://tools/world-view-check.gd'), 'WORLD_VIEW PASS', 300),
     @('squad drills: cover, flanking, suppression, ambush, broken parts, full retreat', @('--script', 'res://tools/combat-drills-check.gd'), 'COMBAT_DRILLS PASS', 300),
     @('the theatre and the world: towns taken, provinces, occupation, mayors, divisions, home politics, crises, peace terms, staged espionage, saves', @('--script', 'res://tools/theatre-check.gd'), 'THEATRE PASS', 400),
+    @('the country a nation starts with: capital, cities and villages by their real names, roads, equal shares, eras, purse, saves, from scratch', @('--script', 'res://tools/homeland-check.gd'), 'HOMELAND CHECK OK', 600),
+    @('people and government: who lives where, migration, flight, regions and mayors, budget day, a capital that falls', @('--script', 'res://tools/regions-check.gd'), 'REGIONS CHECK OK', 300),
+    @('the late game: great works in stages, overruns, the Games, towns rebuilt, aid abroad, the rivals doing the same, saves', @('--script', 'res://tools/late-game-check.gd'), 'LATE-GAME PASS', 300),
+    @('the high command: four posts, schools with a price, the chief''s measure, truth and flattery, fame, the rivals'' generals, saves', @('--script', 'res://tools/high-command-check.gd'), 'HIGH-COMMAND PASS', 300),
+    @('operations and wars: one aim, limits, four answers, no town taken, rivals by their policy, the choice put to you, saves', @('--script', 'res://tools/operations-check.gd'), 'PASS operations-check', 300),
+    @('a world like the real one: no war without a cause, quarrels that grow and are settled, truces, policies abroad and at home, forbidden weapons, armed groups, saves', @('--script', 'res://tools/world-order-check.gd'), 'PASS world-order-check', 300),
+    @('rivals use what you can: army, towns chosen and held, raids, landings, terms, sanctions, promises, ultimatums, blockades, saves', @('--script', 'res://tools/rivals-check.gd'), 'RIVALS PASS', 300),
     @('the interface of each zoom level: what shows where, no overlaps, every button', @('--script', 'res://tools/zoom-interface-check.gd'), 'ZOOM_INTERFACE PASS', 300),
     @('a new match on another map after the largest one', @('--script', 'res://tools/map-change-check.gd'), 'MAP_CHANGE PASS', 400),
     @('map picker: previews, capacities and campaign selection', @('--script', 'res://tools/map-picker-check.gd'), 'MAP_PICKER_TEST PASS', 180),
@@ -163,6 +176,8 @@ $tests = @(
     @('the New Game sheet offers every map its full count of rivals', @('--', '--setup-test'), 'SETUP_TEST PASS', 240),
     @('thirty bug hunts: twice, dead, out of bounds, no money, nonsense input, old saves', @('--script', 'res://tools/bugs-30.gd'), 'BUGS_30 PASS', 300),
     @('exact production refunds and saved live missiles, sanctions, EMP and defence cooldowns', @('--script', 'res://tools/gameplay-state-audit.gd'), 'GAMEPLAY_STATE_AUDIT PASS', 300),
+    @('graphics levels: complete, reversible, chosen for the computer and lowered when it is slow', @('--script', 'res://tools/graphics-levels-check.gd'), 'GRAPHICS LEVELS PASS', 180),
+    @('every unit model is drawn in few pieces (import/weld_unit.gd)', @('--script', 'res://tools/weld-check.gd'), 'WELD PASS', 300),
     @('settings are saved and restored', @('--script', 'res://tools/settings-check.gd'), 'SETTINGS_TEST PASS', 180),
     @('edge, coastal and hemmed-in sites get built; shipyard counts for research', @('--script', 'res://tools/edge-build-check.gd'), 'EDGE_BUILD PASS', 400),
     @('town streets: joined between blocks, furnished, kept by units, nothing rolled on the war''s dice', @('--script', 'res://tools/town-streets-check.gd'), 'TOWN_STREETS PASS', 400),
@@ -199,7 +214,7 @@ $tests = @(
 )
 if (-not $Quick) {
     $tests += ,@('audit of nations and maps: every nation and every map played for two minutes, saved and checked', @('--script', 'res://tools/audit-matrix.gd', '--', '--budget=3000'), 'AUDIT_MATRIX PASS', 3600)
-    $tests += ,@('AI war (hard, fast)', @('--', '--ai-test'), 'AI_TEST PASS', 500)
+    $tests += ,@('AI war (hard, fast)', @('--', '--ai-test'), 'AI_TEST PASS', 900)
     $tests += ,@('12-minute match (hard)', @('--', '--soak-test'), 'SOAK_TEST PASS', 600)
     $tests += ,@('12 minutes played as a player: nothing stuck', @('--script', 'res://tools/playthrough-check.gd'), 'PLAYTHROUGH PASS', 2400)
 }

@@ -58,6 +58,7 @@ func run() -> void:
 	var start: float = Vector2(enemy.node.position.x - carrier.node.position.x, enemy.node.position.z - carrier.node.position.z).length()
 	Engine.time_scale = 4.0
 	var launched := false
+	var berth: Vector3 = carrier.node.position
 	for i in range(240):
 		await physics_frame
 		enemy.hp = enemy.max_hp   # (kept alive: the carrier is watched, not the duel)
@@ -66,7 +67,8 @@ func run() -> void:
 	Engine.time_scale = 1.0
 	var now_gap: float = Vector2(enemy.node.position.x - carrier.node.position.x, enemy.node.position.z - carrier.node.position.z).length()
 	check(WT.standoff(w, carrier) > 90.0, "a carrier's stand-off is its air wing's reach (%d m)" % int(WT.standoff(w, carrier)))
-	check(now_gap > start - 12.0 and now_gap > 80.0, "ordered to attack a ship %d m off, it does not sail at it (%d m now)" % [int(start), int(now_gap)])
+	var sailed: float = Vector2(berth.x - carrier.node.position.x, berth.z - carrier.node.position.z).length()   # (the enemy may close in; the carrier must not)
+	check(sailed < 12.0, "ordered to attack a ship %d m off, it does not sail at it (%d m sailed, %d m now)" % [int(start), int(sailed), int(now_gap)])
 	check(launched, "its jets take off against the target")
 	check(carrier.enemy != null, "and it keeps the target it was given")
 
@@ -152,7 +154,7 @@ func run() -> void:
 		var b: Dictionary = Brief.unit(w, k)
 		if str(b.role).length() > 130 or (b.points as Array).size() > 3: long += 1
 	check(long == 0, "every unit has a short role and at most three points (%d too long)" % long)
-	check(Brief.unit(w, "carrier").points.any(func(p): return str(p).contains("240 m")), "the carrier's brief says how it attacks")
+	check(Brief.unit(w, "carrier").points.any(func(p): return str(p).contains("combat radius")), "the carrier's brief says how it attacks")
 	var info: String = w.hud._sel_info.text
 	check(info.contains("•") and info.length() < 420, "the selection panel shows the brief (%d characters)" % info.length())
 	check(str(w.hud._sel_info.tooltip_text).length() > 40, "the full description is on hover")

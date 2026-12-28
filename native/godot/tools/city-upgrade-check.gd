@@ -17,6 +17,7 @@ func run() -> void:
 		quit(1)
 		return
 	w.start_match("easy")
+	w.staff.asleep = true   # (whom the rivals appointed is chance: high_command.gd)
 	paused = true
 	w.menu._root.hide()
 	w.economy.grant_test_resources()
@@ -87,7 +88,14 @@ func run() -> void:
 	check(heli.air_state == "parked", "recall leaves already parked aircraft on their slot")
 	w.diplomacy.declare_war(0, 1)
 	var sam: Dictionary = w.place_building("samSite", w.start + Vector3(70, 0, 0), 0, true)
-	var enemy: Dictionary = w.spawn_unit("helicopter", sam.root.position + Vector3(90, 20, 0), 1)
+	# (a helicopter this far off flies below the battery's radar horizon, 40 km: missile_data.gd)
+	var low: Dictionary = w.spawn_unit("helicopter", sam.root.position + Vector3(90, 20, 0), 1)
+	preload("res://scripts/air_defence.gd").update(w, 0.1)
+	check(sam.get("aa_reload", 0.0) <= 0, "fixed SAM does not see a helicopter beyond the radar horizon")
+	w.kill(low)
+	sam.aa_reload = 0.0
+	var enemy: Dictionary = w.spawn_unit("jet", sam.root.position + Vector3(90, 20, 0), 1)
+	enemy.air_state = "ready"
 	preload("res://scripts/air_defence.gd").update(w, 0.1)
 	check(sam.get("aa_reload", 0.0) > 0, "fixed SAM fires on a hostile aircraft at long range")
 	var artillery: Dictionary = w.spawn_unit("artillery", w.start, 0)

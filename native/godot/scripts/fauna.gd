@@ -83,7 +83,7 @@ func _open(p: Vector3) -> bool:
 	return true
 
 func _process(delta: float) -> void:
-	visible = w.wildlife_enabled and w.cam_dist<141 and w.quality!="low" and w.weather.state.x<.69 and w.weather.state.z<.4
+	visible = w.wildlife_enabled and w.cam_dist<141 and not preload("res://scripts/graphics_levels.gd").sparse(w) and w.weather.state.x<.69 and w.weather.state.z<.4
 	if not visible:
 		return
 	timer -= delta/maxf(.0001,Engine.time_scale)

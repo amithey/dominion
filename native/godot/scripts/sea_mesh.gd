@@ -5,8 +5,8 @@ extends RefCounted
 ## the surface has no cracks where the spacing changes. About half the triangles, and the cells over the map are half the size.
 const DENSE_COLUMNS := 240      # columns across the fine middle (the same rows)
 
-## `half_map`: half the map's width (m); `extent`: half the sea's width (m).
-static func build(half_map: float, extent: float) -> ArrayMesh:
+## The grid's vertices, for tiles.gd to cut, and `line`: where its rows and columns lie. `half_map`: half the map's width (m); `extent`: half the sea's width (m).
+static func build(half_map: float, extent: float) -> Dictionary:
 	var dense_half := half_map + 160.0
 	var step := (2.0 * dense_half) / DENSE_COLUMNS
 	var line: Array[float] = []   # positions along one axis, from -extent to +extent
@@ -38,21 +38,9 @@ static func build(half_map: float, extent: float) -> ArrayMesh:
 			verts[idx] = Vector3(line[i], 0.0, line[j])
 			normals[idx] = Vector3.UP
 			uvs[idx] = Vector2(line[i] / (2.0 * extent) + 0.5, line[j] / (2.0 * extent) + 0.5)
-	var indices := PackedInt32Array()
-	indices.resize((n - 1) * (n - 1) * 6)
-	var k := 0
-	for j in range(n - 1):
-		for i in range(n - 1):
-			var a := j * n + i
-			indices[k] = a; indices[k + 1] = a + 1; indices[k + 2] = a + n
-			indices[k + 3] = a + 1; indices[k + 4] = a + n + 1; indices[k + 5] = a + n
-			k += 6
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
+	return {"line": line, "arrays": arrays}

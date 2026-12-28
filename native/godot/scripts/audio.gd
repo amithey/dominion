@@ -136,13 +136,14 @@ func _setup_buses() -> void:
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, extra)
 			AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+			AudioServer.set_bus_volume_db(AudioServer.bus_count - 1, scene_mix.TRIM[extra])
 	if AudioServer.get_bus_index("SFX") != -1:
 		return
 	AudioServer.add_bus()
 	var sfx := AudioServer.bus_count - 1
 	AudioServer.set_bus_name(sfx, "SFX")
 	AudioServer.set_bus_send(sfx, "Master")
-	AudioServer.set_bus_volume_db(sfx, -4.0)
+	AudioServer.set_bus_volume_db(sfx, scene_mix.TRIM.SFX)
 	var reverb := AudioEffectReverb.new()
 	reverb.room_size = 0.55
 	reverb.damping = 0.6
@@ -232,7 +233,7 @@ func play(name: String, at: Vector3, volume_db := 0.0, size := 1.0) -> void:
 	p.play()
 
 func _voice_limit() -> int:
-	return Priority.LOW_VOICES if get_parent().quality == "low" else Priority.MAX_VOICES
+	return Priority.LOW_VOICES if preload("res://scripts/graphics_levels.gd").sparse(get_parent()) else Priority.MAX_VOICES
 
 # Sample the actual flock positions only when a call is due. No per-bird players.
 func _wildlife(dt: float) -> void:

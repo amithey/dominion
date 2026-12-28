@@ -5,13 +5,15 @@ extends Node
 ## adaptively, self-builds (no workers), trains from the pool its buildings
 ## allow, rushes every unit home when its capital is threatened, and launches
 ## attack waves at the nearest player asset once it is at war.
-## War and peace come from diplomacy.gd: an AI starts a war when its attack
-## timer comes up and it wants one (relations below -35, or its aggression
-## roll against a player it dislikes), and at once if the player attacks it.
+## War and peace come from disputes.gd: a rival goes to war only over a quarrel
+## that has a cause and has come to a head, and at once if it is attacked.
 ## Attack waves go at the nearest building of any nation it is at war with.
 
 const ForceCatalog := preload("res://scripts/force_catalog.gd")
 const ArsenalCatalog := preload("res://scripts/arsenal_catalog.gd")
+const Command := preload("res://scripts/ai_command.gd")          # its wars on land
+const Doctrine := preload("res://scripts/national_doctrine.gd")    # its policies, foreign and at home
+const Statecraft := preload("res://scripts/ai_statecraft.gd")    # its influence, its word, its occupied towns
 var world: Node
 var _hq_cache := {}
 var cfg: Dictionary      # the match's difficulty row
@@ -31,6 +33,10 @@ const TRAINED_AT := {"soldier": "barracks", "rocketSoldier": "barracks", "comman
 	"tos1a": "tankFactory", "brahmos": "tankFactory", "aegisCruiser": "shipyard", "akinci": "airfield", "harop": "airfield"}
 ## Modern units rival armies field alongside the export's training pool.
 const MODERN_POOL := ["fpvTeam", "atgmTeam", "manpads", "medic", "mlrs", "aaVehicle", "himars", "ewVehicle", "laserAD", "abmLauncher", "gunship", "stealthFighter", "bomber", "raider", "submarine", "nuclearSub", "seaDrone", "railgunShip", "loiterer", "shahed", "raptor", "df17", "shahedLauncher", "irisT", "hpmVehicle", "orca", "sixthGen", "tos1a", "brahmos", "aegisCruiser", "akinci", "harop"]
+const HOARD := 4000.0        # dollars beyond which a full treasury earns a rival little: with its army complete it saved up an
+const HOARD_EARNS := 0.35    # economic victory by itself, 40,000 dollars in half an hour
+const GROWN := 90      # a nation of so many buildings builds on ever more slowly: before, it reached 200 to 270 in forty minutes
+const SLOWER := 0.7    # seconds more between two buildings for each one beyond
 ## Missiles a rival at war fires at the player, by its technology level.
 const STRIKE_TYPES := [[2.0, ["tactical", "cruise"]], [4.0, ["tactical", "cruise", "ballistic", "bunkerMissile", "antiRadar"]], [6.0, ["cruise", "ballistic", "hypersonic", "bunkerMissile", "antiRadar", "thermobaricMissile"]]]
 const STRIKE_TARGETS := ["hq", "cityCenter", "villageCenter", "airfield", "tankFactory", "barracks", "missileSilo", "powerPlant", "port", "samSite"]
@@ -66,6 +72,12 @@ func row_of(id: int) -> Dictionary:
 		if n.id == id:
 			return row(n)
 	return cfg
+
+## Its difficulty by name.
+func level_name(id: int) -> String:
+	for n in nations:
+		if n.id == id: return str(n.get("level", ""))
+	return ""
 
 func aggression_of(id: int) -> float:
 	return float(row_of(id).get("aggression", 0.35))
@@ -130,7 +142,7 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 		n.next_attack = maxf(n.next_attack,99999.0)
 	var s: float = n.speed
 	n.payload_think = float(n.get("payload_think", 0.0)) - delta
-	if n.payload_think <= 0.0 and world.missiles != null and world.diplomacy.at_war(0, n.id) and not world.MatchSetup.passive(world.match_config):
+	if n.payload_think <= 0.0 and world.missiles != null and not world.diplomacy.enemies_of(n.id).is_empty() and not world.MatchSetup.passive(world.match_config):
 		n.payload_think = 14.0
 		var tech: float = n.get("tech", 0.0)
 		if tech >= 2.0:
@@ -141,12 +153,13 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 			world.missiles.deploy_rival_payload(n.id, nuclear)
 			world.missiles.queue_rival_payload(n.id, nuclear)
 	var spies: Node = world.espionage
-	n.money += float(row(n).income) * delta * s * preload("res://scripts/additional_powers.gd").civic_income(world, n, delta) * (spies.income_mult(n.id) if spies else 1.0) * preload("res://scripts/faction_powers.gd").income_mult(world, n.id) * preload("res://scripts/national_profile.gd").ai_income(world, n.id) * (1.0 + 0.05 * floorf(float(n.get("tech", 0.0)))) * (world.support.ai_income_mult(n.id) if world.get("support") != null else 1.0) * (world.events.ai_income_mult(n.id) if world.get("events") != null else 1.0) * (world.wmd.ai_income_mult(n.id) if world.get("wmd") != null else 1.0) * (world.directorate.ai_income_mult(n.id) if world.get("directorate") != null and world.directorate != null else 1.0) * (world.crisis.ai_income_mult(n.id) if world.get("crisis") != null and world.crisis != null else 1.0)   # the home front; world events; sick towns; its AI economy; its crises
+	n.money += float(row(n).income) * earns(n) * delta * s * preload("res://scripts/additional_powers.gd").civic_income(world, n, delta) * (spies.income_mult(n.id) if spies else 1.0) * preload("res://scripts/faction_powers.gd").income_mult(world, n.id) * preload("res://scripts/national_profile.gd").ai_income(world, n.id) * (1.0 + 0.05 * floorf(float(n.get("tech", 0.0)))) * (world.support.ai_income_mult(n.id) if world.get("support") != null else 1.0) * (world.events.ai_income_mult(n.id) if world.get("events") != null else 1.0) * (world.wmd.ai_income_mult(n.id) if world.get("wmd") != null else 1.0) * (world.directorate.ai_income_mult(n.id) if world.get("directorate") != null and world.directorate != null else 1.0) * (world.crisis.ai_income_mult(n.id) if world.get("crisis") != null and world.crisis != null else 1.0)   # the home front; world events; sick towns; its AI economy; its crises
 	var cyber: bool = spies != null and spies.production_down(n.id) or preload("res://scripts/faction_powers.gd").production_blocked(world, n.id)
 	n.age = float(n.get("age", 0.0)) + delta   # (its own clock, for the buildings set aside)
 	n.next_build -= delta * (1.0 + preload("res://scripts/additional_powers.gd").bonus(world, n.id, "buildPct"))
-	n.next_train -= delta * preload("res://scripts/faction_powers.gd").production_mult(world, n.id) * (world.un.production_mult(n.id) if world.get("un") != null and world.un != null else 1.0) * maxf(0.1, 1.0 + float(preload("res://scripts/additional_factions.gd").profile(world, n.id).get("bonus", {}).get("prodPct", 0.0)) + preload("res://scripts/additional_powers.gd").bonus(world, n.id, "prodPct"))
+	n.next_train -= delta * preload("res://scripts/faction_powers.gd").production_mult(world, n.id) * (world.un.production_mult(n.id) if world.get("un") != null and world.un != null else 1.0) * maxf(0.1, 1.0 + float(preload("res://scripts/additional_factions.gd").profile(world, n.id).get("bonus", {}).get("prodPct", 0.0)) + preload("res://scripts/additional_powers.gd").bonus(world, n.id, "prodPct") + (world.staff.value(n.id, "trainPct") if world.get("staff") != null else 0.0))
 	n.next_attack -= delta
+	if world.get("disputes") != null: n.money += float(row(n).income) * world.disputes.income_bonus(n.id) * earns(n) * delta * s   # what it built in years of peace
 	n.next_defend -= delta
 
 	# Construction: fixed opening, then whatever the economy lacks.
@@ -165,7 +178,9 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 		if not def.is_empty():
 			var cost := weighted_cost(preload("res://scripts/additional_factions.gd").building_cost(world, n.id, key, def.get("base_cost", def.cost)))
 			if n.money >= cost:
+				var t_spot: int = world.clock()
 				var spot = find_spot(n, home, key)
+				world.spent("    ai spot", t_spot)
 				if spot != null:
 					n.money -= cost
 					var site: Dictionary = world.place_building(key, spot, n.id, false)
@@ -190,8 +205,8 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 		else:
 			built_or_skipped = true
 		if built_or_skipped:
-			var total: int = world.buildings.filter(func(b): return b.owner == n.id and not b.dead).size()
-			n.next_build = maxf(6.0, float(row(n).buildEvery) * randf_range(0.68, 1.03) - total * 0.3) / s
+			var total: int = world.buildings.filter(func(b): return b.owner == n.id and not b.dead and not b.get("inherited", false)).size()   # (what it began with is no reason to hurry or to slow down)
+			n.next_build = maxf(6.0, float(row(n).buildEvery) * randf_range(0.68, 1.03) - total * 0.3 + maxi(0, total - GROWN) * SLOWER) / s
 
 	# Land: a nation with money to spare buys some at its town halls (as the player does).
 	if n.money > 3500.0 and world.territory != null and randf() < delta * s * 0.02:
@@ -237,7 +252,7 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 					next_key = build_order[n.build_idx] if n.build_idx < build_order.size() else pick_building(n)
 				var next_def: Dictionary = world.building_defs.get(next_key, {"cost": {}})
 				var reserve: float = 0.0 if army.size() < (6 if at_war else 4) else weighted_cost(preload("res://scripts/additional_factions.gd").building_cost(world, n.id, next_key, next_def.get("base_cost", next_def.cost)))
-				if n.money - cost >= reserve:
+				if n.money - cost >= reserve or (n.money >= cost and not world.unit_defs[key].get("naval", false) and Command.arms_first(world, self, n, army_size)):
 					if deploy(n.id,key):
 						n.money -= cost
 						n.train_mult = preload("res://scripts/additional_factions.gd").train_mult(world, n.id, key)
@@ -249,10 +264,13 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 		n.next_defend = 4.0
 		var centre: Vector3 = home.root.position
 		for u in world.units:
-			if u.dead or u.owner == n.id or not world.hostile(n.id, u.owner):
+			if u.dead or u.owner == n.id or not world.hostile(n.id, u.owner) or (world.operations != null and world.operations.barred(n.id, u)):
 				continue
 			if u.node.position.distance_to(centre) < 70.0:
 				var defenders: Array = world.units.filter(func(d): return d.owner == n.id and available(d) and world.effectiveness(d,u)>0)
+				# Those near home are enough against a patrol: an attack abroad is not called off for one scout car.
+				var near: Array = defenders.filter(func(d): return d.node.position.distance_to(centre) < 200.0)
+				if world.divisions != null and near.size() < defenders.size() and world.divisions.power(near) > world.divisions.power(Command.defenders(world, n.id, centre, 100.0)) * 1.3: defenders = near
 				if defenders.is_empty():
 					# Nothing at home can hurt it (riflemen against a tank): it raises
 					# what can, at once, rather than watching the enemy at its gates.
@@ -266,36 +284,22 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 					break
 
 	# The sea: sorties, the coast's defence and landings (ai_navy.gd).
+	var t_navy: int = world.clock()
 	preload("res://scripts/ai_navy.gd").update(world, self, n, home, delta)
+	world.spent("    ai navy", t_navy)
 
 	# Attack waves.
 	# Agents inside the nation (intel 60+) report an attack half a minute early.
 	if spies and n.next_attack > 0.0 and n.next_attack * s < 30.0 and not n.get("warned", false) and world.diplomacy.at_war(0, n.id):
 		n.warned = true
 		spies.warn_attack(n.id)
+	if not world.diplomacy.enemies_of(n.id).is_empty(): n.next_attack = minf(n.next_attack, float(row(n).firstAttack) * 0.35 / s)   # (a war does not wait for the next round of peace)
 	if n.next_attack <= 0.0 and not (spies and spies.paralyzed(n.id)):
 		n.warned = false
 		n.next_attack = float(row(n).firstAttack) * randf_range(0.55, 1.05) / s
 		var d: Node = world.diplomacy
-		if d.enemies_of(n.id).is_empty() and randf() < float(row(n).aggression):
-			# Pick the most hated neighbour it is willing to fight.
-			var worst := -1
-			for i in range(d.n):
-				if i != n.id and not d.defeated(i) and d.ai_wants_war(n.id, i) and (worst < 0 or d.rel(n.id, i) < d.rel(n.id, worst)):
-					worst = i
-			if worst == 0:
-				# A government does not go to war over every grievance. Unless
-				# relations have collapsed it strikes across the border first
-				# and calls it a limited operation, and waits to see how the
-				# player's cabinet answers.
-				if world.engagement != null and d.rel(n.id, 0) > -70.0 and not world.engagement.active(0, n.id) and randf() < 0.6:
-					world.engagement.raid(n.id)
-				else:
-					declare_war(n.id, false)
-			elif worst > 0:
-				d.declare_war(n.id, worst)
 		var enemies: Array = d.enemies_of(n.id)
-		if not enemies.is_empty():
+		if not enemies.is_empty() and not Command.wave(world, self, n, home):
 			var army: Array = world.units.filter(func(u): return u.owner == n.id and available(u) and not u.get("naval",false))
 			var guard: int = mini(3, army.size() / 4)
 			var squad: Array = army.slice(guard, guard + maxi(int(row(n).squad), int(army.size() * 0.6)))
@@ -303,12 +307,16 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 			if squad.size() >= maxi(3, int(row(n).squad) - 2) and target != null:
 				if world.divisions == null or not world.divisions.ai_attack(n.id, squad, target):
 					world.order_move(squad, target.root.position, true)
+		if not enemies.is_empty():
 			n.next_attack = minf(n.next_attack, float(row(n).firstAttack) * 0.35 / s)
+	var t_state: int = world.clock()
+	Statecraft.update(world, self, n, delta)
+	world.spent("    ai statecraft", t_state)
 
-	# Missile strikes: a nation at full war with the player, with the
-	# technology for it, fires at the player's towns and bases now and then.
+	# Missile strikes: a nation at full war, with the technology for it, fires
+	# at its enemies' towns and bases now and then: yours, or another rival's.
 	# Air defence may intercept them (modern_warfare.gd).
-	if world.diplomacy.at_war(0, n.id) and world.missiles != null and not world.MatchSetup.passive(world.match_config):
+	if not world.diplomacy.enemies_of(n.id).is_empty() and world.missiles != null and not world.MatchSetup.passive(world.match_config):
 		var tech: float = float(n.get("tech", 0.0))
 		if tech >= 2.0:
 			n.next_missile = float(n.get("next_missile", 240.0 / s)) - delta
@@ -316,7 +324,8 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 				n.next_missile = randf_range(200.0, 320.0) / s
 				missile_strike(n, home, tech)
 
-## Fires one missile at one of the player's important buildings.
+## Fires one missile at one of an enemy's important buildings: the player's, or another rival's (whose capital it spares:
+## a war between rivals is decided on the ground, not by two lucky missiles).
 func missile_strike(n: Dictionary, home: Dictionary, tech: float) -> Dictionary:
 	var kinds: Array = []
 	for row in STRIKE_TYPES:
@@ -327,12 +336,30 @@ func missile_strike(n: Dictionary, home: Dictionary, tech: float) -> Dictionary:
 	kinds = kinds.filter(func(k): return world.missiles.available_to(n.id, k) and not world.missiles.ready_platforms(k, n.id).is_empty())
 	if kinds.is_empty():
 		return {}
+	var foes: Array = world.diplomacy.enemies_of(n.id)
+	if foes.is_empty(): return {}
+	var foe: int = foes[randi() % foes.size()]
+	if foe != 0: kinds = kinds.filter(func(k): return not world.missiles.local_weapon(k))   # (battlefield missiles are few: they are kept for you)
+	if kinds.is_empty(): return {}
 	# Only what it has found of the player's (fog_of_war.gd: its capital is known to all).
-	var targets: Array = world.buildings.filter(func(b): return b.owner == 0 and not b.dead and b.built and b.key in STRIKE_TARGETS and (world.fog == null or world.fog.rival_knows(n.id, b)))
+	var targets: Array = world.buildings.filter(func(b): return b.owner == foe and (foe == 0 or b.key != "hq") and not b.dead and b.built and b.key in STRIKE_TARGETS and (world.fog == null or world.fog.rival_knows(n.id, b)))
 	if targets.is_empty():
 		return {}
-	var target: Dictionary = targets[randi() % targets.size()]
-	var key: String = kinds[randi() % kinds.size()]
+	# Of what it has, only what reaches: a missile ready on a launcher near enough to one of those targets.
+	targets.shuffle()
+	kinds.shuffle()
+	var reaches := func(k: String, b: Dictionary) -> bool: return world.missiles.ready_platforms(k, n.id).any(func(p): return world.missiles.in_reach(k, p, b.root.position))
+	var target: Dictionary = {}
+	var key: String = ""
+	for k in kinds:
+		for b in targets:
+			if reaches.call(k, b):
+				key = k
+				target = b
+				break
+		if key != "": break
+	if key == "":
+		return {}
 	# The anti-radiation missile only for an air-defence site it knows of.
 	if key == "antiRadar":
 		var sams: Array = targets.filter(func(b): return b.key == "samSite")
@@ -341,7 +368,7 @@ func missile_strike(n: Dictionary, home: Dictionary, tech: float) -> Dictionary:
 			key = "cruise"
 		else:
 			target = sams[randi() % sams.size()]
-	var platforms: Array = world.missiles.ready_platforms(key, n.id)
+	var platforms: Array = world.missiles.ready_platforms(key, n.id).filter(func(p): return world.missiles.in_reach(key, p, target.root.position))
 	if platforms.is_empty():
 		return {}
 	var source: Dictionary = platforms[randi() % platforms.size()]
@@ -355,13 +382,13 @@ func missile_strike(n: Dictionary, home: Dictionary, tech: float) -> Dictionary:
 	# Announced only by early warning (sitrep.gd): without intelligence you learn of it when it lands.
 	var def: Dictionary = world.missiles.def_of(key)
 	var eta: float = source.node.position.distance_to(target.root.position) / maxf(float(def.get("speed", 60.0)), 1.0)
-	world.sitrep.missile_launched(n.id, ArsenalCatalog.missile_name(world, n.id, key), target, eta)
+	if foe == 0: world.sitrep.missile_launched(n.id, ArsenalCatalog.missile_name(world, n.id, key), target, eta)
 	return m
 
 # Money-equivalent price (ai.js weights materials the AI does not stockpile).
 func available(u: Dictionary) -> bool:
 	if int(u.get("division", 0)) > 0 and world.divisions != null and world.divisions.lent(int(u.division)): return false   # under the player's command, or at sea
-	return not u.dead and not u.has("wave") and not u.has("convoy") and (u.dmg>0 or u.key in ForceCatalog.SCOUTS) and not world.disabled(u) and (not u.get("fly",false) or String(u.get("air_state","ready")) in ["ready","parked","standby"] and u.get("ammo",0)>0)
+	return not u.dead and not u.has("wave") and not u.has("op") and not u.has("convoy") and (u.dmg>0 or u.key in ForceCatalog.SCOUTS) and not world.disabled(u) and (not u.get("fly",false) or String(u.get("air_state","ready")) in ["ready","parked","standby"] and u.get("ammo",0)>0)
 
 func production_sites(owner: int, key: String, sites_by_type: Variant = null) -> Array:
 	var home: String = ForceCatalog.HOME.get(key, preload("res://scripts/additional_factions.gd").HOME.get(key, TRAINED_AT.get(key, "")))
@@ -433,7 +460,7 @@ const CITY_PLAN := [
 	["fireStation", 0.35], ["policeStation", 0.3], ["fishingWharf", 0.3], ["oilRefinery", 0.2], ["techPark", 0.15],
 ]
 const MILITARY_PLAN := [["barracks", 0.8], ["housing", 1.2], ["tankFactory", 0.4], ["ammoDepot", 0.3],
-	["helipad", 0.2], ["airfield", 0.15], ["shipyard", 0.15], ["bunker", 0.3], ["samSite", 0.2], ["commandCenter", 0.1]]
+	["helipad", 0.2], ["airfield", 0.15], ["forwardBase", 0.1], ["shipyard", 0.15], ["bunker", 0.3], ["samSite", 0.2], ["commandCenter", 0.1]]
 
 func pick_building(n: Dictionary) -> String:
 	var mine: Array = world.buildings.filter(func(b): return b.owner == n.id and not b.dead)
@@ -443,9 +470,9 @@ func pick_building(n: Dictionary) -> String:
 		counts[b.key] = int(counts.get(b.key, 0)) + 1
 		if b.def.get("cat", "") == "military":
 			military += 1
-	var total := maxi(mine.size(), 1)
+	var total := maxi(preload("res://scripts/homeland.gd").added(mine), 1)
 	var share := float(military) / total
-	var want_military: float = 0.45 if world.diplomacy != null and not world.diplomacy.enemies_of(n.id).is_empty() else 0.3
+	var want_military: float = 0.45 if world.diplomacy != null and not world.diplomacy.enemies_of(n.id).is_empty() else (0.2 + 0.15 * world.disputes.tension(n.id) / 100.0 if world.get("disputes") != null else 0.3)
 	# A state spreads: a new town for roughly every seven buildings it owns, a city for every
 	# two villages, before anything else (unless there was no room for it lately).
 	var villages := int(counts.get("villageCenter", 0))
@@ -454,7 +481,8 @@ func pick_building(n: Dictionary) -> String:
 	# Only when its army must cross water (ai_navy.needs_sea), and one such town, not a string of them.
 	if n.get("wants_coast", false) and not n.get("coast_town_made", false) and preload("res://scripts/ai_navy.gd").state(n).get("needs_sea", false) and float(n.get("no_room", {}).get("villageCenter", 0.0)) <= float(n.get("age", 0.0)) and preload("res://scripts/national_variants.gd").builds(world, n.id, "villageCenter") and preload("res://scripts/progression.gd").building_blocked(world, n.id, "villageCenter") == "":
 		return "villageCenter"
-	if villages + cities < (total + 2) / 7:
+	var founded: int = mine.filter(func(b): return b.key in ["villageCenter", "cityCenter"] and not b.get("inherited", false)).size()
+	if founded < (total + 2) / 7:
 		for town in (["cityCenter", "villageCenter"] if cities * 2 < villages else ["villageCenter", "cityCenter"]):
 			if float(n.get("no_room", {}).get(town, 0.0)) <= float(n.get("age", 0.0)) and preload("res://scripts/national_variants.gd").builds(world, n.id, town) and preload("res://scripts/progression.gd").building_blocked(world, n.id, town) == "":
 				return town
@@ -499,11 +527,13 @@ func pick_building(n: Dictionary) -> String:
 			if float(n.get("no_room", {}).get(key, 0.0)) > float(n.get("age", 0.0)):
 				continue   # no room for it lately: the next goal instead
 			var def: Dictionary = world.building_defs[key]
+			if key == "forwardBase" and (world.diplomacy.enemies_of(n.id).is_empty() or not world.units.any(func(u): return not u.dead and int(u.owner) == int(n.id) and u.get("fly", false) and world.AirOperations.fits(u, {"key": "forwardBase"}))):
+				continue   # it serves a war, and helicopters or rough-field aircraft
 			if def.get("unique", false) and counts.get(key, 0) > 0:
 				continue
 			if not preload("res://scripts/national_variants.gd").builds(world, n.id, key) or preload("res://scripts/progression.gd").building_blocked(world, n.id, key) != "":
 				continue
-			var target := maxi(1, int(ceil(total / 10.0 * float(goal[1]))))
+			var target := maxi(1, int(ceil(total / 10.0 * float(goal[1]) * Doctrine.leaning(world, n.id, key))))
 			if int(counts.get(key, 0)) < target:
 				short.append(key)
 		if not short.is_empty():
@@ -511,6 +541,20 @@ func pick_building(n: Dictionary) -> String:
 			return short[0] if short.size() == 1 or randf() < 0.7 else short[1]
 	var fallback := ["farm", "cottage", "market", "barracks"].filter(func(key): return float(n.get("no_room", {}).get(key, 0.0)) <= float(n.get("age", 0.0)) and NV.builds(world, n.id, key) and preload("res://scripts/progression.gd").building_blocked(world, n.id, key) == "")
 	return "" if fallback.is_empty() else str(fallback.pick_random())
+
+## Its town nearest to any other nation's capital that is no ally of its own.
+func _front_town(n: Dictionary) -> Variant:
+	var capitals: Array = world.buildings.filter(func(b): return b.key == "hq" and not b.dead and b.owner != n.id and not world.diplomacy.allied(n.id, int(b.owner)))
+	var best = null
+	var least := INF
+	for town in world.buildings:
+		if town.dead or not town.built or town.owner != n.id or not town.key in ["hq", "cityCenter", "villageCenter"]: continue
+		for capital in capitals:
+			var d: float = town.root.position.distance_to(capital.root.position)
+			if d < least:
+				least = d
+				best = town
+	return best
 
 func find_spot(n: Dictionary, home: Dictionary, key: String):
 	var def: Dictionary = world.building_defs[key]
@@ -533,12 +577,15 @@ func find_spot(n: Dictionary, home: Dictionary, key: String):
 	# A city grows hex by hex: first try free hexes touching its own districts.
 	if def.get("settlement") == null:
 		var options := []
+		var front = _front_town(n) if key == "missileSilo" else null   # (a missile has its real range: the silo stands where it reaches)
 		for hex in world.district_hex:
 			var owned = world.district_hex[hex]
-			if owned.dead or owned.owner != n.id:
+			if owned.dead or owned.owner != n.id or (front != null and owned.root.position.distance_to(front.root.position) > 60.0):
 				continue
 			for d in world.logistics.DIRECTIONS:
 				options.append(hex + d)
+		if key == "forwardBase":
+			return _front_spot(n, options)
 		# By zone and in the nation's own style (city_planner.gd), not the first free hex.
 		var planned = preload("res://scripts/city_planner.gd").best(world, n.id, key, options)
 		if planned != null:
@@ -576,6 +623,26 @@ func find_spot(n: Dictionary, home: Dictionary, key: String):
 			return at
 	return null
 
+## Of the free hexes round its own districts, the one nearest an enemy's capital: a forward base belongs near the front.
+func _front_spot(n: Dictionary, options: Array):
+	var foes: Array = world.buildings.filter(func(b): return b.key == "hq" and not b.dead and world.diplomacy.at_war(int(n.id), int(b.owner)))
+	if foes.is_empty():
+		return null
+	var far := func(hex: Vector2i) -> float:
+		var at: Vector3 = world.logistics.hex_center(hex)
+		return foes.map(func(b): return at.distance_to(b.root.position)).min()
+	var ranked := {}
+	for hex in options:
+		if not ranked.has(hex):
+			ranked[hex] = far.call(hex)
+	var hexes: Array = ranked.keys()
+	hexes.sort_custom(func(a, b): return ranked[a] < ranked[b])
+	for hex in hexes.slice(0, 40):
+		var at: Vector3 = world.logistics.hex_center(hex)
+		if world.site_problem("forwardBase", at, n.id) == "":
+			return at
+	return null
+
 ## A shipyard or port goes on the coast, wherever the nation holds a coastal hex: nearest the capital first
 ## (the capital itself often stands inland, and a state with no yard cannot field a navy).
 func coastal_spot(n: Dictionary, home: Dictionary, key: String):
@@ -610,3 +677,8 @@ func nearest_enemy_asset(from: Vector3, enemies: Array, seeker := -1):
 				best_d = d
 				best = b
 	return best
+
+## What a rival makes of each dollar it earns, from taxes, land or sales abroad: little once the treasury is overfull.
+## Sales had escaped the rule: a rival with rich mines went from 900 to 24,000 dollars in ten minutes.
+func earns(n: Dictionary) -> float:
+	return HOARD_EARNS if float(n.money) > HOARD else 1.0

@@ -70,7 +70,7 @@ class Model:
         return self.parts[role]
 
     _MARINE_NAMES = {"port", "shipyard", "offshore_rig"}
-    _FIXED_PAD_NAMES = {"airfield", "helipad", "port", "shipyard", "offshore_rig", "leisure_wharf"}
+    _FIXED_PAD_NAMES = {"airfield", "helipad", "forwardBase", "port", "shipyard", "offshore_rig", "leisure_wharf"}
 
     def _is_prop_asset(self):
         return str(self.name).startswith(("tree", "rock", "ground", "bush", "pine", "oak", "palm", "site_"))

@@ -8,6 +8,10 @@ const LEGACY := {"vehicle":"engine_loop","tank":"tank_loop","ship":"ship_loop","
 const BUSES := ["Vehicles","Footsteps","Cities","Environment","Notifications"]
 const SETTINGS := {"adaptive":true, "hover":true, "advisor":false, "responses":false, "localized":true, "background":false}
 const LIMIT := 16
+## Each bus's designed level in dB, what a slider's 100% means. The score is mastered loud and the local loops play
+## far from full scale, so with every bus at 0 dB the music covered them: a column of tanks sat 13 dB under it and a
+## marching squad 33 dB. tools/audio-balance-check.gd measures the result.
+const TRIM := {"Music":-5.0, "SFX":-4.0, "Vehicles":8.0, "Footsteps":16.0, "Cities":5.0, "Environment":6.0, "Interface":6.0, "Notifications":7.0}
 var options := SETTINGS.duplicate()
 var bank := {}
 var active := {}
@@ -38,6 +42,7 @@ func _ready() -> void:
 			var idx := AudioServer.bus_count - 1
 			AudioServer.set_bus_name(idx, bus)
 			AudioServer.set_bus_send(idx, "Master" if bus == "Notifications" else "SFX")
+			AudioServer.set_bus_volume_db(idx, TRIM[bus])
 	for motif in MOTIFS:
 		for i in 3:
 			var key := "%s_%d" % [motif, i]
@@ -108,6 +113,8 @@ func report(e: Dictionary) -> void:
 		speak(str(e.text).left(135), e.sev == "crit")
 
 # Device speech is optional and outside Godot's mixer. Honor both mute controls.
+# Leave audio/general/text_to_speech off in project.godot: with it on, Godot 4.7.2 starts Windows speech while it compiles
+# its first shaders, and about one first start in three crashed (heap corruption). Off, speech starts here, on first use.
 func voice(lang: String) -> String:
 	if not voice_ids.has(lang):
 		var ids := DisplayServer.tts_get_voices_for_language(lang)
@@ -135,7 +142,7 @@ func speak(line: String, urgent := false, lang := "en") -> void:
 		var idx := AudioServer.get_bus_index(bus)
 		if AudioServer.is_bus_mute(idx):
 			return
-		gain *= db_to_linear(AudioServer.get_bus_volume_db(idx))
+		gain *= db_to_linear(AudioServer.get_bus_volume_db(idx) - float(TRIM.get(bus, 0.0)))
 	var voice_id := voice(lang)
 	if voice_id.is_empty():
 		return
@@ -184,7 +191,7 @@ static func facility(key: String) -> String:
 		"powerPlant","solarFarm","fusionCell","nuclearReactor","chipFab","aiDataCenter","techPark","specialLab","waterTreatment": return "grid"
 		"tankFactory","extractor","mountainMine","oilRefinery","railwayStation","warehouse","ammoDepot","foodDepot": return "works"
 		"airfield": return "jet"
-		"helipad": return "heli"
+		"helipad", "forwardBase": return "heli"
 		"farm","park": return "grove"
 	return "city"
 
@@ -315,7 +322,7 @@ func mix(groups: Dictionary, zoom: float) -> void:
 	activity = 0.0
 	var ranked := groups.values()
 	ranked.sort_custom(func(a,b): return a.score>b.score)
-	var cap := 8 if w.quality=="low" else LIMIT
+	var cap := 8 if preload("res://scripts/graphics_levels.gd").sparse(w) else LIMIT
 	if masking.combat > 0.72:
 		cap = mini(cap, 5)
 	var wanted := {}
@@ -330,7 +337,7 @@ func mix(groups: Dictionary, zoom: float) -> void:
 		wanted[g.id] = g
 		counts[bus] = int(counts.get(bus, 0)) + 1
 		if bus == "Vehicles" or bus == "Cities":
-			var db: float = g.db + AudioServer.get_bus_volume_db(idx)
+			var db: float = g.db + AudioServer.get_bus_volume_db(idx) - float(TRIM[bus])
 			var heard: float = masking.perceived(db, w.cam_focus.distance_to(g.pos), 18.0, 155.0)
 			activity = maxf(activity, zoom * smoothstep(-36.0, -12.0, heard))
 	for id in active.keys():

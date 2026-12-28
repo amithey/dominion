@@ -15,6 +15,7 @@ extends RefCounted
 
 const Costs := preload("res://scripts/war_costs.gd")
 const Airlift := preload("res://scripts/airlift.gd")
+const Command := preload("res://scripts/ai_command.gd")
 const KINDS := {
 	"sealift": {"name": "By sea", "from": ["port", "shipyard"], "need": "a port or a shipyard", "speed": 11.0, "money": 12.0, "oil": 2.0, "org": 18.0, "model": "landingShip", "high": 0.0, "each": 10},
 	"airlift": {"name": "By air", "from": ["airfield"], "need": "an airfield", "speed": 34.0, "money": 30.0, "oil": 5.0, "org": 12.0, "model": "heavyLift", "high": 26.0, "each": 6},
@@ -457,6 +458,10 @@ func blockade(on: int, by := 0) -> String:
 		w.hud.notice("BLOCKADE: %s." % ("your ships close the sea to %s" % w.diplomacy.name_of(on) if by == 0 else "%s closes the sea to you. Break it, or give way" % w.diplomacy.name_of(by)), at)
 	return ""
 
+## Whether a ship is on station in a blockade of its nation's, and not to be sent elsewhere (ai_navy.gd).
+func on_station(u: Dictionary) -> bool:
+	return blockades.any(func(b): return int(b.by) == int(u.owner) and u.node.position.distance_to(b.at) < STATION * 1.6)
+
 func lift_blockade(b: Dictionary, kept := true) -> void:
 	blockades = blockades.filter(func(o): return not is_same(o, b))
 	if not kept: w.standoffs.trust(int(b.by), -8.0, "your blockade melted away" if int(b.by) == 0 else "")
@@ -522,14 +527,27 @@ func ai_lift(d: Dictionary, target: Vector3) -> bool:
 	var walk: PackedVector3Array = w.path_between(from, target)
 	if not walk.is_empty() and Vector2(walk[-1].x - target.x, walk[-1].z - target.z).length() < 35.0: return false
 	var shore := Airlift.shore_point(w, target, 110.0)
-	return shore != Vector3.INF and order_lift(d, "sealift", shore) == ""
+	if shore == Vector3.INF: return false
+	d.onward = Command.pack(target)
+	if order_lift(d, "sealift", shore) == "": return true
+	# No port where it stands: it marches to one first.
+	var gate := gate_near(d.owner, "sealift", from, 400.0)
+	var price := lift_cost(d, "sealift")
+	if gate != Vector3.INF and gate.distance_to(from) > GATHER * 0.7 and Costs.can_pay(w, d.owner, price.money, price.oil) and not sea_way(gate, shore).is_empty():
+		Command.muster(w, d, "sealift", gate, shore, target)
+		return true
+	d.erase("onward")
+	return false
 
 func _rivals() -> void:
 	var d: Node = w.diplomacy
 	if w.MatchSetup.passive(w.match_config): return
 	for id in range(1, d.n):
 		if d.defeated(id): continue
-		for foe in d.enemies_of(id):
+		var foes: Array = d.enemies_of(id)
+		if foes.is_empty() and w.standoffs.enabled():   # in peace, to press a demand or to answer a line that was crossed
+			foes = range(d.n).filter(func(i): return i != id and not d.defeated(i) and blockade_blocked(i, id) == "" and randf() < d.aggression_of(id) and (w.standoffs.involves(id) and w.standoffs.involves(i) or w.standoffs.red_lines.any(func(r): return int(r.by) == id and int(r.on) == i and r.get("crossed", false))))
+		for foe in foes:
 			if ships(id).size() >= FEWEST_SHIPS + 1 and blockade_of(foe, id).is_empty() and randf() < 0.5:
 				blockade(foe, id)
 				return

@@ -177,6 +177,7 @@ func run() -> void:
 		w.rebuild_grid()
 		if cat == "nuclear" and w.get("defcon") != null and w.defcon != null:
 			w.defcon.authorise_release()
+		w.map.nations[0].missile_km = {key: 20000.0}   # (what it does when it lands; how far it flies: missiles-real-check.gd)
 		var chosen: Dictionary = launcher if launcher != null and platforms.has(launcher) else platforms[0]
 		var seen: int = w.intercepts.size()
 		var hp0: float = enemy.hp

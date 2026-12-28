@@ -32,7 +32,8 @@ const STANDING := {
 	"sanction": {"against": true},
 	"embargo": {"against": true, "then": {"production": 0.75}},
 }
-const FLOOR := 0.5          # however many nations sanction one, its income keeps this share
+const FLOOR := 0.6          # however many nations sanction one, its income keeps this share
+const HARDENED := 900.0     # seconds in which no new export control stops the same nation's factories outright
 const AI_HOLDS := 120.0     # a rival keeps a policy at least this long
 const AI_FORGIVES := -20.0  # and lifts a hostile one, in peace, above these relations
 
@@ -42,14 +43,22 @@ static func standing(id: String) -> bool:
 ## Turns the effects appended since `from` into the policy `id` of `by`.
 static func adopt(w: Node, id: String, title: String, by: int, at: int, from: int) -> void:
 	var row: Dictionary = STANDING[id]
+	var hardened := []
 	for i in range(from, w.power_effects.size()):
 		var e: Dictionary = w.power_effects[i]
 		e.merge({"policy": id, "name": title, "at": at, "since": w.game_time}, true)
 		if row.get("renews", false): continue   # (its term ends and is paid for again: regional_powers.gd)
 		if row.get("then", {}).has(e.kind):
-			e.shock = e.until
+			var ready: bool = e.kind == "production" and prepared(w, at)
+			e.shock = w.game_time if ready else e.until
+			if e.kind == "production" and not ready: hardened.append({"kind": "hardened", "nation": at, "by": by, "value": 1.0, "until": w.game_time + HARDENED})
 			e.then = row.then[e.kind]
 		e.until = FOREVER
+	w.power_effects.append_array(hardened)
+
+## A nation whose factories were stopped lately has found other suppliers: no second full stop for a while.
+static func prepared(w: Node, nation: int) -> bool:
+	return w.power_effects.any(func(o): return o.kind == "hardened" and int(o.nation) == nation and float(o.until) > w.game_time)
 
 static func _live(w: Node, e: Dictionary) -> bool:
 	return e.has("policy") and float(e.until) > w.game_time and not e.get("settled", false)

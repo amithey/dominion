@@ -7,12 +7,15 @@ const PROGRAM := "futureArsenal"
 const UNIT_PROGRAMS := {
 	"raider": ["usa"],
 	"stealthFighter": ["india", "turkiye"],
-	"sixthGen": ["usa", "china", "germany", "france", "uk", "japan"],
+	"sixthGen": ["usa", "china", "germany", "france", "uk", "japan", "italy"],
 	"wingman": ["usa", "china", "germany", "france", "uk", "japan", "australia"],
-	"railgunShip": ["china", "japan"], "orca": ["usa", "china"],
+	"railgunShip": ["china", "japan"], "orca": ["usa", "china", "australia"],
 	"laserAD": ["usa", "china", "germany", "france", "russia", "india", "japan", "turkiye"],
 	"hpmVehicle": ["china", "japan"],
 	"abmLauncher": ["uk", "india"],
+	# On order, chosen or being built, none in service (real_nations.gd, 2026-12-28).
+	"samLauncher": ["iraq", "brazil"], "destroyer": ["turkiye"], "asFrigate": ["usa", "ukraine"],
+	"combatUGV": ["germany", "uk"], "logisticsUGV": ["germany", "uk"],
 }
 const UNIT_NAMES := {
 	"tank": {"germany": "Leopard 2A7V", "france": "Leclerc XLR", "india": "Arjun Mk1"},
@@ -34,19 +37,19 @@ const ISR := ["germany", "india", "japan", "brazil"]
 ## required where a national variant is air/sea launched. Lack of a record does
 ## not manufacture an arsenal for a new country. Custom nations supply missiles.
 const MISSILES := {
-	"tactical": {"usa": "PrSM", "china": "DF-15 / DF-16", "russia": "Iskander-M", "iran": "Fateh-110", "south_korea": "Hyunmoo-2", "ukraine": "ATACMS", "pakistan": "Fatah-1", "turkiye": "Bora", "israel": "LORA", "india": "Pralay", "north_korea": "KN-23", "houthis": "Burkan / Zulfiqar"},
-	"ballistic": {"usa": "PrSM", "china": "DF-21 / DF-26", "russia": "Iskander-M", "iran": "Qiam / Sejjil", "india": "Agni", "south_korea": "Hyunmoo-2", "saudi": "DF-3", "pakistan": "Shaheen", "turkiye": "Bora", "israel": "LORA", "north_korea": "Hwasong", "houthis": "Toufan / Palestine-2"},
-	"cruise": {"usa": "Tomahawk", "china": "CJ-10", "russia": "Kalibr", "iran": "Soumar / Hoveyzeh", "germany": "Taurus KEPD 350", "italy": "Storm Shadow", "france": "SCALP / MdCN", "uk": "Storm Shadow / Tomahawk", "india": "BrahMos", "south_korea": "Hyunmoo-3", "pakistan": "Babur", "israel": "Delilah", "turkiye": "SOM", "ukraine": "Long Neptune", "north_korea": "Hwasal", "houthis": "Quds-4"},
+	"tactical": {"usa": "PrSM", "china": "DF-15 / DF-16", "russia": "Iskander-M", "iran": "Fateh-110", "south_korea": "Hyunmoo-2", "ukraine": "ATACMS", "pakistan": "Fatah-1", "turkiye": "Bora", "israel": "LORA", "india": "Pralay", "north_korea": "KN-23", "indonesia": "KHAN", "houthis": "Burkan / Zulfiqar"},
+	"ballistic": {"usa": "PrSM", "china": "DF-21 / DF-26", "russia": "Iskander-M", "iran": "Qiam / Sejjil", "india": "Agni", "south_korea": "Hyunmoo-2", "saudi": "DF-3", "egypt": "Scud-B / Scud-C", "pakistan": "Shaheen", "turkiye": "Bora", "israel": "LORA", "north_korea": "Hwasong", "houthis": "Toufan / Palestine-2"},
+	"cruise": {"usa": "Tomahawk", "china": "CJ-10", "russia": "Kalibr", "iran": "Soumar / Hoveyzeh", "germany": "Taurus KEPD 350", "italy": "Storm Shadow", "france": "SCALP / MdCN", "uk": "Storm Shadow / Tomahawk", "india": "BrahMos", "south_korea": "Hyunmoo-3", "pakistan": "Babur", "israel": "Delilah", "turkiye": "SOM", "ukraine": "FP-5 Flamingo / Long Neptune", "australia": "Tomahawk", "japan": "Tomahawk", "netherlands": "Tomahawk", "saudi": "Storm Shadow", "north_korea": "Hwasal", "houthis": "Quds-4"},
 	"antiShip": {"usa": "Naval Strike Missile / Harpoon", "china": "YJ-12B / YJ-18", "russia": "Oniks", "iran": "Noor", "germany": "RBS15 Mk3", "italy": "Otomat / Teseo", "netherlands": "Harpoon", "france": "Exocet", "uk": "Naval Strike Missile", "india": "BrahMos", "japan": "Type 25 SSM", "south_korea": "Haeseong", "saudi": "Harpoon / Exocet", "brazil": "Exocet", "indonesia": "Exocet / C-705", "ukraine": "Neptune", "north_korea": "Kumsong-3", "egypt": "Harpoon / Exocet", "australia": "Naval Strike Missile", "pakistan": "Zarb / Harbah", "israel": "Gabriel", "turkiye": "Atmaca", "houthis": "Asef / Tankil"},
-	"hypersonic": {"usa": "Dark Eagle programme", "china": "DF-17", "russia": "Kinzhal / Zircon", "india": "Long-range hypersonic programme", "iran": "Fattah (claimed capability)", "japan": "HVGP (initial deployment)"},
-	"cluster": {"usa": "ATACMS cluster variant", "russia": "Iskander cluster variant", "ukraine": "ATACMS cluster variant", "china": "Tactical cluster variant"},
-	"bunkerMissile": {"usa": "Tomahawk penetrator", "russia": "Kh-101 penetrator", "germany": "Taurus penetrator", "italy": "Storm Shadow penetrator", "france": "SCALP penetrator", "uk": "Storm Shadow penetrator", "turkiye": "SOM-B2"},
-	"antiRadar": {"usa": "AGM-88 HARM", "germany": "AGM-88 HARM", "italy": "AGM-88 HARM", "russia": "Kh-31P", "china": "YJ-91", "india": "Rudram", "israel": "AGM-88 HARM", "uk": "Anti-radiation missile programme", "ukraine": "AGM-88 HARM"},
+	"hypersonic": {"usa": "Dark Eagle", "china": "DF-17", "russia": "Kinzhal / Zircon", "india": "Long-range hypersonic programme", "iran": "Fattah (claimed capability)", "japan": "HVGP (initial deployment)", "north_korea": "Hwasong-11Ma"},
+	"cluster": {"usa": "ATACMS cluster variant", "russia": "Iskander cluster variant", "ukraine": "ATACMS cluster variant", "china": "Tactical cluster variant", "iran": "Khorramshahr cluster warhead"},
+	"bunkerMissile": {"usa": "Tomahawk penetrator", "russia": "Kh-101 penetrator", "germany": "Taurus penetrator", "italy": "Storm Shadow penetrator", "france": "SCALP penetrator", "uk": "Storm Shadow penetrator", "turkiye": "SOM-B2", "south_korea": "Hyunmoo-5"},
+	"antiRadar": {"usa": "AGM-88 HARM", "germany": "AGM-88 HARM", "italy": "AGM-88 HARM", "russia": "Kh-31P", "china": "YJ-91", "india": "Rudram", "israel": "AGM-88 HARM", "uk": "Anti-radiation missile programme", "ukraine": "AGM-88 HARM", "australia": "AGM-88E AARGM", "south_korea": "AGM-88 HARM", "turkiye": "AGM-88 HARM", "saudi": "ALARM", "pakistan": "MAR-1"},
 	"thermobaricMissile": {"russia": "Thermobaric rocket payload"},
 }
-const MISSILE_PROGRAMS := {"hypersonic": ["usa", "india", "iran"], "antiRadar": ["uk"]}
-const AIR := {"antiRadar": ["usa", "germany", "italy", "russia", "china", "india", "israel", "uk", "ukraine"], "bunkerMissile": ["russia", "germany", "italy", "france", "uk", "turkiye"], "cruise": ["turkiye", "israel", "germany", "italy"], "tacticalNuke": ["usa", "france"], "bunkerBuster": ["usa"], "tsarBomba": ["russia"], "nuclearCruise": ["usa", "russia", "france"]}
-const SEA := {"cruise": ["uk", "france", "russia"], "nuke": ["uk", "france"], "tacticalNuke": ["uk"], "mirv": ["uk", "france"], "hydrogenBomb": ["uk", "france"], "nuclearEmp": ["uk", "france"], "nuclearCruise": ["israel"]}
+const MISSILE_PROGRAMS := {"hypersonic": ["india", "iran", "north_korea"], "antiRadar": ["uk"]}
+const AIR := {"antiRadar": ["usa", "germany", "italy", "russia", "china", "india", "israel", "uk", "ukraine", "australia", "south_korea", "turkiye", "saudi", "pakistan"], "bunkerMissile": ["russia", "germany", "italy", "france", "uk", "turkiye"], "cruise": ["turkiye", "israel", "germany", "italy", "saudi"], "tacticalNuke": ["usa", "france"], "bunkerBuster": ["usa"], "tsarBomba": ["russia"], "nuclearCruise": ["usa", "russia", "france"]}
+const SEA := {"cruise": ["uk", "france", "russia", "australia", "japan", "netherlands"], "nuke": ["uk", "france"], "tacticalNuke": ["uk"], "mirv": ["uk", "france"], "hydrogenBomb": ["uk", "france"], "nuclearEmp": ["uk", "france"], "nuclearCruise": ["israel"]}
 
 static func programme_done(w: Node, owner: int) -> bool:
 	if owner == 0:
@@ -58,7 +61,7 @@ static func programme_done(w: Node, owner: int) -> bool:
 	return false
 
 static func unit_programme(w: Node, owner: int, key: String) -> bool:
-	return Factions.identity(w, owner) in UNIT_PROGRAMS.get(key, []) or (key == "samLauncher" and Factions.identity(w, owner) == "iraq")
+	return Factions.identity(w, owner) in UNIT_PROGRAMS.get(key, [])
 
 static func unit_blocked(w: Node, owner: int, key: String) -> String:
 	return "Needs Future Arsenal programme" if unit_programme(w, owner, key) and not programme_done(w, owner) else ""
@@ -126,7 +129,7 @@ static func apply(w: Node) -> void:
 				if not arsenal in owners: owners.append(arsenal)
 				d[key].nation = owners
 	if d.has("sixthGeneration"):
-		d.sixthGeneration.nation = ["blue", "red", "green", "uk", "japan"]
+		d.sixthGeneration.nation = ["blue", "red", "green", "uk", "japan", "france", "italy"]
 	d.fibreOpticDrones.nation = ["russia", "ukraine"]
 	d.fibreOpticDrones.desc = "Fibre-optic FPV control for Russian and Ukrainian teams: resistant to radio jamming; the tether constrains use."
 	for key in UNIT_NAMES:
@@ -155,7 +158,7 @@ static func apply(w: Node) -> void:
 		w.unit_defs.drone.desc = "Unarmed ISR aircraft: reconnaissance only. No attack payload is credited to this national variant."
 	if w.unit_defs.has("wingman"):
 		w.unit_defs.wingman.nation = ["blue", "red", "green", "uk", "japan", "australia"]
-	if w.unit_defs.has("samLauncher") and id == "iraq":
+	if w.unit_defs.has("samLauncher") and id in UNIT_PROGRAMS.samLauncher:
 		w.unit_defs.samLauncher.desc = "Procurement programme; delivery and operational readiness unconfirmed. Unlock through Future Arsenal."
 	if w.unit_defs.has("jet") and id == "south_korea":
 		w.unit_defs.jet.desc = "F-15K fleet with initial KF-21 deliveries. The first KF-21 block emphasises air combat; shared strike values are game balance."

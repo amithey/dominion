@@ -19,6 +19,18 @@ static func apply(w: Node) -> void:
 	platform.desc = "Built on a fish school in your waters: trawlers work it for +4 food a second. Marine crews build it. (A coastal Fishing Wharf also works shoals within 60 m.)"
 	platform["water"] = true
 	w.building_defs["fishingPlatform"] = platform
+	# A forward air base: planking laid on graded earth, fuel in bladders and ammunition under nets. It may stand beyond the
+	# border where your troops hold the ground (world.forward_ground), and it needs no road.
+	var forward: Dictionary = w.building_defs.helipad.duplicate(true)
+	forward.name = "Forward Air Base"
+	forward.hp = 460
+	forward.cost = {"money": 480, "iron": 45, "oil": 25}
+	forward.buildTime = 16
+	forward.trains = []
+	forward.desc = "A field strip with three stands near the front, for helicopters and for aircraft built for rough or short strips (A-10, Su-25, Gripen, Harrier, F-35B and the like). They refuel and rearm here instead of flying home, so they reach deeper and return sooner. It may be built outside your border where your ground forces stand, on unclaimed land or in the land of a nation you are at war with. A Field Supply Truck beside it speeds the work."
+	w.building_defs["forwardBase"] = forward
+	preload("res://scripts/great_works.gd").define(w.building_defs)
+	preload("res://scripts/homeland.gd").define(w.building_defs)
 	w.building_defs.offshoreRig["water"] = true
 	w.building_defs.offshoreRig.depositTypes = ["seaOil", "seaGas"]
 	w.building_defs.offshoreRig.desc = "Offshore oil or natural gas. Marine contractors build the platform; no land worker required."
@@ -70,6 +82,6 @@ static func apply(w: Node) -> void:
 		["bank", "+15% national income; banks add up to +60% together."]]:
 		if w.building_defs.has(entry[0]):
 			w.building_defs[entry[0]].desc = entry[1]
-	w.map.economy.startResources["gas"] = 100.0
+	w.map.economy.startResources["gas"] = 180.0   # (heats the first winter of a young nation; the second is yours to provide for)
 	w.map.economy.baseCap["gas"] = 400.0
 	w.map.trade.price["gas"] = 3.0

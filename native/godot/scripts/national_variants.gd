@@ -61,7 +61,6 @@ const EXCEPT := {
 	# Iraq, Syria, Afghanistan, nor by Saudi Arabia (ordered, none in service), Brazil (guided ASTROS rounds
 	# not yet in service), Indonesia or Egypt (unguided BM-21 / ASTROS / Sakr only).
 	"himars": ["iraq", "syria", "afghanistan", "saudi", "brazil", "indonesia", "egypt"],
-	"seaDrone": ["afghanistan"],
 }
 ## Discoveries a nation does not pursue (2026).
 const RESEARCH_EXCEPT := {
@@ -70,11 +69,10 @@ const RESEARCH_EXCEPT := {
 	"stealthTech": ["iraq", "syria", "afghanistan"],
 	"satelliteRecon": ["syria", "afghanistan"],
 }
-## Buildings a nation does not put up: no nuclear reactor for Iraq (Osirak,
-## 1981), Syria (al-Kibar, 2007) or Afghanistan; no missile silo for any of
+## Buildings a nation does not put up (reactors: national_industry.gd; coast,
+## railway, exchange: real_nations.gd): no missile silo for any of
 ## the three; no naval shipyard for landlocked Afghanistan.
 const BUILD_EXCEPT := {
-	"nuclearReactor": ["iraq", "syria", "afghanistan"],
 	"missileSilo": ["iraq", "syria", "afghanistan"],
 	"shipyard": ["afghanistan"],
 }
@@ -112,6 +110,7 @@ static func table(name: String) -> Dictionary:
 			out[key].append_array(extra[key])
 		elif name == "except":
 			out[key] = extra[key]
+	preload("res://scripts/real_nations.gd").amend(name, out)
 	_tables[name] = out
 	return out
 
@@ -214,6 +213,7 @@ static func builds(w: Node, owner: int, key: String) -> bool:
 	if id in preload("res://scripts/regional_factions.gd").IDS and not preload("res://scripts/regional_factions.gd").builds(id, key): return false
 	if key in ["strategicComplex", "specialLab"] and not preload("res://scripts/cbrn_data.gd").may_build(w, owner, key):
 		return false   # only a nation with such weapons has such a facility
+	if preload("res://scripts/real_nations.gd").no_building(id, key) != "": return false   # no coast, no railway, no aircraft
 	if not preload("res://scripts/national_industry.gd").allowed(w, owner, key):
 		return false   # a fab, a data centre, a reactor need an industrial base (national_industry.gd)
 	return not preload("res://scripts/national_arsenal.gd").identity(w, owner) in BUILD_EXCEPT.get(key, [])
@@ -246,7 +246,7 @@ static func name_for(w: Node, owner: int, key: String) -> String:
 	return str(def.get("generic", def.get("name", key)))
 
 ## Stand-ins in a starting army for units the chosen nation does not field.
-const STAND_IN := {"bomber": "jet", "raider": "bomber", "nuclearSub": "submarine", "destroyer": "corvette", "stealthFighter": "jet", "sixthGen": "jet", "samLauncher": "aaVehicle", "corvette": "gunboat", "gunship": "helicopter", "drone": "helicopter"}
+const STAND_IN := {"bomber": "jet", "raider": "bomber", "nuclearSub": "submarine", "destroyer": "corvette", "stealthFighter": "jet", "sixthGen": "jet", "samLauncher": "aaVehicle", "artillery": "towedHowitzer", "corvette": "gunboat", "gunship": "helicopter", "drone": "helicopter"}
 
 ## Swaps the player's starting units its nation does not have (match_setup):
 ## a stand-in it does field, else a drone for an aircraft and nothing for a
@@ -271,11 +271,10 @@ static func fields(key: String, arsenal: String) -> bool:
 	# No starting army receives a prototype before the programme is researched.
 	var ix: int = preload("res://scripts/factions.gd").ARSENALS.find(arsenal)
 	var id: String = preload("res://scripts/factions.gd").IDS[ix] if ix >= 0 else arsenal
+	if id in load("res://scripts/arsenal_catalog.gd").UNIT_PROGRAMS.get(key, []): return false
 	if id in preload("res://scripts/regional_factions.gd").IDS: return preload("res://scripts/regional_factions.gd").fields(id, key)
 	var forces = load("res://scripts/force_catalog.gd")
 	if forces.ROLES.has(key): return id in forces.operators(key)
-	if id in load("res://scripts/arsenal_catalog.gd").UNIT_PROGRAMS.get(key, []) or (key == "samLauncher" and id == "iraq"):
-		return false
 	if table("only").has(key) and not arsenal in table("only")[key]:
 		return false
 	return not arsenal in table("except").get(key, [])

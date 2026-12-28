@@ -261,7 +261,7 @@ var force_books := false   # tests switch the films on in a headless run
 func books_on() -> bool:
 	if force_books:
 		return true   # (tests: the filmed effects in a headless run)
-	return world_ref != null and str(world_ref.get("quality")) != "low" and DisplayServer.get_name() != "headless"
+	return world_ref != null and not preload("res://scripts/graphics_levels.gd").sparse(world_ref) and DisplayServer.get_name() != "headless"
 
 ## Loads every sheet now, so the first blast of a battle does not stall the game while its film is read.
 func warm() -> void:
@@ -336,7 +336,7 @@ func wall_burst(at: Vector3, normal: Vector3, r: float, dust: Color) -> void:
 			[Color(d.darkened(0.45), 1), Color(d.darkened(0.45), 1), Color(d.darkened(0.45), 0)], [0.0, 0.85, 1.0], 0.12, 0.42, [1.0, 1.0, 1.0])
 		chips.turbulence_enabled = false
 		_jets[key] = [jet, chips]
-	var low: bool = world_ref != null and str(world_ref.get("quality")) == "low"
+	var low: bool = preload("res://scripts/graphics_levels.gd").sparse(world_ref)
 	var out := at + normal * 0.3
 	_burst(_jets[key][0], _smoke_mesh, out, int((6.0 + 8.0 * r) * (0.5 if low else 1.0)), 2.6 + 0.6 * r, 0.45 + 0.4 * r)
 	_burst(_jets[key][1], _dirt_mesh, out, int((8.0 + 14.0 * r) * (0.5 if low else 1.0)), 1.5, 1.0)
@@ -360,7 +360,7 @@ func collapse_dust(at: Vector3, reach: float, dust: Color, k: float) -> void:
 		var d := Color(dust.r, dust.g, dust.b)
 		_jets[key] = [_particle_material(Vector3.UP, 62.0, 1.2, 4.6, Vector3(0.25, 0.25, 0.1), 1.6,
 			[Color(d, 0.0), Color(d, 0.9), Color(d.lightened(0.1), 0.6), Color(d.lightened(0.2), 0.0)], [0.0, 0.08, 0.5, 1.0], 0.8, 1.5, [0.6, 1.6, 2.8])]
-	var low: bool = world_ref != null and str(world_ref.get("quality")) == "low"
+	var low: bool = preload("res://scripts/graphics_levels.gd").sparse(world_ref)
 	for i in range(3 if low else 6):
 		var a := randf() * TAU
 		_burst(_jets[key][0], _smoke_mesh, at + Vector3(cos(a), 0, sin(a)) * reach * randf_range(0.3, 1.0) + Vector3.UP * randf_range(0.2, 1.0 + 2.0 * (1.0 - k)), 5, 5.5, 0.4 + reach * 0.11)
@@ -595,6 +595,7 @@ func projectile(kind: String, from: Vector3, to: Vector3, on_hit: Callable, dela
 		ahead = (ahead * cos(float(f.up)) + Vector3.UP * sin(float(f.up))).normalized()
 	var p := {"kind": kind, "f": f, "node": node, "from": from, "to": to, "t": -delay, "time": time, "dist": dist, "speed": f.speed, "hit": on_hit,
 		"track": track_node, "track_unit": track_unit, "retarget": retarget, "ahead": ahead, "flares": opts.get("flares"), "lift": 0.0}
+	if opts.has("by"): p.by = opts.by   # an artillery rocket, which an Iron Dome may shoot down (interceptors.gd)
 	if f.path in ["arc", "top"] and from.y < to.y + 25.0:
 		p.lift = maxf(0.0, shots.clearance(from, to) - (float(f.arc) * dist * 0.8))
 	node.global_position = from
@@ -738,7 +739,8 @@ func _move_projectiles(delta: float) -> void:
 		if p.flares != null and u > 0.45 and track_alive:
 			var decoy: Dictionary = p.flares
 			p.flares = null
-			if float(decoy.get("flared_at", -100.0)) < shots.air.clock - 2.5:
+			if float(decoy.get("flared_at", -100.0)) < shots.air.clock - 2.5 and int(decoy.get("flares", 1)) > 0:
+				if decoy.has("flares"): decoy.flares = int(decoy.flares) - 1
 				decoy["flared_at"] = shots.air.clock
 				shots.flares(p.to, Basis(Vector3.UP, float(decoy.get("heading", 0.0))) * Vector3.BACK * float(decoy.get("speed", 10.0)))
 		if f.get("whistle", false) and not p.get("whistled", false) and p.time - p.t < 0.7:
@@ -750,6 +752,15 @@ func _move_projectiles(delta: float) -> void:
 			node.queue_free()
 			_projectiles.remove_at(i)
 			p.hit.call(p.to)
+
+## A round destroyed on its way never arrives.
+func shoot_down(p: Dictionary) -> void:
+	for i in range(_projectiles.size()):
+		if is_same(_projectiles[i], p):
+			_motor(p, false)
+			p.node.queue_free()
+			_projectiles.remove_at(i)
+			return
 
 ## The motor lights or burns out: its flame, and its light while there are few of them.
 func _motor(p: Dictionary, burns: bool) -> void:
@@ -807,7 +818,7 @@ func burn(at: Vector3, seconds: float) -> void:
 func _physics_process(delta: float) -> void:
 	var clock: int = world_ref.clock() if world_ref != null else 0
 	shots.air.advance(delta)
-	shots.air.thin = 0.5 if world_ref != null and str(world_ref.get("quality")) == "low" else 1.0
+	shots.air.thin = 0.5 if preload("res://scripts/graphics_levels.gd").sparse(world_ref) else 1.0
 	_move_projectiles(delta)
 	_follow_sun()
 	_thumps = maxf(0.0, _thumps - delta * 6.0)

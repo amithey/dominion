@@ -11,10 +11,12 @@ extends RefCounted
 ## generals' traits), "defcon" (defcon.gd: nuclear release, rivals' nuclear use),
 ## "crisis" (crisis.gd: national crises and their income, production and peace effects),
 ## "levels" (towns.gd, home_politics.gd, standoffs.gd: towns taken, moods, laws, demands),
+## "staff" (high_command.gd: who runs a nation's wars),
 ## "costs" (war_costs.gd: the
 ## player and every rival funded so shots, fuel and interceptors never run dry).
 
 static func quiet(w: Node, keep := []) -> void:
+	w.edge_scroll = false   # headless, the pointer sits in a corner: the view drifted off, and what moves only near the camera stood still
 	if not "fog" in keep and w.get("fog") != null:
 		w.fog.enabled = false
 		RenderingServer.global_shader_parameter_set("fog_on", false)
@@ -37,6 +39,8 @@ static func quiet(w: Node, keep := []) -> void:
 	if not "generals" in keep and w.get("generals") != null:
 		for u in w.units: u.erase("general")
 		w.generals = null
+	if not "staff" in keep and w.get("staff") != null:
+		w.staff.asleep = true   # the high command (high_command.gd)
 	if not "defcon" in keep and w.get("defcon") != null:
 		w.defcon = null
 	if not "tests" in keep and w.get("tests") != null:

@@ -62,6 +62,7 @@ const TIPS := [
 func setup(world_node: Node) -> void:
 	world = world_node
 	setup_options = world.match_config.duplicate()
+	if not setup_options.has("country"): setup_options.country = not world.get_tree().has_meta("match_config")   # a standing country, unless the last match was chosen from scratch
 	setup_options.opening = "light"   # every campaign from the menu opens the same way for every nation
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 20
@@ -419,6 +420,7 @@ func open_new_game() -> void:
 		counts.append(["One rival" if players == 2 else "%d rivals" % (players - 1), players])
 	_setup_select("Rivals", counts, "players", options)
 	_setup_select("Rules", [["Standard", "standard"], ["Sandbox", "sandbox"], ["Defence", "defence"], ["Front line", "frontline"]], "style", options)
+	_setup_select("Start", [["Standing country", true], ["From scratch", false]], "country", options)
 	_setup_select("Fog of war", [["On", true], ["Off", false]], "fog", options)
 	_setup_select("Politics", [["On", true], ["Off", false]], "politics", options)
 	_setup_select("Difficulty", [["Easy", "easy"], ["Normal", "normal"], ["Hard", "hard"]], "difficulty", options)
@@ -1011,9 +1013,9 @@ func _slider(value: float, low: float, high: float, step: float, shown: Callable
 		save_settings())
 	return row
 
-## 100% is each bus's designed level (the effects bus keeps 4 dB of headroom, audio.gd).
+## 100% is each bus's designed level (soundscape.gd TRIM).
 func _bus_trim(bus: String) -> float:
-	return -4.0 if bus == "SFX" else 0.0
+	return float(Soundscape.TRIM.get(bus, 0.0))
 
 func _bus_volume(bus: String) -> float:
 	var i := AudioServer.get_bus_index(bus)
@@ -1036,8 +1038,15 @@ const ENVIRONMENT_OPTIONS := {
 }
 
 func _settings_graphics() -> void:
-	_setting("Quality", {"high": "Full effects: ambient occlusion, four shadow cascades, sharp at full resolution.", "balanced": "Lighter shadows and upscaling: smooth on most laptops.", "low": "Fewest effects, no grass: the fastest."}.get(world.quality, ""),
-		_segmented([["High", "high"], ["Balanced", "balanced"], ["Low", "low"]], world.quality, func(v):
+	var auto: Node = world.auto_graphics
+	_setting("Automatic quality", "Fits the graphics to this computer: starts from its graphics chip, and drops a level if the game runs slowly.", _switch(auto.on, func(v):
+		auto.turn(v)
+		open_settings.call_deferred()))   # the level below may have changed
+	var levels := []
+	for id in Levels.ORDER: levels.push_front([Levels.NAMES[id], id])
+	_setting("Quality", Levels.HINTS.get(world.quality, "") + (" Picking a level turns the automatic choice off." if auto.on else ""),
+		_segmented(levels, world.quality, func(v):
+			auto.on = false
 			world.quality = v
 			world.apply_quality()))
 	var full := is_fullscreen()
@@ -1055,6 +1064,7 @@ func _settings_graphics() -> void:
 		_setting(entry[0],entry[1],_switch(world.get(setting),func(on): world.set(setting,on)))
 
 const Soundscape := preload("res://scripts/soundscape.gd")
+const Levels := preload("res://scripts/graphics_levels.gd")
 
 const MIX_BUSES := ["Music","SFX","Interface","Vehicles","Footsteps","Cities","Environment","Notifications"]
 const MIX_PRESETS := {
@@ -1144,6 +1154,8 @@ func _settings_game() -> void:
 		if world.saves: world.saves.autosave_every = v))
 	_setting("Road and rail traffic", "Cars, lorries and trains on your roads and railways. Turn off for a calmer, lighter game. Supply and trade work either way.", _switch(world.road_traffic, func(v):
 		world.road_traffic = v))
+	_setting("Messages", "What reaches the screen during a match. Every message is in the Log (L) either way.", _segmented([["What matters", false], ["Everything", true]], world.all_messages, func(v):
+		world.all_messages = v))
 	var guide := Button.new()
 	guide.name = "ReplayGuide"
 	guide.text = "Show first steps"
@@ -1162,13 +1174,13 @@ func _reset_settings() -> void:
 		world.set(setting,true)
 	world.ui_scale = 1.0
 	world.apply_ui_scale()
-	world.quality = "balanced"
-	world.apply_quality()
+	world.auto_graphics.turn(true)
 	set_fullscreen(true)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
 	Engine.max_fps = 0
 	world.show_fps = false
 	world.road_traffic = true
+	world.all_messages = false
 	_set_bus_volume("Master", 100.0)
 	_set_bus_volume("SFX", 100.0)
 	_set_bus_volume("Music", 100.0)
@@ -1277,10 +1289,7 @@ func load_settings() -> void:
 	world.apply_ui_scale()
 	for setting in ENVIRONMENT_OPTIONS:
 		world.set(setting,bool(cfg.get_value("graphics",setting,true)))
-	var q: String = cfg.get_value("graphics", "quality", world.quality)
-	if q != world.quality:
-		world.quality = q
-		world.apply_quality()
+	_load_quality(cfg)
 	set_fullscreen(bool(cfg.get_value("graphics", "fullscreen", true)))
 	_set_bus_volume("Master", float(cfg.get_value("audio", "volume", 100.0)))
 	_set_bus_volume("SFX", float(cfg.get_value("audio", "effects", 100.0)))
@@ -1298,15 +1307,36 @@ func load_settings() -> void:
 	world.show_fps = bool(cfg.get_value("graphics", "show_fps", false)) if cfg.has_section_key("graphics", "fps_choice") else false
 	world.testing_tools = bool(cfg.get_value("game", "testing_tools", false))
 	world.road_traffic = bool(cfg.get_value("game", "road_traffic", true))
+	world.all_messages = bool(cfg.get_value("game", "all_messages", false))
 	if world.hud != null and world.hud.has_method("refresh_cheats"): world.hud.refresh_cheats()
 	if world.saves:
 		world.saves.autosave_every = float(cfg.get_value("game", "autosave", 180.0))
+
+## The graphics level: the one the player picked, or the one measured for this computer and screen. Settings from before
+## the automatic choice keep a level the player had picked; one that the game had chosen by itself turns automatic.
+func _load_quality(cfg: ConfigFile) -> void:
+	var auto: Node = world.auto_graphics
+	var saved: String = str(cfg.get_value("graphics", "quality", world.quality))
+	if not Levels.LEVELS.has(saved): saved = world.quality
+	auto.on = bool(cfg.get_value("graphics", "auto", saved == Levels.old_guess()))
+	if str(cfg.get_value("graphics", "auto_computer", "")) == Levels.computer():
+		auto.level = str(cfg.get_value("graphics", "auto_level", ""))
+		auto.barred = str(cfg.get_value("graphics", "auto_barred", ""))
+	if auto.asked() != "": return
+	var wanted: String = auto.pick() if auto.on and auto.allowed() else saved
+	if wanted != world.quality:
+		world.quality = wanted
+		world.apply_quality()
 
 func save_settings() -> void:
 	var cfg := ConfigFile.new()
 	for setting in ENVIRONMENT_OPTIONS:
 		cfg.set_value("graphics",setting,world.get(setting))
 	cfg.set_value("graphics", "quality", world.quality)
+	cfg.set_value("graphics", "auto", world.auto_graphics.on)
+	cfg.set_value("graphics", "auto_computer", Levels.computer())
+	cfg.set_value("graphics", "auto_level", world.auto_graphics.level)
+	cfg.set_value("graphics", "auto_barred", world.auto_graphics.barred)
 	cfg.set_value("graphics", "fullscreen", is_fullscreen())
 	cfg.set_value("audio", "volume", _bus_volume("Master"))
 	cfg.set_value("controls", "edge_scroll", world.edge_scroll)
@@ -1326,6 +1356,7 @@ func save_settings() -> void:
 	cfg.set_value("meta", "version", BuildInfo.version())
 	cfg.set_value("game", "testing_tools", world.testing_tools)
 	cfg.set_value("game", "road_traffic", world.road_traffic)
+	cfg.set_value("game", "all_messages", world.all_messages)
 	if world.saves:
 		cfg.set_value("game", "autosave", world.saves.autosave_every)
 	cfg.save(SETTINGS)

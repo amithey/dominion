@@ -45,7 +45,9 @@ func run() -> void:
 	if w == null: quit(1); return
 	if w.menu.get("_root") == null: w.menu.setup(w)
 	w.start_match("easy")
+	w.staff.asleep = true   # (whom the rivals appointed is chance: high_command.gd)
 	w.menu._root.hide()
+	for i in w.politics.state: w.politics.state[i].laws.merge({"economy": 1, "welfare": 1}, true)   # (home policies aside: this is about the powers)
 	w.set_physics_process(false)
 	w.ai.set_physics_process(false)
 	w.effects.set_physics_process(false)
@@ -354,6 +356,7 @@ func run() -> void:
 				break
 		if w == null: check(false, id + " failed to load"); continue
 		w.start_match("easy")
+		w.staff.asleep = true   # (whom the rivals appointed is chance: high_command.gd)
 		w.set_physics_process(false)
 		w.ai.set_physics_process(false)
 		check(w.map.nations[0].id == id and w.units.any(func(u): return u.owner == 0 and u.key == "worker") and not FP.power_of(w, 0).is_empty(), id + " starts a fresh playable match with workers and national power")

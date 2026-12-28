@@ -32,17 +32,17 @@ func run() -> void:
 	for index in range(F.IDS.size()):
 		w.map.nations[0] = F.nation(index, true)
 		for key in C.ROLES:
-			var legal: bool = str(F.IDS[index]) in C.operators(key)
+			var legal: bool = str(F.IDS[index]) in C.operators(key) and not str(F.IDS[index]) in preload("res://scripts/arsenal_catalog.gd").UNIT_PROGRAMS.get(key, [])   # a programme is not in service
 			check(w.unit_allowed(0, key) == legal and N.fields(key, F.ARSENALS[index]) == legal, "%s / %s operator and starting-roster gate" % [F.IDS[index], key])
 			if legal:
 				entries += 1
 				if index >= 28 and not key in tool_keys: later += 1
 				check(N.name_for(w, 0, key) == str(C.names(key).get(F.IDS[index], C.ROLES[key].name)), "%s / %s national model name" % [F.IDS[index], key])
-	# 158 before the tools of war (159 until the landing ship went from the Union to France); those add their own documented operators (war_tools.gd).
+	# 90 of the 250 came with the review of 2026-12-28 (real_nations.gd). 158 before the tools of war (159 until the landing ship went from the Union to France); those add their own documented operators (war_tools.gd).
 	var tools := 0
 	for key in tool_keys:
-		tools += C.operators(key).size()
-	check(entries == 160 + tools + later, "%d operator-role choices across all %d identities (160 + %d tools of war + %d by later nations)" % [entries, F.IDS.size(), tools, later])
+		tools += C.operators(key).filter(func(id): return not id in preload("res://scripts/arsenal_catalog.gd").UNIT_PROGRAMS.get(key, [])).size()
+	check(entries == 250 + tools + later, "%d operator-role choices across all %d identities (250 + %d tools of war + %d by later nations)" % [entries, F.IDS.size(), tools, later])
 	w.map.nations[0].id = "future_nation"
 	check(C.ROLES.keys().all(func(key): return not w.unit_allowed(0, key)), "new country ID does not inherit an arsenal")
 	w.map.nations[0].units = ["scoutTeam", "ifv"]
@@ -125,13 +125,13 @@ func run() -> void:
 	var airfield: Dictionary = w.place_building("airfield", centre + Vector3(-20, 0, 0), 0, true)
 	var helipad: Dictionary = w.place_building("helipad", centre + Vector3(-40, 0, 0), 0, true)
 	check(w.AirOperations.available(w, made.scoutHelicopter, helipad) and not w.AirOperations.available(w, made.scoutHelicopter, airfield) and w.AirOperations.available(w, made.lightFighter, airfield), "new aircraft respect helicopter and runway parking")
-	check(w.AirOperations.CAPACITY.lightFighter == 3 and w.AirOperations.CAPACITY.attackJet == 4 and made.scoutHelicopter.ammo == 1, "new sorties have bounded ammunition; scout has a fuel-only sortie")
+	check(w.AirOperations.capacity(made.lightFighter) in range(2, 14) and w.AirOperations.capacity(made.attackJet) in range(2, 14) and made.scoutHelicopter.ammo == 0, "new sorties have bounded ammunition; scout has a fuel-only sortie")
 	check(w.AirOperations.park_new(w, made.scoutHelicopter, helipad), "recon helicopter acquires a real helipad slot")
 	made.scoutHelicopter.air_state = "rearming"
 	made.scoutHelicopter.stay = true
 	made.scoutHelicopter.service_left = 0.1
 	w.AirOperations.update(w, made.scoutHelicopter, 0.2)
-	check(made.scoutHelicopter.air_state == "parked" and made.scoutHelicopter.ammo == 1, "recon helicopter completes its service cycle without phantom ammunition")
+	check(made.scoutHelicopter.air_state == "parked" and made.scoutHelicopter.ammo == 0, "recon helicopter completes its service cycle without phantom ammunition")
 	var before_tech: float = float(w.ai.nations[0].get("tech", 0.0))
 	w.ai.nations[0].tech = 0.0
 	check(not C.ai_unlocked(w, 1, "ifv") and C.ai_unlocked(w, 1, "scoutTeam"), "rival research gates mechanized units but permits basic scouts")

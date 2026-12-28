@@ -1,5 +1,6 @@
 extends SceneTree
 const Costs = preload("res://scripts/war_costs.gd")
+const Prices = preload("res://scripts/prices.gd")
 const Air = preload("res://scripts/air_operations.gd")
 const Modern = preload("res://scripts/modern_warfare.gd")
 var checks := 0
@@ -80,21 +81,22 @@ func run() -> void:
 	bomber.heading = atan2(target.node.position.x - bomber.node.position.x, target.node.position.z - bomber.node.position.z)
 	check(not w.fire(bomber, target), "Bomb not released out of geometry")
 	check(w.economy.res.money == 1000.0, "Unreleased bomb costs nothing")
-	check(Costs.INTERCEPT.laserAD < Costs.INTERCEPT.samSite and Costs.INTERCEPT.samSite < Costs.INTERCEPT.abmLauncher, "Defence price hierarchy")
+	check(Prices.intercept(w, 0, "laserAD") < Prices.intercept(w, 0, "samSite") and Prices.intercept(w, 0, "samSite") < Prices.intercept(w, 0, "abmLauncher"), "Defence price hierarchy")
+	var round_cost: float = Prices.intercept(w, 0, "abmLauncher", "ballistic")
 	w.diplomacy.declare_war(0, 1)
 	var battery: Dictionary = w.spawn_unit("abmLauncher", w.start + Vector3(15, 0, 15), 0)
 	for u in w.units:
-		if u.key in Costs.INTERCEPT and not is_same(u, battery): w.kill(u)
+		if u.key in Prices.ROUNDS and not is_same(u, battery): w.kill(u)
 	funds()
 	battery.intercept_ready = 0.0
 	var incoming := {"type": "ballistic", "owner": 1, "arc": true, "engaged": {}}
 	Modern.intercept(w, incoming, battery.node.position + Vector3(0, 10, 0), 0.8)
-	check(is_equal_approx(w.economy.res.money, 982.0), "Real interceptor attempt pays before result")
+	check(is_equal_approx(w.economy.res.money, 1000.0 - round_cost), "Real interceptor attempt pays before result")
 	check(incoming.engaged.has(battery.node.get_instance_id()), "Funded engagement marked")
 	check(battery.intercept_ready > w.game_time, "Funded launcher reloads")
 	var intercept_count: int = w.intercepts.size()
 	Modern.intercept(w, incoming, battery.node.position, 0.8)
-	check(w.intercepts.size() == intercept_count and w.economy.res.money == 982.0, "No duplicate interceptor payment")
+	check(w.intercepts.size() == intercept_count and is_equal_approx(w.economy.res.money, 1000.0 - round_cost), "No duplicate interceptor payment")
 	funds(0.0)
 	battery.intercept_ready = 0.0
 	incoming = {"type": "ballistic", "owner": 1, "arc": true, "engaged": {}}

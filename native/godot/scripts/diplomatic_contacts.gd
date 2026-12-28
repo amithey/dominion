@@ -201,7 +201,7 @@ func _eligibility(key: String, terms: Dictionary) -> String:
 			if d.allied(0, i) and d.at_war(n, i): return "Export refused: buyer is at war with your ally."
 		if world.economy.owned("tankFactory") == 0: return "Build a Tank Factory first."
 		if not exports.is_empty(): return "Your arms export production slot is occupied."
-		if not world.economy.can_afford(world.unit_defs.tank.cost): return "Insufficient resources to manufacture an export tank."
+		if not world.economy.can_afford(world.research.unit_cost("tank", world.unit_defs.tank.cost)): return "Insufficient resources to manufacture an export tank."
 		var buyer = world.market.ai_nation(n)
 		if buyer == null or buyer.money < 800: return "The buyer cannot finance this order."
 	if key == "demand":
@@ -441,7 +441,7 @@ func _accept(key: String, terms: Dictionary, fee: int) -> void:
 			d.change(0, n, 12)
 		"route": detail = world.market.open_route(n, terms.get("res", "iron"), terms.get("dir", "export"), int(terms.get("qty", 25)))
 		"arms":
-			var cost: Dictionary = world.unit_defs.tank.cost.duplicate(true)
+			var cost: Dictionary = world.research.unit_cost("tank", world.unit_defs.tank.cost).duplicate(true)
 			world.economy.pay(cost)
 			buyer.money -= 800
 			exports.append({"nation": n, "price": 800, "cost": cost, "ready": clock + 60})
