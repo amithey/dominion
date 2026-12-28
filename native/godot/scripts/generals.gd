@@ -228,6 +228,7 @@ func strength(g: Dictionary) -> float:
 func commanding(u: Dictionary) -> Array:
 	var out := []
 	for g in _by_owner.get(int(u.get("owner", -1)), []):
+		if g.unit == null: continue   # their unit fell a moment ago, in this same blast: the list is made anew right after
 		if g.unit == u or (u.has("node") and g.unit.node.position.distance_to(u.node.position) <= COMMAND_RADIUS) or (int(u.get("division", 0)) > 0 and int(u.division) == int(g.unit.get("division", 0))):
 			out.append(g)   # (or it belongs to the division they command: divisions.gd)
 	return out

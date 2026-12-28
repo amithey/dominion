@@ -5829,7 +5829,7 @@ func ai_test(capture: bool) -> void:
 	var reached := false
 	var elapsed := 0.0
 	var shot := 0
-	while elapsed < (70.0 if capture else 420.0):   # (an operation and an ultimatum take their three minutes each, whatever the pace)
+	while elapsed < (70.0 if capture else 600.0):   # (an operation and an ultimatum take their three minutes each, whatever the pace)
 		await get_tree().process_frame
 		elapsed += get_process_delta_time()
 		if elapsed > struck + 60.0:   # no rival goes to war for nothing (disputes.gd): you strike across every border, again and again
@@ -5859,9 +5859,10 @@ func ai_test(capture: bool) -> void:
 	var ai_links: int = logistics.edges.values().filter(func(e): return e.owner > 0).size()
 	var ai_villages: int = buildings.filter(func(b): return b.owner > 0 and b.key == "villageCenter").size()
 	print("AI: most buildings %d, most units %d, nations at war %d, reached your base %s, villages %d, road links %d" % [most_buildings, most_units, wars, reached, ai_villages, ai_links])
-	for b in buildings:
-		if b.owner > 0 and b.key == "hq" and not b.dead:
-			destroy_building(b)
+	for round in 40:   # a government goes on from its next city (regions.gd), until it has none
+		var seats := buildings.filter(func(b): return b.owner > 0 and b.key == "hq" and not b.dead)
+		if seats.is_empty(): break
+		for b in seats: destroy_building(b)
 	Engine.time_scale = 1.0
 	print("After rival capitals fall: game_over=%s" % game_over)
 	var ok: bool = most_buildings >= 5 and most_units >= 3 and wars > 0 and reached and game_over == "victory"

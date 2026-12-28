@@ -65,8 +65,10 @@ func run() -> void:
 	check(absf(u.turret_yaw) < 3.2 and absf(u.turret_yaw - yaw0) > 0.0 or absf(u.turret_yaw) < 0.3, "the turret follows the target")
 	# the gun lifts to a far target and kicks back
 	var far: Dictionary = w.spawn_unit("soldier", u.node.position + Vector3(0, 0, 55), 1)
-	u.enemy = far
-	for i in range(90): await physics_frame
+	far.hp = 1.0e6   # (a good shot ends him before the gun is measured, and it sinks back)
+	for i in range(90):
+		u.enemy = far
+		await physics_frame
 	# (against the straight line to it: how high the ground there lies, and the hull on its tracks, is a matter of centimetres)
 	var gap: Vector3 = far.node.position - u.node.position
 	var line := atan2(gap.y - 1.6, Vector2(gap.x, gap.z).length())
