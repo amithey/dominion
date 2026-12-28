@@ -4554,8 +4554,8 @@ func soak_test(minutes: float) -> void:
 			var p: Vector3 = u.node.position
 			if is_nan(p.x) or is_nan(p.z) or is_nan(u.hp):
 				problems["%s has broken numbers" % u.key] = true
-			elif absf(p.x) > half or absf(p.z) > half:
-				problems["%s left the map" % u.key] = true
+			elif maxf(absf(p.x), absf(p.z)) > half + (2.0 * float(u.speed) / float(Flight.class_of(u, true)[0]) if u.key in FIXED_WING else 0.0):   # (an aeroplane that strikes at the coast comes round over the sea)
+				problems["%s left the map (%s, %.0f m from the middle of %.0f)" % [u.key, u.get("air_state", ""), maxf(absf(p.x), absf(p.z)), float(map.mapSize) * 0.5]] = true
 			elif not u.get("naval", false) and not u.get("fly", false) and p.y < height_at(p.x, p.z) - 1.0:
 				problems["%s sank into the ground" % u.key] = true
 			if u.hp > u.max_hp + 0.5:
