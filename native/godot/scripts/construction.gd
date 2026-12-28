@@ -861,7 +861,7 @@ func lay_ghost(ghost: Node3D, turn: int) -> void:
 # ---------------------------------------------------------------- defence lines
 
 ## Shows the pieces a defence line from `from` to `to` would have (fortifications.gd places them the same way).
-func preview_line(from: Vector3, to: Vector3, kind: String, cost: float, spacing: float, width: float, most := 20) -> void:
+func preview_line(from: Vector3, to: Vector3, kind: String, cost: float, spacing: float, width: float, most := 20, piece := "") -> void:
 	if _line == null:
 		_line = Node3D.new()
 		_line.top_level = true
@@ -898,7 +898,7 @@ func preview_line(from: Vector3, to: Vector3, kind: String, cost: float, spacing
 	mm.instance_count = 20
 	mm.visible_instance_count = afford
 	for i in range(afford):
-		var p := a.lerp(b, 0.0 if count == 1 else float(i) / float(count - 1))
+		var p: Vector2 = preload("res://scripts/fortifications.gd").spot_on(a, b, i, count, piece) if piece != "" else a.lerp(b, 0.0 if count == 1 else float(i) / float(count - 1))
 		mm.set_instance_transform(i, Transform3D(basis, Vector3(p.x, world.height_at(p.x, p.y) + 0.45, p.y)))
 	var short := afford < count
 	((_line.get_node("Pieces") as MultiMeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("ink", BAD if afford == 0 else (SWAP if short else GOOD))

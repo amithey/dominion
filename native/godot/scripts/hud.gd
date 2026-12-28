@@ -856,23 +856,24 @@ func _build_selection() -> void:
 	commands.add_theme_constant_override("h_separation", 4)
 	commands.add_theme_constant_override("v_separation", 4)
 	_sel_wide.add_child(commands)
-	for action in ["Attack-move","Bombard","Smoke","Fall back","Repair","Dig Trench","Field Dugout","Hedgehog","AT Ditch","Lay Mines","Defence Line","Exit Trench","Buy land","Demolish"]:
-		var icon_of: Dictionary = {"Attack-move": "attack", "Bombard": "bombard", "Smoke": "smoke", "Fall back": "fallback", "Repair": "repair", "Dig Trench": "trench", "Field Dugout": "dugout", "Hedgehog": "hedgehog", "AT Ditch": "ditch", "Lay Mines": "mines", "Defence Line": "line", "Exit Trench": "shelter", "Buy land": "buyland", "Demolish": "demolish"}
+	for action in ["Attack-move","Bombard","Smoke","Fall back","Repair","Dig Trench","Field Dugout","Hedgehog","AT Ditch","Lay Mines","Defence Line","Exit Trench","Take down","Buy land","Demolish"]:
+		var icon_of: Dictionary = {"Attack-move": "attack", "Bombard": "bombard", "Smoke": "smoke", "Fall back": "fallback", "Repair": "repair", "Dig Trench": "trench", "Field Dugout": "dugout", "Hedgehog": "hedgehog", "AT Ditch": "ditch", "Lay Mines": "mines", "Defence Line": "line", "Exit Trench": "shelter", "Take down": "demolish", "Buy land": "buyland", "Demolish": "demolish"}
 		var button := UI.tile(Button.new(), icon_of[action], action, {"Smoke": "V", "Fall back": "X"}.get(action, ""), Vector2(74, 54), 23)
-		button.toggle_mode = action in ["Attack-move", "Bombard", "Lay Mines", "Defence Line"]
+		button.toggle_mode = action in ["Attack-move", "Bombard", "Lay Mines", "Defence Line", "Take down"]
 		button.tooltip_text = {
 			"Attack-move":"Move to a destination and engage suitable targets along the way. Ctrl + right click.",
 			"Bombard":"Fire at a ground position or infrastructure. Alt + right click. Requires a suitable weapon.",
 			"Smoke":"Armoured vehicles fire a smoke screen toward the enemy: aimed fire cannot find what is behind it. Reloads in 45 seconds. V.",
 			"Fall back":"Withdraw toward the nearest town in two halves: one moves while the other fires. Armour covers it with smoke. X.",
 			"Repair":"Repair damaged vehicles or completed buildings for $0.25 per HP. Pauses in combat. Workers right-clicked onto a damaged building mend it faster.",
-			"Dig Trench":"Order selected infantry to dig a fighting trench ($20 each). Infantry can enter for heavy cover.",
-			"Field Dugout":"Order selected infantry to build a forward bunker ($45 each). Holds up to 4 infantry.",
+			"Dig Trench":"Order selected infantry to dig a fighting trench where they stand: $20 for each stretch, with room for 10 men. They go in when it is done.",
+			"Field Dugout":"Order selected infantry to build a forward bunker ($45 each). Room for 20 men, under a roof.",
 			"Hedgehog":"Place steel anti-tank hedgehogs ($15 each). Blocks hostile tanks and vehicles; engineers must breach them.",
 			"AT Ditch":"Dig an anti-tank ditch ($25 each). Blocks hostile tanks and vehicles until filled by engineers.",
 			"Lay Mines":"Click on the battlefield to lay an anti-tank minefield ($30).",
 			"Defence Line":"Click two points on the map to build a defensive line. Click again to cycle type (Hedgehogs, AT Ditch, Trenches, Bunkers, AT/AP Mines).",
-			"Exit Trench":"Order garrisoned infantry to leave their trench or forward bunker.",
+			"Exit Trench":"Into the nearest trench or bunker of yours with room, or out of it. Right-clicking a trench sends them in too.",
+			"Take down":"Your troops take down your own trenches, bunkers, obstacles and minefields. Click one, or drag across several. Half the price comes back.",
 			"Buy land":"Buy free land next to this settlement: $1000 a hex, up to 4 hexes.",
 			"Demolish":"Take this building down: half of its cost comes back (85% while it is still a building site). Click twice to confirm. Not for the capital or a town."
 		}[action]
@@ -926,21 +927,8 @@ func _build_selection() -> void:
 						_demolish_armed = now
 						_demolish_target = _selected
 						notice("Click Demolish again to take down the %s." % _selected.def.name)
-				else:
-					var sel_u := _selected_units()
-					var ids := sel_u.map(func(u): return u.node.get_instance_id())
-					var now := Time.get_ticks_msec() / 1000.0
-					if _demolish_target != ids or now - _demolish_armed >= 4.0:
-						_demolish_target = ids
-						_demolish_armed = now
-						notice("Click Demolish again to clear nearby friendly defences.")
-						return
-					_demolish_armed = -99.0
-					var cleared_forts: int = world.fortifications.demolish_near(sel_u, 16.0) if world.fortifications != null else 0
-					var cleared_mines: int = preload("res://scripts/war_tools.gd").clear_own_mines_near(world, sel_u, 16.0)
-					if cleared_forts == 0 and cleared_mines == 0:
-						world.order_mode = "demolish_fort"
-						notice("Demolish Fortification: click on any friendly trench, obstacle, or minefield to remove it.")
+			elif action=="Take down":
+				world.field_works.begin()
 			else:
 				var mode := "bombard" if action=="Bombard" else "attack"
 				if world.order_mode == mode:
@@ -1381,6 +1369,17 @@ func open_resource_site(dep) -> void:
 		_show_side("")
 		_resource_site.open(dep)
 
+var _field_work: PanelContainer
+
+## The card of one of your trenches, obstacles or minefields; null closes it.
+func open_field_work(work) -> void:
+	if _field_work == null:
+		if work == null: return
+		_field_work = preload("res://scripts/field_work_card.gd").new()
+		add_child(_field_work)
+		_field_work.setup(world)
+	_field_work.open(work)
+
 func open_diplomatic_contact(nation: int) -> String:
 	if _diplomatic_contact_screen == null:
 		_diplomatic_contact_screen = preload("res://scripts/diplomatic_screen.gd").new()
@@ -1639,7 +1638,7 @@ func _update_selection() -> void:
 	var can_mine: bool = can_obstacle
 	var has_garrisoned: bool = _selected == null and own_units.any(func(u): return u.get("garrisoned_in") != null)
 	var can_enter_trench: bool = _selected == null and not has_garrisoned and can_dig and world.fortifications != null and not world.fortifications.nearest_open_shelter_for(own_units, 28.0).is_empty()
-	var can_clear_fort: bool = _selected == null and not own_units.is_empty() and ((world.fortifications != null and world.fortifications.has_near(own_units, 16.0)) or preload("res://scripts/war_tools.gd").has_own_mines_near(world, own_units, 16.0))
+	var can_clear: bool = _selected == null and world.field_works != null and own_units.any(func(u): return world.field_works.able(u)) and not world.field_works.all(0).is_empty()
 	_commands["Dig Trench"].disabled = not can_dig
 	_commands["Field Dugout"].disabled = not can_dig
 	_commands["Hedgehog"].disabled = not can_obstacle
@@ -1678,9 +1677,10 @@ func _update_selection() -> void:
 	_commands["Defence Line"].visible = _commands["Defence Line"].visible and not _commands["Defence Line"].disabled
 	_commands["Exit Trench"].visible = _commands["Exit Trench"].visible and not _commands["Exit Trench"].disabled
 	var building_demolishable: bool = _selected != null and _selected.owner == 0 and not _selected.dead and _selected.key != "hq" and _selected.def.get("settlement") == null
-	_commands["Demolish"].visible = (building_demolishable or can_clear_fort or can_obstacle) and transport_text == ""
-	_commands["Demolish"].disabled = not (building_demolishable or can_clear_fort or can_obstacle)
-	_commands["Demolish"].text = "Clear Fort" if _selected == null else "Demolish"
+	_commands["Demolish"].visible = building_demolishable and transport_text == ""
+	_commands["Demolish"].disabled = not building_demolishable
+	_commands["Take down"].visible = can_clear and transport_text == ""
+	_commands["Take down"].set_pressed_no_signal(world.order_mode == "clear")
 	_sel_stats.visible = false
 	_sel_compact = false
 	_sel_medal.custom_minimum_size = Vector2(96, 96)
