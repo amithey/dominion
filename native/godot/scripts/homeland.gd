@@ -23,7 +23,7 @@ const EDGE := 26.0
 const FARTHEST := 300.0
 const ROAD_THERE := 0.3      # what a stretch costs once a road runs there, beside level ground at 1
 const HOMES := 0.4
-const RUNNING := 1.0
+const RUNNING := 0.92
 const SETTLED := 0.9
 const LAND_SPENT := 0.8      # of what the first land pays
 const FULL := 0.7            # how full the homes are on the first day
@@ -284,11 +284,11 @@ func settle(economy: Node) -> void:
 	economy.civilians = maxf(colony, economy.civ_cap * FULL)
 	people0 = economy.civilians - colony
 
-## What running the old country costs a second: its schools, pensions and roads. It falls with what is lost of it.
-func running_cost(tax_per_head: float) -> float:
-	return people0 * tax_per_head * RUNNING * _left() if people0 > 0.0 else 0.0
+## What running the old country costs a second: its schools, pensions and roads take nearly all that its own people pay in
+## `taxes`, also when banks and markets make them pay more. It falls with what is lost of the country.
+func running_cost(taxes: float, civilians: float) -> float:
+	return taxes * RUNNING * minf(1.0, people0 * _left() / maxf(civilians, 1.0)) if people0 > 0.0 else 0.0
 
-## What of the land's income reaches the treasury: the land a country began with pays for the country that lives on it.
 func land_due(owner: int, pay: float) -> float:
 	if began.is_empty(): return pay
 	if not lands_paid.has(owner):

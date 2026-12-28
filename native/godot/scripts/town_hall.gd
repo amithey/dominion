@@ -87,6 +87,7 @@ func update(dt: float) -> void:
 	for b in towns.halls():
 		_live(b, towns.of(b), step)
 	if w.get("politics") != null and not w.politics.enabled: return
+	if w.get("regions") != null and w.regions.active(): return   # (the regions speak for them on budget day: regions.gd)
 	next_ask -= step
 	if next_ask <= 0.0:
 		next_ask = ASK_EVERY * randf_range(0.8, 1.2)

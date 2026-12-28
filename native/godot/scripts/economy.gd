@@ -232,7 +232,7 @@ func tick() -> void:
 	var land: Dictionary = world.territory.yields(0) if world.territory != null else {"money": 0.0, "food": 0.0, "iron": 0.0}
 	# Food: farms and farmland against mouths to feed.
 	var r: Node = world.research
-	var food_in: float = owned("farm") * farm_output() + float(land.food)
+	var food_in: float = (owned("farm") - (world.townsfolk.fallow() if world.get("townsfolk") != null else 0.0)) * farm_output() + float(land.food)
 	# A bigger city eats more per head (it no longer grows its own food).
 	var food_out := civilians * float(cfg.foodPerCivilian) * (1.0 + civilians / 2000.0) * float(preload("res://scripts/additional_factions.gd").profile(world, 0).get("civilian_food", 1.0)) + army * float(cfg.foodPerSoldier)
 	for b in world.buildings:
@@ -264,7 +264,7 @@ func tick() -> void:
 	# Markets and ports add a share of income (config.js incomePct).
 	rates.money = civilians * float(cfg.taxPerCivilian) * float(TAX_POLICIES[tax_policy].factor) * admin * supply_coverage() * (1.0 + income_pct() + (r.bonus("incomePct") if r else 0.0))
 	# The country it began with has schools, pensions and roads to pay for (homeland.gd).
-	running = world.homeland.running_cost(float(cfg.taxPerCivilian) * float(cfg.baseAdmin)) if world.get("homeland") != null else 0.0
+	running = world.homeland.running_cost(rates.money, civilians) if world.get("homeland") != null else 0.0
 	rates.money -= running
 	rates.money += world.homeland.land_due(0, float(land.money)) if world.get("homeland") != null else float(land.money)
 	rates.money *= preload("res://scripts/faction_powers.gd").income_mult(world, 0)   # sanctions, sabotage, a closed strait
@@ -356,6 +356,7 @@ const COLD_SLOWDOWN := 0.75       ## production speed of every factory while the
 
 const POPULATION_WEIGHTS := {"hq": 200.0, "villageCenter": 90.0, "cityCenter": 260.0, "residential": 150.0, "cottage": 80.0, "apartments": 280.0, "luxuryVillas": 60.0}
 func supply_coverage() -> float:
+	if world.get("townsfolk") != null and world.townsfolk.enabled(): return _peopled_coverage()
 	var connected := 0.0
 	var total := 0.0
 	for b in world.buildings:
@@ -365,6 +366,26 @@ func supply_coverage() -> float:
 		if b.get("supplied", true):
 			connected += POPULATION_WEIGHTS[b.key] * (world.towns.output(b) if world.get("towns") != null else 1.0)   # (occupied, striking or thriving)
 	return connected / total if total > 0.0 else 0.0
+
+## The same, by where the people really live (townsfolk.gd): each town counts for its residents.
+func _peopled_coverage() -> float:
+	var by_owner: Dictionary = world.logistics.towns_by_owner()
+	var towns := {}
+	for b in world.buildings:
+		if b.owner != 0 or b.dead or not b.built or not POPULATION_WEIGHTS.has(b.key): continue
+		var hall = b if b.key in world.towns.HALLS else world.logistics.settlement_of(b, by_owner)
+		if hall == null: continue
+		var row: Array = towns.get_or_add(world.towns.key_of(hall), [0.0, 0.0, hall])
+		row[0] += POPULATION_WEIGHTS[b.key]
+		if b.get("supplied", true): row[1] += POPULATION_WEIGHTS[b.key] * world.towns.output(b)
+	var paid := 0.0
+	var all := 0.0
+	for k in towns:
+		var row: Array = towns[k]
+		var people: float = float(world.towns.of(row[2]).get("people", row[0]))
+		all += people
+		paid += people * row[1] / maxf(row[0], 1.0)
+	return paid / all if all > 0.0 else 0.0
 
 ## One town's accounts (a capital, city or village centre `s`): the homes and
 ## other buildings that belong to it (the nearest town hall, logistics.gd),
@@ -406,6 +427,7 @@ func city_report(s: Dictionary) -> Dictionary:
 	var people := 0.0
 	if s.owner == 0:
 		people = civilians * capacity / maxf(all_capacity, 1.0)
+		if world.get("towns") != null and world.towns.info.has(world.towns.key_of(s)) and world.towns.of(s).has("people"): people = float(world.towns.of(s).people)
 	var supplied: bool = s.get("supplied", true)
 	var eats := people * float(cfg.foodPerCivilian) * (1.0 + civilians / 2000.0)
 	var r: Node = world.research

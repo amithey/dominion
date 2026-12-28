@@ -236,6 +236,7 @@ func capture_town(town: Dictionary, by: int, peaceful := false) -> void:
 		r.compliance = 20.0 if peaceful else 5.0
 		r.decided = by != 0
 	hall.changed_hands(r, by, freed)
+	if w.get("townsfolk") != null: w.townsfolk.changed_hands(town, from, by)
 	if w.support != null:
 		w.support.change(from, -8.0 * w.support.sensitivity(from))
 		w.support.change(by, 4.0)
@@ -253,6 +254,7 @@ func capture_town(town: Dictionary, by: int, peaceful := false) -> void:
 		if s != null and s.has_method("town_taken"): s.town_taken(town, from, by, freed)
 	if capital:
 		if w.ai != null: w.ai._hq_cache.clear()
+		if w.get("regions") != null: w.regions.capital_fell(town, from)
 		w.check_game_over()
 	if by == 0 and not freed and w.game_over == "":
 		w.hud.choose("OCCUPATION", "%s is yours, with %d of its buildings standing. What do your soldiers do first?" % [r.name, all.filter(func(b): return not b.dead).size()], FIRST.keys().map(func(k): return [FIRST[k][0], "bad" if k == "loot" else ("good" if k == "aid" else ""), func(): first_order(town, k), FIRST[k][3]]))

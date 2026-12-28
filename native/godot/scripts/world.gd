@@ -175,7 +175,7 @@ var politics: RefCounted = null   # home_politics.gd: blocs, ministers, laws, bu
 var standoffs: RefCounted = null  # standoffs.gd: crises, peace terms, influence, credibility
 var rings: RefCounted = null      # spy_rings.gd: sources, staged operations, evidence, double agents
 ## The systems of the theatre and world levels, in the order they are made, saved and restored.
-const LEVEL_SYSTEMS := {"quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups", "operations": "military_operations", "works": "great_works", "recovery": "recovery", "aid": "foreign_aid"}
+const LEVEL_SYSTEMS := {"quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups", "operations": "military_operations", "works": "great_works", "recovery": "recovery", "aid": "foreign_aid", "townsfolk": "townsfolk", "regions": "regions"}
 var reach: RefCounted = null     # projection.gd: divisions by sea and air, bases abroad, blockades
 var disputes: RefCounted = null  # disputes.gd: why nations fall out, and what comes before a war
 var operations: RefCounted = null   # military_operations.gd: force with one aim, short of war
@@ -248,6 +248,8 @@ var damage_profile := {}
 var infantry_keys := []
 var armor_keys := []
 var logistics: Node3D
+var townsfolk: RefCounted  # townsfolk.gd: who lives where, and moves
+var regions: RefCounted    # regions.gd: regions, their budget, the seat of government
 var fields: RefCounted     # fields.gd: the farmland round the villages
 var homeland: RefCounted   # homeland.gd: the country each nation starts with, and the real names of its towns
 var districts: RefCounted
@@ -7063,6 +7065,7 @@ func destroy_building(b: Dictionary) -> void:
 	if b.owner == 0 or int(b.get("last_by", -1)) == 0 or fog == null or not fog.enabled or fog.watches(b.root.position):
 		hud.notice("%s %s destroyed" % ["Your" if b.owner == 0 else name, b.def.name])
 	if b.key == "hq":
+		if regions != null: regions.capital_fell(b, int(b.owner))
 		check_game_over()
 
 func check_game_over() -> void:

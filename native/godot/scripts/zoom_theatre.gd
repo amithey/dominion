@@ -327,7 +327,7 @@ func _town() -> void:
 	var streets: Dictionary = t.blocks.count(b) if t.blocks.held > 0 else {"held": 0, "all": 0}
 	var groups := []
 	for g in r.groups: groups.append(roundi(float(r.groups[g]) / 2.0))
-	if not place.stale([r.name, b.owner, r.policy, int(r.resistance), int(r.compliance), siege.get("by", -1), int(siege.get("left", 0.0)), streets.held, groups, r.mayor.name, roundi(r.mayor.loyalty / 3.0), r.decrees.keys(), r.has("promise"), world.hostile(0, b.owner), roundi(t.output_of(b) * 20.0), int(world.game_time / 5.0)]): return
+	if not place.stale([r.name, int(r.get("people", 0.0) / 5.0), b.owner, r.policy, int(r.resistance), int(r.compliance), siege.get("by", -1), int(siege.get("left", 0.0)), streets.held, groups, r.mayor.name, roundi(r.mayor.loyalty / 3.0), r.decrees.keys(), r.has("promise"), world.hostile(0, b.owner), roundi(t.output_of(b) * 20.0), int(world.game_time / 5.0)]): return
 	var rows: VBoxContainer = place.rows
 	place.pair("Held by", _nation(b.owner), UI.GOOD if mine else (UI.BAD if world.hostile(0, b.owner) else UI.CREAM))
 	if streets.held > 0: place.pair("Blocks in enemy hands" if mine else "Blocks taken", "%d of %d" % [streets.held, streets.all], UI.BAD if mine else UI.GOOD)
@@ -351,6 +351,10 @@ func _town() -> void:
 		var why := ""
 		if world.politics.enabled and not world.politics.may_annex(0, float(r.compliance) >= 60.0): why = "The law on occupied land does not allow it (the world level, Laws)"
 		place.button(rows, "Annex", func(): return t.set_policy(b, "annex"), "It becomes yours for good. Against its will, the world protests.", why)
+	if r.has("room"):
+		var moved := roundi(float(r.people) - float(r.get("people_was", r.people)))
+		place.pair("Residents", "%d of %d%s" % [int(r.people), int(r.room), "" if moved == 0 else " (%+d)" % moved], place.tone(clampf(float(r.people) / maxf(float(r.room), 1.0), 0.0, 1.0)), "Homes that are lived in, and the change since budget day")
+		if world.regions.active(): place.pair("Region", str(world.regions.region_of(b).get("name", "")))
 	place.pair("Works at", "%d%%" % roundi(t.output_of(b) * 100.0), place.tone(t.output_of(b)), "How much of its worth the town yields")
 	place.caption("The people")
 	for g in t.hall.GROUPS:

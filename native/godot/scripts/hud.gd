@@ -353,7 +353,7 @@ func _build_top_bar() -> void:
 			["defence", "Defence", "K", "Defence (K): generals, veterans and the nuclear alert", func(): toggle_panel("defence")],
 			["un", "UN", "U", "United Nations (U): the Security Council and the General Assembly", func(): toggle_panel("un")],
 			["land", "Territory", "T", "Territory (T)", func(): toggle_panel("territory")],
-			["capital", "Works", "N", "National Works (N): great works, rebuilding towns, aid abroad", func(): toggle_panel("works")],
+			["capital", "Works", "N", "National Works (N): regions and their budget, great works, rebuilding towns, aid abroad", func(): toggle_panel("works")],
 			["log", "Log", "L", "Situation report (L): what is happening to you, grouped, and every message of the match", func(): toggle_log()],
 			["menu", "Menu", "", "Menu (Esc)", func(): world.menu.open_pause() if world.menu and world.menu._root != null else null]]:
 		if b[0] == "log":
