@@ -420,7 +420,21 @@ func damage_at(at: Vector3, reach: float, amount: float, area := false) -> int:
 
 # Roads: asphalt with a painted centre line. Railways: a gravel bed with
 # sleepers and two steel rails. Broken halves show as scorched fragments.
+var _drawn := 0          # what the road mesh was last made from
+
 func rebuild_mesh() -> void:
+	# (world.refresh_streets asks after every new building; only one on a road, or a road, changes the picture)
+	var now := []
+	for k in edges:
+		var e: Dictionary = edges[k]
+		var ends := [e.half[0] > 0.0, e.half[1] > 0.0]
+		for hex in [e.a, e.b]:
+			var there = world.district_hex.get(hex)
+			ends.append(there != null and not there.dead)
+		now.append([k, e.get("lane", false), ends])
+	var stamp := hash(now)
+	if stamp == _drawn and _mesh.mesh != null: return
+	_drawn = stamp
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var asphalt := Color("3b3b38")

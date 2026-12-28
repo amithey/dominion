@@ -4,11 +4,11 @@ extends RefCounted
 ## Each village's fields are one mesh under its hall (one draw call), so the fog, the world view and a demolition treat
 ## them as part of the village. Colours by season: shaders/fields.gdshader.
 
-const REACH := 47.0         # metres from the hall
+const REACH := 56.0         # metres from the hall
 const PARCEL := Vector2(12.5, 18.5)
 const LANE := 1.1           # the balk between two parcels
 const STEP := 2.6           # the mesh follows the ground this closely
-const STEEP := 3.6          # metres of fall across a parcel that still gets ploughed
+const STEEP := 5.0          # metres of fall across a parcel that still gets ploughed
 const KINDS := [0, 1, 1, 2, 2, 3, 4]   # fallow, corn, corn, green, green, stubble, rows of vines or tea
 
 var w: Node
@@ -54,7 +54,7 @@ func _sow(b: Dictionary, taken: Dictionary) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var laid := 0
-	for i in range(-4, 5):
+	for i in range(-5, 6):
 		var shift := rng.randf_range(-0.5, 0.5) * PARCEL.y      # (each strip of land starts where it likes)
 		for j in range(-3, 4):
 			var kind: int = KINDS[rng.randi() % KINDS.size()]
@@ -100,7 +100,7 @@ func _free(centre: Vector3, middle: Vector2, along: Vector2, across: Vector2, si
 			for k: Vector2 in grid.get(Vector2i(cx, cz), []):
 				var d := k - Vector2(at.x, at.z)
 				if not w.tree_parts[k].is_empty() and absf(d.dot(along)) < size.x * 0.5 and absf(d.dot(across)) < size.y * 0.5: trees += 1
-	return trees <= 1      # (one old oak in a field is let be)
+	return trees <= 2      # (an old oak or two in a field is let be)
 
 ## UV: metres across the rows and along them; UV2: how far from the parcel's edge; colour: kind and tone.
 func _parcel(st: SurfaceTool, centre: Vector3, middle: Vector2, along: Vector2, across: Vector2, size: Vector2, kind: int, tone: float) -> void:

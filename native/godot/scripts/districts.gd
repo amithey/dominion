@@ -332,6 +332,10 @@ static func hamlet(w: Node, nation: String, at: Vector3) -> String:
 	if high - low > 3.2: return "hamletHill"
 	return "hamletLane" if posmod(roundi(at.x * 0.19 + at.z * 0.43), 2) == 0 else "hamletGreen"
 
+## The village hall of a style has its region's commonest house of prayer beside it: a chapel in the Mediterranean, a mosque in
+## India and Africa. Where most villages have another, the hall stands on a plain green.
+const OTHER_FAITH := ["israel", "india", "ethiopia", "south_sudan"]
+
 ## The commonest homes come as two different blocks (KEY and KEY_b): which one stands at `at`.
 const TWO_BLOCKS := ["cottage", "residential", "housing", "apartments"]
 static func second_block(key: String, at: Vector3) -> bool:
@@ -355,6 +359,8 @@ func main_building(key: String, container: Node3D, footprint: float, at := Vecto
 			blend_name = hamlet(world, preload("res://scripts/factions.gd").identity(world, owner), site)
 		elif second_block(key, site) and BModels.has_blender(key + "_b"):
 			blend_name = key + "_b"
+		elif key == "villageCenter" and preload("res://scripts/factions.gd").identity(world, owner) in OTHER_FAITH:
+			blend_name = "hamletRing" if style == "africa" else "hamletGreen"
 		if style != "euro" and BModels.has_blender(blend_name + "_" + style):
 			blend_name = blend_name + "_" + style
 	if key == "worship":
