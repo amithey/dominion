@@ -278,7 +278,7 @@ func finish(units: Array, point: Vector3) -> void:
 	var works := along(from if from != null else point, point)
 	from = null
 	if works.is_empty():
-		world.hud.notice("None of your field works is there.")
+		world.hud.notice("There is no field work of yours there.")
 		return
 	if order(units, works) == 0: send_for(works[0])
 
