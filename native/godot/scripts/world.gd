@@ -2178,6 +2178,8 @@ func update_detail_level() -> void:
 				if is_instance_valid(mesh):
 					mesh.cast_shadow = mode
 
+var _training_elapsed := 0.0
+
 func _physics_process(delta: float) -> void:
 	if match_stopped(): return
 	sim_tick += 1
@@ -2202,7 +2204,10 @@ func _physics_process(delta: float) -> void:
 	if economy:
 		update_construction(delta)
 		tb = lap("  construction", tb)
-		update_training(delta)
+		_training_elapsed += delta
+		if sim_tick % 3 == 0:   # (each queue adds up its nation's bonuses: ten times a second is enough)
+			update_training(_training_elapsed)
+			_training_elapsed = 0.0
 		tb = lap("  training", tb)
 		if squads != null:
 			squads.update(delta)  # replacements join the squads beside a barracks
