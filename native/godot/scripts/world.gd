@@ -2059,7 +2059,7 @@ func order_bombard(selected: Array, point: Vector3) -> void:
 			add_child(u.bombard_marker)
 		u.bombard_marker.position = point
 		u.ground_attack = point
-		u.enemy = {"node":u.bombard_marker,"root":u.bombard_marker,"dead":false,"owner":u.owner,"vehicle":true,"is_building":true,"footprint":1.0}
+		u.enemy = {"node":u.bombard_marker,"root":u.bombard_marker,"dead":false,"owner":u.owner,"vehicle":true,"is_building":true,"footprint":1.0,"key":"","def":{}}
 		u.target = null
 		u.attack_move = true
 		u.path = PackedVector3Array()
