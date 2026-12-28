@@ -178,7 +178,9 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 		if not def.is_empty():
 			var cost := weighted_cost(preload("res://scripts/additional_factions.gd").building_cost(world, n.id, key, def.get("base_cost", def.cost)))
 			if n.money >= cost:
+				var t_spot: int = world.clock()
 				var spot = find_spot(n, home, key)
+				world.spent("    ai spot", t_spot)
 				if spot != null:
 					n.money -= cost
 					var site: Dictionary = world.place_building(key, spot, n.id, false)
@@ -282,7 +284,9 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 					break
 
 	# The sea: sorties, the coast's defence and landings (ai_navy.gd).
+	var t_navy: int = world.clock()
 	preload("res://scripts/ai_navy.gd").update(world, self, n, home, delta)
+	world.spent("    ai navy", t_navy)
 
 	# Attack waves.
 	# Agents inside the nation (intel 60+) report an attack half a minute early.
@@ -305,7 +309,9 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 					world.order_move(squad, target.root.position, true)
 		if not enemies.is_empty():
 			n.next_attack = minf(n.next_attack, float(row(n).firstAttack) * 0.35 / s)
+	var t_state: int = world.clock()
 	Statecraft.update(world, self, n, delta)
+	world.spent("    ai statecraft", t_state)
 
 	# Missile strikes: a nation at full war, with the technology for it, fires
 	# at its enemies' towns and bases now and then: yours, or another rival's.

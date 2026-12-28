@@ -1342,6 +1342,7 @@ func clear_site_grass(at: Vector3, radius: float) -> void:
 ## owner and toward every road or railway that enters its hex. Roads are not
 ## drawn inside district hexes (logistics.gd), so the two join up.
 func refresh_streets() -> void:
+	var t_streets := clock()
 	var links := {}
 	for e in logistics.edges.values():
 		if e.hp > 0.0:
@@ -1375,10 +1376,14 @@ func refresh_streets() -> void:
 			var rows: Node = b.model.get_node_or_null("CropRows")
 			if rows != null:
 				rows.set_instance_shader_parameter("streets",mask)
+	t_streets = lap("    streets", t_streets)
 	if town != null: town.refresh()
+	t_streets = lap("    streets: town", t_streets)
 	if fields == null: fields = preload("res://scripts/fields.gd").new(self)
 	fields.refresh()
+	t_streets = lap("    streets: fields", t_streets)
 	logistics.rebuild_mesh()
+	spent("    streets: roads", t_streets)
 
 # ---------------------------------------------------------------- deposits
 
@@ -3186,7 +3191,9 @@ func close_navigation(at: Vector3, footprint: float) -> void:
 			var z := -half + (r + 0.5) * NAV_STEP
 			if Vector2(x - at.x, z - at.z).length() < reach:
 				nav_open[r * (nav_n - 1) + c] = 0
+	var t_nav := clock()
 	rebuild_nav_tiles(r0, r1, c0, c1)
+	spent("    nav tiles", t_nav)
 	# Anyone standing on the new plot steps off it: left inside closed ground a
 	# soldier can no longer move, and stands in everyone's way (a tank behind
 	# three such men by a new farm waited there for ever).
@@ -5546,11 +5553,11 @@ func site_problem(key: String, at: Vector3, owner: int) -> String:
 		if ground != "":
 			return ground
 	var in_district := false
-	for b in buildings:
+	for b in ([] if is_district(key) else buildings):   # (a district has its hex: that no other stands there is known)
 		if b.dead:
 			continue
 		var gap := Vector2(b.root.position.x - at.x, b.root.position.z - at.z).length()
-		if not is_district(key) and gap < (footprint + b.footprint) * 0.55:
+		if gap < (footprint + b.footprint) * 0.55:
 			return "Too close to %s" % b.def.name
 		# (A town's buildRadius no longer makes the land round it buildable: that
 		# let a player build on unclaimed hexes and so take them for nothing.

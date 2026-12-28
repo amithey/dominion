@@ -420,21 +420,60 @@ func damage_at(at: Vector3, reach: float, amount: float, area := false) -> int:
 
 # Roads: asphalt with a painted centre line. Railways: a gravel bed with
 # sleepers and two steel rails. Broken halves show as scorched fragments.
-var _drawn := 0          # what the road mesh was last made from
+const PIECE := 160.0     # the roads are drawn in squares of this size: a new one draws only its own square again
+var _pieces := {}        # square -> {"node", "stamp": what it was last made from}
 
 func rebuild_mesh() -> void:
 	# (world.refresh_streets asks after every new building; only one on a road, or a road, changes the picture)
-	var now := []
+	var lanes := {}       # hex -> whether only lanes meet there
+	var junctions := {}   # hex -> kind of the links meeting there (outside districts)
+	var squares := {}     # square -> {"links", "patches", "made_of"}
+	var roads := {}       # the links that have a road: a railway beside one is laid to its side
+	for e in edges.values():
+		if e.kind == "road" and e.hp > 0.0: roads[[e.a, e.b]] = true
 	for k in edges:
 		var e: Dictionary = edges[k]
-		var ends := [e.half[0] > 0.0, e.half[1] > 0.0]
-		for hex in [e.a, e.b]:
+		var now := [k, e.get("lane", false), e.kind == "rail" and (roads.has([e.a, e.b]) or roads.has([e.b, e.a]))]
+		for side in range(2):
+			var hex: Vector2i = e.a if side == 0 else e.b
 			var there = world.district_hex.get(hex)
-			ends.append(there != null and not there.dead)
-		now.append([k, e.get("lane", false), ends])
-	var stamp := hash(now)
-	if stamp == _drawn and _mesh.mesh != null: return
-	_drawn = stamp
+			var whole: bool = e.half[side] > 0.0
+			var in_district: bool = there != null and not there.dead
+			now.append([whole, in_district])
+			if not whole or in_district: continue
+			if junctions.get(hex, "") != "road": junctions[hex] = e.kind
+			if e.kind != "rail":
+				if not e.get("lane", false): lanes[hex] = false
+				elif not lanes.has(hex): lanes[hex] = true
+		var square := _square(squares, hex_center(e.a))
+		square.links.append(e)
+		square.made_of.append(now)
+	# Where links meet outside a town, a round patch of the same surface joins them.
+	for hex in junctions:
+		var patch := [hex, junctions[hex], lanes.get(hex, false)]
+		var square := _square(squares, hex_center(hex))
+		square.patches.append(patch)
+		square.made_of.append(patch)
+	for at in _pieces.keys():
+		if not squares.has(at):
+			_pieces[at].node.queue_free()
+			_pieces.erase(at)
+	for at in squares:
+		var stamp := hash(squares[at].made_of)
+		if _pieces.has(at) and _pieces[at].stamp == stamp: continue
+		if not _pieces.has(at):
+			var node := MeshInstance3D.new()
+			node.material_override = _mesh.material_override
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_mesh.add_child(node)
+			_pieces[at] = {"node": node}
+		_pieces[at].stamp = stamp
+		_pieces[at].node.mesh = _draw(squares[at].links, squares[at].patches)
+
+func _square(squares: Dictionary, at: Vector3) -> Dictionary:
+	return squares.get_or_add(Vector2i(floori(at.x / PIECE), floori(at.z / PIECE)), {"links": [], "patches": [], "made_of": []})
+
+func _draw(links: Array, patches: Array) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var asphalt := Color("3b3b38")
@@ -446,9 +485,7 @@ func rebuild_mesh() -> void:
 	var paint := Color("d9c27a")
 	var sleeper := Color("3f3127")
 	var broken := Color("5a3a2c")
-	var lanes := {}       # hex -> whether only lanes meet there
-	var junctions := {}   # hex -> kind of the links meeting there (outside districts)
-	for e in edges.values():
+	for e in links:
 		var shift: Vector3 = rail_offset(e.a, e.b) if e.kind == "rail" else Vector3.ZERO
 		var from := hex_center(e.a) + shift
 		var to := hex_center(e.b) + shift
@@ -465,8 +502,6 @@ func rebuild_mesh() -> void:
 				_strip(st, a.lerp(b, 0.0), a.lerp(b, 0.3), 2.4, 0.0, broken, 0.07)
 				_strip(st, a.lerp(b, 0.72), a.lerp(b, 1.0), 2.4, 0.0, broken, 0.07)
 				continue
-			if junctions.get(hex, "") != "road":
-				junctions[hex] = e.kind
 			if e.kind == "rail":
 				# Ballast bed, sleepers every 0.8 m, two rails on a 1.1 m gauge.
 				_strip(st, a, b, 3.4, 0.0, gravel, 0.06)
@@ -487,9 +522,7 @@ func rebuild_mesh() -> void:
 				for rut in [-0.62, 0.62]:
 					_strip(st, a, b, 0.42, rut, LANE_RUT, 0.1)
 				_strip(st, a, b, 0.4, 0.0, LANE_VERGE, 0.1)
-				if not lanes.has(hex): lanes[hex] = true
 			else:
-				lanes[hex] = false
 				# Two lanes: a verge, asphalt, white edge lines and a dashed centre line.
 				_strip(st, a, b, 5.4, 0.0, verge, 0.06)
 				_strip(st, a, b, 4.4, 0.0, asphalt, 0.09)
@@ -501,15 +534,14 @@ func rebuild_mesh() -> void:
 				var dashes := maxi(1, int(run / 4.0))
 				for k in range(dashes):
 					_strip(st, a.lerp(b, (k + 0.2) / dashes), a.lerp(b, (k + 0.7) / dashes), 0.12, 0.0, paint, 0.11)
-	# Where links meet outside a town, a round patch of the same surface joins them.
-	for hex in junctions:
-		var c := hex_center(hex)
-		if lanes.get(hex, false):
+	for patch in patches:
+		var c := hex_center(patch[0])
+		if patch[2]:
 			_disc(st, c, 1.75, LANE_EARTH, 0.092)
 			continue
-		_disc(st, c, 2.9 if junctions[hex] == "road" else 1.9, asphalt if junctions[hex] == "road" else ballast, 0.095)
+		_disc(st, c, 2.9 if patch[1] == "road" else 1.9, asphalt if patch[1] == "road" else ballast, 0.095)
 	st.generate_normals()
-	_mesh.mesh = st.commit()
+	return st.commit()
 
 func _disc(st: SurfaceTool, c: Vector3, r: float, color: Color, lift: float) -> void:
 	st.set_color(color)

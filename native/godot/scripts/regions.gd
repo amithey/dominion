@@ -144,8 +144,11 @@ func lacks(r: Dictionary) -> String:
 
 func _have(r: Dictionary) -> Dictionary:
 	var out := {}
+	var halls: Dictionary = w.logistics.towns_by_owner()
 	for b in w.buildings:
-		if b.owner == 0 and not b.dead and r.towns.any(func(h): return is_same(h, w.logistics.settlement_of(b))): out[b.key] = int(out.get(b.key, 0)) + 1
+		if b.owner != 0 or b.dead: continue
+		var town = w.logistics.settlement_of(b, halls)
+		if r.towns.any(func(h): return is_same(h, town)): out[b.key] = int(out.get(b.key, 0)) + 1
 	return out
 
 func _may(key: String) -> bool:
@@ -187,10 +190,14 @@ func _build(r: Dictionary) -> void:
 	var p := plan(r.key)
 	if float(p.fund) < 120.0 or w.towns.occupied(r.centre): return
 	if w.buildings.filter(func(b): return b.owner == 0 and b.get("mayor", false) and not b.built and not b.dead).size() >= 3: return
+	var t0: int = w.clock()
 	var want := choice(r)
+	w.spent("    region choice", t0)
 	if want.is_empty() or not _may(want[0]) or float(p.fund) < price(want[0]): return
 	for hall in [want[1]] + r.towns.filter(func(h): return not is_same(h, want[1])):
+		t0 = w.clock()
 		var at = _plot(want[0], hall)
+		w.spent("    region plot", t0)
 		if at == null: continue
 		var b: Dictionary = w.place_building(want[0], at, 0, false)
 		b.contract = true   # (contractors: world.update_construction)
