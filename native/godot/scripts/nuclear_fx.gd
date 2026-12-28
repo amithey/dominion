@@ -61,7 +61,7 @@ func _ground(x: float, z: float) -> float:
 
 func _low() -> bool:
 	var w := _world()
-	return w != null and str(w.get("quality")) == "low"
+	return preload("res://scripts/graphics_levels.gd").sparse(w)
 
 ## How far the blast has travelled `t` seconds after a burst of `radius`: fast at first, slowing as it spreads.
 static func front_at(radius: float, t: float) -> float:

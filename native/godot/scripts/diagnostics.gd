@@ -16,7 +16,7 @@ static func report(w: Node = null) -> String:
 	lines.append("Video: %s, %s" % [RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_api_version()])
 	lines.append("Window: %s, %d FPS" % [str(DisplayServer.window_get_size()), int(Engine.get_frames_per_second())])
 	if w != null:
-		lines.append("Quality: %s, UI scale %.2f" % [str(w.get("quality")), float(w.get("ui_scale") if w.get("ui_scale") != null else 1.0)])
+		lines.append("Quality: %s%s, UI scale %.2f" % [str(w.get("quality")), " (automatic)" if w.get("auto_graphics") != null and w.auto_graphics.on else "", float(w.get("ui_scale") if w.get("ui_scale") != null else 1.0)])
 		if w.get("map") != null and w.get("ai") != null and w.ai != null and not w.ai.nations.is_empty():
 			lines.append("Match: %s, %d nations, difficulty %s, game time %d s" % [str(w.match_config.get("map", "?")), w.map.nations.size(), str(w.match_difficulty), int(w.game_time)])
 			lines.append("Your nation: %s" % w.diplomacy.name_of(0))

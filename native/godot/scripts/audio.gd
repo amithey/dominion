@@ -232,7 +232,7 @@ func play(name: String, at: Vector3, volume_db := 0.0, size := 1.0) -> void:
 	p.play()
 
 func _voice_limit() -> int:
-	return Priority.LOW_VOICES if get_parent().quality == "low" else Priority.MAX_VOICES
+	return Priority.LOW_VOICES if preload("res://scripts/graphics_levels.gd").sparse(get_parent()) else Priority.MAX_VOICES
 
 # Sample the actual flock positions only when a call is due. No per-bird players.
 func _wildlife(dt: float) -> void:

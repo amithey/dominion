@@ -49,13 +49,25 @@ static func shade(c: Color) -> Color:
 static func set_level(to: int) -> void:
 	if to == level: return
 	level = to
+	# Every change to a style of the shared theme tells every control on every screen to lay itself out again; done one by one that
+	# froze the game for more than half a second each time the wheel crossed a level. So the styles change in silence and the
+	# theme speaks once; a style that only one control wears tells that control.
+	var base := ThemeDB.get_default_theme()
+	var shared := {}
+	for type in base.get_stylebox_type_list():
+		for name in base.get_stylebox_list(type): shared[base.get_stylebox(name, type)] = true
 	var kept := []
 	for e in _live:
 		var s: StyleBoxFlat = e[0].get_ref()
 		if s == null: continue
+		var old := [s.bg_color, s.border_color]
+		s.set_block_signals(true)
 		_dress(s, e)
+		s.set_block_signals(false)
+		if not shared.has(s) and old != [s.bg_color, s.border_color]: s.emit_changed()
 		kept.append(e)
 	_live = kept
+	base.emit_changed()
 
 static func _dress(s: StyleBoxFlat, e: Array) -> void:
 	if e[1] != null: s.bg_color = shade(e[1])

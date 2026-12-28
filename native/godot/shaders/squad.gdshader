@@ -1,6 +1,6 @@
 // The men of a squad beside its leader (squad_figures.gd): many figures in one draw. Every frame of their clips is kept in a texture,
 // a row block a frame, and INSTANCE_CUSTOM says which two to blend (x, y, z) and how this man differs from the next (w).
-// The cloth is that of soldier.gdshader; each part's colour and nature come from the palette, by the part's number in UV2.x.
+// The cloth is that of soldier.gdshader; each role's colour and nature come from the palette, by the role's number (scripts/welded.gd) in UV2.x.
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/camo.gdshaderinc"
@@ -12,8 +12,8 @@ uniform sampler2D places : filter_nearest, repeat_disable;
 uniform sampler2D normals : filter_nearest, repeat_disable;
 uniform int rows = 7;                   // of the textures, a frame
 uniform vec3 soil : source_color = vec3(0.37, 0.31, 0.23);
-uniform vec4 tone[16];                  // linear colour; w: 1 for skin
-uniform vec4 nature[16];                // cloth (1) or not, how strongly the camouflage shows, shine or 1 - roughness, metal
+uniform vec4 tone[24];                  // linear colour; w: 1 for skin
+uniform vec4 nature[24];                // cloth (1) or not, how strongly the camouflage shows, shine or 1 - roughness, metal
 varying float height;
 varying vec3 world_n;
 varying flat vec4 tint;

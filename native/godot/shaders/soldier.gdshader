@@ -3,6 +3,7 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/camo.gdshaderinc"
+#include "res://shaders/roles.gdshaderinc"
 global uniform float winter;
 global uniform vec4 weather_state;
 global uniform vec4 growing_season;
@@ -15,6 +16,10 @@ varying float height;                   // metres above the man's feet
 varying vec3 world_n;
 
 void vertex() {
+	int role = by_role ? role_of(CUSTOM0) : 0;
+	worn_paint = role_paint[role];
+	worn_kind = role_kind[role];
+	worn_glow = role_glow[role];
 	height = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y - MODEL_MATRIX[3].y;
 	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
@@ -26,8 +31,10 @@ void fragment() {
 	float a = textureGrad(noise_tex, cuv * 0.62 + vec2(0.17, 0.43), dx * 0.62, dy * 0.62).r;
 	float b = textureGrad(noise_tex, cuv * 0.78 + vec2(0.61, 0.09), dx * 0.78, dy * 0.78).r;
 	float crease = texture(noise_tex, UV * vec2(1.3, 2.6) + 0.3).r;
-	vec3 col = cloth;
-	if (camo_kind > 0) col = mix(cloth, camo_mix(cloth, a, b, 0.006), printed);
+	vec3 own = by_role ? worn_paint.rgb : cloth;
+	float own_shine = by_role ? worn_kind.y : shine;
+	vec3 col = own;
+	if (camo_kind > 0) col = mix(own, camo_mix(own, a, b, 0.006), by_role ? clamp(worn_kind.x, 0.0, 1.0) : printed);
 	col *= COLOR.rgb;
 	col *= mix(0.68, 1.18, smoothstep(0.3, 0.7, crease));
 	float up = world_n.y;
@@ -41,6 +48,14 @@ void fragment() {
 	float rim = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.0);
 	EMISSION = col * rim * 0.14;        // cloth fuzz against the sky, and a man still stands out from dark ground
 	ALBEDO = col;
-	ROUGHNESS = mix(mix(0.95, 0.55, shine), 0.45, wet * 0.6);
-	SPECULAR = mix(0.2, 0.4, shine);
+	ROUGHNESS = mix(mix(0.95, 0.55, own_shine), 0.45, wet * 0.6);
+	SPECULAR = mix(0.2, 0.4, own_shine);
+	if (by_role && worn_kind.w > 1.5) {
+		// Skin, hair, metal, wood and glass are plain materials.
+		ALBEDO = worn_paint.rgb * COLOR.rgb;
+		METALLIC = worn_kind.x;
+		ROUGHNESS = worn_kind.y;
+		SPECULAR = worn_kind.z;
+		EMISSION = worn_paint.rgb * worn_glow;
+	}
 }

@@ -224,10 +224,11 @@ static func build(w: Node) -> void:
 
 static func configure_lod(node: MultiMeshInstance3D, quality: String) -> void:
 	var lod: int = node.get_meta("tree_lod")
-	var high := quality=="high"
-	var low := quality=="low"
-	var near := NEAR_END if high else (23.0 if low else 40.0)
-	var far := FAR_BEGIN if high else (70.0 if low else 102.0)
+	var bands: Array = preload("res://scripts/graphics_levels.gd").of(quality).trees
+	var high := quality in ["high", "ultra"]
+	var low := quality in ["low", "minimum"]
+	var near: float = bands[0]
+	var far: float = bands[1]
 	node.visibility_range_begin = [0.,near,far][lod]
 	node.visibility_range_end = [near,far,0.][lod]
 	node.visibility_range_begin_margin = [0.,4.,8.][lod]

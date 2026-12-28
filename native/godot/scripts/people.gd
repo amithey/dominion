@@ -12,6 +12,7 @@ const KIND := {"soldier": "rifleman", "sniper": "sniper", "commando": "commando"
 const RUN_SPEED := 3.2
 const HEAD_SCALE := 1.05
 static var _cache := {}
+const Welded := preload("res://scripts/welded.gd")
 
 static func has(key: String) -> bool:
 	return KIND.has(key) and ResourceLoader.exists(DIR + "inf_%s.glb" % KIND[key])
@@ -30,7 +31,8 @@ static func build(key: String, uniform: Color, pants: Color, nation: Color, skin
 		var mesh: Mesh = (mi as MeshInstance3D).mesh
 		for s in range(mesh.get_surface_count()):
 			var src: Material = mesh.surface_get_material(s)
-			(mi as MeshInstance3D).set_surface_override_material(s, material(src.resource_name if src != null else "", uniform, pants, nation, skin, dress))
+			var role := src.resource_name if src != null else ""
+			(mi as MeshInstance3D).set_surface_override_material(s, whole(uniform, pants, nation, skin, dress) if role == Welded.NAME else material(role, uniform, pants, nation, skin, dress))
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		(mi as MeshInstance3D).extra_cull_margin = 1.0   # skinned: the rest-pose bounds are not where the limbs end up
 	# Men of real proportions: the head is only a touch larger than life, and the nation's colour on the helmet band and both sleeves
@@ -79,6 +81,13 @@ static func _cloth(role: String, nation: Color, dress: Dictionary) -> Material:
 	m.set_shader_parameter("camo_b", Color(scheme[2]))
 	m.set_shader_parameter("camo_c", Color(scheme[3]))
 	return m
+
+## The one material of a figure whose parts were welded on import (welded.gd).
+static func whole(uniform: Color, pants: Color, nation: Color, skin: Color, dress: Dictionary) -> Material:
+	var key := "whole|%s|%s|%s|%s|%s" % [uniform.to_html(), pants.to_html(), nation.to_html(), skin.to_html(), dress.get("id", "")]
+	if not _cache.has(key):
+		_cache[key] = Welded.people_material(func(role): return material(role, uniform, pants, nation, skin, dress))
+	return _cache[key]
 
 static func material(role: String, uniform: Color, pants: Color, nation: Color, skin := Color(0.85, 0.66, 0.5), dress := {}) -> Material:
 	var key := "%s|%s|%s|%s|%s|%s" % [role, uniform.to_html(), pants.to_html(), nation.to_html() if role == "banner" else "", skin.to_html() if role == "skin" else "", dress.get("id", "")]

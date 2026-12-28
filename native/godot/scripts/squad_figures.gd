@@ -6,6 +6,8 @@ extends Node3D
 const People := preload("res://scripts/people.gd")
 const Prices := preload("res://scripts/prices.gd")
 const FieldFinish := preload("res://scripts/field_finish.gd")
+const Welded := preload("res://scripts/welded.gd")
+const ROLES := 24              # rows of the palette in shaders/squad.gdshader
 const SEE := 190.0             # metres from the camera
 const NEAR := 42.0             # the full model within this, a coarser one beyond
 const SHADOWS := 80.0
@@ -238,31 +240,26 @@ func _batch(key: String, owner: int, level: int) -> Dictionary:
 func _person(key: String, owner: int) -> Node3D:
 	return w.dressed_person(key, owner, 0.0)
 
-## The palette of one nation's `key`, read from the materials the leader himself wears.
+## The palette of one nation's `key`, read from the material the leader himself wears: a row for each role of the welded figure
+## (welded.gd people_material; import/weld_unit.gd marks every vertex with its role).
 func _dress(key: String, owner: int, sheet: Dictionary) -> ShaderMaterial:
 	var person := _person(key, owner)
+	var worn: ShaderMaterial = person.find_children("*", "MeshInstance3D", true, false)[0].get_surface_override_material(0)
+	var paint: PackedColorArray = worn.get_shader_parameter("role_paint")
+	var finish: PackedVector4Array = worn.get_shader_parameter("role_kind")
 	var tone := PackedVector4Array()
 	var nature := PackedVector4Array()
-	tone.resize(16)
-	nature.resize(16)
+	tone.resize(ROLES)
+	nature.resize(ROLES)
+	for role in range(paint.size()):
+		var c := paint[role].srgb_to_linear()
+		var k := finish[role]
+		tone[role] = Vector4(c.r, c.g, c.b, 1.0 if Welded.PEOPLE_ROLES[role] == "skin" else 0.0)
+		nature[role] = Vector4(0.0, 0.0, 1.0 - k.y, k.x) if k.w > 1.5 else Vector4(1.0, k.x, k.y, 0.0)
 	var out := ShaderMaterial.new()
 	out.shader = preload("res://shaders/squad.gdshader")
-	var part := 0
-	for mi in person.find_children("*", "MeshInstance3D", true, false):
-		for s in range(mi.mesh.get_surface_count()):
-			var mat: Material = mi.get_surface_override_material(s)
-			var role: String = mi.mesh.surface_get_material(s).resource_name
-			if mat is ShaderMaterial:
-				var c: Color = (mat.get_shader_parameter("cloth") as Color).srgb_to_linear()
-				tone[part] = Vector4(c.r, c.g, c.b, 0.0)
-				nature[part] = Vector4(1.0, float(mat.get_shader_parameter("printed")) if int(mat.get_shader_parameter("camo_kind")) > 0 else 0.0, float(mat.get_shader_parameter("shine")), 0.0)
-				if role == "uniform":
-					for name in ["camo_kind", "camo_b", "camo_c", "noise_tex", "soil"]: out.set_shader_parameter(name, mat.get_shader_parameter(name))
-			else:
-				var c: Color = (mat as StandardMaterial3D).albedo_color.srgb_to_linear()
-				tone[part] = Vector4(c.r, c.g, c.b, 1.0 if role == "skin" else 0.0)
-				nature[part] = Vector4(0.0, 0.0, 1.0 - (mat as StandardMaterial3D).roughness, (mat as StandardMaterial3D).metallic)
-			part += 1
+	for name in ["camo_kind", "camo_b", "camo_c", "noise_tex", "soil"]:
+		if worn.get_shader_parameter(name) != null: out.set_shader_parameter(name, worn.get_shader_parameter(name))
 	person.free()
 	out.set_shader_parameter("tone", tone)
 	out.set_shader_parameter("nature", nature)
@@ -306,16 +303,14 @@ func _sheet(key: String) -> Dictionary:
 			var at := PackedVector3Array()
 			var up := PackedVector3Array()
 			var first := arrays[Mesh.ARRAY_VERTEX] == null
-			var part := 0
 			for mi in parts:
 				var posed: ArrayMesh = mi.bake_mesh_from_current_skeleton_pose()
 				var place := _within(mi, person)
 				for s in range(posed.get_surface_count()):
 					var a := posed.surface_get_arrays(s)
-					if first: _join(arrays, a, mi.mesh.surface_get_arrays(s), at.size(), part)
+					if first: _join(arrays, a, mi.mesh.surface_get_arrays(s), at.size())
 					at.append_array(place * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array))
 					up.append_array(Transform3D(place.basis.orthonormalized(), Vector3.ZERO) * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array))
-					part += 1
 			if first:
 				verts = at.size()
 				rows = ceili(verts / float(WIDTH))
@@ -342,7 +337,7 @@ func _within(mi: Node3D, top: Node3D) -> Transform3D:
 		n = n.get_parent()
 	return t
 
-func _join(into: Array, a: Array, original: Array, first: int, part: int) -> void:
+func _join(into: Array, a: Array, original: Array, first: int) -> void:
 	var count: int = (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 	var uv = original[Mesh.ARRAY_TEX_UV] if original[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
 	uv.resize(count)
@@ -353,7 +348,8 @@ func _join(into: Array, a: Array, original: Array, first: int, part: int) -> voi
 		colour.fill(Color.WHITE)
 	var number := PackedVector2Array()
 	number.resize(count)
-	for i in range(count): number[i] = Vector2(part, first + i)
+	var marks: PackedByteArray = original[Mesh.ARRAY_CUSTOM0]   # the role each vertex wears (welded.gd)
+	for i in range(count): number[i] = Vector2(marks[i * 4], first + i)
 	var index := PackedInt32Array(a[Mesh.ARRAY_INDEX])
 	for i in range(index.size()): index[i] += first
 	for pair in [[Mesh.ARRAY_TEX_UV, uv], [Mesh.ARRAY_COLOR, colour], [Mesh.ARRAY_TEX_UV2, number], [Mesh.ARRAY_INDEX, index]]:

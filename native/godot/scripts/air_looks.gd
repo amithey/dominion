@@ -5,6 +5,7 @@ extends RefCounted
 ## aircraft taking fuel. Smoke and spray are puffs of shot_fields.gd, so none of it costs a draw call of its own but the flames,
 ## the lamps and the pipe, which are made only where they are seen.
 
+const Levels := preload("res://scripts/graphics_levels.gd")
 const FLAME := Color(0.95, 0.5, 0.62)
 const VAPOUR := Color(0.96, 0.97, 1.0)
 const DUST := Color(0.62, 0.54, 0.42)
@@ -39,7 +40,7 @@ static func update(w: Node, u: Dictionary, delta: float) -> void:
 		var hard := absf(float(u.get("yaw_rate", 0.0))) / maxf(float(w.Flight.class_of(u, true)[0]), 0.01)
 		if state in ["ready", "returning"] and u.has("load") and hard > 0.75 and v > float(u.speed) * 0.7 and float(w.Flight.class_of(u, true)[0]) > 0.7:
 			_wing_tips(w, u, delta, 0.5 * (hard - 0.5))
-		elif state == "ready" and float(u.altitude) >= 30.0 and hard < 0.4 and w.quality != "low":
+		elif state == "ready" and float(u.altitude) >= 30.0 and hard < 0.4 and not Levels.sparse(w):
 			_contrail(w, u, delta)
 		if float(u.get("hover", 0.0)) > 0.2:
 			_downwash(w, u, delta, float(u.hover) * 1.2)
@@ -163,7 +164,7 @@ static func _downwash(w: Node, u: Dictionary, delta: float, k: float) -> void:
 
 ## Navigation lights after dark: red to port, green to starboard, white at the tail (+x is the port side).
 static func _lamps(w: Node, u: Dictionary) -> void:
-	var dark: bool = w.weather != null and float(w.weather.get("night")) > 0.35 and w.quality != "low"
+	var dark: bool = w.weather != null and float(w.weather.get("night")) > 0.35 and not Levels.sparse(w)
 	var lamps = u.get("nav_lamps")
 	if lamps == null:
 		if not dark:

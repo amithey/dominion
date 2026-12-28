@@ -315,7 +315,7 @@ func mix(groups: Dictionary, zoom: float) -> void:
 	activity = 0.0
 	var ranked := groups.values()
 	ranked.sort_custom(func(a,b): return a.score>b.score)
-	var cap := 8 if w.quality=="low" else LIMIT
+	var cap := 8 if preload("res://scripts/graphics_levels.gd").sparse(w) else LIMIT
 	if masking.combat > 0.72:
 		cap = mini(cap, 5)
 	var wanted := {}

@@ -159,7 +159,7 @@ func _apply() -> void:
 	# calls for nothing. Only the land and the sea stay; towns and armies are drawn here as symbols.
 	if blend > 0.6:
 		for node in [world.terrain_node, world.sea_node]:
-			node.set_layer_mask_value(GROUND_LAYER, true)
+			for tile in node.get_children(): tile.set_layer_mask_value(GROUND_LAYER, true)
 		world.camera.cull_mask = 1 << (GROUND_LAYER - 1)
 	else:
 		world.camera.cull_mask = EVERYTHING if blend < 0.35 else EVERYTHING & ~(1 << (HIDE_LAYER - 1))
