@@ -189,7 +189,7 @@ func run() -> void:
 		w.hud.refresh_side()
 		check(w.hud._side_rows.get_child_count() >= 2, "the Defence window's %s tab" % tab)
 	w.hud._process(0.5)
-	check(str(w.hud._extra.defcon[0].text).replace("\n", " ") == "1", "the top bar shows DEFCON 1 (the number beside the DEFCON icon)")
+	check(str(w.hud._extra.defcon[0].text).replace("\n", " ") == "Nuclear war", "the top strip says in words that DEFCON is 1 (nuclear war): %s" % str(w.hud._extra.defcon[0].text))
 	print("\nSTAGE5: %d passed, %d failed" % [passed, errors.size()])
 	for f in errors: print("  FAILED: " + f)
 	print("STAGE5 PASS" if errors.is_empty() else "STAGE5 FAIL")

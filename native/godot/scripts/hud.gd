@@ -40,6 +40,9 @@ const RESOURCES := [
 	["gas", "gas", "Natural gas, for winter heating (9 to 12 minutes of each 12-minute year). With none, homes freeze: unrest, deaths, slow factories."],
 ]
 const GOLD := UI.GOLD
+## What an order is called on its button.
+const DEMOLISH_TIP := "Take this building down: half of its cost comes back (85% while it is still a building site). Click twice to confirm. Not for the capital or a town."
+const ORDER_WORDS := {"Attack-move": "Attack", "Fall back": "In order", "Dig Trench": "Trench", "Field Dugout": "Bunker", "Hedgehog": "Tank barriers", "AT Ditch": "Tank ditch", "Lay Mines": "Mines", "Defence Line": "Draw a line"}
 const RIGHT_W := 392.0
 const MINI := 196.0
 
@@ -62,6 +65,11 @@ var _intel_progress: Array = []
 
 var _chips := {}          # resource -> [value Label, rate Label]
 var _extra := {}          # "army" etc. -> Label
+const STRIP_STORES := preload("res://scripts/top_strip.gd").STORES
+var strip: RefCounted      # top_strip.gd: the figures along the top
+var needs: Control         # needs_list.gd: what waits for the player
+var openings: RefCounted  # openings.gd: the screens that open during a campaign
+var _why: Control          # why_card.gd: what a figure is made of
 var _era: Label
 var _prod: PanelContainer
 var _prod_title: Label
@@ -85,7 +93,8 @@ var _sel_wide: VBoxContainer   # under the picture, the whole width of the card:
 var _sel_compact := false   # several units: a smaller card
 var _sel_stats: HBoxContainer
 var _stat_values := {}    # caption -> [plate, value Label]
-var _commands := {}
+var _commands := {}       # every order by its name; those of troops stand in the bar (zoom_battle.gd)
+var _card_orders: Container
 var _missile_view := "production"
 var _launch_row: HFlowContainer   # missile buttons when a missile ship is selected
 var _cargo_row: VBoxContainer     # troop transports: what is aboard, Unload / Land at; or Board for troops near one
@@ -171,9 +180,25 @@ func setup(world_node: Node, economy_node: Node) -> void:
 	var button_hints := preload("res://scripts/button_hints.gd").new()
 	button_hints.name = "ButtonHints"
 	add_child(button_hints)
+	needs = preload("res://scripts/needs_list.gd").new()
+	_dock.column.add_child(needs)
+	_dock.column.move_child(needs, 0)
+	needs.setup(self)
+	openings = preload("res://scripts/openings.gd").new(world)
 	zoom_ui = preload("res://scripts/zoom_interface.gd").new()
 	add_child(zoom_ui)
 	zoom_ui.setup(self)
+	_why = preload("res://scripts/why_card.gd").new()
+	add_child(_why)
+	_why.setup(self)
+
+## What a figure is made of, under the control that shows it (why_card.gd). "" lists what a narrow strip has no room for.
+func why(key: String, under: Control = null) -> void:
+	_why.open(key, under)
+
+func _panels_ready() -> RefCounted:
+	if _panels == null: _panels = preload("res://scripts/side_panels.gd").new(self)
+	return _panels
 
 func _box(_at: Vector2) -> PanelContainer:
 	var box := PanelContainer.new()
@@ -249,63 +274,17 @@ func _build_top_bar() -> void:
 	var style := UI.plate(UI.PANEL_TOP, UI.PANEL_LOW, Color(0, 0, 0, 0), 3.0, UI.LIFT, UI.EDGE, 1)
 	style.set_corner_radius_all(0)
 	style.content_margin_left = 13
-	style.content_margin_right = 400 # reserve the speed buttons and the era cartouche
+	style.content_margin_right = 400   # the speed buttons and the era cartouche (top_strip.gd RESERVED)
 	bar.add_theme_stylebox_override("panel", style)
 	bar.anchor_right = 1.0
 	bar.offset_bottom = UI.STRIP
 	add_child(bar)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 7)
 	bar.add_child(row)
 	# The nation at the head of the strip: its leader in its colour; a click opens the Cabinet.
 	row.add_child(_make_leader_face())
-	var first := true
-	for r in RESOURCES:
-		var chip := HBoxContainer.new()
-		if not first:
-			chip.add_child(_divider())
-		first = false
-		chip.add_theme_constant_override("separation", 2)
-		chip.tooltip_text = r[2]
-		chip.mouse_filter = Control.MOUSE_FILTER_PASS
-		var tinted := _icon(r[1], 20)
-		tinted.modulate = UI.RESOURCE_TINT.get(r[0], Color.WHITE)
-		chip.add_child(tinted)
-		var figures := VBoxContainer.new()
-		chip.add_child(figures)
-		var value := _figure("0", 16)
-		figures.add_theme_constant_override("separation", -4)
-		figures.add_child(value)
-		var rate := _text("+0", 11, UI.GOOD)
-		rate.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-		figures.add_child(rate)
-		row.add_child(chip)
-		_chips[r[0]] = [value, rate, chip]
-	for extra in [["army", "army", "Army size against housing capacity. Build Housing Blocks for more."],
-			["citizens", "citizens", "Citizens against the housing they can grow into. Happiness and health speed growth."],
-			["research", "research", "Research points and their rate. Press Y for the research tree."],
-			["land", "land", "Land held: territory cells. Press T for borders."],
-			["missiles", "missile", "Missiles stored against Ammo Depot capacity."],
-			["support", "support", "War support: how far your people back the war. Wars, losses and shortages wear it down; being attacked and victories raise it."],
-			["defcon", "defcon", "DEFCON: the world's nuclear alert, 5 (peace) to 1 (nuclear weapons used). Press K for your own forces' alert."]]:
-		var chip := HBoxContainer.new()
-		chip.add_child(_divider())
-		chip.add_theme_constant_override("separation", 2)
-		chip.tooltip_text = extra[2]
-		chip.mouse_filter = Control.MOUSE_FILTER_PASS
-		chip.add_child(_icon(extra[1], 18))
-		var value := _figure("", 16)
-		chip.add_child(value)
-		row.add_child(chip)
-		_extra[extra[0]] = [value, chip]
-		if extra[0] == "defcon":
-			chip.gui_input.connect(func(e):
-				if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-					toggle_panel("defence"))
-		elif extra[0] == "missiles":
-			chip.gui_input.connect(func(e):
-				if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-					toggle_panel("ordnance"))
+	strip = preload("res://scripts/top_strip.gd").new(self)
+	strip.build(row)
 	# The era is cut into a small brass cartouche pinned to the right end of the
 	# strip, so a nation with every store full never pushes it off the screen.
 	var cartouche := PanelContainer.new()
@@ -346,15 +325,17 @@ func _build_top_bar() -> void:
 	build_button.pressed.connect(func(): toggle_build())
 	UI.ministry_button(build_button, "build")
 	_command_row.add_child(build_button)
-	for b in [["cabinet", "Cabinet", "", "Cabinet (Tab): the whole state at a glance", func(): toggle_cabinet()],
-			["research", "Research", "Y", "Research (Y)", func(): toggle_research()],
-			["diplomacy", "Diplomacy", "G", "Diplomacy (G)", func(): toggle_diplomacy()],
-			["market", "Market", "M", "World market (M)", func(): toggle_panel("market")],
-			["intel", "Intel", "I", "Intelligence (I)", func(): toggle_panel("intel")],
-			["defence", "Defence", "K", "Defence (K): high command, battle groups, veterans and the nuclear alert", func(): toggle_panel("defence")],
+	# The same screens in the same places at every zoom level. The ones that open during a campaign (openings.gd) come last,
+	# so none moves when they join.
+	for b in [["research", "Research", "Y", "Research (Y): discoveries that make everything stronger", func(): toggle_research()],
+			["market", "Market", "M", "World market (M): buy what you lack, sell what you have too much of", func(): toggle_panel("market")],
+			["cabinet", "Cabinet", "", "Cabinet (Tab): the whole state at a glance", func(): toggle_cabinet()],
+			["land", "Territory", "T", "Territory (T): your land, your towns and the borders", func(): toggle_panel("territory")],
+			["diplomacy", "Diplomacy", "G", "Diplomacy (G): friends, enemies, treaties", func(): toggle_diplomacy()],
+			["defence", "Defence", "K", "Defence (K): high command, battle groups, veterans and your weapons", func(): toggle_panel("defence")],
 			["un", "UN", "U", "United Nations (U): the Security Council and the General Assembly", func(): toggle_panel("un")],
-			["land", "Territory", "T", "Territory (T)", func(): toggle_panel("territory")],
 			["capital", "Works", "N", "National Works (N): regions and their budget, great works, rebuilding towns, aid abroad", func(): toggle_panel("works")],
+			["intel", "Intel", "I", "Intelligence (I): your spies and theirs", func(): toggle_panel("intel")],
 			["log", "Log", "L", "Situation report (L): what is happening to you, grouped, and every message of the match", func(): toggle_log()],
 			["menu", "Menu", "", "Menu (Esc)", func(): world.menu.open_pause() if world.menu and world.menu._root != null else null]]:
 		if b[0] == "log":
@@ -385,7 +366,8 @@ func _build_top_bar() -> void:
 ## The rail holds every screen of the level on the lowest window: its keys grow and shrink with the height.
 func _fit_commands() -> void:
 	if _command_row == null: return
-	var shown := _command_row.get_children().filter(func(c): return c is Button and c.visible)
+	# (counted with the screens that have not opened yet, so their keys keep their size when one joins)
+	var shown := _command_row.get_children().filter(func(c): return c is Button and (c.visible or c != _cheats_button))
 	var tall := floorf(clampf((get_viewport().get_visible_rect().size.y - UI.STRIP - 6.0) / maxf(shown.size(), 1.0), 38.0, 58.0))
 	if shown.is_empty() or is_equal_approx(shown[0].custom_minimum_size.y, tall) and is_equal_approx(shown[-1].custom_minimum_size.y, tall): return
 	for c in _command_row.get_children():
@@ -852,19 +834,20 @@ func _build_selection() -> void:
 		stack.add_child(value)
 		_sel_stats.add_child(plate)
 		_stat_values[caption] = [plate, value]
-	var commands := HFlowContainer.new()
+	var commands := HFlowContainer.new()   # what a building is told here; the orders of troops move to the bar (zoom_battle.gd)
+	_card_orders = commands
 	commands.add_theme_constant_override("h_separation", 4)
 	commands.add_theme_constant_override("v_separation", 4)
 	_sel_wide.add_child(commands)
 	for action in ["Attack-move","Bombard","Smoke","Fall back","Repair","Dig Trench","Field Dugout","Hedgehog","AT Ditch","Lay Mines","Defence Line","Exit Trench","Take down","Buy land","Demolish"]:
 		var icon_of: Dictionary = {"Attack-move": "attack", "Bombard": "bombard", "Smoke": "smoke", "Fall back": "fallback", "Repair": "repair", "Dig Trench": "trench", "Field Dugout": "dugout", "Hedgehog": "hedgehog", "AT Ditch": "ditch", "Lay Mines": "mines", "Defence Line": "line", "Exit Trench": "shelter", "Take down": "demolish", "Buy land": "buyland", "Demolish": "demolish"}
-		var button := UI.tile(Button.new(), icon_of[action], action, {"Smoke": "V", "Fall back": "X"}.get(action, ""), Vector2(74, 54), 23)
+		var button := UI.tile(Button.new(), icon_of[action], ORDER_WORDS.get(action, action), {"Smoke": "V", "Fall back": "X"}.get(action, ""), Vector2(74, 54), 23)
 		button.toggle_mode = action in ["Attack-move", "Bombard", "Lay Mines", "Defence Line", "Take down"]
 		button.tooltip_text = {
 			"Attack-move":"Move to a destination and engage suitable targets along the way. Ctrl + right click.",
 			"Bombard":"Fire at a ground position or infrastructure. Alt + right click. Requires a suitable weapon.",
 			"Smoke":"Armoured vehicles fire a smoke screen toward the enemy: aimed fire cannot find what is behind it. Reloads in 45 seconds. V.",
-			"Fall back":"Withdraw toward the nearest town in two halves: one moves while the other fires. Armour covers it with smoke. X.",
+			"Fall back":"Retreat in order, toward the nearest town, in two halves: one moves while the other fires. Armour covers it with smoke. X.",
 			"Repair":"Repair damaged vehicles or completed buildings for $0.25 per HP. Pauses in combat. Workers right-clicked onto a damaged building mend it faster.",
 			"Dig Trench":"Order selected infantry to dig a fighting trench where they stand: $20 for each stretch, with room for 10 men. They go in when it is done.",
 			"Field Dugout":"Order selected infantry to build a forward bunker ($45 each). Room for 20 men, under a roof.",
@@ -875,7 +858,7 @@ func _build_selection() -> void:
 			"Exit Trench":"Into the nearest trench or bunker of yours with room, or out of it. Right-clicking a trench sends them in too.",
 			"Take down":"Your troops take down your own trenches, bunkers, obstacles and minefields. Click one, or drag across several. Half the price comes back.",
 			"Buy land":"Buy free land next to this settlement: $1000 a hex, up to 4 hexes.",
-			"Demolish":"Take this building down: half of its cost comes back (85% while it is still a building site). Click twice to confirm. Not for the capital or a town."
+			"Demolish":DEMOLISH_TIP
 		}[action]
 		_commands[action] = button
 		button.pressed.connect(func():
@@ -935,7 +918,7 @@ func _build_selection() -> void:
 					world.order_mode = ""
 					return
 				world.order_mode = mode
-				world.hud.notice("%s: click a destination on the battlefield." % action))
+				world.hud.notice("%s: click a place on the battlefield." % ORDER_WORDS.get(action, action)))
 		commands.add_child(button)
 	_launch_row = HFlowContainer.new()
 	_launch_row.add_theme_constant_override("separation", 4)
@@ -1081,7 +1064,8 @@ func _build_help() -> void:
 			["Select", "Click or drag a box  ·  Shift + click adds or removes  ·  double click: all of that kind on screen"],
 			["Unit badges", "Far away: W worker · INF infantry · ARM armour · ART artillery · AA air defence · AIR aircraft · SEA ship. × = how many. Gold frame: selected."],
 			["Cabinet", "Tab: the whole state at a glance, every ministry in its colour"],
-			["Orders", "Right click: move or attack  ·  Ctrl + right click: attack-move  ·  Shift + right click: add a leg to the route  ·  H stop  ·  V smoke  ·  X fall back"],
+			["Orders", "Right click: move or attack  ·  Ctrl + right click: attack on the way  ·  Shift + right click: add a leg to the route  ·  H stop  ·  V smoke  ·  X retreat in order"],
+			["What a figure means", "Click any figure in the strip at the top: what raises it, what lowers it, and what you can do"],
 			["Groups", "Ctrl + 1 to 9: make a group of the selected units  ·  1 to 9: select it, twice to look at it"],
 			["Bombard", "Alt + right click: fire at ground or infrastructure (armed vehicles)"],
 			["Aircraft", "Limited salvos; empty aircraft return to a supplied airfield / helipad to rearm"],
@@ -1159,6 +1143,25 @@ func unit_at_screen(mouse: Vector2) -> Variant:
 
 func idle_workers() -> Array:
 	return world.units.filter(func(u): return u.owner == 0 and not u.dead and u.key == "worker" and u.get("build_site") == null and u.get("target") == null and u.get("build_queue", []).is_empty())
+
+## Idle workers go to the buildings that wait for hands; with none waiting, the build list opens for a new one.
+func put_idle_to_work() -> void:
+	var idle := idle_workers()
+	var sent := 0
+	for site in world.buildings:
+		if idle.is_empty(): break
+		if site.owner != 0 or site.built or site.dead or world.GreatWorks.is_work(site.key) or int(site.get("builders", 0)) > 0: continue
+		var at: Vector3 = site.root.position
+		idle.sort_custom(func(a, b): return a.node.position.distance_squared_to(at) < b.node.position.distance_squared_to(at))
+		world.order_build(idle.slice(0, 2), site)
+		sent += mini(2, idle.size())
+		idle = idle.slice(2)
+	if sent > 0:
+		notice("%d worker%s on the way to an unfinished building." % [sent, "" if sent == 1 else "s"])
+		return
+	if idle.is_empty(): return
+	select_idle_workers()
+	set_production_open(true)
 
 func select_idle_workers() -> void:
 	var idle := idle_workers()
@@ -1280,60 +1283,11 @@ func _process(delta: float) -> void:
 			history[pair[0]].append(float(pair[1]))
 			if history[pair[0]].size() > 144:
 				history[pair[0]].pop_front()   # the last 12 minutes
-	for r in RESOURCES:
-		var key: String = r[0]
-		var parts: Array = _chips[key]
-		var rate: float = economy.rates.get(key, 0.0)
-		var have: float = economy.res.get(key, 0.0)
-		parts[2].visible = not (key in ["silicon", "uranium", "oil"] and have < 0.5 and absf(rate) < 0.01)
-		# The storage cap shows only when the store is nearly full (and always in the tooltip).
-		var cap: float = float(economy.caps.get(key, INF)) if key != "money" else INF
-		parts[0].text = compact_number(have)
-		parts[0].add_theme_color_override("font_color", Color("f0b25a") if have >= cap * 0.9 else UI.CREAM)
-		parts[2].tooltip_text = "%s
-Stock %d%s, %s%.1f per second." % [RESOURCES.filter(func(x): return x[0] == key)[0][2], int(have), (" of %d" % int(cap)) if cap < INF else "", "+" if rate >= 0.0 else "", rate]
-		parts[1].text = "%s%.1f" % ["+" if rate >= 0.0 else "", rate]
-		parts[1].add_theme_color_override("font_color", UI.GOOD if rate > 0.01 else (UI.BAD if rate < -0.01 else UI.MUTED))
-	_extra.army[0].text = "%d/%d" % [economy.pop_used, economy.pop_cap]
-	_extra.army[0].add_theme_color_override("font_color", UI.BAD if economy.pop_used >= economy.pop_cap else UI.CREAM)
-	_extra.citizens[0].text = "%d/%d" % [int(economy.civilians), int(economy.civ_cap)]
+	strip.refresh()
+	openings.update(real_delta + 0.25)
 	if world.research:
-		_extra.research[0].text = "%d  +%.1f" % [int(world.research.points), world.research.rate]
 		_era.text = "%s  ·  YEAR %d  ·  %s" % [world.research.eras[world.research.era].name.to_upper(), 1 + int(world.game_time / 720.0), ["SPRING", "SUMMER", "AUTUMN", "WINTER"][int(world.game_time / 180.0) % 4]]
 		_era.tooltip_text = "%s · each season lasts 3 minutes. Winter homes consume natural gas." % ["Spring", "Summer", "Autumn", "Winter"][int(world.game_time / 180.0) % 4]
-	if world.territory:
-		_extra.land[0].text = str(world.territory.yields(0).cells)
-	if world.support != null:
-		var mood: String = world.support.tier(0)
-		_extra.support[0].text = "%d%%" % roundi(world.support.value(0))
-		_extra.support[0].add_theme_color_override("font_color", UI.GOOD if mood == "Rallied" else (UI.CREAM if mood == "Steady" else (Color("e8b26a") if mood == "Weary" else UI.BAD)))
-		_extra.support[1].tooltip_text = "War support %d%% · %s (%s). %s" % [roundi(world.support.value(0)), mood, world.support.regime(0), world.support.describe(mood)]
-	if world.get("defcon") != null and world.defcon != null:
-		var lvl: int = world.defcon.level()
-		_extra.defcon[0].text = "%d" % lvl   # the icon says DEFCON; the tooltip explains it
-		_extra.defcon[0].add_theme_color_override("font_color", [Color("ff5a4a"), Color("ff5a4a"), Color("f08a4b"), Color("e8c66a"), Color("9fd0e8"), UI.CREAM][lvl])
-		var why: String = world.defcon.cause()
-		_extra.defcon[1].tooltip_text = "DEFCON %d · %s%s
-Your forces: DEFCON %d (%s). Press K." % [lvl, world.defcon.DESC[lvl], (" Cause: %s." % why) if why != "" else "", int(world.defcon.posture[0]), world.defcon.posture_text(int(world.defcon.posture[0]), world.defcon.nuclear(0))]
-	var ms_top = world.missiles
-	var has_ordnance_assets: bool = ms_top != null and (
-		world.buildings.any(func(b): return not b.dead and b.owner == 0 and b.key in ms_top.STORAGE_FACILITIES)
-		or world.units.any(func(u): return not u.dead and u.owner == 0 and u.key in ms_top.LAUNCH_UNITS))
-	var silos: bool = ms_top != null and (ms_top.stored() > 0 or ms_top.stored("nuclear") > 0 or ms_top.stored("special") > 0 or not ms_top.silos().is_empty() or not ms_top.transfers.is_empty() or has_ordnance_assets)
-	_extra.missiles[1].visible = silos
-	if silos:
-		_extra.missiles[0].text = "%d/%d" % [ms_top.stored("conventional", true), ms_top.capacity()]
-		_extra.missiles[1].tooltip_text = "Conventional stock %d/%d · Local payloads: %d nuclear, %d special, %d tactical. Click to open Strategic Arsenal." % [
-			ms_top.stored("conventional", true), ms_top.capacity(), ms_top.stored("nuclear"), ms_top.stored("special"), ms_top.total_for("tactical")]
-	# At laptop widths, stack the national figures like the resource yields.
-	# Keep every figure and its normal font size clear of the time controls.
-	if get_viewport().get_visible_rect().size.x < 1500.0:
-		_extra.army[0].text = "%d\n/ %d" % [economy.pop_used, economy.pop_cap]
-		_extra.citizens[0].text = "%d\n/ %d" % [int(economy.civilians), int(economy.civ_cap)]
-		if world.research:
-			_extra.research[0].text = "%d\n+%.1f" % [int(world.research.points), world.research.rate]
-		if world.get("defcon") != null:
-			_extra.defcon[0].text = "%d" % world.defcon.level()
 	_fps.visible = world.show_fps
 	_fps.text = "%d FPS" % Engine.get_frames_per_second()
 	if _selected != null and _selected.dead:
@@ -1644,7 +1598,7 @@ func _update_selection() -> void:
 	_commands["Hedgehog"].disabled = not can_obstacle
 	_commands["AT Ditch"].disabled = not can_obstacle
 	_commands["Lay Mines"].disabled = not can_mine
-	_commands["Lay Mines"].text = "Lay AP Mines" if world.order_mode == "apMine" else "Lay Mines"
+	_commands["Lay Mines"].text = "Mines: troops" if world.order_mode == "apMine" else "Mines"
 	_commands["Defence Line"].disabled = not can_obstacle
 	_commands["Exit Trench"].disabled = not (has_garrisoned or can_enter_trench)
 	_commands["Exit Trench"].text = "Exit Trench" if has_garrisoned else "Enter Trench"
@@ -1681,6 +1635,9 @@ func _update_selection() -> void:
 	_commands["Demolish"].disabled = not building_demolishable
 	_commands["Take down"].visible = can_clear and transport_text == ""
 	_commands["Take down"].set_pressed_no_signal(world.order_mode == "clear")
+	if zoom_ui != null and zoom_ui.made():
+		zoom_ui.battle.lend("Repair", _selected != null)
+		zoom_ui.battle.lend("Demolish", true)   # buildings only: the troops have Take down in their Fortify tray
 	_sel_stats.visible = false
 	_sel_compact = false
 	_sel_medal.custom_minimum_size = Vector2(96, 96)
@@ -2590,7 +2547,14 @@ func _say(message: String) -> void:
 	if message != "":
 		notice(message)
 
+## The rail shows the screens that have opened (openings.gd).
+func show_screens() -> void:
+	_screen_buttons.intel.visible = openings.open("intel")
+
 func toggle_panel(mode: String, force_open := false) -> void:
+	if mode == "intel" and openings != null and not openings.open("intel"):
+		notice(openings.reason("intel"))
+		return
 	if mode == "un" and not force_open and _un_sessions != null and not _un_sessions.pending.is_empty():
 		var message: Dictionary = _un_sessions.pending[0]
 		_un_sessions.open_proposal(message.chamber, message.draft)
@@ -2673,8 +2637,7 @@ func refresh_side() -> void:
 		_side_rows.remove_child(child)
 		child.queue_free()
 	_side_scroll_applying = false
-	if _panels == null:
-		_panels = preload("res://scripts/side_panels.gd").new(self)
+	_panels_ready()
 	match side_mode:
 		"diplomacy":
 			_panels.diplomacy()  # side_panels.gd: tabs, nation cards, relations chart
@@ -3275,6 +3238,9 @@ var _rs_live: Array = []   # [Control, callable] refreshed every second without 
 ## help, the build list). True when one was, so Esc does not also pause.
 func close_windows() -> bool:
 	var closed := false
+	if _why != null and _why.visible:
+		_why.close()
+		return true
 	if _log_box != null and _log_box.visible:
 		_log_box.hide()
 		closed = true

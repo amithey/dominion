@@ -66,15 +66,23 @@ func clear_of_each_other(names: Dictionary) -> String:
 			var b: Control = names[keys[k]]
 			if b.is_visible_in_tree() and a.get_global_rect().grow(-1.0).intersects(b.get_global_rect().grow(-1.0)): return "%s covers %s" % [keys[i], keys[k]]
 	var last := 0.0
-	for c in w.hud._chips.values() + w.hud._extra.values() + ui._figures.values():
+	for c in w.hud._chips.values() + w.hud._extra.values():
 		var chip: Control = c[-1]
 		if chip.is_visible_in_tree(): last = maxf(last, chip.get_global_rect().end.x)
 	if last > w.hud.find_child("TimeControls", true, false).get_child(0).get_global_rect().position.x: return "the strip runs into the clock"
 	return ""
 
+## Where every figure of the strip and every key of the rail stands.
+func standing() -> Dictionary:
+	var out := {}
+	for k in w.hud._chips: out[k] = w.hud._chips[k][2].get_global_rect()
+	for k in w.hud._extra: if w.hud._extra[k][1].visible: out[k] = w.hud._extra[k][1].get_global_rect()
+	for k in w.hud._screen_buttons: out["key " + k] = w.hud._screen_buttons[k].get_global_rect()
+	return out
+
 func boxes() -> Dictionary:
 	var hud: Node = w.hud
-	return {"roster": ui.battle.roster, "command bar": ui.battle.bar, "order of battle": ui.theatre.order_of_battle, "command table": ui.theatre.table, "place card": ui.theatre.place, "government desk": ui.state.desk, "matters": ui.state.matters,
+	return {"what needs you": hud.needs, "roster": ui.battle.roster, "command bar": ui.battle.bar, "order of battle": ui.theatre.order_of_battle, "command table": ui.theatre.table, "place card": ui.theatre.place, "government desk": ui.state.desk, "matters": ui.state.matters,
 		"unit card": hud._sel, "minimap": hud._minimap, "zoom switch": w.world_view._bar, "lenses": w.map_lenses._bar, "dossier": w.world_view._panel, "idle workers": hud._idle_button, "training list": hud._prod}
 
 func drop_letters() -> void:
@@ -123,8 +131,12 @@ func _run() -> void:
 	await rise(80.0)
 	ok(ui.battle.roster.visible and not ui.battle.bar.visible, "battle: the roster shows; no command bar with nobody selected")
 	ok(not ui.theatre.order_of_battle.visible and not ui.state.desk.visible, "and nothing of the other levels")
-	ok(w.hud._chips.money[2].visible and not w.hud._chips.uranium[2].visible, "the strip carries only what a fight needs")
-	ok(not w.hud._screen_buttons.cabinet.visible and not w.hud._screen_buttons.market.visible and w.hud._screen_buttons.menu.visible, "and so does the dock")
+	var frame := standing()
+	ok(w.hud._chips.values().all(func(c): return c[2].visible) and w.hud._screen_buttons.values().all(func(b): return b.visible), "the strip carries every store and the rail every screen")
+	ok(ui.battle.roster.folded and ui.battle.roster.size.y < 60.0 and ui.battle.roster.size.x < 260.0, "the squads wait behind a small button (%s)" % ui.battle.roster.size)
+	ui.battle.roster.fold(false)
+	ui._process(0.3)
+	ok(ui.battle.roster.size.y > 60.0 and ui.battle.roster.size.y < 430.0, "a click opens their list, and it leaves half the screen free (%s)" % ui.battle.roster.size)
 	ui.battle.pick(men[0])
 	ui._process(0.3)
 	ok(men[0].selected and ui.battle.bar.visible, "a click in the roster selects the squad and brings the commands")
@@ -155,13 +167,14 @@ func _run() -> void:
 	# --- theatre
 	for u in w.units: u.selected = u in men
 	await rise(330.0)
-	ok(ui.theatre.order_of_battle.visible and not ui.battle.roster.visible and not ui.battle.bar.visible, "theatre: the order of battle takes the roster's place")
+	ok(ui.theatre.order_of_battle.visible and not ui.battle.roster.visible, "theatre: the divisions take the squads' place")
+	ok(ui.battle.bar.visible and not ui.battle._buttons.flank.visible and w.hud._commands["Attack-move"].is_visible_in_tree(), "troops outside a division keep their plain orders there, without the drills")
 	ok(men[0].selected, "the selection stays")
-	ok(w.hud._chips.uranium[2].visible and w.hud._screen_buttons.market.visible, "the strip carries every store")
+	ok(standing() == frame, "the strip and the rail stand where they stood")
 	ok(w.hud._minimap.magnification() == 1.0, "the small map shows the whole land again")
 	ok(press(ui.theatre.order_of_battle, "Form division") and w.divisions.of(0).size() == 1, "a division is formed from the selected")
 	await rise(330.0)
-	ok(ui.theatre.table.visible, "and the command table opens for it")
+	ok(ui.theatre.table.visible and not ui.battle.bar.visible, "and the command table opens for it, in place of the orders")
 	var d: Dictionary = w.divisions.of(0)[0]
 	ok(not w.hud._sel.visible, "the unit card gives way to the division")
 	clash = clear_of_each_other(boxes())
@@ -207,7 +220,8 @@ func _run() -> void:
 	# --- world
 	await rise(w.max_zoom())
 	ok(ui.level == 2 and ui.state.desk.visible and not ui.theatre.order_of_battle.visible, "world: the government desk")
-	ok(w.hud._screen_buttons.cabinet.visible and not w.hud._chips.iron[2].visible and ui._figures.capital[1].visible, "the strip carries politics")
+	ok(standing() == frame, "the strip and the rail have not moved at this level either")
+	ok(texts(ui.state.desk).contains("Political support") and texts(ui.state.desk).contains("Political power"), "the government's figures stand on its desk, each with its name")
 	ok(ui.state.matters.visible, "matters that wait stand at the bottom")
 	clash = clear_of_each_other(boxes())
 	ok(clash == "", "world: nothing covers anything%s" % (": " + clash if clash != "" else ""))
@@ -276,6 +290,6 @@ func _run() -> void:
 	# --- politics off
 	w.politics.enabled = false
 	await rise(w.max_zoom())
-	ok(texts(ui.state.desk).contains("switched off") and not ui._figures.capital[1].visible and not ui.state.matters.visible, "with politics off the desk says so and the strip is plain")
+	ok(texts(ui.state.desk).contains("switched off") and not ui.state.matters.visible, "with politics off the desk says so")
 	print("ZOOM_INTERFACE PASS (%d passed)" % passed if failed == 0 else "ZOOM_INTERFACE FAIL (%d passed, %d failed)" % [passed, failed])
 	quit(0 if failed == 0 else 1)

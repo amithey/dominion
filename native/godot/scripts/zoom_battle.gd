@@ -1,6 +1,8 @@
 extends RefCounted
-## The battle level's own panels: the roster of squads with a word about what each is doing (top left) and the command bar of
-## drills, rules of fire and the full retreat (bottom centre). What an order would do is drawn on the ground (zoom_ground.gd).
+## The battle level's own panels: the list of squads behind its button (top left) and the orders (bottom centre): six of them,
+## Attack, Hold, Take cover, Retreat, Fortify and More, of which the last three open a tray with the rest. Every order the
+## game has is in the bar or one click below it, and every key works as before. What an order would do is drawn on the ground
+## (zoom_ground.gd).
 
 const Panel_ := preload("res://scripts/zoom_panel.gd")
 const UI := preload("res://scripts/ui_theme.gd")
@@ -9,16 +11,27 @@ const LETTERS := {"suppress": "Q", "bound": "E", "flank": "F", "assault": "R", "
 const ORDERS := {"fire": ["At will", "Rules of fire: at will, only when shot at, or an ambush at close range with a double first volley (N)"],
 	"ammo": ["Rounds", "What the crews load. Tanks: armour-piercing or high explosive. Guns and mortars: airburst or smoke. Anti-tank teams: tandem or bunker buster. Changing takes 4 seconds ([)"],
 	"control": ["Lead", "Take one unit into your own hands: WASD drives, the mouse aims, the left button fires. It reloads and aims better under you. Right click or Esc hands it back (])"],
-	"retreat": ["Retreat", "Full retreat: run to the nearest town, taking no orders on the way, and heal there for money (P)"]}
+	"retreat": ["Run", "Run to the nearest town, taking no orders on the way, and heal there for money (P)"]}
+## The orders of the bar and what stands in the trays: a name of hud._commands, or a drill or order of this panel.
+const MAIN := [["hold", "hold", "Hold", "H", "Stop, stay here and keep firing (H)"], ["cover", "shelter", "Take cover", "", "Every squad on foot runs to the nearest wall, rock or trench"],
+	["leave", "retreat", "Retreat", "", "Pull back, in order or at a run"], ["fortify", "trench", "Fortify", "", "Dig in, or close the ground to vehicles"], ["more", "menu", "More", "", "Drills, rules of fire and special orders"]]
+const TRAYS := {"leave": ["Fall back", "retreat"], "fortify": ["Dig Trench", "Field Dugout", "Exit Trench", "Defence Line", "Hedgehog", "AT Ditch", "Lay Mines", "Take down"],
+	"more": ["suppress", "bound", "flank", "assault", "breach", "Bombard", "Smoke", "Repair", "fire", "ammo", "control"]}
+const TRAY_WORDS := {"leave": "Retreat: in order, one half covering the other, or at a run, straight to the nearest town.",
+	"fortify": "Fortify: dig in where you stand, or close the ground to vehicles.", "more": "More orders. The letter in the corner is the key."}
+const TILE := Vector2(84, 56)
 const URGENT := [UI.MUTED, UI.GOLD, Color("f1a35f"), Color("ff6b55")]
-const SHOWN := 14
+const SHOWN := 8
 
 var hud: Node
 var world: Node
 var roster: PanelContainer
 var bar: PanelContainer
 var _buttons := {}
-var _keys := {}
+var _main := {}              # the six orders
+var _trays := {}             # name -> its grid
+var _orders: HBoxContainer
+var _tray := ""              # the open one
 var _hint: Label
 var _perks: HBoxContainer
 var _perks_for := ""
@@ -31,6 +44,7 @@ func _init(hud_node: Node) -> void:
 	roster.name = "BattleRoster"
 	roster.width = 268.0
 	roster.setup(hud, "Squads", "defence")
+	roster.folded = true
 	_build_bar()
 
 func _build_bar() -> void:
@@ -49,20 +63,74 @@ func _build_bar() -> void:
 	_perks = HBoxContainer.new()
 	_perks.visible = false
 	column.add_child(_perks)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 4)
-	column.add_child(row)
 	var drills: Dictionary = world.drills.DRILLS
 	for kind in drills.keys() + ORDERS.keys():
-		var b := UI.tile(Button.new(), kind, drills[kind][0] if drills.has(kind) else ORDERS[kind][0], LETTERS[kind], Vector2(54, 58), 26)
+		var b := UI.tile(Button.new(), kind, drills[kind][0] if drills.has(kind) else ORDERS[kind][0], LETTERS[kind], TILE, 24)
 		b.name = "Command_" + kind
 		b.toggle_mode = drills.has(kind) or kind == "control"
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.tooltip_text = ("%s (%s)" % [drills[kind][1], LETTERS[kind]]) if drills.has(kind) else ORDERS[kind][1]
 		if kind == "retreat": UI.tile_look(b, true)
 		b.pressed.connect(func(): press(kind))
-		row.add_child(b)
 		_buttons[kind] = b
+	for tray in TRAYS:
+		var grid := GridContainer.new()
+		grid.name = "Tray_" + tray
+		grid.visible = false
+		grid.add_theme_constant_override("h_separation", 4)
+		grid.add_theme_constant_override("v_separation", 4)
+		column.add_child(grid)
+		_trays[tray] = grid
+		for order in TRAYS[tray]:
+			var b: Button = _buttons[order] if _buttons.has(order) else hud._commands[order]
+			b.custom_minimum_size = TILE
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			if b.get_parent() != null: b.get_parent().remove_child(b)
+			grid.add_child(b)
+	_orders = HBoxContainer.new()
+	_orders.name = "Orders"
+	_orders.add_theme_constant_override("separation", 4)
+	column.add_child(_orders)
+	var attack: Button = hud._commands["Attack-move"]
+	attack.get_parent().remove_child(attack)
+	attack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_orders.add_child(attack)
+	for m in MAIN:
+		var b := UI.tile(Button.new(), m[1], m[2] + (" ▸" if TRAYS.has(m[0]) else ""), m[3], Vector2(74, 58), 26)
+		b.name = "Order_" + m[0]
+		b.toggle_mode = TRAYS.has(m[0])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.tooltip_text = m[4]
+		if m[0] == "leave": UI.tile_look(b, true)
+		b.pressed.connect(func(): _main_order(m[0]))
+		_orders.add_child(b)
+		_main[m[0]] = b
+
+func _main_order(kind: String) -> void:
+	var men: Array = hud._selected_units()
+	match kind:
+		"hold":
+			world.field_command.stop(men)
+			hud.notice("They hold this ground.")
+		"cover":
+			var n: int = world.drills.take_cover(men)
+			hud.notice("%d to cover." % n if n > 0 else "There is no cover near them. Fortify digs some.")
+		_: open_tray("" if _tray == kind else kind)
+	if hud.zoom_ui != null: hud.zoom_ui.soon()
+
+func open_tray(which: String) -> void:
+	_tray = which
+	sync_bar()
+
+## An order that also belongs to a building (repair, demolish) goes to the unit card while a building is chosen.
+func lend(order: String, to_card: bool) -> void:
+	var b: Button = hud._commands[order]
+	var home: Node = hud._card_orders if to_card else _trays[TRAYS.keys().filter(func(t): return order in TRAYS[t])[0]]
+	if b.get_parent() == home: return
+	b.get_parent().remove_child(b)
+	home.add_child(b)
+	if to_card: return
+	var tray: String = str(home.name).trim_prefix("Tray_")
+	home.move_child(b, mini(TRAYS[tray].find(order), home.get_child_count() - 1))
 
 func chosen() -> Array:
 	return world.drills.able(world.units.filter(func(u): return u.selected and u.owner == 0))
@@ -91,7 +159,7 @@ func press(kind: String) -> bool:
 					world.quarters.take(who[0])
 		"retreat":
 			var n: int = world.drills.retreat(men)
-			hud.notice("%d in full retreat to the nearest town." % n if n > 0 else "There is no town of yours to retreat to.")
+			hud.notice("%d run to the nearest town." % n if n > 0 else "There is no town of yours to retreat to.")
 		_:
 			world.order_mode = "" if world.order_mode == "drill:" + kind else "drill:" + kind
 	sync_bar()
@@ -106,11 +174,30 @@ func key(code: int) -> bool:
 
 func sync_bar() -> void:
 	var men := chosen()
+	var all: Array = hud._selected_units()
+	var close: bool = hud.zoom_ui != null and hud.zoom_ui.level == 0
+	# The drills, the rules of fire and the wheel belong to the battle; from the theatre the plain orders are left.
+	for kind in _buttons: _buttons[kind].visible = not men.is_empty() and (close or kind == "retreat")
+	_main.hold.visible = not all.is_empty()
+	_main.cover.visible = men.any(func(u): return world.drills.foot(u))
+	for tray in _trays:
+		var some: bool = _trays[tray].get_children().any(func(b): return b.visible)
+		_main[tray].visible = some
+		if _tray == tray and not some: _tray = ""
+	for tray in _trays:
+		_trays[tray].visible = _tray == tray
+		_trays[tray].columns = maxi(3, int((bar.custom_minimum_size.x - 14.0) / (TILE.x + 4.0)))
+		_main[tray].set_pressed_no_signal(_tray == tray)
 	for kind in world.drills.DRILLS:
 		_buttons[kind].set_pressed_no_signal(world.order_mode == "drill:" + kind)
 		_buttons[kind].disabled = kind in ["assault", "breach"] and not men.any(func(u): return world.drills.foot(u))
 	_buttons.control.set_pressed_no_signal(world.quarters.lead != null)
-	if men.is_empty(): return
+	_hint.text = TRAY_WORDS.get(_tray, "%d selected" % all.size())
+	_hint.add_theme_color_override("font_color", UI.CREAM if _tray != "" else UI.MUTED)
+	if men.is_empty():
+		_perks.visible = false
+		_perks_for = ""
+		return
 	var gunner := men.filter(func(u): return not world.quarters.loads(u).is_empty())
 	_buttons.ammo.disabled = gunner.is_empty()
 	_buttons.ammo.text = world.quarters.round_name(gunner[0]) if not gunner.is_empty() else "Rounds"
@@ -120,11 +207,11 @@ func sync_bar() -> void:
 	var armed: String = str(world.order_mode).substr(6) if str(world.order_mode).begins_with("drill:") else ""
 	if world.quarters.lead != null: _hint.text = "%s is in your hands. WASD drives, left button fires, right click hands it back." % world.drills.call_sign(world.quarters.lead)
 	elif armed != "": _hint.text = "%s: click the place. Right click or Esc cancels." % world.drills.DRILLS[armed][0]
-	else:
+	elif _tray == "":
 		var pinned: int = men.filter(func(u): return world.soldiers.pinned(u)).size()
 		var covered: int = men.filter(func(u): return world.soldiers.in_cover(u)).size()
 		_hint.text = "%d selected, %d in cover%s" % [men.size(), covered, ", %d PINNED" % pinned if pinned > 0 else ""]
-	_hint.add_theme_color_override("font_color", UI.BRIGHT if armed != "" else UI.MUTED)
+	if armed != "": _hint.add_theme_color_override("font_color", UI.BRIGHT)
 	# A veteran's speciality is chosen here, where the squad stands.
 	var who: Dictionary = {}
 	for u in men:
@@ -150,9 +237,13 @@ func sync_roster(top: float, bottom: float) -> void:
 	var marked := list.map(func(u): return [u, world.drills.state(u)])
 	# Those here first; anyone in trouble elsewhere still shows, since that is what the list is for.
 	marked.sort_custom(func(a, b): return _place(a, near) < _place(b, near))
+	var trouble: int = marked.filter(func(m): return m[1][1] >= 3).size()
+	roster.title("Squads · %d%s" % [list.size(), ", %d in trouble" % trouble if trouble > 0 else ""], URGENT[3] if trouble > 0 else UI.BRIGHT)
+	if roster.folded:
+		roster.fit(top, bottom)
+		return
 	var shown := marked.slice(0, SHOWN)
 	shown.sort_custom(func(a, b): return a[1][1] > b[1][1] if a[1][1] != b[1][1] else int(a[0].node.get_instance_id()) < int(b[0].node.get_instance_id()))
-	roster.title("Squads · %d" % list.size())
 	if roster.stale(shown.map(func(m): return [m[0].node.get_instance_id(), m[1], roundi(10.0 * m[0].hp / m[0].max_hp), m[0].selected])):
 		for m in shown: _row(m[0], m[1])
 		if marked.size() > shown.size(): roster.label(roster.rows, "and %d more away from here" % (marked.size() - shown.size()), 12, UI.MUTED)

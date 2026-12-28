@@ -314,7 +314,7 @@ func _resign(id: int, role: String) -> void:
 const APPOINT_COST := 8.0
 func appoint(role: String, bloc: String, id := 0) -> String:
 	if not enabled: return "Politics are off in this match."
-	if not _spend(id, APPOINT_COST): return "An appointment costs %d political capital." % int(APPOINT_COST)
+	if not _spend(id, APPOINT_COST): return "An appointment costs %d political power." % int(APPOINT_COST)
 	var old: Dictionary = state[id].ministers[role]
 	if old.bloc != bloc: please(old.bloc, -7.0, id)
 	state[id].ministers[role] = _candidate(id, bloc)
@@ -324,9 +324,9 @@ func appoint(role: String, bloc: String, id := 0) -> String:
 func set_budget(line: String, step: int, id := 0) -> void:
 	state[id].budget[line] = clampi(step, -2, 2)
 
-## A favour to a bloc: political capital for goodwill.
+## A favour to a bloc: political power for goodwill.
 func court(bloc: String, id := 0) -> String:
-	if not _spend(id, 12.0): return "A favour costs 12 political capital."
+	if not _spend(id, 12.0): return "A favour costs 12 political power."
 	please(bloc, 16.0, id)
 	return ""
 
@@ -356,7 +356,7 @@ func propose(area: String, option: int, id := 0) -> String:
 	if not enabled: return "Politics are off in this match."
 	if not s.bill.is_empty(): return "Parliament is still debating %s." % LAWS[s.bill.area][0]
 	if int(s.laws[area]) == option: return "That is the law already."
-	if not _spend(id, bill_cost(id, area, option)): return "The bill costs %d political capital." % int(bill_cost(id, area, option))
+	if not _spend(id, bill_cost(id, area, option)): return "The bill costs %d political power." % int(bill_cost(id, area, option))
 	s.bill = {"area": area, "option": option, "passed": 0, "failed": 0, "next": w.game_time + READING, "bought": []}
 	return ""
 
@@ -365,7 +365,7 @@ func compromise(bloc: String, id := 0) -> String:
 	var s: Dictionary = state[id]
 	if s.bill.is_empty(): return "There is no bill before parliament."
 	if bloc in s.bill.bought: return "%s are with you already." % BLOCS[bloc][0]
-	if not _spend(id, 10.0): return "A deal costs 10 political capital."
+	if not _spend(id, 10.0): return "A deal costs 10 political power."
 	s.bill.bought.append(bloc)
 	please(bloc, 5.0, id)
 	return ""
@@ -375,7 +375,7 @@ func force(id := 0) -> String:
 	var s: Dictionary = state[id]
 	if s.bill.is_empty(): return "There is no bill before parliament."
 	var price := 12.0 if regime(id) == "autocracy" else 30.0
-	if not _spend(id, price): return "A decree costs %d political capital." % int(price)
+	if not _spend(id, price): return "A decree costs %d political power." % int(price)
 	please("citizens", -8.0 if regime(id) == "autocracy" else -20.0, id)
 	if id == 0 and w.get("standoffs") != null: w.standoffs.trust(0, -3.0, "")
 	_enact(id)
@@ -434,7 +434,7 @@ func vote_share(id: int) -> float:
 func rig() -> String:
 	if regime(0) != "hybrid": return "Only a half-free state can bend its elections."
 	if state[0].rigged: return "It is arranged."
-	if not _spend(0, 15.0): return "Bending an election costs 15 political capital."
+	if not _spend(0, 15.0): return "Bending an election costs 15 political power."
 	state[0].rigged = true
 	return ""
 
@@ -453,7 +453,7 @@ func _vote(id: int) -> void:
 		s.won = int(s.won) + 1
 		gain_capital(25.0, id)
 		if id == 0:
-			w.hud.notice("ELECTION WON with %d%%: political capital +25." % roundi(share))
+			w.hud.notice("ELECTION WON with %d%%: political power +25." % roundi(share))
 			_note("Election won, %d%%" % roundi(share))
 		return
 	s.lost = int(s.lost) + 1

@@ -9,7 +9,7 @@ const UI := preload("res://scripts/ui_theme.gd")
 ##              title, status tags, a relation gauge, whom they fight and whom
 ##              they stand with, and the actions (contact, declare war, call
 ##              an ally to war).
-##   World map  a chart of every nation against every other: war, alliance,
+##   Relations  a chart of every nation against every other: war, alliance,
 ##              trade pact, non-aggression, or plain relations by colour.
 ##   Orders     the cabinet's standing orders for strikes short of war.
 ##
@@ -82,7 +82,7 @@ func diplomacy() -> void:
 	for id in range(1, d.n):
 		if not d.defeated(id) and d.at_war(0, id):
 			wars += 1
-	_tabs([["Nations", "nations"], ["World map", "world"], ["Statistics", "stats"], ["Orders", "orders"]], diplomacy_tab, func(v): diplomacy_tab = v)
+	_tabs([["Nations", "nations"], ["Relations", "world"], ["Statistics", "stats"], ["Orders", "orders"]], diplomacy_tab, func(v): diplomacy_tab = v)
 	match diplomacy_tab:
 		"world":
 			_world_chart()
@@ -340,7 +340,8 @@ func intel() -> void:
 	hud._intel_progress.clear()
 	var ready: int = e.ready_agents().size()
 	var busy: int = e.missions.size()
-	_tabs([["Operations", "operations"], ["Agents (%d)" % e.agents.size(), "agents"], ["Dossiers", "dossiers"], ["Reports", "reports"], ["Space", "space"]], intel_tab, func(v): intel_tab = v)
+	_tabs(hud.openings.tabs([["Operations", "operations"], ["Agents (%d)" % e.agents.size(), "agents"], ["Dossiers", "dossiers"], ["Reports", "reports"], ["Space", "space"]], {"space": "space"}, intel_tab), intel_tab, func(v): intel_tab = v)
+	_opens_later({"space": "space"})
 	if intel_tab == "space":
 		_space(d)
 		return
@@ -1128,8 +1129,15 @@ func _territory_yours() -> void:
 
 ## The Defence window: the high command, the battle groups, the units' ranks, and the nuclear
 ## alert (generals.gd, veterancy.gd, defcon.gd).
+## The tabs of this window that are still to come, in a quiet line (openings.gd).
+func _opens_later(keys: Dictionary) -> void:
+	var words: String = hud.openings.later(keys)
+	if words != "": hud._side_rows.add_child(hud._text(words, 13, hud.UI.MUTED))
+
 func defence() -> void:
-	_tabs([["High command", "command"], ["Battle groups", "generals"], ["Veterans", "veterans"], ["Nuclear", "nuclear"], ["AI", "ai"], ["Arsenal", "arsenal"]], defence_tab, func(v): defence_tab = v)
+	var later := {"nuclear": "nuclear", "ai": "ai"}
+	_tabs(hud.openings.tabs([["High command", "command"], ["Battle groups", "generals"], ["Veterans", "veterans"], ["Nuclear", "nuclear"], ["AI", "ai"], ["Arsenal", "arsenal"]], later, defence_tab), defence_tab, func(v): defence_tab = v)
+	_opens_later(later)
 	match defence_tab:
 		"arsenal":
 			preload("res://scripts/arsenal_diversity_panel.gd").draw(self)
@@ -1185,7 +1193,7 @@ func _nuclear() -> void:
 		return
 	var lvl: int = dc.level()
 	var card: VBoxContainer = hud._card(hud.UI.BAD if lvl <= 2 else hud.UI.GOLD)
-	card.add_child(hud._text("DEFCON %d" % lvl, 22, hud.UI.CREAM, true))
+	card.add_child(hud._text("Nuclear alert: %s (DEFCON %d)" % [dc.WORDS[lvl], lvl], 22, hud.UI.CREAM, true))
 	card.add_child(hud._text(dc.DESC[lvl], 13, hud.UI.TEXT))
 	var why: String = dc.cause()
 	if why != "":
@@ -1193,7 +1201,7 @@ func _nuclear() -> void:
 	hud._meter(card, dc.tension, 100.0, hud.UI.BAD if lvl <= 2 else hud.UI.GOLD, "Nuclear tension %d  ·  DEFCON 4 at 20, 3 at 40, 2 at 60, 1 at 80" % roundi(dc.tension))
 	var mine: VBoxContainer = hud._card()
 	var p: int = int(dc.posture[0])
-	mine.add_child(hud._text("Your forces: DEFCON %d" % p, 16, hud.UI.CREAM, true))
+	mine.add_child(hud._text("Your forces: %s (DEFCON %d)" % [dc.WORDS[p], p], 16, hud.UI.CREAM, true))
 	var armed: bool = dc.nuclear(0)
 	mine.add_child(hud._text(dc.posture_text(p, armed), 13, hud.UI.TEXT))
 	var row: HBoxContainer = hud._row(mine)

@@ -200,10 +200,21 @@ func _figures(parent: Control) -> HBoxContainer:
 	return row
 
 ## A labelled gauge: `value` of `most` in `colour`.
+## A click on a figure says what it is made of (why_card.gd).
+func _asks_why(what: Control, key: String) -> void:
+	what.mouse_filter = Control.MOUSE_FILTER_STOP
+	what.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	what.tooltip_text = "Click: what is it made of?"
+	what.gui_input.connect(func(event):
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT: hud.why(key, what))
+
+const WHY := {"Food": "food", "Iron": "iron", "Oil": "oil", "Silicon": "silicon", "Gas": "gas", "Happiness": "happiness", "Housing": "citizens", "War support": "support"}
+
 func _gauge(parent: Control, caption: String, value: float, most: float, colour: Color, text := "") -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	parent.add_child(row)
+	if WHY.has(caption): _asks_why(row, WHY[caption])
 	var c := _label(row, caption, 13, UI.TEXT)
 	c.custom_minimum_size = Vector2(92, 0)
 	c.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -290,7 +301,7 @@ func _header() -> void:
 	chips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_head.add_child(chips)
 	for c in [["Treasury", "$" + hud.compact_number(eco.res.get("money", 0.0)), "economy"], ["Income", _rate(eco.rates.get("money", 0.0)), "economy"],
-			["Approval", "%d%%" % int(eco.happiness), "people"], ["Army", "%d / %d" % [eco.pop_used, eco.pop_cap], "military"]]:
+			["Happiness", "%d%%" % int(eco.happiness), "people"], ["Army", "%d / %d" % [eco.pop_used, eco.pop_cap], "military"]]:
 		var chip := PanelContainer.new()
 		chip.add_theme_stylebox_override("panel", UI.box(Color(UI.ministry(c[2]), 0.14), Color(UI.ministry(c[2]), 0.75), 1, 8, 12.0))
 		chips.add_child(chip)
@@ -301,6 +312,7 @@ func _header() -> void:
 		v.autowrap_mode = TextServer.AUTOWRAP_OFF
 		var cap := _label(box, c[0], 12, UI.ministry(c[2]).lightened(0.3))
 		cap.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_asks_why(chip, {"Treasury": "money", "Income": "money", "Happiness": "happiness", "Army": "army"}[c[0]])
 	var shut := Button.new()
 	shut.name = "CloseCabinet"
 	shut.text = "Close  (Tab)"
@@ -337,7 +349,7 @@ func _civil_policy() -> void:
 			eco.tax_policy = policy
 			refresh())
 		row.add_child(button)
-	_label(col, "Relief reduces tax revenue by 20% and adds 8 approval. A levy raises tax revenue by 25% and costs 10 approval.", 13, UI.TEXT)
+	_label(col, "Relief reduces tax revenue by 20% and adds 8 happiness. A levy raises tax revenue by 25% and costs 10 happiness.", 13, UI.TEXT)
 	_label(col, "Civil budget", 16, UI.CREAM, true)
 	if eco.programme_left > 0:
 		_label(col, "%s · %ds remaining. %s" % [eco.civil_programme, eco.programme_left, eco.CIVIL_PROGRAMMES[eco.civil_programme].effect], 14, UI.TEXT)
@@ -456,7 +468,7 @@ func _people() -> void:
 	_figure(row, hud.compact_number(eco.civilians), "citizens, room for %s" % hud.compact_number(eco.civ_cap))
 	_figure(row, _rate(eco.rates.get("food", 0.0)), "food", UI.GOOD if eco.rates.get("food", 0.0) >= 0.0 else UI.BAD)
 	_spark(col, "citizens", UI.ministry("people"), "Citizens")
-	_gauge(col, "Approval", eco.happiness, 100.0, Color("f0c25a") if eco.happiness >= 50.0 else UI.BAD, "%d%%" % int(eco.happiness))
+	_gauge(col, "Happiness", eco.happiness, 100.0, Color("f0c25a") if eco.happiness >= 50.0 else UI.BAD, "%d%%" % int(eco.happiness))
 	_gauge(col, "Health", eco.health, 100.0, Color("6ad0a0") if eco.health >= 50.0 else UI.BAD, "%d%%" % int(eco.health))
 	_gauge(col, "Housing", eco.civilians, eco.civ_cap, UI.ministry("people"))
 	var front = world.get("support")

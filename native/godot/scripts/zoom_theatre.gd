@@ -30,7 +30,7 @@ func _init(hud_node: Node) -> void:
 	order_of_battle.name = "OrderOfBattle"
 	order_of_battle.width = 292.0
 	order_of_battle.tier = 1
-	order_of_battle.setup(hud, "Order of battle", "defence")
+	order_of_battle.setup(hud, "Your divisions", "defence")
 	place = Panel_.new()
 	place.name = "PlaceCard"
 	place.width = 330.0
@@ -106,7 +106,7 @@ func loose() -> Array:
 
 func press(kind: String) -> bool:
 	if chosen().is_empty():
-		hud.notice("Choose a division first: form one from selected troops in the order of battle.")
+		hud.notice("Choose a division first: form one from selected troops in the list of your divisions.")
 		aim = ""
 		sync_table()
 		return false
@@ -226,7 +226,7 @@ func sync_order_of_battle(top: float, bottom: float) -> void:
 	var divs: Array = world.divisions.commanded()
 	var free: Array = loose()
 	var most: int = world.divisions.most(0)
-	order_of_battle.title("Order of battle · %d/%d" % [world.divisions.of(0).size(), most])
+	order_of_battle.title("Your divisions · %d/%d" % [world.divisions.of(0).size(), most])
 	var sums := divs.map(func(d): return [d.id, world.divisions.members(d).size(), roundi(world.divisions.strength(d) * 20.0), int(d.org) / 5, int(d.supply) / 5, d.order, d.plan.get("kind", ""), int(d.prep * 50.0), d.cut, world.divisions.silent(d), d.name, d.get("lift", {}).get("stage", ""), int(d.get("lift", {}).get("whole", 0.0)) / 5, int(d.get("faith", 0.0)) / 3])
 	if order_of_battle.stale([sums, picked, free.size(), most]):
 		for d in divs: _division_row(d)

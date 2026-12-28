@@ -17,7 +17,8 @@ func _init(owner: Node, side: RefCounted) -> void:
 	panels = side
 
 func draw() -> void:
-	panels._tabs([["Regions", "regions"], ["Great works", "works"], ["Rebuilding", "rebuild"], ["Aid abroad", "aid"]], tab, func(v): tab = v)
+	panels._tabs(hud.openings.tabs([["Regions", "regions"], ["Great works", "works"], ["Rebuilding", "rebuild"], ["Aid abroad", "aid"]], {"works": "great"}, tab), tab, func(v): tab = v)
+	panels._opens_later({"works": "great"})
 	if w.works == null or not w.works.enabled():
 		_line(hud._side_rows, "In this kind of match there is no time for any of it.", UI.MUTED)
 		return

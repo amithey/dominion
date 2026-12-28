@@ -4,11 +4,11 @@ The mouse wheel moves between three levels, and the interface and the decisions 
 
 | Level | Camera | You are | Panels (`scripts/`) |
 |---|---|---|---|
-| Battle | up to 240 m | a squad leader | `zoom_battle.gd`: roster, command bar, close minimap |
-| Theatre | up to the world blend | a general | `zoom_theatre.gd`: order of battle, command table, town or province card |
-| World | beyond | a head of government | `zoom_world.gd`: government desk, dossier pages in World Affairs, matters that wait |
+| Battle | up to 240 m | a squad leader | `zoom_battle.gd`: squads (behind a button), six orders with three trays, close minimap |
+| Region | up to the world blend | a general | `zoom_theatre.gd`: your divisions, command table, town or province card |
+| World | beyond | a head of government | `zoom_world.gd`: government desk with its figures, dossier pages in World Affairs, matters that wait |
 
-`zoom_interface.gd` (`hud.zoom_ui`) picks the level with 4% slack, shows and hides panels, the strip and the dock, and owns the keys. `zoom_ground.gd` draws on the land: cover, drill plans, division plans, capture rings. `zoom_panel.gd` is the shared panel. Do not give a new panel a fixed place without adding it to `boxes()` in `tools/zoom-interface-check.gd`, which checks for overlaps on four screen sizes.
+`zoom_interface.gd` (`hud.zoom_ui`) picks the level with 4% slack, shows and hides panels and owns the keys. The strip of figures and the rail of screens are the same at every level (CLARITY-2026-12-28.md). `zoom_ground.gd` draws on the land: cover, drill plans, division plans, capture rings. `zoom_panel.gd` is the shared panel. Do not give a new panel a fixed place without adding it to `boxes()` in `tools/zoom-interface-check.gd`, which checks for overlaps on four screen sizes.
 
 ## Systems
 
@@ -34,13 +34,13 @@ They are listed in `world.LEVEL_SYSTEMS`, which makes, updates, saves and restor
 
 ## Keys
 
-| Key | Battle | Theatre |
+| Key | Battle | Region |
 |---|---|---|
 | Q | Suppress | Attack |
-| E | Bound | Defend |
+| E | Advance in turns | Defend |
 | R | Assault | Hold line |
 | F | Flank | Encircle |
-| C | Clear (house or trench) | Raid |
+| C | Clear building (or trench) | Raid |
 | N | Rules of fire | Reserve |
 | P | Full retreat | Withdraw |
 | [ | Change ammunition | By sea |
@@ -57,10 +57,10 @@ They act only with troops or a division chosen. Every older key still works.
 | A unit by hand | `close_quarters.gd` | `]` or Lead: WASD drives, left button fires, right click or Esc hands it back. A shot beyond its range falls short, in line |
 | Facing line | `close_quarters.gd` | hold and drag the right button: the men spread along the line and face away from where they came |
 | Ammunition | `close_quarters.gd`, `ROUNDS` | `[`: AP or HE, airburst or smoke, tandem or bunker buster |
-| Clearing trenches | `combat_drills.gd` | Clear (C) on a trench goes through every trench linked to it |
-| Division by sea or air | `projection.gd` | theatre `[` and `]`: boards, crosses, lands. Ships keep to the water (`world.sea_lanes()`), and what can reach them on the way costs men |
+| Clearing trenches | `combat_drills.gd` | Clear building (C) on a trench goes through every trench linked to it |
+| Division by sea or air | `projection.gd` | Region `[` and `]`: boards, crosses, lands. Ships keep to the water (`world.sea_lanes()`), and what can reach them on the way costs men |
 | Bases abroad | `projection.gd` | asked for in the dossier, Forces page. Supplies, heals, receives lifts, opens the land; a host that cools gives notice |
-| Joint command | `joint_command.gd` | part of an ally's army on your order of battle, with its faith in you |
+| Joint command | `joint_command.gd` | part of an ally's army among your divisions, with its faith in you |
 | Blockade | `projection.gd` | warships off a coast: income down, sea trade shut, weight in a crisis and at the peace table |
 
 A division at sea or in the air has `d.lift` and no units on the map: code that walks `divisions.all` must allow for that. Rivals use lifts, bases and blockades too.
