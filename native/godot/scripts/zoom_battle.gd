@@ -248,7 +248,7 @@ func sync_roster(top: float, bottom: float) -> void:
 		for m in shown: _row(m[0], m[1])
 		if marked.size() > shown.size(): roster.label(roster.rows, "and %d more away from here" % (marked.size() - shown.size()), 12, UI.MUTED)
 		if list.is_empty(): roster.label(roster.rows, "No fighting troops yet. Train them at a Barracks.", 13, UI.MUTED, true)
-	roster.fit(top, bottom)
+	roster.fit(top, minf(bottom, top + hud.get_viewport().get_visible_rect().size.y * 0.5 - 8.0))   # never more than half the screen: the rest scrolls
 
 static func _place(m: Array, near: Vector3) -> float:
 	return m[0].node.position.distance_to(near) - (90.0 if m[1][1] >= 3 else (30.0 if m[1][1] == 2 else 0.0)) - (400.0 if m[0].selected else 0.0)
