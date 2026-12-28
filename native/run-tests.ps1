@@ -290,6 +290,8 @@ foreach ($t in $tests) {
     $seconds = [int]((Get-Date) - $start).TotalSeconds
     if ($status -ne 'PASS' -and $env:GITHUB_ACTIONS) {  # on CI nobody can open the log afterwards: show its end
         "::group::log of $name"
+        # What failed can stand far above the last lines of a long check.
+        if (Test-Path $out) { Get-Content $out | Select-String -CaseSensitive -Pattern '^\s*FAIL|SCRIPT ERROR' | Select-Object -First 40 | ForEach-Object { $_.Line } }
         if (Test-Path $out) { Get-Content $out -Tail 60 }
         if (Test-Path "$out.err") { Get-Content "$out.err" -Tail 60 }
         '::endgroup::'

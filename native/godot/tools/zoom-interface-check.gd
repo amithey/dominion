@@ -136,7 +136,7 @@ func _run() -> void:
 	ok(ui.battle.roster.folded and ui.battle.roster.size.y < 60.0 and ui.battle.roster.size.x < 260.0, "the squads wait behind a small button (%s)" % ui.battle.roster.size)
 	ui.battle.roster.fold(false)
 	ui._process(0.3)
-	ok(ui.battle.roster.size.y > 60.0 and ui.battle.roster.size.y < 430.0, "a click opens their list, and it leaves half the screen free (%s)" % ui.battle.roster.size)
+	ok(ui.battle.roster.size.y > 60.0 and ui.battle.roster.size.y <= root.size.y * 0.5, "a click opens their list, and it leaves half the screen free (%s)" % ui.battle.roster.size)
 	ui.battle.pick(men[0])
 	ui._process(0.3)
 	ok(men[0].selected and ui.battle.bar.visible, "a click in the roster selects the squad and brings the commands")
