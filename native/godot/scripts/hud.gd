@@ -442,13 +442,14 @@ func refresh_speed() -> void:
 
 func _top_centre() -> Array:
 	var match_panel = world.modes.get("_panel") if world.get("modes") != null else null
-	return [strategic, match_panel, _guide, _paused_banner].filter(func(p): return is_instance_valid(p) and p.is_visible_in_tree())
+	var lens = world.map_lenses.get("_banner") if world.get("map_lenses") != null else null   # what the colours of a lens mean
+	return [strategic, match_panel, _guide, _paused_banner, lens].filter(func(p): return is_instance_valid(p) and p.is_visible_in_tree())
 
 ## How far to the right the panels at the top centre reach (0: there are none). PAUSED is too brief a guest to count.
 func top_centre_end() -> float:
 	var end := 0.0
 	for p in _top_centre():
-		if p != _paused_banner: end = maxf(end, p.get_global_rect().end.x)
+		if p is PanelContainer and p != _paused_banner: end = maxf(end, p.get_global_rect().end.x)
 	return end
 
 ## What stands at the top centre stands one under the other: a missile's strip, the rules of the match, the guide, the
@@ -2749,6 +2750,12 @@ func _settle_side_scroll(keep_scroll: int, revision: int) -> void:
 	if not is_inside_tree(): return
 	await get_tree().process_frame
 	if revision != _side_revision or not is_instance_valid(_win_scroll): return
+	# Wrapped lines are measured too tall before they know their width, and a window does not shrink by itself: it reached
+	# past the bottom of the screen with nothing in its lower part.
+	var spare: float = _win.size.y - _win.get_combined_minimum_size().y
+	if spare > 1.0:
+		_win.size.y -= spare
+		_windows.reflow(_win)
 	var target := _side_scroll_pending if _side_scroll_pending >= 0 else keep_scroll
 	_side_scroll_applying = true
 	_win_scroll.scroll_vertical = target
@@ -3306,6 +3313,7 @@ func toggle_research() -> void:
 		_rs.visible = false
 	_rs.visible = not _rs.visible
 	if _rs.visible:
+		_windows.raise_window(_rs)   # (over the card of the chosen unit)
 		_show_side("")
 		_rs_sig = ""
 		_fit_tree.call_deferred()

@@ -210,7 +210,7 @@ func _quarrels(out: Array) -> void:
 	var name: String = world.diplomacy.name_of(worst)
 	var close: bool = q.heat(0, worst) >= q.WAR
 	_need(out, "quarrel%d" % worst, 8 if close else 30, "talk", "%s %s. %s" % [name, "is close to war with you" if close else "is angry with you", q.why(0, worst)],
-		"Talk to %s" % name, func(): hud.open_diplomatic_contact(worst), "Talks and concessions cool a quarrel")
+		"Talk to them", func(): hud.open_diplomatic_contact(worst), "Talks and concessions cool a quarrel")
 
 func _economy(out: Array) -> void:
 	var e: Node = world.economy

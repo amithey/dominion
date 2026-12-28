@@ -237,7 +237,7 @@ func hire(index: int, branch := "land") -> String:
 	rows.append(_candidate(branch))
 	var chosen: Array = w.units.filter(func(u): return u.get("selected", false) and int(u.get("battle_group", 0)) == 0 and blocked(g, u) == "")
 	var joined := add(g, chosen)
-	return "%s formed under %s%s" % [title(g), g.name, ", with the %d units you had selected." % joined if joined > 0 else ". Now give it units."]
+	return "%s formed under %s%s" % [title(g), g.name, ", with the %d unit%s you had selected." % [joined, "" if joined == 1 else "s"] if joined > 0 else ". Now give it units."]
 
 ## The group is broken up; its units stay.
 func dismiss(g: Dictionary) -> String:

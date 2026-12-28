@@ -1,5 +1,10 @@
 # Working in parallel: Claude and Codex
 
+2026-12-28 Claude (a hundred varied matches): tools/hundred_matches.py plays whole matches in ten different ways and reports what does not
+come true, stands still, overlaps or is badly worded. Read native/HUNDRED-MATCHES-2026-12-28.md. What stands at the top centre of the
+screen goes through hud._top_centre(), or it lies over the rest. Workers never go to a great work (GreatWorks.is_work).
+Check: tools/hundred-fixes-check.gd.
+
 2026-12-28 Claude (artificial intelligence, nation by nation): the road is now chips, compute, model, AI systems, use. New ai_industry.gd
 (w.directorate.industry: chip supply, the store of AI systems, weapons fitted) and ai_weapons_data.gd (which weapons of each nation carry AI in
 life). Read native/AI-INDUSTRY-2026-12-28.md. A weapon without AI fitted gains nothing from the autonomy rules; services and AI exports take

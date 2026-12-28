@@ -346,7 +346,7 @@ func _title(dr: Dictionary) -> String:
 	var t: int = int(dr.target)
 	var o: int = int(dr.other)
 	match str(dr.measure):
-		"statement": return "Presidential statement on %s" % ("the war between %s and %s" % [_name(t), _name(o)] if o >= 0 and dr.kind == "war" else "%s's conduct: %s" % [_cap(t), dr.cause])
+		"statement": return "Presidential statement on %s" % ("the war between %s and %s" % [_name(t), _name(o)] if o >= 0 and dr.kind == "war" else "%s conduct%s" % ["your" if t == 0 else _cap(t) + "'s", "" if dr.cause == "its conduct" else ": %s" % dr.cause])
 		"condemn": return "Condemns %s for %s" % [_name(t), dr.cause]
 		"ceasefire": return "Proposes a ceasefire between %s and %s" % [_name(t), _name(o)]
 		"peacekeeping": return "A ceasefire between %s and %s, watched by UN peacekeepers" % [_name(t), _name(o)]

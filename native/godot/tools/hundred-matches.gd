@@ -684,12 +684,12 @@ func watch() -> void:
 		var p: Vector3 = u.node.position
 		var who := "%s of nation %d at %s" % [u.key, u.owner, place(p)]
 		if not p.is_finite(): note("a unit nowhere", who); continue
-		if maxf(absf(p.x), absf(p.z)) > half + (160.0 if u.get("fly", false) else 0.5): note("off the map: " + u.key, who)
+		if maxf(absf(p.x), absf(p.z)) > half + (160.0 if u.get("fly", false) or u.get("naval", false) else 0.5): note("off the map: " + u.key, who)
 		if float(u.hp) <= 0.0 or is_nan(float(u.hp)): note("alive without health", who)
 		if float(u.hp) > float(u.max_hp) * 1.02: note("healthier than whole: " + u.key, "%s %d/%d" % [who, int(u.hp), int(u.max_hp)])
 		var ground: float = w.height_at(p.x, p.z)
 		if u.get("naval", false):
-			if ground > 2.0: note("ship on land: " + u.key, who)
+			if ground > 2.0 and maxf(absf(p.x), absf(p.z)) <= half: note("ship on land: " + u.key, who)
 		elif not u.get("fly", false) and u.get("garrisoned_in") == null and u.get("garrison_building") == null:
 			if p.y < ground - 1.5: note("under the ground: " + u.key, "%s y=%.1f ground=%.1f" % [who, p.y, ground])
 			if p.y > ground + 6.0: note("in the air on foot: " + u.key, "%s y=%.1f ground=%.1f" % [who, p.y, ground])

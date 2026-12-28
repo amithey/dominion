@@ -37,6 +37,7 @@ func run() -> void:
 	await top()
 	await matters()
 	await town_card()
+	await windows()
 	print("HUNDRED_FIXES %s: %d passed, %d failed" % ["PASS" if failed == 0 else "FAIL", passed, failed])
 	quit(0 if failed == 0 else 1)
 
@@ -131,3 +132,21 @@ func town_card() -> void:
 	root.free()
 	theatre.sync_place(100.0, 600.0, 900.0)
 	ok(theatre.town == null, "the card of a town from before a load closes")
+
+func windows() -> void:
+	var hud = w.hud
+	var view: Vector2 = root.get_visible_rect().size
+	var bad := PackedStringArray()
+	for mode in ["un", "diplomacy", "ordnance", "territory", "market", "defence", "intel", "works"]:
+		hud.toggle_panel(mode, true)
+		for i in range(12): await process_frame
+		if not hud._win.visible: continue
+		var box: Rect2 = hud._win.get_global_rect()
+		if box.end.y > view.y or box.size.y > hud._win.get_combined_minimum_size().y + 1.0: bad.append("%s %d of %d" % [mode, int(box.size.y), int(hud._win.get_combined_minimum_size().y)])
+	ok(bad.is_empty(), "every window is as tall as what it holds, and on the screen %s" % ", ".join(bad))
+	hud.close_windows()
+	w.map_lenses.set_mode(2)
+	hud._guide.visible = true
+	await seconds(3.0)
+	hud._stack_top()
+	ok(not w.map_lenses._banner.visible or w.map_lenses._banner.get_global_rect().position.y >= hud._guide.get_global_rect().end.y, "the words of a lens stand under the guide")

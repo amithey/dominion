@@ -137,6 +137,10 @@ func _sync() -> void:
 		state.matters.custom_minimum_size.x = 0.0
 		state.trim_matters(hud.get_viewport().get_visible_rect().size.x - hud.MINI - 36.0 - from)
 		_foot(state.matters, 360.0, 760.0)
+		var limit: float = view.x - hud.MINI - 36.0
+		if state.matters.position.x + state.matters.size.x > limit + 1.0:   # one long matter beside a wide card: above the card then
+			state.matters.position.x = maxf(UI.LEFT, limit - state.matters.size.x)
+			if hud._sel.visible: state.matters.position.y = hud._sel.position.y - state.matters.size.y - 8.0
 		if state.matters.position.x < UI.LEFT + state.desk.width + 6.0: low = minf(low, state.matters.position.y - 8.0)
 	if state.desk.visible: state.sync_desk(top, low)
 	_notices()
