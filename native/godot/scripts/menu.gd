@@ -766,7 +766,7 @@ func _campaign_line() -> void:
 	var era := ""
 	if world.research:
 		era = "%s  \u00b7  " % world.research.eras[world.research.era].name
-	var line := _description("%s  \u00b7  %s%s  \u00b7  year %d" % [nation, era, str(world.match_difficulty).capitalize(), 1 + int(world.game_time / 720.0)])
+	var line := _description("%s  \u00b7  %s%s  \u00b7  year %d" % [nation, era, str(world.match_difficulty).capitalize(), preload("res://scripts/daylight.gd").year(world.game_time)])
 	line.add_theme_color_override("font_color", UI.GOLD)
 
 func _description(text: String) -> Label:
@@ -872,7 +872,7 @@ func open_about() -> void:
 	report.custom_minimum_size = Vector2(240, 46)
 	_description("Writes a report (version, machine, match, last messages), copies it and opens the log folder.")
 	_section("Credits")
-	_description("Godot Engine (MIT). Art: Kenney, Quaternius, ambientCG, Poly Haven (public domain). Icons: game-icons.net by Lorc, Delapouite and others (CC BY 3.0). Fonts: Barlow Condensed, Fira Sans (SIL OFL). The rest is made for DOMINION. See THIRD-PARTY-NOTICES.txt.")
+	_description("Godot Engine (MIT). Art: Kenney, Quaternius, ambientCG, Poly Haven (public domain). Recordings: The Free Firearm Sound Library, USC Optical Sound Effects Library, rubberduck, Kenney, Ben Burnes (public domain). Icons: game-icons.net by Lorc, Delapouite and others (CC BY 3.0). Fonts: Barlow Condensed, Fira Sans (SIL OFL). The rest is made for DOMINION. See THIRD-PARTY-NOTICES.txt.")
 	var foot := HBoxContainer.new()
 	_footer.show()
 	_footer.add_child(foot)

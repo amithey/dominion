@@ -37,7 +37,7 @@ Sources: [Libya](https://www.airandspaceforces.com/article/0399canyon/), [Iraq](
 | Without a cause | credibility -7, the others cool, the Security Council | credibility -14, every capital holds it against you, the Security Council |
 | Towns | none changes hands | they do |
 | Allies | stay out | are called |
-| At the end | the soldiers go home | terms, and a truce of a year |
+| At the end | the soldiers go home | terms, and a truce of a season (12 minutes) |
 
 **Aims**: punitive strike, disarming strike, commando raid, buffer zone, strike on an armed group, open the sea.
 

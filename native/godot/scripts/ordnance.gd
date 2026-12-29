@@ -11,17 +11,17 @@ extends RefCounted
 
 const GUNS := {
 	# rounds in a burst, seconds between them, speed (m/s), tracer: length, width (m); every n-th round glows; flash (m)
-	"rifle":      {"rounds": 3, "gap": 0.085, "speed": 230.0, "len": 4.5, "width": 0.035, "every": 1, "flash": 0.75, "sound": "rifle", "vol": -3.0},
-	"carbine":    {"rounds": 4, "gap": 0.07, "speed": 230.0, "len": 4.0, "width": 0.035, "every": 1, "flash": 0.65, "sound": "rifle", "vol": -4.0},
-	"sniper":     {"rounds": 1, "gap": 0.0, "speed": 340.0, "len": 9.0, "width": 0.03, "every": 1, "flash": 1.1, "sound": "sniper", "vol": -1.0, "wake": true},
-	"mg":         {"rounds": 6, "gap": 0.065, "speed": 240.0, "len": 5.5, "width": 0.045, "every": 1, "flash": 1.0, "sound": "mg_burst", "vol": -3.0, "spread": 0.8},
+	"rifle":      {"rounds": 3, "gap": 0.085, "speed": 230.0, "len": 4.5, "width": 0.035, "every": 1, "flash": 0.75, "sound": "rifle", "vol": -7.0},
+	"carbine":    {"rounds": 4, "gap": 0.07, "speed": 230.0, "len": 4.0, "width": 0.035, "every": 1, "flash": 0.65, "sound": "carbine", "vol": -8.0},
+	"sniper":     {"rounds": 1, "gap": 0.0, "speed": 340.0, "len": 9.0, "width": 0.03, "every": 1, "flash": 1.1, "sound": "sniper", "vol": -4.0, "wake": true},
+	"mg":         {"rounds": 6, "gap": 0.065, "speed": 240.0, "len": 5.5, "width": 0.045, "every": 1, "flash": 1.0, "sound": "mg_burst", "vol": -6.0, "spread": 0.8},
 	# The rest fire shells: `hits` of them carry the damage between them, the others are seen and do nothing.
-	"heavy_mg":   {"rounds": 5, "gap": 0.075, "speed": 230.0, "len": 6.0, "width": 0.07, "every": 1, "flash": 1.6, "sound": "heavy_mg", "vol": -2.0, "hits": 2, "burst": "heavy_mg", "kick": 0.12, "spread": 0.8},
-	"autocannon": {"rounds": 5, "gap": 0.11, "speed": 210.0, "len": 6.5, "width": 0.1, "every": 1, "flash": 2.4, "sound": "autocannon", "vol": -1.0, "hits": 3, "burst": "autocannon", "kick": 0.3, "spread": 0.7},
-	"flak":       {"rounds": 10, "gap": 0.045, "speed": 260.0, "len": 7.0, "width": 0.09, "every": 1, "flash": 2.2, "sound": "autocannon", "vol": -1.0, "hits": 2, "burst": "autocannon", "kick": 0.2, "spread": 1.8, "airburst": true},
+	"heavy_mg":   {"rounds": 5, "gap": 0.075, "speed": 230.0, "len": 6.0, "width": 0.07, "every": 1, "flash": 1.6, "sound": "heavy_mg", "vol": -4.0, "hits": 2, "burst": "heavy_mg", "kick": 0.12, "spread": 0.8},
+	"autocannon": {"rounds": 5, "gap": 0.11, "speed": 210.0, "len": 6.5, "width": 0.1, "every": 1, "flash": 2.4, "sound": "autocannon", "vol": -2.5, "hits": 3, "burst": "autocannon", "kick": 0.3, "spread": 0.7},
+	"flak":       {"rounds": 10, "gap": 0.045, "speed": 260.0, "len": 7.0, "width": 0.09, "every": 1, "flash": 2.2, "sound": "flak", "vol": -3.0, "hits": 2, "burst": "autocannon", "kick": 0.2, "spread": 1.8, "airburst": true},
 	"tank":       {"rounds": 1, "gap": 0.0, "speed": 210.0, "len": 9.0, "width": 0.16, "every": 1, "flash": 6.4, "sound": "cannon", "vol": 0.0, "hits": 1, "burst": "shell", "kick": 1.4, "brake": true, "wake": true},
-	"naval":      {"rounds": 1, "gap": 0.0, "speed": 180.0, "len": 7.0, "width": 0.18, "every": 1, "flash": 7.2, "sound": "cannon", "vol": 1.0, "hits": 1, "burst": "shell", "kick": 0.7, "wake": true},
-	"naval_fast": {"rounds": 3, "gap": 0.24, "speed": 190.0, "len": 6.0, "width": 0.13, "every": 1, "flash": 4.6, "sound": "cannon", "vol": -3.0, "hits": 3, "burst": "autocannon", "kick": 0.5, "spread": 0.8},
+	"naval":      {"rounds": 1, "gap": 0.0, "speed": 180.0, "len": 7.0, "width": 0.18, "every": 1, "flash": 7.2, "sound": "naval_gun", "vol": 1.0, "hits": 1, "burst": "shell", "kick": 0.7, "wake": true},
+	"naval_fast": {"rounds": 3, "gap": 0.24, "speed": 190.0, "len": 6.0, "width": 0.13, "every": 1, "flash": 4.6, "sound": "naval_fast", "vol": -3.0, "hits": 3, "burst": "autocannon", "kick": 0.5, "spread": 0.8},
 	"railgun":    {"rounds": 1, "gap": 0.0, "speed": 700.0, "len": 60.0, "width": 0.16, "every": 1, "flash": 5.0, "sound": "railgun", "vol": 1.0, "hits": 1, "burst": "railgun", "kick": 0.7, "wake": true},
 }
 const GUN_OF := {"soldier": "rifle", "medic": "carbine", "scoutTeam": "carbine", "commando": "carbine", "ctsGolden": "carbine", "sniper": "sniper",
@@ -62,7 +62,7 @@ const FLIGHTS := {
 	"boat":      {"path": "run", "speed": 30.0, "start": 0.8, "burn": 0.0, "body": "boat", "wake": 1.6, "trail": []},
 	"dive":      {"path": "arc", "arc": 0.1, "speed": 46.0, "start": 0.6, "burn": 0.0, "body": "loiterer", "trail": [2.4, 0.1, 0.5, 0.8, 0.16, 0.5], "sound": ""},
 	"delta":     {"path": "arc", "arc": 0.1, "speed": 46.0, "start": 0.6, "burn": 0.0, "body": "delta", "trail": [2.4, 0.12, 0.6, 1.0, 0.2, 0.4], "sound": ""},
-	"fpv":       {"path": "arc", "arc": 0.2, "speed": 22.0, "start": 1.0, "burn": 0.0, "body": "fpv", "trail": [], "sound": "ui_click"},
+	"fpv":       {"path": "arc", "arc": 0.2, "speed": 22.0, "start": 1.0, "burn": 0.0, "body": "fpv", "trail": [], "sound": "fpv_launch"},
 }
 ## The flight of a projectile named only by its kind (effects.projectile's first word).
 const OF_KIND := {"missile": "missile", "rocket": "rocket", "bomb": "bomb", "shell_arc": "howitzer", "torpedo": "torpedo", "fpv": "fpv"}

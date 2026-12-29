@@ -444,9 +444,10 @@ func muzzle_flash(at: Vector3, big: bool, dir := Vector3.ZERO) -> void:
 		audio.play("cannon" if big else "rifle", at, 0.0 if big else -3.0, 2.4 if big else 1.0)
 
 ## The report of gun `g` (a row of Ordnance.GUNS), and for a cannon the light and dust of its blast.
-func gun_sound(g: Dictionary, at: Vector3) -> void:
+func gun_sound(g: Dictionary, at: Vector3, who := "") -> void:
 	if audio:
-		audio.play(str(g.sound), at, float(g.vol), clampf(0.7 + float(g.flash) * 0.27, 1.0, 2.6))
+		audio.play(str(g.sound), at, float(g.vol), clampf(1.2 + float(g.flash) * 0.24, 1.5, 2.8),
+			1.0 + (absi(hash(who)) % 9 - 4) * 0.016 if who != "" else 1.0)   # (each kind of unit keeps a pitch of its own)
 
 ## What a cannon's shot does around it: its light, and the filmed dust its blast lifts off the ground.
 func cannon_blast(at: Vector3, dir: Vector3, k := 1.0) -> void:

@@ -47,8 +47,8 @@ func run() -> void:
 	w.ai.declare_war(1, false)
 	for n in w.find_children("*", "MultiMeshInstance3D", true, false):   # trees stand in the way
 		if n.multimesh != null and n.multimesh.mesh != null and n.multimesh.mesh.get_aabb().size.y > 1.6 and n.multimesh.mesh.get_aabb().size.y < 100.0 and not w.effects.is_ancestor_of(n): n.visible = false
-	w.game_time = 215.0   # about noon in early summer: no snow
-	RenderingServer.global_shader_parameter_set("winter", w.climate.y * preload("res://scripts/ambience.gd").snow_at(215.0))
+	w.game_time = preload("res://scripts/daylight.gd").seconds(215)   # about noon in early summer: no snow
+	RenderingServer.global_shader_parameter_set("winter", w.climate.y * preload("res://scripts/ambience.gd").snow_at(w.game_time))
 	w.weather.apply(215.0)
 	if w.ambience != null: w.ambience._update_lighting_and_windows(0.0)
 	seed(412)
@@ -81,7 +81,7 @@ func field() -> Vector3:
 func film(name: String, spot: Vector3) -> void:
 	var def: Array = SCENES[name]
 	seed(77)
-	w.game_time = 215.0 + 720.0 * SCENES.keys().find(name)   # always about noon in early summer
+	w.game_time = preload("res://scripts/daylight.gd").seconds(215 + 720 * SCENES.keys().find(name))   # always about noon in early summer
 	w.map.nations[0].id = def[1] if def.size() < 5 else def[4][1]
 	w.map.nations[1].id = def[1]
 	var from: Vector3 = spot + Vector3.UP * 2.0

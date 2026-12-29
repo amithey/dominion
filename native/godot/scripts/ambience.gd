@@ -5,15 +5,16 @@ extends Node3D
 ##   chimney and stack "SmokeIndustry" or "SmokeHome"); only near the camera,
 ##   and at most MAX_PLUMES at once;
 ## - winter you can see: a global shader value (winter, 0..1) lays snow on
-##   flat ground and dusts the trees, fading in over WINTER_FADE seconds as the
+##   flat ground and dusts the trees, fading in over WINTER_FADE marks of the year as the
 ##   last season of the year begins and out as it ends (economy.gd: the final
-##   quarter of each 12-minute year);
+##   season); the calendar is daylight.gd's;
 ## - birds: a few flocks circling over the land near the camera, which scatter
 ##   when an explosion goes off nearby (effects.shake);
 ## - an order marker: a ring that opens where you send units, green to move,
 ##   red to attack, with a short radio acknowledgement.
 
-const YEAR := 720.0
+const Daylight := preload("res://scripts/daylight.gd")
+const YEAR := Daylight.YEAR   # marks on the calendar's dial, not seconds
 const WINTER_FROM := 540.0
 const WINTER_FADE := 40.0
 const NEAR := 260.0
@@ -59,7 +60,7 @@ func _ready() -> void:
 	# must not inherit the last match's snow.
 	winter = snow_at(float(w.game_time))
 	RenderingServer.global_shader_parameter_set("leaf_turn",0.0)
-	RenderingServer.global_shader_parameter_set("season_look",preload("res://scripts/daylight.gd").season(float(w.game_time)))
+	RenderingServer.global_shader_parameter_set("season_look",Daylight.season(Daylight.dial(w.game_time)))
 	RenderingServer.global_shader_parameter_set("winter", winter*snow_factor)
 	_industry_mat = _smoke_material(Color(0.62, 0.61, 0.6, 0.55), 1.6, 2.8, 5.0)
 	_home_mat = _smoke_material(Color(0.78, 0.77, 0.76, 0.35), 0.5, 1.2, 3.0)
@@ -123,7 +124,8 @@ func _smoke_material(colour: Color, v_min: float, v_max: float, life_scale: floa
 	return p
 
 ## The season's snow (0..1) at game time `t`.
-static func snow_at(t: float) -> float:
+static func snow_at(seconds: float) -> float:
+	var t := Daylight.dial(seconds)
 	var day := fmod(t, YEAR)
 	if day >= WINTER_FROM:
 		return clampf((day - WINTER_FROM) / WINTER_FADE, 0.0, 1.0)   # it settles as winter begins
@@ -145,7 +147,7 @@ func update(delta: float) -> void:
 		f.root.visible = birds_on
 	if birds_on:
 		_update_flocks(delta)
-	var age := fmod(float(w.game_time),YEAR)
+	var age := fmod(Daylight.dial(w.game_time),YEAR)
 	var autumn := smoothstep(345,460,age)*(1.0-smoothstep(515,595,age))
 	RenderingServer.global_shader_parameter_set("leaf_turn",autumn*snow_factor)
 	_update_lighting_and_windows(delta)
@@ -167,7 +169,7 @@ func _update_plumes() -> void:
 	if cam == null:
 		return
 	var focus: Vector3 = w.cam_focus
-	var cold: bool = int(fmod(float(w.game_time), YEAR) / 180.0) >= 2   # autumn and winter
+	var cold: bool = Daylight.season_index(w.game_time) >= 2   # autumn and winter
 	var want := {}
 	var budget := MAX_PLUMES
 	for b in w.buildings:
@@ -404,8 +406,8 @@ func _update_lighting_and_windows(_delta: float) -> void:
 	if w == null:
 		return
 	var t := float(w.game_time)
-	var day := fmod(t, YEAR)
-	# Without weather.gd's days and nights: a subtle dusk wave during late summer-autumn-winter (360..660s of the 720s year).
+	var day := fmod(Daylight.dial(t), YEAR)
+	# Without weather.gd's days and nights: a subtle dusk wave during late summer-autumn-winter (marks 360 to 660 of 720).
 	# With them the lamps and windows follow the real night, or they would burn through every autumn noon.
 	var nights: bool = w.get("weather") != null
 	var cycle_dusk := smoothstep(320.0, 480.0, day) * (1.0 - smoothstep(620.0, 710.0, day)) if t >= 45.0 and not nights else 0.0
@@ -429,7 +431,7 @@ func _update_lighting_and_windows(_delta: float) -> void:
 
 func _load_amb_stream(path: String) -> AudioStream:
 	if ResourceLoader.exists(path):
-		var stream: AudioStreamWAV = load(path)
+		var stream: AudioStream = load(path)
 		preload("res://scripts/soundscape.gd").ensure_loop(stream)
 		return stream
 	return null
@@ -443,7 +445,7 @@ func _setup_soundscape() -> void:
 	add_child(_city_player)
 
 	_crisis_player = AudioStreamPlayer.new()
-	_crisis_player.stream = _load_amb_stream("res://audio/amb_battle.wav")
+	_crisis_player.stream = _load_amb_stream("res://audio/battle/front_loop.ogg")
 	_crisis_player.bus = bus
 	_crisis_player.volume_db = -80.0
 	add_child(_crisis_player)

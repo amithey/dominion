@@ -341,7 +341,7 @@ func systems_checks() -> void:
 	w.game_time = 100.0
 	eco.tick()
 	var summer_gas: float = eco.rates.get("gas", 0.0)
-	w.game_time = 600.0
+	w.game_time = preload("res://scripts/daylight.gd").seconds(600)
 	eco.tick()
 	var winter_gas: float = eco.rates.get("gas", 0.0)
 	check(winter_gas < summer_gas, "winter homes burn gas (%.2f/s against %.2f/s in summer)" % [winter_gas, summer_gas])

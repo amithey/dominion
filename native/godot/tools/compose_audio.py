@@ -108,25 +108,4 @@ for name,lo,hi in [('frost',80,570),('dunes',170,1700),('night',2100,5700),
         strike(x,rng.uniform(.4,11.7),chirp,.76 if name in ('night','grove') else .14)
     render(name,x,True)
 
-# Original stereo score. Eight bars in D, shared clock across the three stems.
-for mode in ('horizon','council','frontier'):
-    x = np.zeros((sr*25,2))
-    for bar, chord in enumerate([(50,57,62,66),(47,54,62,66),(43,50,59,62),(45,52,59,64),
-                                 (47,54,61,66),(43,50,57,62),(50,57,64,66),(45,52,59,64)]):
-        for j in range(8):
-            pad = mode=='horizon' and j<4
-            drum = mode=='frontier' and j%2==0
-            t = clock(4.9 if pad else 1.6)
-            note = chord[j%4] + (0 if pad else 12 if mode=='council' else -12 if mode=='frontier' else 12)
-            f = 440*2**((note-69)/12)
-            if drum:
-                y = (osc(t,56+52*np.exp(-12*t))+.24*noise(t,70,1400))*np.exp(-t*8)
-            else:
-                y = osc(t,f)+.42*osc(t,2.002*f)+.18*osc(t,3*f)+.34*osc(t,f*1.003)
-                y *= np.sin(np.pi*t/t[-1])**2 if pad else np.minimum(1,t*95)*np.exp(-t*4)
-            i = round((bar*3+(0 if pad else j*.375))*sr)
-            idx = (i+np.arange(len(t)))%(24*sr)
-            pan = rng.uniform(.25,.75)
-            x[idx] += y[:,None]*np.sqrt([pan,1-pan])*(1 if pad or drum else .46)
-    x = x[:24*sr]
-    render(mode,np.concatenate([x[-sr//3:],x]),True)
+# The score has its own tool, compose_score.py, and the battle compose_battle.py.
