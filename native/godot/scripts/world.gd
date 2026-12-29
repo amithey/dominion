@@ -6715,7 +6715,7 @@ func _fire_gun(unit: Dictionary, enemy: Dictionary, power := 1.0) -> void:
 		if carries:
 			landing.append(i)
 	var lands: Array = effects.shots.volley(gun, muzzle, marks, colour, "")
-	effects.gun_sound(gun, muzzle)
+	effects.gun_sound(gun, muzzle, str(unit.key))
 	for i in range(rounds):
 		if i in landing:
 			effects.arrive(marks[i], lands[i], func(at: Vector3): shell_hit(unit, at, power / hits, enemy))
@@ -6749,13 +6749,13 @@ func _fire_small_arms(unit: Dictionary, enemy: Dictionary, aim: Vector3, gun: Di
 				past.y = enemy.node.position.y + randf_range(-2.0, 2.0)
 			marks.append(past)
 	var lands: Array = effects.shots.volley(gun, muzzle, marks, colour, "")
-	effects.gun_sound(gun, muzzle)
+	effects.gun_sound(gun, muzzle, str(unit.key))
 	for i in range(marks.size()):
 		var on: bool = marks[i].distance_to(end) < 0.7 and hit
 		if on or not airborne(enemy):
 			effects.shots.strike(marks[i], marks[i] - muzzle, surface_of(enemy) if on else "earth", lands[i], clampf(float(gun.width) / 0.045, 0.8, 1.4), colour)
 	if effects.audio:
-		effects.audio.play("impact", marks[0], -12.0, 0.5)
+		effects.audio.play("impact_metal" if hit and surface_of(enemy) == "armour" else "impact", marks[0], -12.0, 0.5)
 	if hit:
 		unit["munition"] = "bullet"
 		unit["hit_at"] = end

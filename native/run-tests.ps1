@@ -110,6 +110,7 @@ $tests = @(
     @('movement physics', @('--', '--motion-test'), 'MOTION_TEST PASS', 180),
     @('slope contact, fragments, water and impact marks', @('--script', 'res://tools/impact-ground-check.gd'), 'IMPACT_GROUND PASS', 60),
     @('vehicles, footsteps, warnings and shots are heard over the music', @('--script', 'res://tools/audio-balance-check.gd'), 'AUDIT_AUDIO_BALANCE PASS', 300),
+    @('battle sounds: no take twice running, near and far takes, sound after sight, blasts by size, water, debris, towns and hills ring', @('--script', 'res://tools/battle-sound-check.gd'), 'AUDIT_BATTLE_SOUND PASS', 300),
     @('local masking, wildlife, distance and voice limits', @('--script', 'res://tools/sound-priority-check.gd'), 'AUDIT_MASKING PASS', 300),
     @('how things move: turn rates and bank of aircraft, helicopter momentum, bounded climb, the fall of a shot-down craft, a ship''s mass and helm, tracked pivot against wheeled arc, missile speed', @('--script', 'res://tools/physics-check.gd'), 'PHYSICS_CHECK PASS', 900),
     @('firepower template: every weapon and missile has a munition profile, sound profiles, smooth fall-off, fragments, shove by warhead, air bursts and roads, custom bursts', @('--script', 'res://tools/firepower-check.gd'), 'FIREPOWER_CHECK PASS', 600),
