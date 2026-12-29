@@ -16,10 +16,10 @@ func run() -> void:
 	var a: Node = w.audio.scene_mix
 	var coverage := PackedStringArray(["object,id,profile,detail"])
 	for key in a.bank:
-		var stream: AudioStreamWAV = a.bank[key]
+		var stream: AudioStream = a.bank[key]
 		k.expect(stream != null and stream.get_length() > .05,"asset",key)
 		if key in Mixer.LOOPS or key in Mixer.LEGACY:
-			k.expect(stream.loop_mode != AudioStreamWAV.LOOP_DISABLED,"loop",key)
+			k.expect(Mixer.loops(stream),"loop",key)
 	for bus in Mixer.BUSES:
 		var idx := AudioServer.get_bus_index(bus)
 		k.expect(idx > 0 and AudioServer.get_bus_send(idx) == ("Master" if bus=="Notifications" else "SFX"),"bus",bus)
@@ -120,7 +120,7 @@ func run() -> void:
 	a.reset()
 	k.expect(a.active.is_empty() and not a.pool.any(func(p): return p.playing),"reset","stop all")
 	for p in [w.audio._wind,w.audio._surf,w.ambience._city_player,w.ambience._nature_player,w.ambience._strat_player,w.ambience._crisis_player]:
-		k.expect(p.stream.loop_mode != AudioStreamWAV.LOOP_DISABLED,"ambient",p.stream.resource_path)
+		k.expect(Mixer.loops(p.stream),"ambient",p.stream.resource_path)
 	w.units.resize(1)
 	w.saves.restore(snapshot)
 	k.expect(a.active.is_empty() and w.audio._battle_hold==0,"reload","no stale loops or combat")

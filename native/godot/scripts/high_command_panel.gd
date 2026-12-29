@@ -14,9 +14,16 @@ static func draw(panels: RefCounted) -> void:
 	var hud: Node = panels.hud
 	var s: RefCounted = hud.world.staff
 	if s == null: return
-	_line(hud, hud._side_rows, "They do not move your soldiers. They decide how the war is run, what it costs, and what you are told. A new general needs a minute to take over.", hud.UI.MUTED)
+	_line(hud, hud._side_rows, "Four generals who run the whole war. What they give works for all your forces, and each has a price. They do not move your soldiers. A new one needs a minute to take over.", hud.UI.MUTED)
+	_now(hud, s)
+	_line(hud, hud._side_rows, "The commander of a single division is chosen under Divisions.", hud.UI.MUTED, 12)
 	for post in Command.POSTS: _post(hud, s, post)
 	_rivals(hud, s)
+
+## All that they change at this moment, together.
+static func _now(hud: Node, s: RefCounted) -> void:
+	var text: String = s.now_text(0)
+	_line(hud, hud._side_rows, "Now, for all your forces: " + text if text != "" else "Now: nothing yet. Appoint a general below.", hud.UI.CREAM if text != "" else hud.UI.MUTED)
 
 static func _general(hud: Node, parent: Control, g: Dictionary) -> void:
 	_line(hud, parent, "%s. %s" % [Command.SCHOOLS[g.post][g.school].name, Command.SCHOOLS[g.post][g.school].words], hud.UI.TEXT)
