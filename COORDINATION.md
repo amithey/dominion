@@ -1,5 +1,10 @@
 # Working in parallel: Claude and Codex
 
+2026-12-29 Claude (freezes): the walk map is now a grid (land_navigation.gd, w.land_nav), not a navigation mesh: ask world.path_between.
+After placing or removing a building call world.streets_changed() (one part a frame); refresh_streets() does all at once, for loading and
+tests. A new shader or kind of material first seen during play needs a row in first_sight.gd, and materials are made once, not per object.
+Read native/FREEZES-2026-12-29.md. Check: tools/first-sight-check.gd; to look for freezes: tools/stall-hunt.gd.
+
 2026-12-29 Claude (AI made clear): new ai_effects.gd (w.directorate.effects) holds what AI does in five fields (army, foreign policy, politics
 and economy, science, advanced weapons), the main effort, the gift and the count of what it has done. Read native/AI-CLEAR-2026-12-29.md.
 diplomacy.change() of +3 or more is raised by AI, so a test that counts points must allow for effects.warmth(a, b). apps.launch(key) starts a
@@ -342,7 +347,6 @@ UI files listed above.
     `propose()` routes them to `state_position()`. `diplomatic_screen.gd` lists them under "FIRM LANGUAGE".
     Test: `tools/firm-diplomacy-check.gd`.
   - The B key used to start the skirmish demo in a real game; it now toggles the build list.
-
 
 - 2026-09-24 Codex, release 0.9.14: the user explicitly assigned the 23-item city/UI/gameplay
   list to this task, including movement, combat and offshore fixes. Built on a5c5b8f with a

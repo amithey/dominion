@@ -225,16 +225,7 @@ var construction: Node3D = null  # construction.gd: building sites, plans and re
 var replace_target = null   # your own building that the one being placed would replace (placement_problem)
 var selected_building = null
 var selection_marker: MeshInstance3D
-var nav_region: NavigationRegion3D   # the first navigation tile
-## The walk grid is drawn as square tiles of NAV_TILE cells, each its own
-## navigation region: a new building rebuilds only the tile(s) it stands on
-## (rebuilding the whole of a 1700 m map took 50-60 ms a time, a stutter every
-## time any nation built something). Neighbouring tiles share their border
-## vertices, so the navigation server joins them edge to edge.
-const NAV_TILE := 40
-var nav_tiles: Array = []
-var nav_tiles_n := 0
-var nav_heights := PackedVector3Array()
+var land_nav: RefCounted   # routes over land (land_navigation.gd)
 var nav_open := PackedByteArray()
 var nav_n := 0
 var site_timer := 0.0
@@ -1252,6 +1243,7 @@ func place_district(key: String, at: Vector3, owner: int, built: bool, turn := 0
 	for hex in district_hex:
 		if not district_hex[hex].dead and district_hex[hex].owner == owner:
 			city += 1
+	var t := clock()
 	var parts: Dictionary = districts.build(key, centre, fmod(absf(centre.x * 0.37 + centre.z * 0.61), 7.0), owner, city)
 	var root := Node3D.new()
 	root.position = Vector3(centre.x, parts.floor_y, centre.z)
@@ -1262,8 +1254,11 @@ func place_district(key: String, at: Vector3, owner: int, built: bool, turn := 0
 	root.add_child(parts.container)
 	building_spots.append(Vector3(centre.x, DISTRICT_NAV_SIZE, centre.z))
 	var footprint: float = logistics.radius * 0.85 if districts.style_of(key) == 1 and not key in ["housing", "apartments"] else footprint_of(key)
+	t = lap("    place: model", t)
 	SiteClearing.fell(self, SiteClearing.conflicts(self, key, centre).trees)  # the whole hex is cleared
+	t = lap("    place: trees", t)
 	var entity := register_building(key, owner, built, root, parts.container, footprint, centre)
+	t = lap("    place: site", t)
 	entity.pad = parts.pad
 	entity.country = parts.country   # a village's own ground: no paved street round it (town.gd)
 	entity.turn = turn
@@ -1344,7 +1339,38 @@ func clear_site_grass(at: Vector3, radius: float) -> void:
 ## owner and toward every road or railway that enters its hex. Roads are not
 ## drawn inside district hexes (logistics.gd), so the two join up.
 func refresh_streets() -> void:
-	var t_streets := clock()
+	_streets_due = -1
+	_join_streets()
+	if town != null: town.refresh()
+	if fields == null: fields = preload("res://scripts/fields.gd").new(self)
+	fields.refresh()
+	logistics.rebuild_mesh()
+
+## The same in play, after a building or a road has changed: over the next frames, one part in each, and once however many
+## asked. All of it at once, for every nation's every new building, was a jolt of 30 to 200 ms.
+func streets_changed() -> void:
+	_streets_due = 0
+
+var _streets_due := -1     # the part that comes next; -1: nothing to do
+
+func _streets_step() -> void:
+	if _streets_due < 0:
+		logistics.draw_waiting()
+		return
+	var t := clock()
+	match _streets_due:
+		0: _join_streets()
+		1:
+			if town != null: town.refresh()
+		2:
+			if fields == null: fields = preload("res://scripts/fields.gd").new(self)
+			if fields.refresh(1): _streets_due -= 1     # (more villages to see to: again in the next frame)
+		3: logistics.rebuild_mesh(true)
+	spent("    streets part %d" % clampi(_streets_due, 0, 3), t)
+	_streets_due = _streets_due + 1 if _streets_due < 3 else -1
+
+## Which streets of each district join its neighbours'.
+func _join_streets() -> void:
 	var links := {}
 	for e in logistics.edges.values():
 		if e.hp > 0.0:
@@ -1378,14 +1404,6 @@ func refresh_streets() -> void:
 			var rows: Node = b.model.get_node_or_null("CropRows")
 			if rows != null:
 				rows.set_instance_shader_parameter("streets",mask)
-	t_streets = lap("    streets", t_streets)
-	if town != null: town.refresh()
-	t_streets = lap("    streets: town", t_streets)
-	if fields == null: fields = preload("res://scripts/fields.gd").new(self)
-	fields.refresh()
-	t_streets = lap("    streets: fields", t_streets)
-	logistics.rebuild_mesh()
-	spent("    streets: roads", t_streets)
 
 # ---------------------------------------------------------------- deposits
 
@@ -2752,8 +2770,8 @@ func settle(unit: Dictionary) -> void:
 # ---------------------------------------------------------------- navigation
 
 # A 4 m walk grid over the island: water, steep slopes and building
-# footprints (with room for a tank to pass) are left out. The engine's
-# NavigationServer finds routes on it.
+# footprints (with room for a tank to pass) are left out. land_navigation.gd
+# finds routes on it.
 func walkable(x: float, z: float) -> bool:
 	var h := NAV_STEP * 0.5
 	for corner in [Vector2(-h, -h), Vector2(h, -h), Vector2(-h, h), Vector2(h, h)]:
@@ -2766,38 +2784,19 @@ func walkable(x: float, z: float) -> bool:
 			return false
 	return true
 
-## Each match walks on a navigation map of its own, gone with it. The engine's shared one outlives the match: left in
-## the middle of a join on a worker thread, it never took in the next match's ground.
-var walk_map: RID
-
 func _exit_tree() -> void:
-	if walk_map.is_valid():
-		NavigationServer3D.free_rid(walk_map)
-		walk_map = RID()
 	for path in _terrain_requests:
 		ResourceLoader.load_threaded_get(path)
 	_terrain_requests.clear()
 	_release_targets()
 
-func _make_walk_map() -> void:
-	var shared := get_world_3d().navigation_map   # (its cell size and margins come from the project settings)
-	walk_map = NavigationServer3D.map_create()
-	NavigationServer3D.map_set_up(walk_map, NavigationServer3D.map_get_up(shared))
-	NavigationServer3D.map_set_cell_size(walk_map, NavigationServer3D.map_get_cell_size(shared))
-	NavigationServer3D.map_set_cell_height(walk_map, NavigationServer3D.map_get_cell_height(shared))
-	NavigationServer3D.map_set_merge_rasterizer_cell_scale(walk_map, NavigationServer3D.map_get_merge_rasterizer_cell_scale(shared))
-	NavigationServer3D.map_set_edge_connection_margin(walk_map, NavigationServer3D.map_get_edge_connection_margin(shared))
-	NavigationServer3D.map_set_link_connection_radius(walk_map, NavigationServer3D.map_get_link_connection_radius(shared))
-	NavigationServer3D.map_set_use_async_iterations(walk_map, false)
-	NavigationServer3D.map_set_active(walk_map, true)
-
-const ASYNC_NAV_FROM := 2000.0   # map width, in metres
 var terrain_walkable := PackedByteArray()
 
 func build_navigation() -> void:
 	var half := float(map.mapSize) * 0.5
 	var n := int(half * 2.0 / NAV_STEP) + 1
 	nav_n = n
+	var nav_heights := PackedVector3Array()
 	nav_heights.resize(n * n)
 	for r in range(n):
 		for c in range(n):
@@ -2815,60 +2814,20 @@ func build_navigation() -> void:
 			else:
 				terrain_walkable[row * width + col] = int(normal_at(-half + (col + 0.5) * NAV_STEP, -half + (row + 0.5) * NAV_STEP).y >= 0.8)
 	_apply_building_footprints()
-	_make_walk_map()
-	var cells := rebuild_nav_mesh()
-	var nav_map := walk_map
-	# The region joins the map on a later physics frame: wait until a query near
-	# the base lands on the walk grid rather than at the empty map's origin.
-	var probe := start + Vector3(0, 0, 30)
-	probe.y = height_at(probe.x, probe.z)
-	# Every tile must be in the map, not only the one at the base: the tiles join
-	# over several syncs, and a route planned across a tile not yet joined ran
-	# straight through buildings (the flaky --nav-test).
-	for i in range(600):
-		await get_tree().physics_frame
-		if NavigationServer3D.map_get_iteration_id(nav_map)==0:
-			continue
-		if NavigationServer3D.map_get_closest_point(nav_map, probe).distance_to(probe) < 20.0 and nav_tiles_joined():
-			nav_ready = true
-			break
-	# On the largest map every new building, anyone's, stopped the game for over a second while the whole walk map
-	# was joined again. There it is joined on a worker thread: for that second routes are planned on the ground as
-	# it was, and open_ground (always up to date) keeps units out of the new walls.
-	if float(map.mapSize) > ASYNC_NAV_FROM:
-		NavigationServer3D.map_set_use_async_iterations(nav_map, true)
-	print("Navigation: %d walkable cells, ready=%s" % [cells, nav_ready])
-
-## Whether every walk tile with ground in it has joined the navigation map: a
-## point at the middle of one of its cells is found on the map where it is.
-func nav_tiles_joined() -> bool:
-	var nav_map := walk_map
-	for region in nav_tiles:
-		var mesh: NavigationMesh = region.navigation_mesh
-		if mesh == null or mesh.get_polygon_count() == 0:
-			continue
-		var poly: PackedInt32Array = mesh.get_polygon(mesh.get_polygon_count() / 2)
-		var mid := Vector3.ZERO
-		for v in poly:
-			mid += mesh.vertices[v]
-		mid /= float(poly.size())
-		if NavigationServer3D.map_get_closest_point(nav_map, mid).distance_to(mid) > 1.0:
-			return false
-	return true
+	land_nav = preload("res://scripts/land_navigation.gd").new()
+	land_nav.setup(self, nav_n - 1)
+	sea_lanes()   # (made here: made for the first ship, in the middle of play, it stopped the game)
+	await get_tree().physics_frame
+	nav_ready = true
+	print("Navigation: %d walkable cells, ready=%s" % [nav_open.count(1), nav_ready])
 
 ## Recomputes every walk cell from the current buildings (after loading).
 func rebuild_walk_grid() -> void:
 	if nav_n == 0:
 		return
-	var previous := nav_open
 	_apply_building_footprints()
-	var width := nav_n - 1
-	var changed := {}
-	for i in range(nav_open.size()):
-		if nav_open[i] != previous[i]:
-			changed[Vector2i((i % width) / NAV_TILE, (i / width) / NAV_TILE)] = true
-	for tile in changed:
-		_build_nav_tile(tile.y, tile.x)
+	land_nav.forget()
+	land_nav.take(Rect2i(0, 0, nav_n - 1, nav_n - 1))
 
 func _apply_building_footprints() -> void:
 	nav_open = terrain_walkable.duplicate()
@@ -2931,6 +2890,19 @@ func continue_after_end() -> void:
 	get_tree().paused = false
 	if game_speed <= 0.0:
 		set_speed(1.0)
+
+## Most systems do their work once a second or once in a few, and all their clocks started together: every such second one frame
+## carried the work of twenty. Each now starts a step or more after the one before.
+func spread_clocks() -> void:
+	var steps := 0
+	for sys in LEVEL_SYSTEMS.values().size():
+		var system = get(LEVEL_SYSTEMS.keys()[sys])
+		if system == null or not "_t" in system: continue
+		steps += 1
+		system._t = (steps % 30) / 30.0
+	for pair in [[economy, "_tick"], [market, "_tick"], [territory, "_tick"], [stats, "_clock"], [crisis, "_clock"], [support, "_tick"], [victory, "_tick"], [space, "_tick"]]:
+		steps += 1
+		if pair[0] != null: pair[0].set(pair[1], float(pair[0].get(pair[1])) + (steps % 30) / 30.0)
 
 func start_match(difficulty: String) -> void:
 	game_over = ""
@@ -3005,6 +2977,7 @@ func start_match(difficulty: String) -> void:
 		ai._hq_cache.clear()
 	preload("res://scripts/war_tools.gd").restore(self, {})
 	hud.notice("%s difficulty. Build your economy, link your towns, and hold your capital." % difficulty.capitalize())
+	spread_clocks()
 	if modes == null:
 		modes = preload("res://scripts/game_modes.gd").new(self)
 	modes.begin()
@@ -3146,59 +3119,6 @@ func clear_match() -> void:
 	game_time = 0.0
 	WarTools.restore(self, {})
 
-func rebuild_nav_mesh() -> int:
-	var tiles := ceili(float(nav_n - 1) / NAV_TILE)
-	if nav_tiles_n != tiles or nav_tiles.size() != tiles * tiles:
-		for region in nav_tiles:
-			region.queue_free()
-		nav_tiles.clear()
-		nav_tiles_n = tiles
-		for i in range(tiles * tiles):
-			var region := NavigationRegion3D.new()
-			region.set_navigation_map(walk_map)
-			add_child(region)
-			nav_tiles.append(region)
-		nav_region = nav_tiles[0]
-	var cells := 0
-	for tr in range(tiles):
-		for tc in range(tiles):
-			cells += _build_nav_tile(tr, tc)
-	return cells
-
-## Rebuilds the tiles holding walk cells rows r0..r1, columns c0..c1.
-func rebuild_nav_tiles(r0: int, r1: int, c0: int, c1: int) -> void:
-	if nav_tiles.is_empty():
-		rebuild_nav_mesh()
-		return
-	for tr in range(maxi(r0, 0) / NAV_TILE, mini(r1, nav_n - 2) / NAV_TILE + 1):
-		for tc in range(maxi(c0, 0) / NAV_TILE, mini(c1, nav_n - 2) / NAV_TILE + 1):
-			_build_nav_tile(tr, tc)
-
-func _build_nav_tile(tr: int, tc: int) -> int:
-	var n := nav_n
-	var r0 := tr * NAV_TILE
-	var r1 := mini(r0 + NAV_TILE, n - 1)
-	var c0 := tc * NAV_TILE
-	var c1 := mini(c0 + NAV_TILE, n - 1)
-	var w := c1 - c0 + 1
-	var verts := PackedVector3Array()
-	verts.resize((r1 - r0 + 1) * w)
-	for r in range(r0, r1 + 1):
-		for c in range(c0, c1 + 1):
-			verts[(r - r0) * w + (c - c0)] = nav_heights[r * n + c]
-	var nav := NavigationMesh.new()
-	nav.vertices = verts
-	var cells := 0
-	for r in range(r0, r1):
-		for c in range(c0, c1):
-			if nav_open[r * (n - 1) + c] == 0:
-				continue
-			var a := (r - r0) * w + (c - c0)
-			nav.add_polygon(PackedInt32Array([a, a + w, a + w + 1, a + 1]))
-			cells += 1
-	nav_tiles[tr * nav_tiles_n + tc].navigation_mesh = nav
-	return cells
-
 # A new building closes the walk cells under it (with room for a tank).
 func close_navigation(at: Vector3, footprint: float) -> void:
 	if nav_n == 0:
@@ -3215,9 +3135,7 @@ func close_navigation(at: Vector3, footprint: float) -> void:
 			var z := -half + (r + 0.5) * NAV_STEP
 			if Vector2(x - at.x, z - at.z).length() < reach:
 				nav_open[r * (nav_n - 1) + c] = 0
-	var t_nav := clock()
-	rebuild_nav_tiles(r0, r1, c0, c1)
-	spent("    nav tiles", t_nav)
+	land_nav.take(Rect2i(c0, r0, c1 - c0 + 1, r1 - r0 + 1))
 	# Anyone standing on the new plot steps off it: left inside closed ground a
 	# soldier can no longer move, and stands in everyone's way (a tank behind
 	# three such men by a new farm waited there for ever).
@@ -3245,9 +3163,6 @@ func close_navigation(at: Vector3, footprint: float) -> void:
 					break
 				dist += 1.5
 
-var _path_query: NavigationPathQueryParameters3D
-var _path_result: NavigationPathQueryResult3D
-
 func path_between(from: Vector3, to: Vector3) -> PackedVector3Array:
 	if not nav_ready:
 		return PackedVector3Array()
@@ -3256,19 +3171,7 @@ func path_between(from: Vector3, to: Vector3) -> PackedVector3Array:
 	if open_ground(from) and open_ground(to) and clear_line(from, to):
 		var straight := PackedVector3Array([to])
 		return town.along_streets(from, straight) if town != null else straight
-	# The engine's default search gives up after 4096 polygons and returns a
-	# route to the nearest point it reached: on the 4 m walk grid that cut
-	# every march longer than about 300 m short, and the army stopped halfway
-	# (the "they only think in straight lines" complaint). No cap here.
-	if _path_query == null:
-		_path_query = NavigationPathQueryParameters3D.new()
-		_path_query.path_search_max_polygons = 0
-		_path_result = NavigationPathQueryResult3D.new()
-	_path_query.map = walk_map
-	_path_query.start_position = from
-	_path_query.target_position = to
-	NavigationServer3D.query_path(_path_query, _path_result)
-	var route := _path_result.path
+	var route: PackedVector3Array = land_nav.route(from, to)
 	if route.is_empty():
 		return PackedVector3Array()
 	route = straighten(route)
@@ -3277,20 +3180,27 @@ func path_between(from: Vector3, to: Vector3) -> PackedVector3Array:
 		route.append(to)
 	return town.along_streets(from, route) if town != null else route
 
-## The navigation grid is 4 m cells, so its routes zigzag cell to cell (36
-## corners over 140 m of open field). Keep a corner only where the straight
+## The grid's routes turn from cell to cell (36 corners over 140 m of open field). Keep a corner only where the straight
 ## line past it would leave walkable ground: open country becomes one leg,
 ## and the route still bends round buildings, water and cliffs.
 func straighten(route: PackedVector3Array) -> PackedVector3Array:
 	if route.size() <= 2 or nav_n == 0:
 		return route
 	var out := PackedVector3Array([route[0]])
-	var anchor := 0
-	var i := 2
+	var from := route[0]
+	var i := 1
 	while i < route.size():
-		if not clear_line(route[anchor], route[i]):
-			out.append(route[i - 1])
-			anchor = i - 1
+		# The last corner in sight, and then how far along the next leg one can still see.
+		while i + 1 < route.size() and clear_line(from, route[i + 1]): i += 1
+		if i + 1 >= route.size(): break
+		var near := 0.0
+		var far := 1.0
+		while (far - near) * route[i].distance_to(route[i + 1]) > 4.0:
+			var middle := (near + far) * 0.5
+			if clear_line(from, route[i].lerp(route[i + 1], middle)): near = middle
+			else: far = middle
+		from = route[i].lerp(route[i + 1], near)
+		out.append(from)
 		i += 1
 	out.append(route[route.size() - 1])
 	return out
@@ -3320,9 +3230,21 @@ func _keep_route(unit: Dictionary, waypoint: Vector3, goal: Vector3) -> bool:
 func clear_line(a: Vector3, b: Vector3) -> bool:
 	var length := Vector2(b.x - a.x, b.z - a.z).length()
 	var samples := maxi(1, ceili(length / 2.0))
+	if nav_n == 0:
+		for k in range(1, samples):
+			if not open_ground(a.lerp(b, float(k) / samples)): return false
+		return true
+	# (open_ground written out: a long route asks this thousands of times)
+	var width := nav_n - 1
+	var half := float(map.mapSize) * 0.5
+	var x := (a.x + half) / NAV_STEP
+	var z := (a.z + half) / NAV_STEP
+	var dx := (b.x - a.x) / NAV_STEP / samples
+	var dz := (b.z - a.z) / NAV_STEP / samples
 	for k in range(1, samples):
-		if not open_ground(a.lerp(b, float(k) / samples)):
-			return false
+		var c := int(x + dx * k)
+		var r := int(z + dz * k)
+		if c < 0 or r < 0 or c >= width or r >= width or nav_open[r * width + c] != 1: return false
 	return true
 
 ## A land unit whose next step is into the water: where it steps instead, or Vector3.INF when it gives the order up.
@@ -3428,10 +3350,6 @@ func steer_point(unit: Dictionary, goal: Vector3, chasing: bool, delta: float) -
 func nav_test() -> void:
 	var failures := 0
 	var tested := 0
-	var nav_map := walk_map
-	var probe_from := Vector3(start.x - 30, height_at(start.x - 30, start.z + 30), start.z + 30)
-	var probe_to := Vector3(start.x + 30, height_at(start.x + 30, start.z + 30), start.z + 30)
-	print("  map: regions=%d closest_from=%s raw_path=%d iteration=%d" % [NavigationServer3D.map_get_regions(nav_map).size(), NavigationServer3D.map_get_closest_point(nav_map, probe_from), NavigationServer3D.map_get_path(nav_map, probe_from, probe_to, true).size(), NavigationServer3D.map_get_iteration_id(nav_map)])
 	for spot in building_spots:
 		var from := Vector3(spot.x - spot.y * 1.6, 0, spot.z)
 		var to := Vector3(spot.x + spot.y * 1.6, 0, spot.z)
@@ -5512,7 +5430,7 @@ func demolish(b: Dictionary, quiet := false, by := 0) -> String:
 	open_navigation(at, footprint)
 	logistics.dirty = true
 	_notify_traffic()
-	refresh_streets()
+	streets_changed()
 	economy.recalculate()
 	if not quiet:
 		hud.notice("%s demolished: %s back." % [b.def.name, hud.cost_text(back)])
@@ -5534,7 +5452,7 @@ func open_navigation(at: Vector3, footprint: float) -> void:
 			var z := -half + (r + 0.5) * NAV_STEP
 			if Vector2(x - at.x, z - at.z).length() < reach and walkable(x, z):
 				nav_open[r * (nav_n - 1) + c] = 1
-	rebuild_nav_tiles(r0, r1, c0, c1)
+	land_nav.take(Rect2i(c0, r0, c1 - c0 + 1, r1 - r0 + 1))
 
 ## Ground beyond the border on which `owner` may lay a forward air base: nobody's, or an enemy's in war, with two of its own
 ## fighting units within 45 m and none of an enemy's.
@@ -5809,7 +5727,7 @@ func build_site(key: String, at: Vector3, turn := 0) -> bool:
 	if GreatWorks.is_work(key): works.begun(site, float(def.cost.money))
 	audio.scene_mix.cue("start","Selection")
 	close_navigation(site.root.position, DISTRICT_NAV_SIZE if is_district(key) else site.footprint)
-	refresh_streets()
+	streets_changed()
 	if not GreatWorks.is_work(key): call_worker(site)
 	return true
 
@@ -7040,7 +6958,7 @@ func clear_ruins(key: String, at: Vector3) -> int:
 		buildings.remove_at(i)
 		cleared += 1
 	if cleared > 0 and is_district(key):
-		refresh_streets()
+		streets_changed()
 	return cleared
 
 # A destroyed building collapses into charred rubble that burns for a while.
@@ -7107,7 +7025,7 @@ func destroy_building(b: Dictionary) -> void:
 	else:
 		wounds.collapse(b)   # it comes down from the top, over a couple of seconds, into a heap of rubble
 	if b.has("pad"):
-		refresh_streets()
+		streets_changed()
 	if AirOperations.is_base(b):
 		# Aircraft caught on the ground go up with their base; those in the
 		# air lose it and look for another (air_operations.gd).
@@ -7420,6 +7338,7 @@ func update_camera(delta: float) -> void:
 func _process(delta: float) -> void:
 	if camera == null:
 		return  # still loading (_ready awaits the noise texture and navigation)
+	_streets_step()
 	update_placement()
 	update_line_preview()
 	update_transport()

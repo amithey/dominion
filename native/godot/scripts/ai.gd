@@ -162,6 +162,7 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 	if world.get("disputes") != null: n.money += float(row(n).income) * world.disputes.income_bonus(n.id) * earns(n) * delta * s   # what it built in years of peace
 	n.next_defend -= delta
 
+	var t_part: int = world.clock()
 	# Construction: fixed opening, then whatever the economy lacks.
 	if n.next_build <= 0.0 and not cyber:
 		var key := str(n.get("planned_building", ""))
@@ -181,12 +182,14 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 				var t_spot: int = world.clock()
 				var spot = find_spot(n, home, key)
 				world.spent("    ai spot", t_spot)
+				t_spot = world.clock()
 				if spot != null:
 					n.money -= cost
 					var site: Dictionary = world.place_building(key, spot, n.id, false)
 					site.ai_build = true
 					world.close_navigation(site.root.position, world.DISTRICT_NAV_SIZE if world.is_district(key) else site.footprint)
-					world.refresh_streets()
+					world.streets_changed()
+					world.spent("    ai place", t_spot)
 					if n.build_idx < build_order.size() and key == build_order[n.build_idx]:
 						n.build_idx += 1
 					built_or_skipped = true
@@ -225,6 +228,8 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 			if b.progress >= 1.0:
 				world.finish_building(b)
 
+	world.spent("    ai build", t_part)
+	t_part = world.clock()
 	# Training.
 	if n.next_train <= 0.0 and not cyber:
 		var army: Array = world.units.filter(func(u): return u.owner == n.id and not u.dead and not u.get("naval", false))   # (ships have their own count: ai_navy.gd)
@@ -259,6 +264,8 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 						n.train_mult /= float(preload("res://scripts/additional_factions.gd").UNITS.get(key, {}).get("scale", {}).get("trainTime", 1.0))
 		n.next_train = float(row(n).trainEvery) / float(n.get("train_mult", 1.0)) * randf_range(0.8, 1.2) * (0.55 if not world.diplomacy.enemies_of(n.id).is_empty() else 1.0) / s
 
+	world.spent("    ai train", t_part)
+	t_part = world.clock()
 	# Defence: a threat near the capital brings every unit home.
 	if n.next_defend <= 0.0:
 		n.next_defend = 4.0
@@ -283,6 +290,7 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 					world.order_attack(defenders, u)
 					break
 
+	world.spent("    ai defend", t_part)
 	# The sea: sorties, the coast's defence and landings (ai_navy.gd).
 	var t_navy: int = world.clock()
 	preload("res://scripts/ai_navy.gd").update(world, self, n, home, delta)

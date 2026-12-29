@@ -5,7 +5,7 @@ extends Node3D
 ##
 ##   flash     a white-hot flash at the point of burst            light     the light it throws on the ground around
 ##   book      a filmed sheet (effects.BOOKS: the ground burst, the air burst, the fireball, the smoke column, a puff,
-##             the dust of an impact, a splash), any size, shape and tint
+##             the dust of an impact, a splash), any size, shape and tint; from Low up the simulated ones are bodies (effects.VOLUMES)
 ##   fire      tongues of fire: filmed fireballs round the point of burst (fewer on Low)
 ##   smoke     what is left: soft smoke, dust or vapour that rises, spreads and thins, tinted by its palette, with a film
 ##   sparks    a shower of sparks                                 streaks   fragments flying out, drawn as streaks
@@ -286,6 +286,8 @@ func setup(effects: Node) -> void:
 	_streak_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_streak_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_streak_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	for wave in ["blast_a", "blast_b", "blast_c", "blast_d"]:
+		RenderingServer.global_shader_parameter_set(wave, Vector4.ZERO)   # (nothing left of the last match's)
 	_streak_mat.vertex_color_use_as_albedo = true
 	_streak_mesh = BoxMesh.new()
 	_streak_mesh.size = Vector3(0.035, 0.75, 0.035)
@@ -364,12 +366,18 @@ func play(look: String, at: Vector3, size: float, opts := {}) -> void:
 		var delay: float = p.get("delay", 0.0)
 		if layer == "smoke" and not ctx.ground and ctx.books:
 			delay = maxf(delay, burning)   # off the ground its smoke starts inside the ball of fire: it waits until that has burnt out
-		if delay > 0.0:
+		if delay > 0.0 and not warmup:
 			_wait.append({"t": delay, "call": _layer.bind(layer, at, p, ctx)})
 		else:
 			_layer(layer, at, p, ctx)
 	if not warmup and not ctx.sea and not look in ["nuclear", "pulse", "aerosol", "torpedo"]:
-		_reach_out(at, ctx)
+		var late := 0.0      # (a cloud that is lit a moment later, a bomb that goes off underground)
+		for entry in LOOKS[look]:
+			if entry[0] in ["ring", "light"]: late = maxf(late, float(entry[1].get("delay", 0.0)))
+		if late > 0.0:
+			_wait.append({"t": late, "call": _reach_out.bind(at, ctx)})
+		else:
+			_reach_out(at, ctx)
 	# The crater is the munition's: a burst on the ground that leaves one gets one, whatever it looks like.
 	if ctx.ground and ctx.crater and not look in OWN_CRATER and fx.world_ref != null and fx.world_ref.get("battle_scars") != null:
 		fx.world_ref.battle_scars.add_crater(at, size)
@@ -658,11 +666,14 @@ func _topple(w: Node, at: Vector3, reach: float) -> void:
 				var was := []
 				for part in w.tree_parts[k]:
 					was.append((part[0] as MultiMesh).get_instance_transform(part[1]))
-				_falling.append({"parts": w.tree_parts[k], "was": was, "axis": Vector3.UP.cross(out).normalized(), "t": -d / WAVE_SPEED, "end": randf_range(1.36, 1.5), "slow": randf_range(0.8, 1.2)})
+				_falling.append({"key": k, "parts": w.tree_parts[k], "was": was, "axis": Vector3.UP.cross(out).normalized(), "t": -d / WAVE_SPEED, "end": randf_range(1.36, 1.5), "slow": randf_range(0.8, 1.2)})
 
 func _fall(delta: float) -> void:
 	for i in range(_falling.size() - 1, -1, -1):
 		var e: Dictionary = _falling[i]
+		if fx.world_ref.tree_parts[e.key].is_empty():      # (cleared for a building while it fell)
+			_falling.remove_at(i)
+			continue
 		e.t += delta
 		if e.t < 0.0:
 			continue

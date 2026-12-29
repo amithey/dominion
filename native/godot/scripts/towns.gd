@@ -123,6 +123,9 @@ func update(delta: float) -> void:
 	if not enabled() or w.match_stopped():
 		return
 	_t += delta
+	if _late > 0.0:
+		_slow_work(_late)
+		_late = 0.0
 	if _t < STEP:
 		return
 	var dt := _t
@@ -133,14 +136,17 @@ func update(delta: float) -> void:
 		_siege(b, dt)
 	_slow += dt
 	if _slow >= 2.0:
-		var slow := _slow
+		_late = _slow   # (in the step after this one: the two together were a jolt)
 		_slow = 0.0
-		for b in halls():
-			if occupied(b): _occupation(b, slow)
-		_count_own()
-		_hold_provinces(slow)
-		_find_cut()
 	hall.update(dt)
+
+var _late := 0.0
+func _slow_work(dt: float) -> void:
+	for b in halls():
+		if occupied(b): _occupation(b, dt)
+	_count_own()
+	_hold_provinces(dt)
+	_find_cut()
 
 # ---------------------------------------------------------------- taking a town
 
@@ -245,7 +251,7 @@ func capture_town(town: Dictionary, by: int, peaceful := false) -> void:
 		w.support.change(by, 4.0)
 	w.economy.recalculate()
 	w.logistics.dirty = true
-	w.refresh_streets()
+	w.streets_changed()
 	if by == 0: taken += 1
 	var who: String = "You" if by == 0 else w.diplomacy.name_of(by)
 	if by == 0 or from == 0 or capital:

@@ -166,13 +166,14 @@ func run() -> void:
 	# ------------------------------------------------------------ 7. the Low preset
 	var quality: String = w.quality
 	fx.blast("bomb", field + Vector3(40, 0, 0), 1.6)
-	var domes_high: int = bl._live.size()
+	var domes: Callable = func() -> int: return bl._live.filter(func(e): return e.has("reach")).size()   # (the smoke's shadow lives there too)
+	var domes_high: int = domes.call()
 	var live_high: int = fx._live.size()
 	step(60.0)
 	w.quality = "low"
 	var live_low0: int = fx._live.size()
 	fx.blast("bomb", field + Vector3(40, 0, 0), 1.6)
-	check(domes_high > 0 and bl._live.size() == 0, "on Low a bomb has no pressure dome")
+	check(domes_high > 0 and domes.call() == 0, "on Low a bomb has no pressure dome")
 	check(fx._live.size() - live_low0 < live_high - base_live, "and fewer layers (%d against %d)" % [fx._live.size() - live_low0, live_high - base_live])
 	w.quality = quality
 	step(60.0)

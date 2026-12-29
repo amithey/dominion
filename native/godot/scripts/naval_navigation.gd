@@ -27,19 +27,52 @@ func setup(w: Node) -> void:
 			grid.set_point_solid(id,not wet)
 			if wet:
 				open.append(id)
+	_find_seas()
+
+var _sea := {}      # sea cell -> which body of water it belongs to
+
+## A lake and the ocean are different waters: a route between them is refused at once. (Searching the whole ocean for one, every
+## second for every ship that wanted it, was a jolt a second.)
+func _find_seas() -> void:
+	var count := 0
+	for first in open:
+		if _sea.has(first): continue
+		count += 1
+		_sea[first] = count
+		var edge: Array[Vector2i] = [first]
+		while not edge.is_empty():
+			var at: Vector2i = edge.pop_back()
+			for d: Vector2i in [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]:
+				var next := at+d
+				if _sea.has(next) or not grid.is_in_boundsv(next) or grid.is_point_solid(next): continue
+				_sea[next] = count
+				edge.append(next)
 
 func point(id: Vector2i) -> Vector3:
 	return Vector3(-half+(id.x+0.5)*STEP,0,-half+(id.y+0.5)*STEP)
 
+## The sea cell nearest to `p`, looked for outwards from it. (It used to measure every cell of the sea, for both ends of every route.)
 func nearest(p: Vector3) -> Vector2i:
+	var n := grid.region.size.x
+	var at := Vector2i(clampi(floori((p.x+half)/STEP),0,n-1),clampi(floori((p.z+half)/STEP),0,n-1))
+	if not grid.is_point_solid(at):
+		return at
 	var best := Vector2i(-1,-1)
 	var d := INF
-	for id in open:
-		var q := point(id)
-		var dist := Vector2(q.x-p.x,q.z-p.z).length_squared()
-		if dist<d:
-			d = dist
-			best = id
+	if open.is_empty():
+		return best
+	for ring in range(1,n):
+		if (ring-0.5)*STEP>d:
+			break
+		for k in range(-ring,ring+1):
+			for id: Vector2i in [at+Vector2i(k,-ring),at+Vector2i(k,ring),at+Vector2i(-ring,k),at+Vector2i(ring,k)]:
+				if id.x<0 or id.y<0 or id.x>=n or id.y>=n or grid.is_point_solid(id):
+					continue
+				var q := point(id)
+				var dist := Vector2(q.x-p.x,q.z-p.z).length()
+				if dist<d:
+					d = dist
+					best = id
 	return best
 
 func route(from: Vector3, to: Vector3) -> PackedVector3Array:
@@ -47,6 +80,8 @@ func route(from: Vector3, to: Vector3) -> PackedVector3Array:
 	var b := nearest(to)
 	var result := PackedVector3Array()
 	if a.x < 0 or b.x < 0:
+		return result
+	if _sea[a] != _sea[b]:
 		return result
 	for id in grid.get_id_path(a,b):
 		result.append(point(id))
