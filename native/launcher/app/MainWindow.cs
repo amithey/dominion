@@ -44,8 +44,8 @@ namespace Dominion.Update
         static readonly FontFamily Head = new FontFamily(new Uri("pack://application:,,,/DOMINION-Launcher;component/"), "./fonts/#Barlow Condensed");
         static readonly FontFamily Body = new FontFamily(new Uri("pack://application:,,,/DOMINION-Launcher;component/"), "./fonts/#Fira Sans");
 
-        readonly StackPanel _news = new StackPanel { Margin = new Thickness(0, 0, 18, 12) };
-        readonly TextBlock _title = Line(17, Bright), _detail = Line(13, Muted), _version = Line(13, Muted), _right = Line(13, Muted);
+        readonly StackPanel _news = new StackPanel { Margin = new Thickness(0, 0, 18, 44) };
+        readonly TextBlock _title = Line(17, Bright), _detail = Line(13, Muted), _right = Line(13, Muted);
         readonly Grid _bar = new Grid { Height = 4, Background = B("#2B3435"), Margin = new Thickness(0, 9, 0, 0), Visibility = Visibility.Hidden };
         readonly Rectangle _fill = new Rectangle { Fill = Gold, HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
         readonly Button _main = new Button(), _second = new Button();
@@ -78,14 +78,14 @@ namespace Dominion.Update
             root.Children.Add(new Rectangle { Stroke = Edge, StrokeThickness = 1, IsHitTestVisible = false });
 
             // The strip above: drag the window by it.
-            var strip = new Grid { Height = 40, VerticalAlignment = VerticalAlignment.Top, Background = Brushes.Transparent };
+            var strip = new Grid { Height = 40, VerticalAlignment = VerticalAlignment.Top, Background = new LinearGradientBrush(C("#D90B0E0F"), C("#990B0E0F"), 90) };
             strip.MouseLeftButtonDown += (s, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
             var keys = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             var gear = Glyph("Settings", new TextBlock { Text = "SETTINGS", FontFamily = Head, FontWeight = FontWeights.SemiBold, FontSize = 15 }, 86);
             keys.Children.Add(gear);
-            var low = Glyph("Minimise", new System.Windows.Shapes.Path { Data = Geometry.Parse("M0,5 H11"), StrokeThickness = 1.4 }, 44);
+            var low = Glyph("Minimise", new System.Windows.Shapes.Path { Data = Geometry.Parse("M0,5 H11"), StrokeThickness = 1.8 }, 44);
             low.Click += (s, e) => WindowState = WindowState.Minimized;
-            var close = Glyph("Close", new System.Windows.Shapes.Path { Data = Geometry.Parse("M0,0 L11,11 M11,0 L0,11"), StrokeThickness = 1.4 }, 44);
+            var close = Glyph("Close", new System.Windows.Shapes.Path { Data = Geometry.Parse("M0,0 L11,11 M11,0 L0,11"), StrokeThickness = 1.8 }, 44);
             close.Click += (s, e) => Close();
             keys.Children.Add(low); keys.Children.Add(close);
             strip.Children.Add(keys);
@@ -99,6 +99,8 @@ namespace Dominion.Update
             var what = new TextBlock { Text = "WHAT IS NEW", FontFamily = Head, FontWeight = FontWeights.SemiBold, FontSize = 17, Foreground = Muted, Margin = new Thickness(0, 6, 0, 8) };
             Grid.SetRow(what, 1); left.Children.Add(what);
             var scroll = new ScrollViewer { Content = _news, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+            // The last line fades out rather than being cut through.
+            scroll.OpacityMask = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Colors.White, 0), new GradientStop(Colors.White, 0.9), new GradientStop(Colors.Transparent, 1) }, new Point(0, 0), new Point(0, 1));
             scroll.Resources[typeof(ScrollBar)] = SlimBar();
             Grid.SetRow(scroll, 2); left.Children.Add(scroll);
 
@@ -126,13 +128,9 @@ namespace Dominion.Update
             _main.Click += (s, e) => Main();
             Grid.SetColumn(_main, 2); foot.Children.Add(_main);
 
-            _version.HorizontalAlignment = HorizontalAlignment.Right; _version.VerticalAlignment = VerticalAlignment.Bottom;
-            _version.Margin = new Thickness(0, 0, 28, 112);
-            _version.Effect = new DropShadowEffect { BlurRadius = 6, ShadowDepth = 0, Opacity = 1 };
-            _version.Foreground = Text;
-
             // Settings.
             var list = new StackPanel { Margin = new Thickness(18, 14, 18, 16), Width = 330 };
+            list.Children.Add(new TextBlock { Text = "SETTINGS", FontFamily = Head, FontWeight = FontWeights.SemiBold, FontSize = 18, Foreground = Gold, Margin = new Thickness(0, 0, 0, 6) });
             list.Children.Add(Tick("Update by itself when the launcher opens", "", () => _home.Settings.updateByItself, v => _home.Settings.updateByItself = v));
             list.Children.Add(Tick("Keep the launcher open while playing", "", () => _home.Settings.stayOpen, v => _home.Settings.stayOpen = v));
             list.Children.Add(Tick("Get test versions", "Newer, and less tried. Saves may not go back.", () => _home.Settings.tests, v => { _home.Settings.tests = v; if (_mode != Mode.Working && _mode != Mode.Looking) Look(); }));
@@ -143,7 +141,7 @@ namespace Dominion.Update
             _settings = new Popup { PlacementTarget = gear, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, HorizontalOffset = -200, Child = new Border { Background = B("#FA191F20"), BorderBrush = Edge, BorderThickness = new Thickness(1), Child = list } };
             gear.Click += (s, e) => { _check.IsEnabled = _mode != Mode.Working && _mode != Mode.Looking && _mode != Mode.Playing && _newest != null; _settings.IsOpen = true; };
 
-            root.Children.Add(left); root.Children.Add(_version); root.Children.Add(foot); root.Children.Add(strip); root.Children.Add(_settings);
+            root.Children.Add(left); root.Children.Add(foot); root.Children.Add(strip); root.Children.Add(_settings);
             Content = root;
             Show(Mode.Looking, "Looking for updates", "");
             Loaded += (s, e) => { if (_source != null) Look(); };
@@ -202,9 +200,30 @@ namespace Dominion.Update
             var words = new StackPanel { Margin = new Thickness(6, 0, 0, 0) };
             var a = Line(14, Text); a.Text = text; words.Children.Add(a);
             if (more != "") { var m = Line(12, Muted); m.Text = more; words.Children.Add(m); }
-            var c = new CheckBox { Content = words, IsChecked = get(), Margin = new Thickness(0, 5, 0, 5), Cursor = Cursors.Hand };
+            var c = new CheckBox { Content = words, IsChecked = get(), Margin = new Thickness(0, 5, 0, 5), Cursor = Cursors.Hand, Template = Box(), FocusVisualStyle = null };
             c.Click += (s, e) => { set(c.IsChecked == true); _home.Save(); };
             return c;
+        }
+
+        /// A dark box that fills with gold.
+        static ControlTemplate Box()
+        {
+            var t = new ControlTemplate(typeof(CheckBox));
+            var row = new FrameworkElementFactory(typeof(DockPanel)); row.SetValue(Panel.BackgroundProperty, Brushes.Transparent);
+            var b = new FrameworkElementFactory(typeof(Border), "box");
+            b.SetValue(DockPanel.DockProperty, Dock.Left); b.SetValue(WidthProperty, 16.0); b.SetValue(HeightProperty, 16.0);
+            b.SetValue(VerticalAlignmentProperty, VerticalAlignment.Top); b.SetValue(MarginProperty, new Thickness(0, 1, 4, 0));
+            b.SetValue(Border.BackgroundProperty, Ink); b.SetValue(Border.BorderBrushProperty, B("#56615F")); b.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            var v = new FrameworkElementFactory(typeof(System.Windows.Shapes.Path), "mark");
+            v.SetValue(System.Windows.Shapes.Path.DataProperty, Geometry.Parse("M3,7 L6,10 L11,4")); v.SetValue(Shape.StrokeProperty, Ink); v.SetValue(Shape.StrokeThicknessProperty, 2.0);
+            v.SetValue(VisibilityProperty, Visibility.Hidden);
+            b.AppendChild(v); row.AppendChild(b); row.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
+            t.VisualTree = row;
+            var on = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
+            on.Setters.Add(new Setter(Border.BackgroundProperty, Gold, "box")); on.Setters.Add(new Setter(Border.BorderBrushProperty, Gold, "box")); on.Setters.Add(new Setter(VisibilityProperty, Visibility.Visible, "mark"));
+            t.Triggers.Add(on);
+            var key = new Trigger { Property = IsKeyboardFocusedProperty, Value = true }; key.Setters.Add(new Setter(Border.BorderBrushProperty, Bright, "box")); t.Triggers.Add(key);
+            return t;
         }
 
         static Style SlimBar()
@@ -271,18 +290,17 @@ namespace Dominion.Update
         void Show(Mode mode, string title, string detail, bool bad = false)
         {
             _mode = mode;
+            bool game = _home.GameVersion() != null;
             _title.Text = title; _title.Foreground = bad ? Bad : Bright;
             _detail.Text = detail; _detail.ToolTip = detail == "" ? null : detail;
-            _right.Text = "";
+            _right.Text = game && mode != Mode.Working ? "Installed: " + _home.GameVersion() : "";
             _bar.Visibility = mode == Mode.Working ? Visibility.Visible : Visibility.Hidden;
             _fill.Width = 0;
-            bool game = _home.GameVersion() != null;
             _mainText.Text = mode == Mode.Install ? "INSTALL" : mode == Mode.Update ? "UPDATE" : mode == Mode.Playing ? "PLAYING" : mode == Mode.Looking ? "PLAY" : mode == Mode.Working ? "PLAY" : mode == Mode.Play ? "PLAY" : "TRY AGAIN";
             _main.IsEnabled = mode != Mode.Working && mode != Mode.Playing && (mode != Mode.Looking || game);
             _second.Visibility = mode == Mode.Working || (game && (mode == Mode.Update || mode == Mode.Failed)) ? Visibility.Visible : Visibility.Collapsed;
             _second.Content = mode == Mode.Working ? "CANCEL" : "PLAY " + _home.GameVersion();
             _second.IsEnabled = true;
-            _version.Text = game ? "Installed: " + _home.GameVersion() : "";
         }
 
         void Say(Progress p)
@@ -420,7 +438,7 @@ namespace Dominion.Update
             {
                 clock.Stop();
                 _home.Log("WORK " + e);
-                Show(Mode.Failed, e is GameOpenException ? "The game is open" : check ? "The check did not end" : "The update did not end", e is GameOpenException ? "Close DOMINION and try again. What has arrived is kept." : e.Message, true);
+                Show(Mode.Failed, e is GameOpenException ? "The game is open" : check ? "The check did not finish" : "The update did not finish", e is GameOpenException ? "Close DOMINION and try again. What has arrived is kept." : e.Message, true);
             }
             finally { _plan = null; _stop = null; }
         }
@@ -493,10 +511,10 @@ namespace Dominion.Update
                 case "install": w.Show(Mode.Install, "DOMINION 1.5.0 is ready to install", "840 MB to download, 1.13 GB on the disk. Later updates are small."); break;
                 case "update": w.Show(Mode.Update, "Version 1.5.0 is out", "46.0 MB to download. Your saves stay as they are."); break;
                 case "work": w.Show(Mode.Working, "Updating to 1.5.0", ""); break;
-                case "failed": w.Show(Mode.Failed, "The update did not end", "The download stopped: The connection was cut. What has arrived is kept.", true); break;
+                case "failed": w.Show(Mode.Failed, "The update did not finish", "The download stopped: The connection was cut. What has arrived is kept.", true); break;
                 default: w.Show(Mode.Play, "Ready to play", "The game is up to date."); break;
             }
-            if (state != "install") { w._version.Text = "Installed: 1.4.0"; }
+            if (state != "install") w._right.Text = "Installed: 1.4.0";
             if (state == "update" || state == "failed") { w._second.Visibility = Visibility.Visible; w._second.Content = "PLAY 1.4.0"; }
             w.Loaded += (s, e) => w.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
             {
