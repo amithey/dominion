@@ -2818,6 +2818,7 @@ func build_navigation() -> void:
 	land_nav.setup(self, nav_n - 1)
 	sea_lanes()   # (made here: made for the first ship, in the middle of play, it stopped the game)
 	await get_tree().physics_frame
+	if logistics != null: logistics.update_supply()   # (known from the start: the first step of the match no longer comes before the world is ready)
 	nav_ready = true
 	print("Navigation: %d walkable cells, ready=%s" % [nav_open.count(1), nav_ready])
 
