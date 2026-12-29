@@ -1,16 +1,16 @@
 extends "res://tools/gunfire-views.gd"
 ## Films explosions in a real match while the camera walks round them: whether they are bodies in the world or pictures
 ## facing the camera, and what they do to grass, trees, vehicles and walls, shows only in motion.
-##   Godot --path native/godot --fixed-fps 24 --resolution 960x540 --rendering-driver vulkan -s res://tools/blast-film.gd -- <folder> [--level=balanced] [--from=0 --to=11]
-## Writes build/<folder>/<frame>.jpg; ffmpeg -framerate 24 -i %04d.jpg -pix_fmt yuv420p film.mp4 makes the film.
+##   Godot --path native/godot --fixed-fps 30 --resolution 960x540 --rendering-driver vulkan -s res://tools/blast-film.gd -- <folder> [--level=balanced] [--from=0 --to=13]
+## Writes build/<folder>/<frame>.jpg; ffmpeg -framerate 30 -i %04d.jpg -pix_fmt yuv420p film.mp4 makes the film.
 
 ## seconds, look, size, x, z
-const SHOTS := [[0.5, "artillery", 1.5, 0, 0], [3.4, "missile", 1.3, 9, -9], [5.6, "bomb", 1.7, -7, 5], [8.4, "rocket", 1.1, 11, 4]]
+const SHOTS := [[0.4, "artillery", 1.5, 0, 0], [2.6, "shell", 1.1, 10, -3], [4.3, "missile", 1.3, 3, -10], [6.4, "bomb", 1.6, -7, 4], [9.2, "grenade", 0.7, 9, 5], [10.0, "thermobaric", 1.2, 10, -8]]
 const PEOPLE := [["tank", -11, -6, 0.6], ["apc", 8, 8, 2.4], ["ifv", 15, -2, 4.0], ["tank", -4, 14, 5.2]]
 
 func run() -> void:
 	var from := 0.0
-	var to := 11.0
+	var to := 13.0
 	var level := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--level="): level = a.get_slice("=", 1)
@@ -64,8 +64,8 @@ func run() -> void:
 	root.scaling_3d_scale = 0.2      # (until the first picture that counts)
 	for i in range(20): await process_frame
 	var next := 0
-	for f in range(int(to * 24.0)):
-		var t := f / 24.0
+	for f in range(int(to * 30.0)):
+		var t := f / 30.0
 		while next < SHOTS.size() and SHOTS[next][0] <= t:
 			var s: Array = SHOTS[next]
 			var at := spot + Vector3(s[3], 0, s[4])
@@ -80,6 +80,6 @@ func run() -> void:
 		await process_frame
 		if t < from: continue
 		await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_jpg("%s/%04d.jpg" % [folder, f - int(from * 24.0)], 0.92)
+		root.get_texture().get_image().save_jpg("%s/%04d.jpg" % [folder, f - int(from * 30.0)], 0.92)
 	print("BLAST_FILM DONE")
 	quit(0)

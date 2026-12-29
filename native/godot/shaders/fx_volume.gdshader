@@ -7,15 +7,20 @@ shader_type spatial;
 render_mode unshaded, cull_front, depth_draw_never, depth_test_disabled, blend_premul_alpha, shadows_disabled, fog_disabled;
 
 uniform sampler3D body : filter_linear, repeat_disable;     // thickness, fire, share of earth, light from the sky (blast_sim.cpp, body())
+uniform sampler3D ways : filter_linear, repeat_disable;      // how far everything has come since the moment before (blast_sim.cpp, flow())
 uniform sampler3D noise : filter_linear_mipmap, repeat_enable, hint_default_white;
 uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
-uniform vec4 boxes[32];                          // half the width, the floor and the ceiling of what is there at each moment
+uniform vec4 boxes[32];                          // half the width, the floor and the ceiling of what is there at each moment, and the longest way
 uniform bool grounded = true;
 uniform vec4 soot : source_color = vec4(0.3, 0.29, 0.28, 1.0);
 uniform vec4 earth : source_color = vec4(0.6, 0.52, 0.42, 1.0);
 uniform vec3 daylight = vec3(1.0);
 uniform vec3 sun = vec3(-0.6, 0.6, 0.5);         // the way to the sun
 uniform float thick = 1.0;
+uniform float blaze = 1.0;                       // how brightly it burns
+uniform float ragged = 0.085;                     // how far its folds are pushed about, in widths
+uniform bool quick = false;                       // looks at the nearer moment only, carried to now: half the work, for weak cards
+uniform bool fine = true;                        // two grains of billows, or one
 uniform int steps = 28;
 uniform int shade_steps = 3;
 instance uniform float frame = 0.0;
@@ -29,7 +34,7 @@ varying flat vec4 now;
 varying flat vec4 next;
 varying flat vec3 lo;
 varying flat vec3 hi;
-varying flat float metres;
+varying flat float tear;
 
 void vertex() {
 	int f = int(clamp(frame, 0.0, 30.0));
@@ -37,14 +42,16 @@ void vertex() {
 	next = boxes[f + 1];
 	float half_ = max(now.x, next.x);
 	float deep = grounded ? 0.1 : 0.0;           // (on a slope the ground falls away under it: its foot reaches down)
-	lo = vec3(-half_, min(now.y, next.y) - deep, -half_);
-	hi = vec3(half_, max(now.z, next.z), half_);
+	// (the torn edges reach out of the simulation's box, and a small burst is torn less than a big cloud)
+	tear = ragged * smoothstep(0.0, 4.0, frame) * clamp(half_ * 3.0, 0.25, 1.0);
+	float rim = tear * 0.6;
+	lo = vec3(-half_ - rim, min(now.y, next.y) - (grounded ? deep : rim), -half_ - rim);
+	hi = vec3(half_ + rim, max(now.z, next.z) + rim, half_ + rim);
 	VERTEX = mix(lo, hi, VERTEX + 0.5);
 	at_box = VERTEX;
 	mat4 inside = inverse(MODEL_MATRIX);
 	eye = (inside * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
 	sun_in = normalize(mat3(inside) * normalize(sun));
-	metres = length(MODEL_MATRIX[0].xyz);
 }
 
 vec4 moment(vec3 p, vec4 box, float f) {
@@ -54,8 +61,27 @@ vec4 moment(vec3 p, vec4 box, float f) {
 	return textureLod(body, vec3((q.xy + vec2(mod(f, 8.0), floor(f / 8.0))) / vec2(8.0, 4.0), q.z), 0.0);
 }
 
+vec3 travelled(vec3 p) {     // from the moment before to the next, for what is at p
+	vec3 q = clamp(vec3(p.x / next.x * 0.5 + 0.5, p.z / next.x * 0.5 + 0.5, (max(p.y, next.y) - next.y) / max(next.z - next.y, 0.001)), vec3(0.016), vec3(0.984));
+	float f = floor(clamp(frame, 0.0, 30.0)) + 1.0;
+	vec3 s = textureLod(ways, vec3((q.xy + vec2(mod(f, 8.0), floor(f / 8.0))) / vec2(8.0, 4.0), q.z), 0.0).rgb * 2.0 - 1.0;
+	s = s * abs(s) * next.w;
+	return s.xzy;            // (the simulation's up is its third)
+}
+
+vec2 billows(vec3 p) {       // wide folds and fine ones
+	const float grain = 2.6;
+	float n = textureLod(noise, p * grain, 0.0).r;
+	return vec2(n, fine ? textureLod(noise, p.zxy * grain * 3.1, 0.0).r : n);
+}
+
+vec3 torn(vec2 n, float far) {          // the folds push the smoke about: without it the simulation's puffs are as round as balloons
+	n -= 0.5;
+	return vec3(n.x + n.y * 0.7, n.y - n.x * 0.5, n.y * 0.6 - n.x) * far;
+}
+
 vec3 burning(float t) {      // soot by its heat: dull red, orange, yellow, and white only at the heart
-	return vec3(1.9, 0.26, 0.01) * smoothstep(0.02, 0.6, t) + vec3(2.6, 1.35, 0.06) * smoothstep(0.4, 1.3, t) + vec3(2.5, 3.2, 2.0) * smoothstep(1.35, 2.0, t);
+	return vec3(1.25, 0.13, 0.0) * smoothstep(0.03, 0.5, t) + vec3(1.7, 0.72, 0.0) * smoothstep(0.35, 1.1, t) + vec3(3.0, 3.0, 0.9) * smoothstep(1.0, 2.0, t);
 }
 
 void fragment() {
@@ -79,40 +105,59 @@ void fragment() {
 	float t = near + stride * fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
 	vec3 light = vec3(0.0);
 	float clear = 1.0;
-	float age = frame / 31.0;
-	vec3 drift = vec3(mirror * 7.3, mirror * 3.1 - age * 0.35, mirror * 5.7);
-	float grain = 2.6;
+	vec3 drift = vec3(mirror * 7.3, mirror * 3.1, mirror * 5.7);
+	float even = 1.0 / sqrt(part * part + (1.0 - part) * (1.0 - part));     // (two grains mixed are flatter than one)
 	for (int i = 0; i < steps * 2; i++) {
 		if (t >= far || clear < 0.02) break;
 		vec3 p = eye + way * t;
-		vec4 s = mix(moment(p, now, f), moment(p, next, f + 1.0), part);
+		// Both moments are carried to where their smoke is now, and the billows with them.
+		vec3 come = travelled(p);
+		vec3 before = p - come * part;
+		vec3 after = p + come * (1.0 - part);
+		vec2 folds2;
+		vec4 s;
+		if (quick) {
+			bool late = part > 0.5;
+			vec3 q = late ? after : before;
+			folds2 = billows(q + drift);
+			q += torn(folds2, tear);
+			s = late ? moment(q, next, f + 1.0) : moment(q, now, f);
+		} else {
+			vec2 m = billows(before + drift);
+			vec2 o = billows(after + drift);
+			folds2 = mix(m, o, part);
+			s = mix(moment(before + torn(m, tear), now, f), moment(after + torn(o, tear), next, f + 1.0), part);
+		}
 		float d = s.r * s.r * 160.0 * thick;
 		float hot = s.g * s.g * 2.0;
 		float under = clamp(1.0 + p.y / 0.1, 0.0, 1.0);
 		if (grounded && p.y < 0.0) { d *= under; hot *= under; }
-		if (d < 0.3 && hot < 0.03) {
+		float flame = max(hot - 0.16, 0.0);     // (the glow round the fire lights smoke, but hides nothing: it fills its box to the corners)
+		if (d < 0.3 && flame <= 0.0) {
 			t += stride * 1.25;      // nothing here
 			continue;
 		}
-		float n = textureLod(noise, p * grain + drift, 0.0).r * 0.55 + textureLod(noise, p * grain * 3.3 - drift, 0.0).r * 0.45;
+		float n = dot(folds2, vec2(0.5));
+		n = quick ? n : 0.5 + (n - 0.5) * even;
 		// The billows eat into its edges, not its heart.
 		float eaten = smoothstep(0.3, 0.72, n + d * 0.014);
 		d *= mix(0.04, 1.6, eaten);
-		float go = stride * (d + hot * 26.0 > 14.0 ? 0.5 : 1.0);      // short steps where it is thick, or the picture grows a grain
+		float go = stride * (d + flame * 28.0 > 14.0 ? 0.5 : 1.0);      // short steps where it is thick, or the picture grows a grain
 		float ahead = min(go, far - t);
-		float hide = 1.0 - exp(-(d + hot * 26.0) * ahead);
+		float hide = 1.0 - exp(-(d + flame * 28.0) * ahead);
 		float shade = 0.0;
 		float reach = 0.02;
 		for (int j = 0; j < shade_steps; j++) {
-			vec4 o = moment(p + sun_in * reach * 1.4, part < 0.5 ? now : next, part < 0.5 ? f : f + 1.0);
-			shade += o.r * o.r * 160.0 * thick * reach;
+			vec4 behind = moment(p + sun_in * reach * 1.4, part < 0.5 ? now : next, part < 0.5 ? f : f + 1.0);
+			shade += behind.r * behind.r * 160.0 * thick * reach;
 			reach *= 2.2;
 		}
 		float lit = 0.66 * exp(-shade) + 0.28 * exp(-0.28 * shade) + 0.06;
-		float folds = mix(0.62, 1.18, smoothstep(0.25, 0.7, n));
+		float folds = mix(0.5, 1.22, smoothstep(0.25, 0.72, n));
 		vec3 own = mix(soot.rgb, earth.rgb, smoothstep(0.1, 0.9, s.b));
-		vec3 col = own * (vec3(2.75, 2.5, 2.2) * lit + vec3(0.5, 0.58, 0.68) * (0.25 + 0.75 * s.a)) * folds * daylight;
-		col += burning(hot * mix(0.75, 1.25, n));
+		vec3 col = own * (vec3(2.75, 2.5, 2.2) * lit + vec3(0.54, 0.57, 0.61) * (0.25 + 0.75 * s.a)) * folds * daylight;
+		col *= 1.0 - 0.75 * smoothstep(0.1, 0.7, hot);      // (what burns is not smoke yet)
+		col += burning(hot * mix(0.1, 1.9, smoothstep(0.25, 0.75, n))) * blaze;
 		light += clear * hide * col;
 		clear *= 1.0 - hide;
 		t += go;

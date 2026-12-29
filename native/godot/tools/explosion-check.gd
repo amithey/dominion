@@ -58,7 +58,7 @@ func run() -> void:
 				bad.append("%s: unknown layer '%s'" % [look, layer])
 			if p.has("pal") and not B.PALETTES.has(str(p.pal)):
 				bad.append("%s: unknown palette '%s'" % [look, p.pal])
-			if layer == "book" and not fx.BOOKS.has(str(p.get("kind", ""))):
+			if layer == "book" and not fx.BOOKS.has(str(fx.FILM_OF.get(str(p.get("kind", "")), p.get("kind", "")))):
 				bad.append("%s: unknown film '%s'" % [look, p.get("kind", "")])
 			if p.has("film") and str(p.film) != "" and not fx.BOOKS.has(str(p.film)):
 				bad.append("%s: unknown film '%s'" % [look, p.film])

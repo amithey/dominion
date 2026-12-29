@@ -65,7 +65,7 @@ const LOOKS := {
 	"grenade": [
 		["flash", {"s": 1.6}],
 		["light", {"e": 6.0, "life": 0.18}],
-		["book", {"kind": "ground", "w": 5.4, "life": 2.6}],
+		["book", {"kind": "grenade", "w": 8.0, "life": 2.0}],
 		["streaks", {"n": 10, "speed": 1.1, "life": 0.3, "spread": 85.0}],
 		["dirt", {"n": 6, "debris": 3}],
 		["scorch", {"s": 2.2}],
@@ -75,7 +75,7 @@ const LOOKS := {
 	"shell": [
 		["flash", {"s": 2.2}],
 		["light", {}],
-		["book", {"kind": "ground", "w": 7.6, "life": 4.2}],
+		["book", {"kind": "shell", "w": 7.8, "life": 3.2}],
 		["book", {"kind": "fuel", "w": 4.4, "life": 2.6, "up": 0.1, "tint": Color(1.7, 1.7, 1.7)}],
 		["sparks", {"n": 14}],
 		["dirt", {"n": 14, "debris": 9}],
@@ -106,7 +106,7 @@ const LOOKS := {
 	"heat": [
 		["flash", {"s": 2.6, "col": Color(1.0, 0.97, 0.9), "life": 0.08}],
 		["light", {"e": 12.0, "life": 0.22}],
-		["book", {"kind": "air", "w": 5.6, "life": 3.0, "up": 0.3}],
+		["book", {"kind": "missile", "w": 5.8, "life": 2.8}],
 		["streaks", {"n": 22, "speed": 1.6, "life": 0.32, "spread": 24.0, "dir": "back"}],
 		["sparks", {"n": 26}],
 		["dust", {"n": 8, "reach": 2.2}],
@@ -140,7 +140,7 @@ const LOOKS := {
 	"rocket": [
 		["flash", {"s": 2.0}],
 		["light", {}],
-		["book", {"kind": "fuel", "w": 6.8, "life": 4.0}],
+		["book", {"kind": "shell", "w": 8.4, "life": 3.6, "aspect": 1.2}],
 		["book", {"kind": "dust", "w": 6.0, "life": 2.6}],
 		["sparks", {"n": 22}],
 		["streaks", {"n": 8, "speed": 1.0, "life": 0.35}],
@@ -152,7 +152,7 @@ const LOOKS := {
 	"missile": [
 		["flash", {"s": 2.8}],
 		["light", {}],
-		["book", {"kind": "ground", "w": 8.4, "life": 4.6}],
+		["book", {"kind": "missile", "w": 9.0, "life": 4.4}],
 		["book", {"kind": "fuel", "w": 6.0, "life": 4.4, "up": 0.3}],
 		["streaks", {"n": 10, "speed": 1.3, "life": 0.4}],
 		["sparks", {"n": 24}],
@@ -166,7 +166,7 @@ const LOOKS := {
 		["flash", {"s": 4.0}],
 		["light", {"e": 12.0}],
 		["dome", {"reach": 11.0, "life": 0.3, "strength": 0.04}],
-		["book", {"kind": "ground", "w": 13.0, "life": 6.5, "aspect": 1.1}],
+		["book", {"kind": "bomb", "w": 13.0, "life": 7.0}],
 		["book", {"kind": "fuel", "w": 8.0, "life": 5.6, "up": 0.6}],
 		["dirt", {"n": 34, "h": 1.9, "debris": 22}],
 		["streaks", {"n": 14, "speed": 1.6, "life": 0.4, "spread": 80.0}],
@@ -212,7 +212,7 @@ const LOOKS := {
 	# One bomblet of a cluster warhead (the pops of "cluster").
 	"bomblet": [
 		["flash", {"s": 1.8}],
-		["book", {"kind": "ground", "w": 5.6, "life": 2.8}],
+		["book", {"kind": "grenade", "w": 7.5, "life": 2.0}],
 		["sparks", {"n": 8}],
 		["scorch", {"s": 2.0}],
 	],
@@ -662,11 +662,38 @@ func _topple(w: Node, at: Vector3, reach: float) -> void:
 					continue
 				_down[k] = true
 				var out := Vector3(k.x - at.x, 0, k.y - at.z)
-				out = out.normalized() if d > 0.1 else Vector3.RIGHT
+				out = _free_way(w, Vector3(k.x, at.y, k.y), out.normalized() if d > 0.1 else Vector3.RIGHT)
+				if out == Vector3.ZERO:
+					continue      # (hemmed in: it stands, scorched and swaying)
 				var was := []
 				for part in w.tree_parts[k]:
 					was.append((part[0] as MultiMesh).get_instance_transform(part[1]))
 				_falling.append({"key": k, "parts": w.tree_parts[k], "was": was, "axis": Vector3.UP.cross(out).normalized(), "t": -d / WAVE_SPEED, "end": randf_range(1.36, 1.5), "slow": randf_range(0.8, 1.2)})
+
+## The way a tree at `foot` can fall, as near to `out` as may be, without lying across a vehicle or a building; ZERO: none.
+const TREE_LIES := 11.0
+func _free_way(w: Node, foot: Vector3, out: Vector3) -> Vector3:
+	var things := []       # [middle, half its width]
+	for u in w.get("units") if w.get("units") != null else []:
+		if u.get("vehicle", false) and not u.dead and u.node != null and u.node.position.distance_to(foot) < TREE_LIES + 5.0:
+			things.append([u.node.position, 3.4])
+	for b in w.get("buildings") if w.get("buildings") != null else []:
+		if b.get("root") != null and not b.get("dead", false):
+			var half: float = float(b.get("footprint", 6.0)) * 0.6
+			if b.root.position.distance_to(foot) < TREE_LIES + half + 2.0:
+				things.append([b.root.position, half + 1.0])
+	for turn in [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.1, -2.1]:
+		var way := out.rotated(Vector3.UP, turn)
+		var free := true
+		for t in things:
+			var to: Vector3 = t[0] - foot
+			to.y = 0.0
+			if (to - way * clampf(to.dot(way), 0.0, TREE_LIES)).length() < t[1] + 1.2:
+				free = false
+				break
+		if free:
+			return way
+	return Vector3.ZERO
 
 func _fall(delta: float) -> void:
 	for i in range(_falling.size() - 1, -1, -1):

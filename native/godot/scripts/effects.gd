@@ -270,7 +270,14 @@ const VOLUMES := {
 	"air": ["air", 1.9, Color(0.3, 0.29, 0.28), Color(0.5, 0.46, 0.4)],
 	"dust": ["dust", 1.9, Color(0.5, 0.45, 0.38), Color(0.68, 0.58, 0.45)],
 	"smoke": ["column", 1.25, Color(0.26, 0.25, 0.24), Color(0.5, 0.46, 0.4)],
+	# By munition: a tank's shell, a missile's warhead with its fuel, a heavy bomb, a hand grenade.
+	"shell": ["shell", 1.9, Color(0.3, 0.28, 0.26), Color(0.62, 0.54, 0.43)],
+	"missile": ["missile", 1.9, Color(0.215, 0.195, 0.175), Color(0.58, 0.5, 0.41)],
+	"bomb": ["bomb", 1.9, Color(0.25, 0.235, 0.22), Color(0.52, 0.44, 0.35)],
+	"grenade": ["grenade", 1.9, Color(0.5, 0.48, 0.45), Color(0.66, 0.6, 0.51)],
 }
+## The film that stands in for a body that has none of its own.
+const FILM_OF := {"shell": "ground", "missile": "fuel", "bomb": "ground", "grenade": "dust"}
 const VOLUME_FRAMES := 32
 var _standing := 0        # bodies in the world now: a barrage beyond what the card can bear goes on in films
 var _bodies := {}         # kind -> {mesh, material}
@@ -289,13 +296,14 @@ func _body(kind: String) -> Mesh:
 		m.shader = preload("res://shaders/fx_volume.gdshader")
 		m.render_priority = 1
 		m.set_shader_parameter("body", load("res://assets/art/fx/fx_vol_%s.png" % def[0]))
+		m.set_shader_parameter("ways", load("res://assets/art/fx/fx_way_%s.png" % def[0]))
 		m.set_shader_parameter("noise", preload("res://scripts/nuclear_fx.gd").noise())
 		var boxes := PackedVector4Array()
 		var flat: Array = _boxes[def[0]]
 		for i in range(VOLUME_FRAMES):
-			boxes.append(Vector4(flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2], 0.0))
+			boxes.append(Vector4(flat[i * 4], flat[i * 4 + 1], flat[i * 4 + 2], flat[i * 4 + 3]))
 		if kind == "air":      # (a burst in the air: its middle is the point of burst)
-			for i in range(VOLUME_FRAMES): boxes[i] = Vector4(boxes[i].x, boxes[i].y - 0.5, boxes[i].z - 0.5, 0.0)
+			for i in range(VOLUME_FRAMES): boxes[i] = Vector4(boxes[i].x, boxes[i].y - 0.5, boxes[i].z - 0.5, boxes[i].w)
 		m.set_shader_parameter("boxes", boxes)
 		m.set_shader_parameter("grounded", kind != "air")
 		m.set_shader_parameter("soot", def[2])
@@ -304,12 +312,14 @@ func _body(kind: String) -> Mesh:
 		m.set_shader_parameter("sun", _sun_way)
 		var box := BoxMesh.new()
 		box.size = Vector3.ONE
-		box.custom_aabb = AABB(Vector3(-0.52, -0.6, -0.52), Vector3(1.04, 1.7, 1.04))
+		box.custom_aabb = AABB(Vector3(-0.58, -0.64, -0.58), Vector3(1.16, 1.76, 1.16))
 		box.material = m
 		_bodies[kind] = {"mesh": box, "material": m}
 	var level: String = str(world_ref.get("quality"))
-	_bodies[kind].material.set_shader_parameter("steps", {"low": 12, "balanced": 18}.get(level, 28))
-	_bodies[kind].material.set_shader_parameter("shade_steps", 2 if level in ["low", "balanced"] else 3)
+	_bodies[kind].material.set_shader_parameter("steps", {"low": 10, "balanced": 16}.get(level, 28))
+	_bodies[kind].material.set_shader_parameter("fine", level != "low")
+	_bodies[kind].material.set_shader_parameter("quick", level in ["low", "balanced"])
+	_bodies[kind].material.set_shader_parameter("shade_steps", {"low": 1, "balanced": 2}.get(level, 3))
 	return _bodies[kind].mesh
 
 func _burst_body(kind: String, at: Vector3, width: float, seconds: float, delay: float, aspect: float) -> void:
@@ -482,9 +492,10 @@ func collapse_dust(at: Vector3, reach: float, dust: Color, k: float) -> void:
 func flipbook(kind: String, at: Vector3, width: float, seconds: float, delay := 0.0, tint := Color.WHITE, loop := false, aspect := 1.0) -> void:
 	if kind == "ground" and randf() < 0.5:
 		kind = "ground2"   # (the commonest burst was simulated twice)
-	if VOLUMES.has(kind) and not loop and volumes_on() and _standing < int({"low": 4, "balanced": 7}.get(str(world_ref.get("quality")), 14)):
+	if VOLUMES.has(kind) and not loop and volumes_on() and _standing < int({"low": 3, "balanced": 7}.get(str(world_ref.get("quality")), 14)):
 		_burst_body(kind, at, width, seconds, delay, aspect)
 		return
+	kind = FILM_OF.get(kind, kind)
 	var book := _book(kind)
 	var node := MeshInstance3D.new()
 	node.mesh = book.mesh

@@ -81,6 +81,20 @@ void advect(Grid& g, float ox, float oy, float oz, float dt, bool sharp, float k
 	}
 }
 
+// How far the air at each place has come since the last moment was kept, in widths of the box: with it the shader carries the
+// smoke from one moment to the next instead of fading one picture into another.
+Grid came[3];
+void track(float dt) {
+	static Grid old[3];
+	for (int d = 0; d < 3; d++) old[d] = came[d];
+	#pragma omp parallel for collapse(2) schedule(static)
+	for (int k = 0; k < N; k++) for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) {
+		float s = dt / H; V3 v = vel(i, j, k); v = vel(i - .5f * s * v.x, j - .5f * s * v.y, k - .5f * s * v.z);
+		float x = i - s * v.x, y = j - s * v.y, z = k - s * v.z; int c = at(i, j, k);
+		came[0][c] = tri(old[0], x, y, z) + v.x * dt; came[1][c] = tri(old[1], x, y, z) + v.y * dt; came[2][c] = tri(old[2], x, y, z) + v.z * dt;
+	}
+}
+
 void project(float dt, bool ground, int sweeps) {
 	#pragma omp parallel for
 	for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) if (ground) W[at(i, j, 0)] = 0;
@@ -256,6 +270,26 @@ void body(const Kind& K, int R, float fade, vector<unsigned char>& out, vector<f
 	}
 }
 
+// The way each place has come since the moment before (came[], x, y, up), F^3 cells of the same box, RGB8 + 255: half + half the
+// signed root of the way over the longest way, which goes to `boxes`.
+void flow(int F, vector<unsigned char>& out, vector<float>& boxes) {
+	float half = boxes[boxes.size() - 3], lo = boxes[boxes.size() - 2], hi = boxes[boxes.size() - 1], most = 1e-4f;
+	vector<float> way(F * F * F * 3);
+	#pragma omp parallel for collapse(2)
+	for (int k = 0; k < F; k++) for (int j = 0; j < F; j++) for (int i = 0; i < F; i++) for (int d = 0; d < 3; d++) {
+		float sum = 0;
+		for (int q = 0; q < 8; q++) sum += tri(came[d], ((i + .25f + .5f * (q & 1)) / F * 2 * half + .5f - half) / H - .5f, ((j + .25f + .5f * (q >> 1 & 1)) / F * 2 * half + .5f - half) / H - .5f, (lo + (k + .25f + .5f * (q >> 2)) / F * (hi - lo)) / H - .5f);
+		way[(i + F * (j + F * k)) * 3 + d] = sum / 8;
+	}
+	for (float v : way) most = max(most, fabsf(v));
+	size_t base = out.size(); out.resize(base + F * F * F * 4);
+	for (int c = 0; c < F * F * F; c++) {
+		for (int d = 0; d < 3; d++) { float v = way[c * 3 + d] / most; out[base + c * 4 + d] = (unsigned char)(127.5f + 127.5f * copysignf(sqrtf(fabsf(v)), v) + .5f); }
+		out[base + c * 4 + 3] = 255;
+	}
+	boxes.push_back(most);
+}
+
 void film(const Kind& K, int size, float fade, vector<unsigned char>& out) {
 	// Light: how much of the sun (from the left, from the right) and of the sky reaches each place.
 	int L = N / 2;
@@ -335,11 +369,30 @@ int main(int argc, char** argv) {
 	int seed = argc > 5 ? atoi(argv[5]) : 5; rng.seed(seed);
 	bool volume = argc > 6 && string(argv[6]) == "volume"; vector<float> boxes;
 	Kind K = make(name);
-	if (volume && name == "he") {   // seen from every side: fewer and heavier fingers, no two alike, and a broad skirt of dust
-		K.jets.clear(); V3 o{.5f, .5f, .012f}; K.coreSoot = 1.4f; K.coreHeat = 2.3f; K.cool = 3.2f; K.swellFor = .08f; K.lift = 1.0f;
-		jets(K, 15, 50, 88, .7f, 4.2f, 6.f, .026f, .32f, .9f, .6f, .6f, o);
-		jets(K, 16, 18, 60, .5f, 3.0f, 6.5f, .024f, .26f, .4f, .9f, .2f, o);
-		jets(K, 30, 1, 9, .7f, 2.1f, 5.f, .026f, .38f, 0, .55f, 0, o);
+	V3 foot{.5f, .5f, .012f};
+	if (volume && name == "he") {   // an artillery shell in the ground: a blink of fire, then earth and dark smoke thrown up in tall fingers that fall back
+		K.jets.clear(); K.coreSoot = 1.3f; K.coreHeat = 2.4f; K.cool = 5.2f; K.swellFor = .07f; K.lift = .8f; K.weight = .13f; K.coreEarth = .8f; K.eps = 24;
+		jets(K, 14, 58, 89, 1.6f, 5.2f, 5.6f, .021f, .36f, .8f, .9f, .5f, foot);
+		jets(K, 20, 22, 62, .7f, 3.6f, 6.2f, .019f, .28f, .5f, 1.0f, .25f, foot);
+		jets(K, 34, 1, 8, .8f, 2.5f, 5.f, .024f, .40f, 0, .5f, 0, foot);
+	} else if (volume && name == "shell") {   // a tank's shell: a hard flash low over the ground, a torn dark puff, dust driven flat
+		K = make("he"); K.jets.clear(); K.seconds = 3.6f; K.core = .055f; K.coreSoot = 1.1f; K.coreEarth = .3f; K.coreHeat = 2.8f; K.cool = 4.2f; K.swell = 34; K.lift = 1.0f; K.weight = .1f; K.thin = .26f; K.eps = 26;
+		jets(K, 22, 14, 70, 1.0f, 4.2f, 7.f, .018f, .22f, .8f, .25f, 1.5f, foot);
+		jets(K, 12, 50, 88, .8f, 3.0f, 6.f, .018f, .3f, .3f, .9f, .1f, foot);
+		jets(K, 40, 1, 6, 1.0f, 3.2f, 5.5f, .02f, .34f, 0, .45f, 0, foot);
+	} else if (volume && name == "missile") { // a shaped charge and what is left of its fuel: a round ball of fire that rolls into black smoke
+		K = make("fuel"); K.jets.clear(); K.seconds = 4.4f; K.core = .062f; K.coreHeat = 2.7f; K.coreSoot = .8f; K.cool = 1.9f; K.lift = 1.5f; K.burnSoot = 1.3f; K.eps = 26; K.swell = 34; K.swellFor = .08f;
+		jets(K, 20, 10, 88, .8f, 3.4f, 5.6f, .022f, .28f, .7f, 0, 1.9f, foot);
+		jets(K, 30, 1, 7, .8f, 2.4f, 5.f, .02f, .36f, .05f, .5f, .1f, foot);
+	} else if (volume && name == "bomb") {    // a heavy bomb: fire that swallows itself, a wall of earth, a column that goes on climbing
+		K.jets.clear(); K.seconds = 7; K.core = .068f; K.coreHeat = 3.0f; K.coreSoot = 1.4f; K.coreEarth = .8f; K.cool = 2.1f; K.swell = 34; K.swellFor = .1f; K.lift = 1.5f; K.weight = .1f; K.burnSoot = 1.2f; K.thin = .11f; K.eps = 26;
+		jets(K, 18, 55, 89, 1.4f, 5.4f, 5.2f, .026f, .42f, .9f, .9f, .9f, foot);
+		jets(K, 22, 18, 58, .8f, 3.8f, 5.8f, .024f, .34f, .5f, 1.0f, .5f, foot);
+		jets(K, 44, 1, 7, 1.1f, 3.3f, 4.6f, .028f, .5f, 0, .6f, 0, foot);
+	} else if (volume && name == "grenade") { // a hand grenade: a spark of fire, a pale grey ball with fine spokes, gone in two seconds
+		K = make("dust"); K.jets.clear(); K.seconds = 2.6f; K.core = .042f; K.coreHeat = 2.0f; K.cool = 11; K.coreSoot = .8f; K.coreEarth = .25f; K.swell = 30; K.swellFor = .05f; K.weight = .05f; K.lift = .5f; K.thin = .5f; K.dense = 60; K.eps = 24;
+		jets(K, 34, 5, 85, 1.4f, 4.4f, 8.f, .012f, .2f, .7f, .2f, .5f, foot);
+		jets(K, 26, 1, 6, .7f, 2.0f, 6.f, .017f, .28f, 0, .5f, 0, foot);
 	} else if (volume && name == "air") {
 		K.jets.clear(); jets(K, 26, -80, 80, .6f, 3.0f, 6.5f, .028f, .27f, 1.0f, 0, 1.0f, V3{.5f, .5f, .5f});
 	}
@@ -355,7 +408,8 @@ int main(int argc, char** argv) {
 			int q = at(i, j, k); float patch = fbm(p * 60.f + V3{7, float(seed), 3}, 3); heat[q] = m * K.coreHeat * (1 + .9f * patch); soot[q] = m * K.coreSoot * min(max(1 - 1.6f * patch, .15f), 2.f); earth[q] = m * K.coreEarth;
 		}
 	}
-	const int FRAMES = volume ? 32 : 64;
+	const int FRAMES = volume ? 32 : 64; const int F = 32;
+	vector<unsigned char> ways; for (auto& g : came) g.assign(M, 0.f);
 	float t = 0; int f = 0, steps = 0;
 	auto when = [&](int f) { return .012f + K.seconds * powf(f / (FRAMES - 1.f), K.ease); };
 	while (f < FRAMES) {
@@ -409,7 +463,8 @@ int main(int argc, char** argv) {
 		#pragma omp parallel for
 		for (int q = 0; q < M; q++) { U[q] *= slow; V[q] *= slow; W[q] *= slow; }
 		project(dt, K.ground, steps < 8 ? 90 : 36);
-		static Grid nu, nv, nw; 
+		if (volume) track(dt);
+		static Grid nu, nv, nw;
 		advect(U, -.5f, 0, 0, dt, true, .85f); nu = T2; advect(V, 0, -.5f, 0, dt, true, .85f); nv = T2; advect(W, 0, 0, -.5f, dt, true, .85f); nw = T2;
 		advect(soot, 0, 0, 0, dt, true); Grid ns = T2; advect(earth, 0, 0, 0, dt, true); Grid ne = T2; advect(heat, 0, 0, 0, dt, true); heat = T2; soot = ns; earth = ne;
 		U.swap(nu); V.swap(nv); W.swap(nw);
@@ -422,11 +477,12 @@ int main(int argc, char** argv) {
 		t += dt; steps++;
 		if (t >= when(f) - 1e-4f) {
 			float u = f / (FRAMES - 1.f), fade = u < .8f ? 1 : 1 - (u - .8f) / .2f;
-			if (volume) body(K, size, fade, out, boxes); else film(K, size, fade, out);
+			if (volume) { body(K, size, fade, out, boxes); flow(F, ways, boxes); for (auto& g : came) g.assign(M, 0.f); } else film(K, size, fade, out);
 			f++;
 		}
 	}
 	FILE* o = fopen(argv[4], "wb"); fwrite(out.data(), 1, out.size(), o); fclose(o);
-	for (float b : boxes) printf("%.4f ", b);
+	if (volume) { o = fopen((string(argv[4]) + ".way").c_str(), "wb"); fwrite(ways.data(), 1, ways.size(), o); fclose(o); }
+	for (float b : boxes) printf("%.5f ", b);
 	fprintf(stderr, "%s: %d steps\n", name.c_str(), steps);
 }
