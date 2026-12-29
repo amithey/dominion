@@ -39,7 +39,7 @@ const FEATURES := [
 	[{"albedo_texture": true, "roughness_texture": true, "normal_enabled": true, "normal_texture": true, "uv1_triplanar": true}, PRIMITIVE],
 	[{"emission_enabled": true}, MODEL_BARE], [{"emission_enabled": true}, MODEL],
 	[{"transparency": 1}, PRIMITIVE],
-	[{"transparency": 1, "vertex_color_use_as_albedo": true, "disable_receive_shadows": true, "billboard_mode": 3}, PRIMITIVE],   # smoke of a fire
+	[{"transparency": 1, "shading_mode": 0, "vertex_color_use_as_albedo": true, "disable_receive_shadows": true, "billboard_mode": 3}, PRIMITIVE],   # smoke of a fire
 	[{"transparency": 1, "shading_mode": 0, "blend_mode": 1}, PRIMITIVE],   # the flame of a big missile
 ]
 
