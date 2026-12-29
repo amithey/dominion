@@ -820,6 +820,8 @@ func _nation_card(id: int) -> void:
 			_action(grid, "Declare war", func(): _say(world.hud._declare(id)), "", WAR)
 		var force := sendable().size()
 		_action(grid, "March on capital (%d)" % force, func(): march_on(id), "" if force > 0 else "No land forces are free: select some or wait until they stand idle", WAR if d.at_war(0, id) else UI.TEXT)
+		if world.hud.openings != null and world.hud.openings.open("missile") and capital(id) != null:
+			_action(grid, "Missile strike", func(): world.hud.open_strike(capital(id)), "", WAR if d.at_war(0, id) else UI.TEXT)
 	if _said != "":
 		_text(_card, _said, 13, UI.GOLD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 

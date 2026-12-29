@@ -40,6 +40,9 @@ const REQUESTS := [
 	["families", "The mothers of %s ask that no more of their sons be called this season.", [], "Two minutes without recruiting here"],
 ]
 
+const MARKET_PAYS := 2.5        # a market day, a second (budget.gd counts these too)
+const REBUILD_COSTS := 2.0
+
 var w: Node
 var towns: RefCounted
 var next_ask := 150.0
@@ -128,9 +131,9 @@ func _live(b: Dictionary, r: Dictionary, dt: float) -> void:
 		if mine: w.hud.notice("STRIKE in %s: its factories stand still for a minute. The workers want rest and pay." % r.name, b.root.position)
 	if mine:
 		if has_decree(r, "rationing"): e.res.food = minf(float(e.caps.get("food", INF)), e.res.food + 1.2 * dt)
-		if has_decree(r, "market"): e.res.money += 2.5 * dt
-	if has_decree(r, "rebuild") and (not mine or e.res.money > 2.0 * dt):
-		if mine: e.res.money -= 2.0 * dt
+		if has_decree(r, "market"): e.res.money += MARKET_PAYS * dt
+	if has_decree(r, "rebuild") and (not mine or e.res.money > REBUILD_COSTS * dt):
+		if mine: e.res.money -= REBUILD_COSTS * dt
 		for x in towns.buildings_of(b):
 			if x.built and x.hp < x.max_hp: x.hp = minf(float(x.max_hp), float(x.hp) + float(x.max_hp) * 0.006 * dt)
 	_promise(b, r)

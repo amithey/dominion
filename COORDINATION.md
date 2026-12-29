@@ -1,5 +1,10 @@
 # Working in parallel: Claude and Codex
 
+2026-12-29 Claude (AI made clear): new ai_effects.gd (w.directorate.effects) holds what AI does in five fields (army, foreign policy, politics
+and economy, science, advanced weapons), the main effort, the gift and the count of what it has done. Read native/AI-CLEAR-2026-12-29.md.
+diplomacy.change() of +3 or more is raised by AI, so a test that counts points must allow for effects.warmth(a, b). apps.launch(key) starts a
+service in one press. Check: tools/ai-effects-check.gd.
+
 2026-12-29 Claude (a launcher with small updates): native/launcher is a Windows program that installs, updates and mends the game. Read
 native/launcher/README.md. The build makes update files beside the installers; publishing a release is what sends an update out. Raise
 <Version> in app/Launcher.csproj with every change of the launcher. tools/steady-scenes.gd runs between import and export, so that models

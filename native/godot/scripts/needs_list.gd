@@ -158,6 +158,7 @@ func wants() -> Array:
 	_quarrels(out)
 	_economy(out)
 	_people(out)
+	_ai(out)
 	return out
 
 func _dangers(out: Array) -> void:
@@ -236,3 +237,23 @@ func _people(out: Array) -> void:
 	elif e.civilians >= e.civ_cap - 1.0: _need(out, "homes", 55, "citizens", "Every home is full, so your people cannot grow in number.", "Build homes", func(): _build("cottage"), "More people pay more taxes")
 	if r != null and r.queue.is_empty() and r.discoveries.keys().any(func(k): return r.available(k)):
 		_need(out, "research", 35, "research", "No research is running." + (" %d points wait." % int(r.points) if r.points >= 2.0 else " Your schools work for nothing."), "Pick a discovery", func(): hud._why.figures.open_research(), "Research (Y)")
+
+## Artificial intelligence (ai_effects.gd): the first step, the main effort, and a weapon that can have it.
+func _ai(out: Array) -> void:
+	var a = world.directorate
+	if a == null or world.research == null or not hud.openings.open("ai") or a.AIData.ceiling(world, 0) <= 0: return
+	var step: Dictionary = a.effects.next_step()
+	if a.level(0) >= 1 and not a.effects.focus.has(0):
+		_need(out, "ai_focus", 52, "research", "Your AI works. Choose what it should help most: army, foreign policy, politics, science or weapons.", "Choose", open_ai, "The AI page of Defence")
+	elif step.has("key"):
+		_need(out, "ai_weapon", 53, "research", "You have enough AI systems. %s" % step.text, step.button, func(): hud._say(step.do.call()), "It works in the ones you have and the ones you will train")
+	elif a.level(0) < 1 and step.has("button") and (not step.has("research") or world.research.available(step.research)):
+		_need(out, "ai_start", 54, "research", "AI can help your army, diplomacy, politics and science. %s" % step.text, step.button, func():
+			var said = step.do.call()
+			if said != "": hud._say(said), "The first step to artificial intelligence")
+
+func open_ai() -> void:
+	hud.toggle_panel("defence", true)
+	hud._panels.defence_tab = "ai"
+	world.directorate.ui_tab = "overview"
+	hud.refresh_side()

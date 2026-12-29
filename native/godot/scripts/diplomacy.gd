@@ -61,6 +61,12 @@ func set_score(a: int, b: int, value: float) -> void:
 	score[b][a] = score[a][b]
 
 func change(a: int, b: int, delta: float) -> void:
+	var ai: RefCounted = world.directorate.effects if delta >= 3.0 and world.get("directorate") != null else null
+	if ai != null:   # AI prepares the talks: a step that warms relations counts for more (ai_effects.gd)
+		var extra: float = minf(delta * ai.warmth(a, b), 100.0 - rel(a, b) - delta)
+		if extra > 0.0:
+			delta += extra
+			ai.warmed(a, b, extra)
 	set_score(a, b, rel(a, b) + delta)
 
 func set_flag(grid: Array, a: int, b: int, value: bool) -> void:

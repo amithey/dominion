@@ -23,6 +23,7 @@ const TEAM_SPEED := 0.12                        # shorter preparation for each e
 const TEAM_YIELD := 0.5                         # more intelligence and network from a team's success, per extra agent
 const MAX_PER_NATION := 3                       # operations against one nation at a time
 
+const SCANDAL := 2.0             # what a political scandal costs a second
 var world: Node
 var cfg: Dictionary
 var agents: Array = []        # {id, name, skill, xp, ops, status, captured_by}
@@ -787,7 +788,7 @@ func advance(delta: float) -> void:
 		stability[nation] = move_toward(float(stability[nation]), 75.0, delta * 0.035)
 	# Domestic political scandal has a visible continuing budget cost.
 	if clock < scandal_until:
-		world.economy.res.money = maxf(0.0, world.economy.res.money - delta * 2.0)
+		world.economy.res.money = maxf(0.0, world.economy.res.money - delta * SCANDAL)
 
 func _expose(nation: int, key: String) -> String:
 	var severe := key in ["assassinate", "armRebels", "falseFlag"]

@@ -149,7 +149,7 @@ func run() -> void:
 	apps.row(0, "administration").validated = true
 	check(apps.commission_blocked(0, "administration").contains("AI systems"), "a service needs systems to run on")
 	ind.stock[0] = 2.0
-	check(apps.commission(0, "administration").contains("commissioned") and ind.systems(0) == 0, "and takes them (%s)" % apps.commission_blocked(0, "administration"))
+	check(apps.commission(0, "administration").contains("at work") and ind.systems(0) == 0, "and takes them (%s)" % apps.commission_blocked(0, "administration"))
 
 	# ---- rivals
 	sit(1, "russia")
@@ -179,7 +179,7 @@ func run() -> void:
 	# ---- the screen
 	w.hud.toggle_panel("defence", true)
 	w.hud._panels.defence_tab = "ai"
-	for page in [["overview", "4. The product, AI systems: 7"], ["weapons", "Weapons with AI"]]:
+	for page in [["compute", "4. The product, AI systems: 7"], ["weapons", "Weapons with AI"]]:
 		a.ui_tab = page[0]
 		w.hud.refresh_side()
 		await process_frame

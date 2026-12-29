@@ -30,11 +30,21 @@ static func paid(w: Node) -> Array:
 		add.call("What you spend beyond the normal", -more * step_cost(w))
 		add.call("Saved by spending less", -less * step_cost(w))
 		add.call("Interest on your debt", -float(p.state[0].debt) * p.INTEREST)
+		if float(p.state[0].debt) > 0.0 and w.economy.res.money > 600.0: add.call("Paying back your debt", -p.PAY_BACK)
 	if w.get("regions") != null and w.regions.active(): add.call("Your regions", -w.regions.income)
 	if w.get("works") != null and w.works.enabled():
 		add.call("Set aside for great works", -float(w.works.month["in"]))
 		if not w.works.idle.get(0, false): add.call("Running your great works", -w.works.running(0))
 		add.call("Paying back loans", -w.works.instalments(0))
+	if w.get("espionage") != null and w.espionage.clock < w.espionage.scandal_until: add.call("The spy scandal", -w.espionage.SCANDAL)
+	if w.get("towns") != null and w.towns.enabled() and w.towns.hall != null:
+		var towns := 0.0
+		for b in w.towns.halls(0):
+			var r: Dictionary = w.towns.of(b)
+			if w.towns.hall.has_decree(r, "market"): towns += w.towns.hall.MARKET_PAYS
+			if w.towns.hall.has_decree(r, "rebuild"): towns -= w.towns.hall.REBUILD_COSTS
+			if str(r.policy) == "local" and w.towns.occupied(b): towns -= w.towns.LOCAL_COSTS
+		add.call("Your orders in the towns", towns)
 	return out
 
 static func net(w: Node) -> float:

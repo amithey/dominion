@@ -8,6 +8,7 @@ const Progression := preload("res://scripts/progression.gd")
 ## key -> [what it is called, what it is for, the era that opens it]
 const SCREENS := {
 	"intel": ["Intelligence (I)", "You can train spies now, and catch the ones sent against you.", 1],
+	"missile": ["Missiles (P)", "You can build a silo now: this is where you choose a missile and its target.", 2],
 	"space": ["Space, a tab of Intelligence (I)", "Satellites are within your reach.", 3],
 	"great": ["Great works, a tab of Budget (N)", "Your country can build for the ages now.", 3],
 	"nuclear": ["Nuclear, a tab of Defence (K)", "Nuclear weapons concern you now.", 4],
@@ -35,6 +36,7 @@ func _possible(key: String) -> bool:
 	var e: Node = w.economy
 	match key:
 		"intel": return e.standing("intelAgency") > 0 or not w.espionage.agents.is_empty()
+		"missile": return e.standing("missileSilo") > 0 or w.missiles.stored("conventional") + w.missiles.stored("nuclear") + w.missiles.stored("special") + w.missiles.total_for("tactical") > 0
 		"space": return w.get("space") != null and not w.space.bonuses().is_empty()
 		"great": return w.buildings.any(func(b): return b.owner == 0 and not b.dead and w.GreatWorks.is_work(b.key))
 		"nuclear": return w.defcon.level() < 5 or e.standing("strategicComplex") > 0 or w.missiles.stored("nuclear") > 0

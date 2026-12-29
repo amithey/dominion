@@ -4508,7 +4508,7 @@ func ui_test() -> void:
 	if not silo.is_empty():
 		select_building(silo[0])
 		hud._update_panel()
-		var bars: Array = hud._list.get_children().filter(func(b): return b is Button and not b.find_children("*", "Label", true, false).any(func(l): return l.text == "Strategic Arsenal & Payloads"))
+		var bars: Array = hud._list.get_children().filter(func(b): return b is Button and not b.find_children("*", "Label", true, false).any(func(l): return l.text == "Your missiles"))
 		checks["the silo lists its %d missiles" % missiles.listed_at("missileSilo").size()] = bars.size() >= missiles.listed_at("missileSilo").size()
 		bars[0].pressed.emit()
 		checks["a missile bar queues a missile"] = silo[0].queue.size() == 1
@@ -5083,47 +5083,65 @@ func logistics_test(capture: bool) -> void:
 
 # ---------------------------------------------------------------- placement
 
-## Arms a missile: the next left click on the map is its target.
+## Arms a missile: the next left click on the map is its target. What still has to be loaded goes to its launcher by itself
+## once the target is chosen (strikes.gd).
 func begin_missile(key: String, platform = null) -> void:
 	order_mode = ""
 	cancel_payload_transfer()
 	cancel_placement()
 	cancel_transport()
 	cancel_landing()
-	var available: int = missiles.total_for(key) if missiles.local_weapon(key) else missiles.pooled_available(key)
-	if available <= 0:
-		hud.notice("No available %s in storage." % missiles.def_of(key).name)
+	var ahead: Dictionary = missiles.strikes.plan(key, null, platform)
+	if int(ahead.now) + int(ahead.later) <= 0:
+		hud.notice("%s: %s" % [missiles.def_of(key).get("name", key), ahead.why])
 		return
-	var blocked: String = missiles.locked(key)
-	if blocked != "":
-		hud.notice(blocked)
+	with_release(key, func():
+		missile_source = platform
+		missile_aim = key
+		Input.set_default_cursor_shape(Input.CURSOR_CROSS)
+		hud.notice("%s: click a target. Right click puts it away." % missiles.def_of(key).name))
+
+## A nuclear weapon needs the order to release it: one decision, its price stated. Anything else goes ahead.
+func with_release(key: String, action: Callable) -> void:
+	if missiles.category(key) != "nuclear" or defcon == null or defcon.release_blocked() == "":
+		action.call()
 		return
-	if platform != null and not missiles.ready_platforms(key).any(func(p): return is_same(p, platform)):
-		hud.notice("Selected launcher is empty, disabled or incompatible.")
-		return
-	if missiles.ready_platforms(key).is_empty():
-		if missiles.local_weapon(key):
-			var q_msg: String = missiles.quick_load_any_launcher(key, 0)
-			if q_msg == "":
-				hud.notice("Loading %s onto its launcher. Click Launch again once it is there." % missiles.def_of(key).name)
-				return
-		hud.notice(missiles.launcher_missing(key))
-		return
-	# A nuclear weapon needs the order to release it: one decision, its price stated.
-	if missiles.def_of(key).get("nuclear", key == "nuke") and defcon != null and defcon.release_blocked() != "":
-		var steps := PackedStringArray(["your forces go to DEFCON 2: production +20%, damage +5%, income -10%", "every nation's view of you falls by 8"])
-		if int(defcon.posture[0]) > 3:
-			steps.append("the nuclear powers' by a further 4")
-		hud.choose("NUCLEAR RELEASE", "Arming the %s needs the order to release nuclear weapons. Giving it means %s. Firing it will then bring the world to DEFCON 1." % [missiles.def_of(key).name, "; ".join(steps)], [
-			["Give the order and arm it", "bad", func():
-				hud.notice(defcon.authorise_release())
-				begin_missile(key, platform)],
-			["Not now", "", func(): pass]])
-		return
-	missile_source = platform
-	missile_aim = key
-	Input.set_default_cursor_shape(Input.CURSOR_CROSS)
-	hud.notice("%s armed: click a target (Shift keeps firing, right click cancels)." % missiles.def_of(key).name)
+	var steps := PackedStringArray(["your forces go to DEFCON 2: production +20%, damage +5%, income -10%", "every nation's view of you falls by 8"])
+	if int(defcon.posture[0]) > 3:
+		steps.append("the nuclear powers' by a further 4")
+	hud.choose("NUCLEAR RELEASE", "Arming the %s needs the order to release nuclear weapons. Giving it means %s. Firing it will then bring the world to DEFCON 1." % [missiles.def_of(key).name, "; ".join(steps)], [
+		["Give the order and arm it", "bad", func():
+			hud.notice(defcon.authorise_release())
+			action.call()],
+		["Not now", "", func(): pass]])
+
+## Fires `count` of `key` at a place, once the cabinet has settled whether that is an operation or a war.
+func strike(key: String, at: Vector3, count := 1, source = null, place := "") -> void:
+	with_release(key, func():
+		engagement.authorize_area(at, float(missiles.def_of(key).radius), func():
+			hud.notice(missiles.strikes.order(key, at, count, source, place).say)
+			hud._mark_side_dirty()))
+
+## Where a missile aimed from `screen` goes: the middle of the building under the mouse, else the ground there.
+func missile_mark(screen: Vector2) -> Dictionary:
+	var b = building_under(screen)
+	if b != null and (int(b.owner) == 0 or fog != null and not fog.shows(b)): b = null
+	var at = b.root.position if b != null else ground_point(screen)
+	return {"at": at, "building": b}
+
+## Moves the view so that the launcher and the nearest enemy town in reach are both on the screen, to choose a target there.
+func look_for_targets(key: String) -> void:
+	var from = missiles.strikes.plan(key).from
+	if from == null: return
+	var best = null
+	for b in buildings:
+		if b.dead or not b.key in ["hq", "cityCenter", "villageCenter"] or not hostile(0, int(b.owner)) or (fog != null and b.key != "hq" and not fog.shows(b)): continue
+		if best == null or from.node.position.distance_squared_to(b.root.position) < from.node.position.distance_squared_to(best.root.position): best = b
+	if best == null: return
+	var middle: Vector3 = (from.node.position + best.root.position) * 0.5
+	cam_focus = Vector3(middle.x, 0.0, middle.z)
+	cam_dist_target = clampf(from.node.position.distance_to(best.root.position) * 1.25, 95.0, max_zoom())
+	clamp_camera()
 
 ## Buying land at a town hall: the hexes it may buy are outlined in gold;
 ## a click on one buys it ($1000), right click or Esc stops.
@@ -6794,7 +6812,9 @@ func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 	if staff != null and source.get("fly", false):
 		amount *= 1.0 + staff.value(int(source.owner), "airDmg")   # who commands the air force (high_command.gd)
 	if directorate != null:
-		amount *= directorate.damage_mult(source, unit)  # AI: autonomy, the fusion cell, targeting and undersea sensing
+		var ai_mult: float = directorate.damage_mult(source, unit)  # AI: autonomy, the fusion cell, targeting and undersea sensing
+		if int(source.get("owner", -1)) == 0 and ai_mult > 1.0: directorate.effects.count("damage", amount * (ai_mult - 1.0))
+		amount *= ai_mult
 	amount *= WarTools.damage_mult(self, source, unit)  # radars, airborne warning, jamming, submarine hunters
 	if unit.get("garrison_building") != null and not source.get("pierce", false):
 		amount *= quarters.wall_cover(unit, source) if quarters != null else UrbanGarrison.COVER_MULT   # fortified in a building
@@ -7535,12 +7555,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				cancel_payload_transfer()
 		elif event.button_index == MOUSE_BUTTON_LEFT and missile_aim != "":
 			if event.pressed:
-				var point = ground_point(event.position)
-				if point != null:
+				var mark := missile_mark(event.position)
+				if mark.at != null:
 					var key := missile_aim
-					var source = missile_source
-					engagement.authorize_area(point, float(missiles.def_of(key).radius), func(): hud.notice(missiles.launch(key, point, source)))
-					if missiles.total_for(key) <= 0 or not event.shift_pressed:
+					strike(key, mark.at, hud.strategic.salvo, missile_source, str(mark.building.def.name) if mark.building != null else "")
+					if missiles.strikes.stored(key) <= 0 or not event.shift_pressed:
 						cancel_missile()
 		elif event.button_index == MOUSE_BUTTON_RIGHT and missile_aim != "":
 			if event.pressed:
@@ -7872,6 +7891,8 @@ func _input(event: InputEvent) -> void:
 		hud.toggle_panel("works")   # great works, rebuilding, aid (with troops chosen up close, N is theirs: zoom_battle.gd)
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_K:
 		hud.toggle_panel("defence")   # high command, divisions, veterans, the nuclear alert
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_P:
+		hud.toggle_panel("ordnance")   # missiles (with troops chosen up close, P is theirs: zoom_battle.gd)
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_U:
 		hud.toggle_panel("un")   # the United Nations
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_O and occupation != null:

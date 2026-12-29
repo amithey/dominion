@@ -1,13 +1,10 @@
 extends RefCounted
-## The AI tab of the Defence window (ai_directorate.gd), in four small pages:
-##   Overview    what to do next, the road from chip to product, what AI gives now
-##   Weapons     the weapons of this nation that carry AI (ai_weapons_data.gd)
-##   Compute     the AI level and training run, compute and its split, the
-##               economy (automation and retraining)
-##   Doctrine    the autonomy doctrine and the AI treaties
-##   Operations  AI cyber campaigns, influence, model theft, chips, sabotage
-##   AGI         the AGI project, its safety share and the race
-##   Rivals      rivals' AI and what has happened
+## The AI tab of the Defence window (native/AI-CLEAR-2026-12-29.md):
+##   What AI does  the next step with its button, then one card for each of the five fields it helps (ai_effects.gd)
+##   Weapons       the weapons of this nation that carry AI (ai_weapons_data.gd)
+##   Services      the AI services of the state (ai_applications_panel.gd)
+##   How it is made  chips, computing power, level, AI systems and the split of the compute
+##   Advanced      secret operations, the rules for autonomy, the AGI race, rivals
 
 const POOL_HELP := {
 	"military": "Autonomy, seekers, fusion cell, air defence",
@@ -27,14 +24,18 @@ static func draw(sp) -> void:
 		return
 	# Only the pages this nation can use get a tab: a country whose limit is level 2 has no use for the AGI race.
 	var limit: int = a.AIData.ceiling(hud.world, 0)
-	var pages := [["Overview", "overview"]]
-	if limit >= 1: pages += [["Compute", "compute"], ["Programmes", "applications"]]
+	var more := []
+	if limit >= 2: more.append(["Secret operations", "operations"])
+	if limit >= 3: more.append(["Rules", "doctrine"])
+	if limit >= 4: more.append(["General intelligence", "agi"])
+	more.append(["Other countries", "rivals"])
+	var pages := [["What AI does", "overview"]]
 	if not a.industry.rows(0).is_empty(): pages.append(["Weapons", "weapons"])
-	if limit >= 2: pages.append(["Operations", "operations"])
-	if limit >= 3: pages.append(["Rules", "doctrine"])
-	if limit >= 4: pages.append(["AGI race", "agi"])
-	pages.append(["Rivals", "rivals"])
-	sp._tabs(pages, a.ui_tab, func(v): a.ui_tab = v)
+	if limit >= 1: pages += [["Services", "applications"], ["How it is made", "compute"]]
+	pages.append(["Advanced", more[0][1]])
+	var deep: bool = more.any(func(m): return m[1] == a.ui_tab)
+	sp._tabs(pages, more[0][1] if deep else a.ui_tab, func(v): a.ui_tab = v)
+	if deep and more.size() > 1: sp._tabs(more, a.ui_tab, func(v): a.ui_tab = v)
 	match a.ui_tab:
 		"applications":
 			_applications(sp, a)
@@ -49,37 +50,114 @@ static func draw(sp) -> void:
 		"rivals":
 			_rivals(sp, a)
 		"compute":
+			_made(sp, a, limit)
 			_compute(sp, a)
 		_:
 			_overview(sp, a)
 
-const LEVEL_GIVES := ["", "Simple tools: small boosts to the economy.", "Farm, tax and service programmes, and cyber operations.",
+const LEVEL_GIVES := ["", "The first gains in every field.", "AI in air defence, in weapons and in cyber operations.",
 	"Smarter drones and air defence, and the rules for autonomy.", "Top models: strong research and cyber. The AGI race begins.",
 	"The AGI project: a technology victory, and the risk that comes with it."]
 const LEVEL_NEEDS := {2: "Machine Learning", 3: "Military AI", 4: "Frontier Models"}
 
-## The first page: what AI does for you, how far your nation can take it and why, and the one thing to do next.
+## The first page: the next step with its button, and what AI does for the country in each of the five fields.
 static func _overview(sp, a) -> void:
+	var hud = sp.hud
+	var fx = a.effects
+	var lvl: int = a.level(0)
+	var limit: int = a.AIData.ceiling(hud.world, 0)
+	var top: VBoxContainer = hud._card(hud.UI.GOLD)
+	top.add_child(hud._text("Artificial intelligence: %s" % ("level %d of %d" % [lvl, limit] if limit > 0 else "out of reach"), 17, hud.UI.CREAM, true))
+	var step: Dictionary = fx.next_step()
+	var line: HBoxContainer = hud._row(top)
+	var words: Label = sp._wrap(line, ("Next: " if limit > 0 else "") + str(step.text), 14, hud.UI.CREAM)
+	words.custom_minimum_size.x = 300
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if step.has("button"): hud._button(line, step.button, step.do, true, "good").size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if limit <= 0: return
+	if lvl > 0: sp._wrap(top, "%d AI systems in store. Weapons, services and gifts use them." % a.industry.systems(0), 13, hud.UI.GOLD)
+	for area in fx.AREAS: _area(sp, a, area)
+	if a.automation() > 0.0: _jobs(sp, a)
+
+## One field: what AI gives it now. Open, also what it has done so far, what the next level brings and what can be done.
+static func _area(sp, a, area: String) -> void:
+	var hud = sp.hud
+	var fx = a.effects
+	var main: bool = fx.focus.get(0, "") == area
+	var open: bool = a.ui_area == area
+	var card: VBoxContainer = hud._card(hud.UI.GOLD if main else Color(0, 0, 0, 0))
+	var head: HBoxContainer = hud._row(card)
+	var title: Label = hud._text(fx.NAMES[area], 16, hud.UI.CREAM, true)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	if main: head.add_child(hud._text("Main effort", 13, hud.UI.GOLD))
+	var fold: Button = hud._button(head, "Less" if open else "More", func(): a.ui_area = "" if open else area)
+	fold.add_theme_font_size_override("font_size", 13)
+	for look in ["normal", "hover", "pressed"]: fold.add_theme_stylebox_override(look, hud.UI.box(hud.UI.KEY_LOW, hud.UI.GOLD if look != "normal" else hud.UI.EDGE, 1, 3, 3.0))
+	fold.tooltip_text = "Hide the details" if open else "What it has done, what comes next and what you can do"
+	var now: String = fx.now(area)
+	var then: String = fx.then(area)
+	if now != "": sp._wrap(card, now + ".", 14, hud.UI.GOOD)
+	elif a.level(0) > 0: sp._wrap(card, "Nothing now: this field gets no computing power.", 14, hud.UI.BAD)
+	else: sp._wrap(card, "At level 1: %s." % _low(then), 14)
+	if not open: return
+	sp._wrap(card, fx.ABOUT[area], 13)
+	var so_far: String = fx.so_far(area)
+	if so_far != "": sp._wrap(card, "So far: %s." % so_far, 13, hud.UI.GOLD)
+	if a.level(0) < 1: return
+	if then != "": sp._wrap(card, "At level %d: %s." % [a.level(0) + 1, _low(then)], 13)
+	var running := PackedStringArray()
+	for key in preload("res://scripts/ai_applications_panel.gd").GROUPS[area]:
+		if a.applications.factor(0, key) > 0.0: running.append(a.applications.Data.PROGRAMS[key].name)
+	if not running.is_empty(): sp._wrap(card, "Services at work: %s." % ", ".join(running), 13, hud.UI.GOOD)
+	var row: HBoxContainer = hud._row(card)
+	if not main:
+		var why: String = fx.focus_blocked()
+		var b: Button = hud._button(row, "Make it the main effort", func(): return fx.set_focus(area), why == "", "good")
+		b.tooltip_text = why if why != "" else "AI works half as hard again in this field. Only one field can be the main effort."
+	if area == "arms":
+		var rows: Dictionary = a.industry.rows(0)
+		if rows.is_empty(): sp._wrap(card, "No weapon of your country carries AI in reality.", 13)
+		else: hud._button(row, "Weapons with AI: %d of %d" % [a.industry.fitted.get(0, {}).size(), rows.size()], func(): a.ui_tab = "weapons")
+		return
+	hud._button(row, "Services for this", func():
+		a.ui_tab = "applications"
+		a.applications.category = area)
+	if area == "foreign": _gift(sp, a, hud._row(card), card)
+
+static func _low(text: String) -> String:
+	return text.left(1).to_lower() + text.substr(1)
+
+## AI given to another country: a friend for three systems.
+static func _gift(sp, a, row: HBoxContainer, card: VBoxContainer) -> void:
+	var hud = sp.hud
+	var targets: Array = sp._targets(hud.world.diplomacy)
+	if targets.is_empty(): return
+	if not a.cyber_target in targets: a.cyber_target = targets[0]
+	hud._choice(row, targets.map(func(id): return [hud.world.diplomacy.name_of(id), id]), a.cyber_target, func(v):
+		a.cyber_target = int(v)
+		hud.refresh_side())
+	var why: String = a.effects.share_blocked(a.cyber_target)
+	var b: Button = hud._button(row, "Give it AI (%d systems)" % a.effects.SHARE_SYSTEMS, func(): return a.effects.share(a.cyber_target), why == "", "good")
+	b.tooltip_text = why if why != "" else "Relations +%d or more. It also helps their own AI along." % int(a.effects.SHARE_WARMTH)
+	if why != "": sp._wrap(card, "Gift: %s" % why, 13)
+
+## The price of AI at home: jobs, and the programme that finds people new ones.
+static func _jobs(sp, a) -> void:
+	var hud = sp.hud
+	var card: VBoxContainer = hud._card(Color(0, 0, 0, 0) if a.retraining else hud.UI.BAD)
+	card.add_child(hud._text("What it costs you: jobs", 16, hud.UI.CREAM, true))
+	if a.retraining: sp._wrap(card, "Machines do %d%% of the work. Your retraining programme finds people new trades, so there is no anger ($%.1f a second)." % [roundi(a.automation() * 100.0), a.retraining_cost()], 13, hud.UI.GOOD)
+	else: sp._wrap(card, "Machines do %d%% of the work. People who lost their jobs are angry: happiness -%d." % [roundi(a.automation() * 100.0), roundi(a.unrest())], 13, hud.UI.BAD)
+	hud._button(hud._row(card), "End retraining" if a.retraining else "Start retraining ($%.1f a second)" % a.retraining_cost(), func(): return a.set_retraining(not a.retraining), true, "" if a.retraining else "good")
+
+## How AI is made: the road from the chip to the product, the ladder of levels and why it ends where it does.
+static func _made(sp, a, limit: int) -> void:
 	var hud = sp.hud
 	var world: Node = hud.world
 	var lvl: int = a.level(0)
-	var limit: int = a.AIData.ceiling(world, 0)
 	var cap: int = a.cap(0)
 	var nation: String = str(world.diplomacy.name_of(0)).split(" · ")[0]
-	var top: VBoxContainer = hud._card(hud.UI.GOLD)
-	top.add_child(hud._text("Artificial intelligence", 17, hud.UI.CREAM, true))
-	sp._wrap(top, "AI makes your economy and army stronger. It runs on compute and grows riskier as it advances.", 13, hud.UI.TEXT)
-	# What to do next: one line.
-	var next_step := ""
-	if limit <= 0: next_step = "Nothing to do here: %s has no base for AI." % nation
-	elif not a.researched(0, "machineLearning"): next_step = "Research Machine Learning."
-	elif float(a.st[0].rate) <= 0.0: next_step = "Build an AI Data Centre (Civic & research) for compute."
-	elif lvl < mini(cap, limit): next_step = "Compute is raising your level. Give Training runs more in Compute."
-	elif lvl < limit: next_step = "Research %s to go further." % LEVEL_NEEDS.get(lvl + 1, "more")
-	elif a.industry.rows(0).keys().any(func(k): return a.industry.blocked(0, k) == ""): next_step = "You have AI systems in store: put them into a weapon (Weapons)."
-	else: next_step = "You have reached the limit of %s. Your compute now makes AI systems for weapons, services and sale." % nation
-	var todo: VBoxContainer = hud._card(hud.UI.GOOD if limit > 0 else Color(0, 0, 0, 0))
-	todo.add_child(hud._text("Next: " + next_step, 15, hud.UI.CREAM, true))
 	if limit > 0: _chain(sp, a, nation, limit)
 	# The ladder.
 	var ladder: VBoxContainer = hud._card()
@@ -137,11 +215,6 @@ static func _chain(sp, a, nation: String, limit: int) -> void:
 		if a.applications.factor(0, key) > 0.0: services += 1
 	var weapons := "no weapon of %s carries AI" % nation if rows.is_empty() else "%d of %d weapons fitted" % [ind.fitted.get(0, {}).size(), rows.size()]
 	sp._wrap(card, "5. In use: %s, %d service%s running." % [weapons, services, "" if services == 1 else "s"], 13)
-	var gives := PackedStringArray()
-	var b: Dictionary = a.bonuses()
-	for row in [["incomePct", "income"], ["researchPct", "research"], ["prodPct", "production"], ["foodPct", "food"], ["trainPct", "training"], ["interceptPct", "interception"]]:
-		if float(b.get(row[0], 0.0)) >= 0.005: gives.append("%s +%d%%" % [row[1], roundi(float(b[row[0]]) * 100.0)])
-	sp._wrap(card, "What AI gives you now: %s." % (", ".join(gives) if not gives.is_empty() else "nothing yet"), 13, hud.UI.GOOD if not gives.is_empty() else hud.UI.MUTED)
 
 const STATUS := {"own": "In service, made at home", "bought": "In service, bought abroad", "trial": "On order or on trial"}
 
@@ -217,16 +290,6 @@ static func _compute(sp, a) -> void:
 		help.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		row.add_child(help)
-	# The AI economy and the jobs it takes.
-	if a.automation() > 0.0:
-		var eco: VBoxContainer = hud._card()
-		eco.add_child(hud._text("Automation: %d%% of jobs" % roundi(a.automation() * 100.0), 15, hud.UI.CREAM, true))
-		if a.retraining:
-			sp._wrap(eco, "The retraining programme finds people new trades: no unrest ($%.1f a second)." % a.retraining_cost(), 12, hud.UI.GOOD)
-		else:
-			sp._wrap(eco, "People put out of work by AI are unhappy: happiness -%d." % roundi(a.unrest()), 12, hud.UI.BAD)
-		var r: HBoxContainer = hud._row(eco)
-		hud._button(r, "End retraining" if a.retraining else "Start retraining ($%.1f a second)" % a.retraining_cost(), func(): return a.set_retraining(not a.retraining), true, "" if a.retraining else "good")
 
 static func _doctrine(sp, a) -> void:
 	var hud = sp.hud

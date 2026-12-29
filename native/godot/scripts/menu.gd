@@ -1156,7 +1156,7 @@ func _settings_game() -> void:
 		world.road_traffic = v))
 	_setting("Messages", "What reaches the screen during a match. Every message is in the Log (L) either way.", _segmented([["What matters", false], ["Everything", true]], world.all_messages, func(v):
 		world.all_messages = v))
-	_setting("Screens", "As you grow: Intelligence, Space, Great works, Nuclear and AI join when your country can use them. All at once: every screen from the first minute.", _segmented([["As you grow", false], ["All at once", true]], world.all_screens, func(v):
+	_setting("Screens", "As you grow: Intelligence, Missiles, Space, Great works, Nuclear and AI join when your country can use them. All at once: every screen from the first minute.", _segmented([["As you grow", false], ["All at once", true]], world.all_screens, func(v):
 		world.all_screens = v))
 	var guide := Button.new()
 	guide.name = "ReplayGuide"

@@ -240,7 +240,7 @@ func _missiles() -> Dictionary:
 	var c := _card("Missiles", "%d of %d" % [m.stored("conventional", true), m.capacity()], "Missiles in store, and the room there is for them.")
 	for kind in [["nuclear", "Nuclear weapons"], ["special", "Special weapons"]]:
 		if m.stored(kind[0]) > 0: c.aside.append([kind[1], str(m.stored(kind[0]))])
-	_open(c, "Open the arsenal", func(): hud.toggle_panel("ordnance", true))
+	_open(c, "Choose a missile and a target", func(): hud.toggle_panel("ordnance", true))
 	_build(c, "missileSilo", "Build a Missile Silo")
 	_build(c, "ammoDepot", "Build an Ammo Depot")
 	return c

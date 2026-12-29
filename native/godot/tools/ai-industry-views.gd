@@ -36,10 +36,14 @@ func run() -> void:
 	a.industry.stock[0] = 14.0
 	for key in a.industry.rows(0):
 		if a.industry.fit(0, key).begins_with("AI fitted"): break
+	for i in range(400): a.effects.second()
+	a.effects.count("relations", 6.0)
+	a.effects.set_focus("science")
 	w.hud.toggle_panel("defence", true)   # makes hud._panels
 	w.hud._panels.defence_tab = "ai"
-	for page in ["overview", "weapons"]:
-		a.ui_tab = page
+	for page in ["overview", "foreign", "weapons", "applications", "compute"]:
+		a.ui_tab = "overview" if page == "foreign" else page
+		a.ui_area = "foreign" if page == "foreign" else ""
 		w.hud.toggle_panel("defence", true)
 		w.hud.refresh_side()
 		for i in range(8): await process_frame

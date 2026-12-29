@@ -65,6 +65,7 @@ const BUDGET := {
 	"intelligence": ["Intelligence", {"spyPct": 0.03, "counterSpy": 0.03}, {"citizens": -1}, "Operations and counter-intelligence"],
 	"aid": ["Foreign aid", {}, {"citizens": 2, "nationalists": -3}, "Influence abroad"],
 }
+const PAY_BACK := 6.0           # of the debt, a second, while the treasury holds more than 600
 const INTEREST := 0.0004        # of the debt, a second
 const LINE_COST := 0.035        # of gross income, for each step of a budget line
 const MINISTERS := {
@@ -151,7 +152,7 @@ func approval(id: int) -> float:
 	for b in ws:
 		sum += ws[b] * float(state[id].mood[b])
 		all += ws[b]
-	return sum / maxf(all, 1.0)
+	return clampf(sum / maxf(all, 1.0) + (w.directorate.effects.support(id) if w.get("directorate") != null else 0.0), 0.0, 100.0)   # services that work (ai_effects.gd)
 
 ## What a bloc is moving towards now.
 func want(id: int, bloc: String) -> float:
@@ -255,7 +256,12 @@ func _live(id: int, dt: float) -> void:
 	for b in BLOCS:
 		s.push[b] = move_toward(float(s.push[b]), 0.0, dt * 0.10)
 		s.mood[b] = move_toward(float(s.mood[b]), want(id, b), dt * 0.30)
-	s.capital = clampf(float(s.capital) + dt * 0.05 * approval(id) / 50.0, 0.0, 100.0)
+	var gain := dt * 0.05 * approval(id) / 50.0
+	if w.get("directorate") != null:
+		var more: float = gain * w.directorate.effects.political_power(id)   # AI in the offices of state
+		if id == 0 and float(s.capital) < 100.0: w.directorate.effects.count("power", more)
+		gain += more
+	s.capital = clampf(float(s.capital) + gain, 0.0, 100.0)
 	for role in s.ministers:
 		var m: Dictionary = s.ministers[role]
 		m.loyalty = clampf(move_toward(float(m.loyalty), float(s.mood[m.bloc]), dt * 0.05), 0.0, 100.0)
@@ -281,7 +287,7 @@ func _treasury(s: Dictionary, dt: float) -> void:
 	elif w.economy.res.money >= due:
 		w.economy.res.money -= due
 		if float(s.debt) > 0.0 and w.economy.res.money > 600.0:
-			var back: float = minf(float(s.debt), minf(6.0 * dt, w.economy.res.money - 600.0))
+			var back: float = minf(float(s.debt), minf(PAY_BACK * dt, w.economy.res.money - 600.0))
 			w.economy.res.money -= back
 			s.debt = float(s.debt) - back
 	else:

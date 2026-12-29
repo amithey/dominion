@@ -47,12 +47,14 @@ const Data := preload("res://scripts/missile_data.gd")
 const Paths := preload("res://scripts/missile_paths.gd")
 const Interceptors := preload("res://scripts/interceptors.gd")
 var interceptors: RefCounted
+var strikes: RefCounted    # strikes.gd: a target chosen, the rest seen to
 var _spent: Array = []     # boosters falling away: {node, vel, spin, t}
 
 func setup(world_node: Node, missiles: Dictionary) -> void:
 	world = world_node
 	cfg = missiles
 	interceptors = Interceptors.new(world_node)
+	strikes = preload("res://scripts/strikes.gd").new(self)
 	for key in cfg.types:
 		stock[key] = 0
 
@@ -1353,6 +1355,7 @@ func _physics_process(delta: float) -> void:
 	if world == null:
 		return
 	clock += delta
+	strikes.step(delta)
 	_drop_stages(delta)
 	interceptors.step(delta)
 	for i in range(flying.size() - 1, -1, -1):
@@ -1759,7 +1762,7 @@ func capture() -> Dictionary:
 			flights[-1].merge({"path": m.path, "dist": m.dist, "bend": m.bend, "side": m.side, "air": m.air, "staged": m.get("staged", false), "decoyed": m.get("decoyed", false)})
 		for more in ["hurt", "label"]:
 			if m.has(more): flights[-1][more] = m[more]
-	return {"stock": stock.duplicate(), "flying": flights, "clock": clock, "logistics": _capture_logistics(buildings, units)}
+	return {"stock": stock.duplicate(), "flying": flights, "clock": clock, "logistics": _capture_logistics(buildings, units), "strikes": strikes.capture()}
 
 func restore(data: Dictionary) -> void:
 	for key in stock:
@@ -1775,6 +1778,7 @@ func restore(data: Dictionary) -> void:
 	var buildings: Array = world.buildings.filter(func(b): return not b.dead)
 	var units: Array = world.units.filter(func(u): return not u.dead)
 	_restore_logistics(data, buildings, units)
+	strikes.restore(data.get("strikes", []))
 	for saved in data.get("flying", []):
 		if def_of(str(saved.type)).is_empty():
 			continue

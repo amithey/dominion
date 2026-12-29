@@ -82,7 +82,9 @@ func _sums() -> void:
 	w.politics.set_budget("research", 1)
 	w.politics.state[0].debt = 500.0
 	w.works.rate = 0.1
-	w.economy.res.money = 500.0
+	w.economy.res.money = 2000.0
+	w.espionage.scandal_until = w.espionage.clock + 600.0
+	w.towns.of(w.towns.halls(0)[0]).decrees["market"] = w.game_time + 600.0
 	await process_frame
 	paused = false
 	w.set_speed(4.0)
@@ -103,7 +105,10 @@ func _sums() -> void:
 	ok(Budget.net(w) < float(w.economy.rates.money), "what the state spends is taken off the income")
 	ui.strip.refresh()
 	ok(ui._chips.money[1].text.contains("%.1f" % absf(Budget.net(w))) or absf(Budget.net(w)) >= 100.0, "the strip shows what is left (%s, %.2f)" % [ui._chips.money[1].text, Budget.net(w)])
+	for words in ["Paying back your debt", "The spy scandal", "Your orders in the towns"]:
+		ok(Budget.lines(w).any(func(l): return l[0] == words), "the budget names: " + words)
 	w.politics.state[0].debt = 0.0
+	w.espionage.scandal_until = 0.0
 	w.works.rate = 0.0
 
 # ---------------------------------------------------------------- the screen

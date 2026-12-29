@@ -339,6 +339,7 @@ func _build_top_bar() -> void:
 			["un", "UN", "U", "United Nations (U): the Security Council and the General Assembly", func(): toggle_panel("un")],
 			["capital", "Budget", "N", "Budget (N): what comes in, what goes out and what you decide; regions, great works, rebuilding, aid abroad", func(): toggle_panel("works")],
 			["intel", "Intel", "I", "Intelligence (I): your spies and theirs", func(): toggle_panel("intel")],
+			["missile", "Missiles", "P", "Missiles (P): choose a weapon and a target; the rest is done for you", func(): toggle_panel("ordnance")],
 			["log", "Log", "L", "Situation report (L): what is happening to you, grouped, and every message of the match", func(): toggle_log()],
 			["menu", "Menu", "", "Menu (Esc)", func(): world.menu.open_pause() if world.menu and world.menu._root != null else null]]:
 		if b[0] == "log":
@@ -1262,7 +1263,7 @@ func _process(delta: float) -> void:
 	_stack_top()
 	_command_row.get_node("BuildDock").set_pressed_no_signal(prod_open and _prod.visible)
 	for screen in _screen_buttons:
-		var active: bool = (_rs != null and _rs.visible) if screen == "research" else ((_cabinet != null and _cabinet.visible) if screen == "cabinet" else side_mode == {"land": "territory", "capital": "works"}.get(screen, screen))
+		var active: bool = (_rs != null and _rs.visible) if screen == "research" else ((_cabinet != null and _cabinet.visible) if screen == "cabinet" else side_mode == {"land": "territory", "capital": "works", "missile": "ordnance"}.get(screen, screen))
 		_screen_buttons[screen].set_pressed_no_signal(active)
 	# Fit notices into the free lane between both docks, including when the
 	# construction list and a diplomatic window are open at the same time.
@@ -1486,7 +1487,8 @@ func _building_bars() -> void:
 			_bar("villageCenter", "Road" if kind == "road" else "Railway", "Per hex. Click a start hex, then a destination: links towns to the capital so they are supplied." + ("" if kind == "road" else " Railways add 25% production."),
 				cost, 0.0, "", func(): world.begin_transport(kind))
 
-func _build_row(b: String) -> void:
+## Why you cannot build `b` ("": you can, money apart).
+func build_blocked(b: String) -> String:
 	var def: Dictionary = world.building_defs[b]
 	var why := ""
 	if def.get("unique", false) and world.buildings.any(func(x): return x.owner == 0 and x.key == b and not x.dead):
@@ -1495,6 +1497,11 @@ func _build_row(b: String) -> void:
 		why = preload("res://scripts/progression.gd").building_blocked(world, 0, b)
 	elif def.get("reqDiscovery") != null and world.research != null and not world.research.done(str(def.reqDiscovery)):
 		why = "Needs %s" % world.research.def_of(str(def.reqDiscovery)).get("name", def.reqDiscovery)
+	return why
+
+func _build_row(b: String) -> void:
+	var def: Dictionary = world.building_defs[b]
+	var why := build_blocked(b)
 	var desc := str(def.desc)
 	var first := desc.split(". ")[0].strip_edges()
 	var row_desc := first if first.ends_with(".") else first + "."
@@ -1511,7 +1518,7 @@ func _action_bars(b: Dictionary) -> void:
 					recalled += 1
 			notice("%d assigned aircraft returning to base." % recalled if recalled > 0 else "No aircraft are assigned to this base."))
 	if world.missiles.has_local_storage(b) or b.key in ["missileSilo", "strategicComplex", "specialLab"]:
-		_bar(b.key, "Strategic Arsenal & Payloads", "Open the Strategic Arsenal screen to locate warheads, highlight green destinations on the map, and load or move payloads.", {}, 0.0, "", func(): toggle_panel("ordnance", true), "Open Arsenal")
+		_bar(b.key, "Your missiles", "Every weapon you have, how far it reaches, and a button that lets you choose its target.", {}, 0.0, "", func(): toggle_panel("ordnance", true), "Open Arsenal")
 	if world.missiles.has_local_storage(b) and not b.key in ["missileSilo", "strategicComplex", "specialLab"]:
 		_payload_storage(b)
 	if b.key in ["missileSilo", "strategicComplex", "specialLab"]:
@@ -1747,6 +1754,7 @@ func _update_selection() -> void:
 		if b.get("repairing",false):
 			_sel_info.text += "\nRepairing · pauses for 6 s after a hit."
 		_fill_garrison(b)
+		_fill_strike(b)
 		_fill_queue(b.queue, b.queue_prog)
 		_fit_selection("b:%s:%s:%s:%s" % [str(b.key), str(b.built), str(_city_tiles.visible), str(_garrison_row.visible)])
 		return
@@ -2151,6 +2159,20 @@ func _payload_button(label: String, action: Callable) -> void:
 	button.pressed.connect(action)
 	_launch_row.add_child(button)
 
+## A rival's building: the way to the Missiles window with it as the target.
+func _fill_strike(b: Dictionary) -> void:
+	var on: bool = int(b.owner) > 0 and not b.dead and openings != null and openings.open("missile")
+	_launch_row.visible = on
+	if not on: return
+	var signature := "strike:%s" % b.node.get_instance_id()
+	if signature == _launch_sig: return
+	_launch_sig = signature
+	for child in _launch_row.get_children():
+		_launch_row.remove_child(child)
+		child.queue_free()
+	_payload_button("Missile strike...", func(): open_strike(b))
+	_launch_row.get_child(0).tooltip_text = "Which of your missiles reach it, how many it takes, and the button that fires"
+
 func _fill_launch(chosen: Array) -> void:
 	var ms: Node = world.missiles
 	if chosen.is_empty():
@@ -2508,7 +2530,7 @@ func _fill_queue(queue: Array, progress := 0.0) -> void:
 # icon and a close button, then cards. It is only as tall as its content.
 
 const SCREENS := {"diplomacy": ["diplomacy", "Diplomacy"], "market": ["market", "World market"],
-	"intel": ["intel", "Intelligence"], "territory": ["land", "Territory"], "works": ["capital", "Budget"], "defence": ["defence", "Defence"], "ordnance": ["missile", "Strategic Arsenal"], "un": ["un", "United Nations"]}
+	"intel": ["intel", "Intelligence"], "territory": ["land", "Territory"], "works": ["capital", "Budget"], "defence": ["defence", "Defence"], "ordnance": ["missile", "Missiles"], "un": ["un", "United Nations"]}
 
 var _win: PanelContainer
 var _win_icon: TextureRect
@@ -2627,11 +2649,23 @@ func _say(message: String) -> void:
 ## The rail shows the screens that have opened (openings.gd).
 func show_screens() -> void:
 	_screen_buttons.intel.visible = openings.open("intel")
+	_screen_buttons.missile.visible = openings.open("missile")
+
+## The Missiles window with `building` of a rival as the target: which of your weapons reach it, and the button that fires.
+func open_strike(building) -> void:
+	_panels_ready().strike_target = building
+	_panels.ordnance_tab = "warheads"
+	toggle_panel("ordnance", true)
 
 func toggle_panel(mode: String, force_open := false) -> void:
 	if mode == "intel" and openings != null and not openings.open("intel"):
 		notice(openings.reason("intel"))
 		return
+	if mode == "ordnance" and not force_open:
+		if openings != null and not openings.open("missile"):
+			notice(openings.reason("missile"))
+			return
+		_panels_ready().strike_target = null
 	if mode == "un" and not force_open and _un_sessions != null and not _un_sessions.pending.is_empty():
 		var message: Dictionary = _un_sessions.pending[0]
 		_un_sessions.open_proposal(message.chamber, message.draft)
