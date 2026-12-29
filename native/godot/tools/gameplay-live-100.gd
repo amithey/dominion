@@ -178,7 +178,7 @@ func run() -> void:
 	check(eco.happiness < happy_short + 0.01 and eco.happiness <= 60.0 + eco.provided("happiness") + w.research.bonus("happiness"), "shortages make people unhappy (%d)" % int(eco.happiness))
 	eco.res.oil = eco.caps.oil
 	var t_saved: float = w.game_time
-	w.game_time = 600.0   # winter: the last quarter of the year
+	w.game_time = preload("res://scripts/daylight.gd").seconds(600)   # winter
 	eco.tick()
 	check(eco.rates.gas < 0.0, "winter burns gas for heating (%.2f/s)" % eco.rates.gas)
 	w.game_time = 100.0

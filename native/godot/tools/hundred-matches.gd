@@ -178,27 +178,27 @@ func demolish_one() -> void:
 
 func groups() -> void:
 	if step % 3 != 0: return
-	var men := army().filter(func(u): return int(u.get("battle_group", 0)) == 0)
+	var men := army().filter(func(u): return w.generals.formation_of(u).is_empty())
 	if men.size() >= 3 and w.economy.res.money > w.generals.hire_cost() + 300.0:
 		var branch: String = ["land", "land", "air", "sea"][randi() % 4]
 		if w.generals.closed(0, branch) == "":
 			choose_units(men)
-			act("buy a %s group" % branch)
+			act("buy a %s commander" % branch)
 			var had: int = w.generals.of(0).size()
 			w.generals.hire(randi() % 3, branch)
-			if w.generals.of(0).size() != had + 1: note("group not formed", branch)
+			if w.generals.of(0).size() != had + 1: note("commander not bought", branch)
 	for group in w.generals.of(0):
 		var team: Array = w.generals.members(group)
 		if team.size() > w.generals.capacity(group) + 1: note("group over its room", "%d of %d" % [team.size(), w.generals.capacity(group)])
 		if team.is_empty() and randi() % 3 == 0:
-			w.generals.add(group, w.generals.free_for(group))
+			w.generals.form(group.branch, w.units.filter(func(u): return not u.dead), {"reserve": int(group.id)})
 		elif not team.is_empty() and group.branch == "land" and randi() % 3 == 0:
 			var goal := away(team[0].node.position, 40.0, 130.0)
-			act("a battle group marches")
+			act("a division marches")
 			w.order_move(team, goal, true)
 			march(team, goal)
 		elif randi() % 25 == 0:
-			act("a battle group is disbanded")
+			act("a division is disbanded")
 			w.generals.dismiss(group)
 			if w.units.any(func(u): return int(u.get("battle_group", 0)) == int(group.id)): note("disbanded group keeps units", "")
 

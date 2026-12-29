@@ -54,8 +54,8 @@ func run() -> void:
 	w.ai.declare_war(1, false)
 	for n in w.find_children("*", "MultiMeshInstance3D", true, false):   # trees stand in the way
 		if n.multimesh != null and n.multimesh.mesh != null and n.multimesh.mesh.get_aabb().size.y > 1.6 and n.multimesh.mesh.get_aabb().size.y < 100.0 and not w.effects.is_ancestor_of(n): n.visible = false
-	w.game_time = 150.0   # early summer: no snow
-	RenderingServer.global_shader_parameter_set("winter", w.climate.y * preload("res://scripts/ambience.gd").snow_at(150.0))
+	w.game_time = preload("res://scripts/daylight.gd").seconds(150)   # early summer: no snow
+	RenderingServer.global_shader_parameter_set("winter", w.climate.y * preload("res://scripts/ambience.gd").snow_at(w.game_time))
 	w.weather.apply(150.0)
 	if w.ambience != null: w.ambience._update_lighting_and_windows(0.0)
 	var spot := field()

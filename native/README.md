@@ -666,13 +666,12 @@ Checks: tools/wmd-un-check.gd (40).
   - Gold chevrons over the unit show its rank, and its card shows its experience.
   - A promotion is announced.
   - Experience is saved.
-- **Battle groups** (scripts/generals.gd; the Defence window, K, Battle groups tab): buy as many land, air and naval
-  groups as you can afford, each dearer than the last. Each brings a commander with two skills, chosen from three.
-  - The skills work for the units of that group only, wherever they are. The commander gives no orders.
-  - Commanders rise with the kills of their group: level 2 at 8 kills, level 3 at 20, with room for more units.
-  - If the commander's unit (or airfield) is lost, he is killed or wounded; a deputy takes over from one who is killed.
-  - Rivals have groups of their own and buy more. An assassination kills a rival's most senior commander.
-  - Rules, numbers and sources: BATTLE-GROUPS-2026-12-28.md.
+- **Divisions and their commanders** (scripts/generals.gd, divisions.gd, divisions_panel.gd): select units and press "Form a
+  division" on their card (aircraft: an air wing; ships: a fleet), then choose who commands it. Each candidate says in plain
+  words what he gives and how many of the selected units it helps, and the best one for them is marked. The first commander
+  costs $600, each further one $400 more. The skills work for the whole division (24 units at most; 12 aircraft, 8 ships).
+  A commander can be changed, waits in the reserve when his units are gone, and is free to use again. He gives no orders.
+  Details: native/DIVISIONS-2026-12-29.md. Check: tools/divisions-check.gd.
 - **DEFCON** (scripts/defcon.gd; the DEFCON chip on the top bar and the Nuclear alert tab): the world's
   nuclear alert follows its wars:
   - a nuclear power at war: DEFCON 4;

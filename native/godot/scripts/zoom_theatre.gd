@@ -225,19 +225,14 @@ static func _clock(seconds: float) -> String:
 func sync_order_of_battle(top: float, bottom: float) -> void:
 	var divs: Array = world.divisions.commanded()
 	var free: Array = loose()
-	var most: int = world.divisions.most(0)
-	order_of_battle.title("Your divisions · %d/%d" % [world.divisions.of(0).size(), most])
-	var sums := divs.map(func(d): return [d.id, world.divisions.members(d).size(), roundi(world.divisions.strength(d) * 20.0), int(d.org) / 5, int(d.supply) / 5, d.order, d.plan.get("kind", ""), int(d.prep * 50.0), d.cut, world.divisions.silent(d), d.name, d.get("lift", {}).get("stage", ""), int(d.get("lift", {}).get("whole", 0.0)) / 5, int(d.get("faith", 0.0)) / 3])
-	if order_of_battle.stale([sums, picked, free.size(), most]):
+	order_of_battle.title("Your divisions · %d" % world.divisions.of(0).size())
+	var sums := divs.map(func(d): return [d.id, world.divisions.members(d).size(), roundi(world.divisions.strength(d) * 20.0), int(d.org) / 5, int(d.supply) / 5, d.order, d.plan.get("kind", ""), int(d.prep * 50.0), d.cut, world.divisions.silent(d), d.name, world.generals.leader(d).get("name", ""), d.get("lift", {}).get("stage", ""), int(d.get("lift", {}).get("whole", 0.0)) / 5, int(d.get("faith", 0.0)) / 3])
+	if order_of_battle.stale([sums, picked, free.size()]):
 		for d in divs: _division_row(d)
-		if divs.is_empty(): order_of_battle.label(order_of_battle.rows, "Select troops, form them into a division, and command the whole front with arrows on the map.", 13, UI.MUTED, true)
+		if divs.is_empty(): order_of_battle.label(order_of_battle.rows, "Select troops and form a division. You choose its commander, then give the whole division one order on the map.", 13, UI.MUTED, true)
 		var short: String = "" if free.size() >= world.divisions.FEWEST else "Select at least %d fighting units that belong to no division" % world.divisions.FEWEST
-		if world.divisions.of(0).size() >= most: short = "Your staff can run %d divisions: more land battle groups and towns allow more" % most
-		order_of_battle.button(order_of_battle.rows, "Form division (%d selected)" % free.size(), func():
-			var d: Dictionary = world.divisions.form(loose(), 0)
-			if not d.is_empty(): choose(d), "A division marches, digs in and attacks as one", short)
+		order_of_battle.button(order_of_battle.rows, "Form division (%d selected)" % free.size(), func(): hud.open_divisions(), "Choose who commands them, and they become a division that marches, digs in and attacks as one", short)
 		var idle: Array = world.drills.able(world.units.filter(func(u): return u.owner == 0 and int(u.get("division", 0)) == 0 and u.get("garrisoned_in") == null and u.get("garrison_building") == null))
-		order_of_battle.button(order_of_battle.rows, "Buy a battle group", func(): hud.open_battle_groups(), "A land, air or naval group and the commander who comes with it")
 		order_of_battle.button(order_of_battle.rows, "Select unattached (%d)" % idle.size(), func():
 			for u in world.units: u.selected = false
 			for u in idle: if not u.dead: u.selected = true
@@ -248,7 +243,7 @@ func sync_order_of_battle(top: float, bottom: float) -> void:
 
 func _division_row(d: Dictionary) -> void:
 	var o := order_of_battle
-	var b: Button = o.button(o.rows, "", func(): _click(d), "Click to choose, twice to go there. Shift adds.\nOrganisation is what keeps a division fighting; at 0 it stops.", "", int(d.id) in picked)
+	var b: Button = o.button(o.rows, "", func(): _click(d), _led_by(d) + "Click to choose, twice to go there. Shift adds.\nOrganisation is what keeps a division fighting; at 0 it stops.", "", int(d.id) in picked)
 	b.custom_minimum_size.y = 74
 	var column := VBoxContainer.new()
 	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
@@ -263,10 +258,10 @@ func _division_row(d: Dictionary) -> void:
 	var word := "SILENT" if world.divisions.silent(d) else ("CUT OFF" if d.cut else ("PLAN +%d%%" % roundi(d.prep * 100.0) if not d.plan.is_empty() else str(world.divisions.ORDERS.get(d.order, ["Waiting"])[0])))
 	if d.has("lift"): word = "BOARDING" if d.lift.stage == "board" else ("AT SEA" if d.lift.kind == "sealift" else "IN THE AIR")
 	o.label(head, word, 12, UI.BAD if word in ["SILENT", "CUT OFF"] else UI.GOLD)
-	var g = world.divisions.general_of(d)
+	var g: Dictionary = world.generals.leader(d)
 	var count: int = d.lift.aboard.size() if d.has("lift") and d.lift.stage == "way" else world.divisions.members(d).size()
 	if d.has("joint"): o.label(column, "Allied, %d units · faith in you %d" % [count, roundi(d.faith)], 12, o.tone((float(d.faith) - 20.0) / 60.0))
-	else: o.label(column, "%s · %d units" % [g.name if g != null else "No commander", count], 12, UI.MUTED)
+	else: o.label(column, "%s · %d units" % [g.name if not g.is_empty() else "No commander", count], 12, UI.MUTED)
 	var bars: HBoxContainer = o.line(column, 8)
 	bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for t in [["Str", world.divisions.strength(d)], ["Org", float(d.org) / 100.0], ["Sup", float(d.supply) / 100.0]]:
@@ -277,6 +272,12 @@ func _division_row(d: Dictionary) -> void:
 		bars.add_child(cell)
 		o.label(cell, "%s %d" % [t[0], roundi(t[1] * 100.0)], 11, UI.MUTED)
 		o.bar(cell, t[1], o.tone(t[1]), 4.0)
+
+## What its commander gives, for the tooltip of its row.
+func _led_by(d: Dictionary) -> String:
+	var g: Dictionary = world.generals.leader(d)
+	if g.is_empty(): return "" if d.has("joint") else "No commander: choose one in the Defence window (K), under Divisions.\n"
+	return "%s gives them: %s.\n" % [g.name, ". ".join(PackedStringArray(world.generals.effects(g.traits, []).map(func(e): return e[0])))]
 
 var _clicked := {"id": -1, "at": 0}
 func _click(d: Dictionary) -> void:

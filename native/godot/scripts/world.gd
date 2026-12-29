@@ -156,7 +156,7 @@ var ui_scale := 1.0
 
 func apply_ui_scale() -> void:
 	get_tree().root.content_scale_factor = ui_scale
-var generals: RefCounted = null   # generals.gd: battle groups and their commanders
+var generals: RefCounted = null   # generals.gd: the commanders of divisions, air wings and fleets
 var defcon: RefCounted = null   # defcon.gd: the nuclear escalation ladder
 var wmd: RefCounted = null   # wmd.gd: fallout, gas, disease; who used what
 var un: RefCounted = null   # un.gd: the Security Council and the General Assembly
@@ -2252,7 +2252,7 @@ func _physics_process(delta: float) -> void:
 			space.update(delta)  # satellites in orbit
 			tb = lap("  space", tb)
 		if generals != null:
-			generals.update(delta)  # battle groups (and veterans' field repairs)
+			generals.update(delta)  # commanders (and veterans' field repairs)
 			tb = lap("  generals", tb)
 		if defcon != null:
 			defcon.update(delta)  # the nuclear escalation ladder
@@ -6808,7 +6808,7 @@ func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 	if source.has("owner"):
 		unit.last_by = int(source.owner)   # who struck last (a reactor's ruin is laid at their door: wmd.gd)
 	if generals != null:
-		amount *= generals.damage_mult(source, unit) * generals.taken_mult(unit)  # the commander of its battle group
+		amount *= generals.damage_mult(source, unit) * generals.taken_mult(unit)  # the commander of its division
 	if staff != null and source.get("fly", false):
 		amount *= 1.0 + staff.value(int(source.owner), "airDmg")   # who commands the air force (high_command.gd)
 	if directorate != null:
@@ -7882,7 +7882,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_N:
 		hud.toggle_panel("works")   # great works, rebuilding, aid (with troops chosen up close, N is theirs: zoom_battle.gd)
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_K:
-		hud.toggle_panel("defence")   # high command, battle groups, veterans, the nuclear alert
+		hud.toggle_panel("defence")   # high command, divisions, veterans, the nuclear alert
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_P:
 		hud.toggle_panel("ordnance")   # missiles (with troops chosen up close, P is theirs: zoom_battle.gd)
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_U:

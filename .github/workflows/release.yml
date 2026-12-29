@@ -9,12 +9,19 @@ name: Release build
 
 on:
   workflow_dispatch:
+    inputs:
+      test:
+        description: 'Test version: a number (1, 2, ...). Only launchers that ask for test versions offer it. Leave empty for a normal version.'
+        required: false
+        default: ''
   pull_request:
     paths:
       - .github/workflows/release.yml
       - native/build-windows.ps1
       - native/verify-release.ps1
       - native/installer/**
+      - native/launcher/**
+      - native/godot/tools/steady-scenes.gd
 
 permissions:
   contents: read
@@ -103,6 +110,39 @@ jobs:
             "$($t[1]) in the installed game"
           }
 
+      - name: The launcher installs, updates and mends the game
+        shell: pwsh
+        run: |
+          # The small installer alone, then the launcher brings the game from the update files, as a new player would.
+          $dir = "$env:RUNNER_TEMP\by-launcher"
+          $setup = Start-Process dist\DOMINION-Launcher-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$dir" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The launcher's installer ended with $($setup.ExitCode)" }
+          if (Test-Path "$dir\DOMINION.exe") { throw 'The small installer should not hold the game.' }
+          $right = (Get-FileHash dist\DOMINION.exe).Hash
+          function Launcher($what) {
+            $log = "$env:RUNNER_TEMP\launcher-$what.log"
+            if (Test-Path $log) { Remove-Item $log }
+            $p = Start-Process "$dir\DOMINION-Launcher.exe" -ArgumentList '--dir', $dir, '--source', "$PWD\dist\update", '--do', $what, '--log', $log -Wait -PassThru
+            Get-Content $log | Write-Host
+            if ($p.ExitCode -ne 0) { throw "The launcher could not $what ($($p.ExitCode))" }
+            if ((Get-FileHash "$dir\DOMINION.exe").Hash -ne $right) { throw "After $what the game is not the one that was built." }
+          }
+          Launcher update
+          $f = [IO.File]::Open("$dir\DOMINION.exe", 'Open'); $f.Position = 300MB; $f.Write((New-Object byte[] 5000), 0, 5000); $f.Close()
+          Launcher repair
+          # From the newest published version: what players will really download.
+          $old = "$env:RUNNER_TEMP\published.exe"
+          $tag = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=30" --jq '[.[]|select(.draft|not)][0].tag_name'
+          gh release download $tag --pattern DOMINION.exe --output $old
+          if ($LASTEXITCODE -ne 0) { throw 'The published version could not be downloaded.' }
+          "From $tag" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          dotnet build\launcher\pack\dominion-pack.dll compare (Get-ChildItem dist\update -Directory).FullName $old | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          Copy-Item $old "$dir\DOMINION.exe" -Force
+          Remove-Item "$dir\installed.json"
+          Launcher update
+        env:
+          GH_TOKEN: ${{ github.token }}
+
       - name: Manifest
         shell: pwsh
         run: |
@@ -115,12 +155,17 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          TEST_VERSION: ${{ inputs.test }}
         run: |
           $version = (Select-String -Path native\godot\project.godot -Pattern '^config/version="(.+)"').Matches[0].Groups[1].Value
           $notes = "native\release-notes\$version.md"
           if (-not (Test-Path $notes)) { throw "$notes is missing" }
-          $tag = "v$version-alpha"
-          $files = 'dist\DOMINION-Setup.exe', 'dist\DOMINION.exe', 'dist\release-manifest.json'
+          $test = "$env:TEST_VERSION"
+          if ($test -notmatch '^\d*$') { throw 'The test version is a number.' }
+          $tag = if ($test) { "v$version-test$test" } else { "v$version-alpha" }   # the launcher knows a test version by its tag
+          $title = if ($test) { "DOMINION $version TEST $test" } else { "DOMINION $version ALPHA" }
+          $files = 'dist\DOMINION-Launcher-Setup.exe', 'dist\DOMINION-Setup.exe', 'dist\DOMINION.exe', 'dist\DOMINION-Launcher.exe', 'dist\release-manifest.json'
+          $files += (Get-ChildItem dist\update -Recurse -File).FullName
           $found = gh release view $tag --json isDraft 2>$null | ConvertFrom-Json
           if ($found -and -not $found.isDraft) { throw "$tag is already published: raise the version for a new build." }
           if ($found) {
@@ -128,6 +173,6 @@ jobs:
             gh release edit $tag --draft --prerelease --target $env:GITHUB_SHA --notes-file $notes
             if ($LASTEXITCODE -eq 0) { gh release upload $tag @files --clobber }
           } else {
-            gh release create $tag --draft --prerelease --target $env:GITHUB_SHA --title "DOMINION $version ALPHA" --notes-file $notes @files
+            gh release create $tag --draft --prerelease --target $env:GITHUB_SHA --title $title --notes-file $notes @files
           }
           if ($LASTEXITCODE -ne 0) { throw 'The draft release was not made.' }

@@ -9,7 +9,7 @@ extends RefCounted
 ## Causes push a quarrel's heat up toward their sum, slowly; without them it cools. On the way there are incidents and there are
 ## talks, and most quarrels end in talks. Only one that has reached `WAR`, and stayed there, with a cause against the other side,
 ## can end in war, and then a government still asks whether it is strong enough, free of other wars and backed by its people.
-## It makes a demand first (standoffs.gd, ai_statecraft.gd). After a war there is a truce of a year.
+## It makes a demand first (standoffs.gd, ai_statecraft.gd). After a war there is a truce of a season.
 ##
 ## In between, governments spend on peace: science, trade, their own people, friendships (`_programme`).
 
@@ -17,7 +17,7 @@ const Doctrine := preload("res://scripts/national_doctrine.gd")
 const Policies := preload("res://scripts/national_policies.gd")
 const RegimeChange := preload("res://scripts/regime_change.gd")
 const Daylight := preload("res://scripts/daylight.gd")
-const YEAR := Daylight.YEAR    # twelve minutes: the four seasons
+const SEASON := Daylight.SEASON_LENGTH
 const STEP := 5.0
 const DISPUTE := 22.0          # a quarrel the world has heard of
 const TENSE := 48.0            # ambassadors are recalled, sanctions come, armies grow
@@ -202,7 +202,7 @@ func _standing() -> void:
 			if a == b or d.at_war(a, b): continue
 			if a < b and float(base.get(key(a, b), 0.0)) < -28.0: _stand(_open(a, b), "enmity", -1, minf(24.0, -float(base[key(a, b)]) * 0.42))
 			var others: float = (total - strength[a]) / maxf(alive.size() - 1.0, 1.0)
-			if w.game_time > YEAR and alive.size() > 2 and d.rel(a, b) < 15.0 and strength[a] > others * 1.9 and strength[a] > 20.0: _stand(_open(a, b), "power", a, clampf((strength[a] / others - 1.9) * 12.0 + 8.0, 8.0, 20.0))
+			if w.game_time > SEASON and alive.size() > 2 and d.rel(a, b) < 15.0 and strength[a] > others * 1.9 and strength[a] > 20.0: _stand(_open(a, b), "power", a, clampf((strength[a] / others - 1.9) * 12.0 + 8.0, 8.0, 20.0))
 			for friend in alive:
 				if friend in [a, b] or not d.at_war(a, friend) or not (d.allied(b, friend) or d.rel(b, friend) >= 45.0): continue
 				if w.support != null and w.support.defending.has("%d:%d" % [friend, a]): _stand(_open(a, b), "ally", a, 32.0 if d.allied(b, friend) else 18.0)
@@ -571,9 +571,9 @@ func war_declared(a: int, b: int, joined: bool) -> void:
 		w.diplomacy.change(i, a, -8.0)
 		note(a, i, "aggressor")
 
-## Peace: a year in which neither takes up arms again.
+## Peace: a season in which neither takes up arms again.
 func peace_made(a: int, b: int) -> void:
-	truce[key(a, b)] = w.game_time + YEAR / _pace()
+	truce[key(a, b)] = w.game_time + SEASON / _pace()
 	base[key(a, b)] = clampf(float(base.get(key(a, b), 0.0)) - 8.0, -60.0, 60.0)
 	if w.operations != null: w.operations.forget(a, b)
 	var q := of(a, b)

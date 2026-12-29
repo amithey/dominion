@@ -43,8 +43,7 @@ var stats_metric := "overview"
 var stats_hidden := {}
 var intel_tab := "operations"
 var defence_tab := "command"
-var group_branch := "land"
-var group_buying := false      # the candidates for another group are open
+var division_change := ""      # the division whose next commander is being chosen (divisions_panel.gd)
 var ordnance_tab := "warheads"
 var strike_target = null      # the enemy building the Missiles window is choosing a weapon for
 var arsenal_country := ""
@@ -1128,7 +1127,7 @@ func _territory_yours() -> void:
 
 # ---------------------------------------------------------------- defence
 
-## The Defence window: the high command, the battle groups, the units' ranks, and the nuclear
+## The Defence window: the high command, the divisions, the units' ranks, and the nuclear
 ## alert (generals.gd, veterancy.gd, defcon.gd).
 ## The tabs of this window that are still to come, in a quiet line (openings.gd).
 func _opens_later(keys: Dictionary) -> void:
@@ -1137,7 +1136,7 @@ func _opens_later(keys: Dictionary) -> void:
 
 func defence() -> void:
 	var later := {"nuclear": "nuclear", "ai": "ai"}
-	_tabs(hud.openings.tabs([["High command", "command"], ["Battle groups", "generals"], ["Veterans", "veterans"], ["Nuclear", "nuclear"], ["AI", "ai"], ["Arsenal", "arsenal"]], later, defence_tab), defence_tab, func(v): defence_tab = v)
+	_tabs(hud.openings.tabs([["High command", "command"], ["Divisions", "generals"], ["Veterans", "veterans"], ["Nuclear", "nuclear"], ["AI", "ai"], ["Arsenal", "arsenal"]], later, defence_tab), defence_tab, func(v): defence_tab = v)
 	_opens_later(later)
 	match defence_tab:
 		"arsenal":
@@ -1151,7 +1150,7 @@ func defence() -> void:
 		"nuclear":
 			_nuclear()
 		_:
-			preload("res://scripts/battle_groups_panel.gd").draw(self)
+			preload("res://scripts/divisions_panel.gd").draw(self)
 
 func _veterans() -> void:
 	var V := preload("res://scripts/veterancy.gd")

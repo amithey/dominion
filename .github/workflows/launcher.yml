@@ -1,0 +1,41 @@
+# Builds the launcher, checks the update engine and takes pictures of the window. Quick;
+# the whole way (installer, launcher, a real build of the game) is in release.yml.
+name: Launcher
+
+on:
+  pull_request:
+    paths:
+      - native/launcher/**
+      - .github/workflows/launcher.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: launcher-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  launcher:
+    name: Launcher
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: pwsh
+        run: |
+          foreach ($p in 'app', 'pack') { dotnet build native/launcher/$p -c Release -o build/launcher/$p --nologo; if ($LASTEXITCODE -ne 0) { throw "$p was not built" } }
+      - name: Check the update engine
+        shell: pwsh
+        run: dotnet build/launcher/pack/dominion-pack.dll test; exit $LASTEXITCODE
+      - name: Check the launcher
+        shell: pwsh
+        run: ./native/launcher/check.ps1 -Out pictures
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: launcher-pictures
+          path: pictures

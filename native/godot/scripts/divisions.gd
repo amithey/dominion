@@ -8,8 +8,8 @@ extends RefCounted
 ## the reserve bring it back. Below 25 an attack stops where it is.
 ##
 ## Encircled (no way left to a town of its own) a division starves, and may be offered terms. Its headquarters hit, it
-## keeps its last order and takes no new one for a minute. A division with the commander of a battle group in it is that
-## group: his traits reach its men as far as the group has room (generals.gd).
+## keeps its last order and takes no new one for a minute. The commander of a division (generals.gd) is chosen
+## when it is formed, or later: his skills work for all of its men.
 ##
 ## The rivals form divisions for their attacks (`ai_attack`), prepare them in sight of a source in their army
 ## (spy_rings.gd), and send reserves to what they believe you are preparing to attack.
@@ -39,7 +39,7 @@ const ORDERS := {
 }
 const OFFENSIVE := ["attack", "encircle", "raid"]
 const WAYS := {"road": ["By road", 1.0, "Ambushes and broken bridges"], "rail": ["By rail", 2.6, "Fast, but a cut line strands it"]}
-const ORDINAL := ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th", "11th", "12th"]
+const MOST := 24               # units in a division of the player's (generals.BRANCHES.land.size)
 
 var w: Node
 var all: Array = []           # {id, owner, name, order, goal, plan, prep, attack_until, org, supply, cut, silent_until, auto, way, moved, home}
@@ -73,8 +73,8 @@ func division_of(u: Dictionary) -> Dictionary:
 	return by_id(int(u.get("division", 0))) if u.has("division") else {}
 
 func most(owner: int) -> int:
-	var led: int = w.generals.of(0, "land").size() if owner == 0 and w.generals != null else 0   # each brings a staff of its own
-	return BASE_COUNT + led + w.buildings.filter(func(b): return b.owner == owner and b.built and not b.dead and b.key in ["cityCenter", "villageCenter"]).size() / 2
+	if owner == 0: return 1000   # yours: as many as you like
+	return BASE_COUNT + w.buildings.filter(func(b): return b.owner == owner and b.built and not b.dead and b.key in ["cityCenter", "villageCenter"]).size() / 2
 
 static func fit(u: Dictionary) -> bool:
 	return not u.dead and u.key != "worker" and not u.get("fly", false) and not u.get("naval", false) and not u.has("convoy") and not u.has("wave") and not u.get("captive", false)
@@ -84,16 +84,15 @@ func form(list: Array, owner := 0) -> Dictionary:
 	if men.size() < FEWEST:
 		if owner == 0: w.hud.notice("A division needs at least %d ground units: select them first." % FEWEST)
 		return {}
-	if of(owner).size() >= most(owner):
-		if owner == 0: w.hud.notice("Your staff can run %d divisions. Another land battle group or two more towns allow one more." % most(owner))
-		return {}
+	if of(owner).size() >= most(owner): return {}
+	if owner == 0: men = men.slice(0, MOST)
 	_serial += 1
 	var used: Array = of(owner).map(func(d): return d.number)
 	var number := 0
 	while number in used: number += 1
 	var armour: int = men.filter(func(u): return u.get("vehicle", false)).size()
 	var kind := "Armoured" if armour * 2 > men.size() else ("Mechanised" if armour > 0 else "Infantry")
-	var d := {"id": _serial, "owner": owner, "number": number, "name": "%s %s" % [ORDINAL[number % ORDINAL.size()], kind], "order": "", "goal": null, "plan": {}, "prep": 0.0, "attack_until": 0.0, "org": 70.0,
+	var d := {"id": _serial, "owner": owner, "number": number, "name": "%s %s" % [Generals.ordinal(number + 1), kind], "order": "", "goal": null, "plan": {}, "prep": 0.0, "attack_until": 0.0, "org": 70.0,
 		"supply": 100.0, "cut": false, "silent_until": 0.0, "auto": true, "size": men.size(), "way": "road", "ready_at": 0.0, "home": Vector3.INF}
 	all.append(d)
 	for u in men: u.division = d.id
@@ -108,13 +107,21 @@ func _loose(u: Dictionary) -> void:
 	for k in ["division", "rail", "dug_in"]: u.erase(k)
 
 func add(d: Dictionary, list: Array) -> void:
+	var room: int = MOST - members(d).size() if int(d.owner) == 0 else 1000
 	for u in list:
-		if int(u.owner) == int(d.owner) and fit(u): u.division = d.id
+		if room <= 0: break
+		if int(u.owner) != int(d.owner) or not fit(u) or int(u.get("division", 0)) == int(d.id): continue
+		u.division = d.id
+		room -= 1
 	d.size = maxi(int(d.size), members(d).size())
 	_sweep()
 
 func _sweep() -> void:
-	all = all.filter(func(d): return d.has("lift") or not members(d).is_empty())
+	all = all.filter(func(d): return d.has("lift") or not members(d).is_empty() or riding(d))
+
+## Whether men of it are aboard a helicopter or a landing ship (airlift.gd).
+func riding(d: Dictionary) -> bool:
+	return w.units.any(func(u): return not u.dead and u.get("cargo", []).any(func(c): return int(c.get("division", 0)) == int(d.id)))
 
 ## The unit that carries the headquarters: the general's, or the strongest.
 func hq_of(d: Dictionary):
@@ -124,7 +131,11 @@ func hq_of(d: Dictionary):
 		if best == null or u.max_hp > best.max_hp: best = u
 	return best
 
+## Its commander, while he is fit to command. (generals.leader also names a wounded one.)
 func general_of(d: Dictionary):
+	if int(d.owner) == 0 and w.generals != null:
+		var led: Dictionary = w.generals.leader(d)
+		return null if led.is_empty() or float(led.wounded_until) > w.game_time else led
 	for u in members(d):
 		var g = w.generals.general_of(u) if w.generals != null else null
 		if g != null: return g
@@ -316,7 +327,7 @@ func update(delta: float) -> void:
 		var men := members(d)
 		if d.has("lift") and d.lift.stage == "way": continue
 		if men.is_empty():
-			all.erase(d)
+			if not riding(d): all.erase(d)
 			continue
 		_live(d, men, dt)
 		if slow: _surrounded(d, men)
@@ -615,6 +626,7 @@ func restore(data: Dictionary) -> void:
 		if s.has("lift"): d.lift = preload("res://scripts/projection.gd").unpack(s.lift)
 		all.append(d)
 	_sweep()
+	if w.generals != null: w.generals.settle()
 
 func clear() -> void:
 	all.clear()

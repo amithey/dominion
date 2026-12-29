@@ -87,7 +87,7 @@ func run() -> void:
 		for i in 24: await process_frame
 		if "world" in only: await shot("world")
 	if "night" in only:
-		while preload("res://scripts/daylight.gd").light(w.game_time, w.climate).night < 0.95 and w.game_time < 3000.0: w.game_time += 2.0
+		while preload("res://scripts/daylight.gd").light(preload("res://scripts/daylight.gd").dial(w.game_time), w.climate).night < 0.95 and w.game_time < 3000.0: w.game_time += 2.0
 		for i in 8: await process_frame
 		w.world_view._clock += 0.4
 		w.world_view.queue_redraw()
