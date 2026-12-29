@@ -172,7 +172,8 @@ func _run() -> void:
 	ok(men[0].selected, "the selection stays")
 	ok(standing() == frame, "the strip and the rail stand where they stood")
 	ok(w.hud._minimap.magnification() == 1.0, "the small map shows the whole land again")
-	ok(press(ui.theatre.order_of_battle, "Form division") and w.divisions.of(0).size() == 1, "a division is formed from the selected")
+	ok(press(ui.theatre.order_of_battle, "Form division") and w.hud.side_mode == "defence" and w.divisions.of(0).is_empty(), "the list asks who commands the selected")
+	ok(press(w.hud._side_rows, "No commander") and w.divisions.of(0).size() == 1 and w.hud.side_mode == "", "a division is formed from them, and the window makes way for its orders")
 	await rise(330.0)
 	ok(ui.theatre.table.visible and not ui.battle.bar.visible, "and the command table opens for it, in place of the orders")
 	var d: Dictionary = w.divisions.of(0)[0]

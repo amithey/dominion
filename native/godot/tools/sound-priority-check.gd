@@ -42,9 +42,12 @@ func run() -> void:
 	k.expect(mix.combat == 0.0 and mix.reduction("Wildlife") == 0, "camera", "quiet scene recovers")
 	au.reset_match()
 	au.play("explosion", focus + Vector3.RIGHT * 360, 0, 2)
+	k.expect(mix.voices.is_empty(), "distance", "a far blast is seen before it is heard")
+	au.arrive(1.5)
 	mix.step(0.05, focus, 16, 0, 0)
 	k.expect(mix.combat < 0.02, "distance", "remote explosion does not silence local wildlife")
-	au.play("rifle", focus + Vector3.RIGHT * 190)
+	au.play("rifle", focus + Vector3.RIGHT * 235)
+	au.arrive(1.5)
 	k.expect(mix.voices.size() == 1, "distance", "quiet source has shorter reach")
 	au.reset_match()
 	for i in 1000:
@@ -56,8 +59,9 @@ func run() -> void:
 	au.reset_match()
 	var start := Time.get_ticks_usec()
 	for i in 1000:
-		var key: String = ["cannon","mg_burst","artillery_fire","missile_launch","rifle","impact"][i % 6]
+		var key: String = ["cannon","mg_burst","artillery_fire","missile_launch","rifle","impact","heavy_mg","autocannon"][i % 8]
 		au.play(key, focus + Vector3((i / 6) % 5 * 22, 0, (i / 30) % 4 * 22), -7)
+	au.arrive(1.0)
 	print("1000 mixed requests in %d us" % (Time.get_ticks_usec() - start))
 	k.expect(mix.voices.size() == Priority.MAX_VOICES, "limit", "normal budget fills but never overflows")
 	au.play("explosion", focus, 3, 3.0)

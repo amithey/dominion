@@ -9,7 +9,7 @@ extends RefCounted
 ## What it does. Taxes come from where the people are (economy.supply_coverage). A village that has lost most of its people
 ## leaves its fields fallow (`fallow`) and its windows dark (`empty`). A town that changes hands takes its people along.
 ##
-## A town's people stand in its record (towns.of): `people`, `room`, and `people_was`, a year ago (regions.gd).
+## A town's people stand in its record (towns.of): `people`, `room`, and `people_was`, at the last budget day (regions.gd).
 
 const STEP := 4.0
 const MOVE := 0.0011         # of a town's people a second, at 100 points below the average

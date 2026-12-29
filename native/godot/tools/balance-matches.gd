@@ -117,10 +117,11 @@ func trade() -> void:
 		if over >= 25.0: w.market.sell(res, 25)
 	for res in ["iron", "oil", "silicon"]:   # a full purse and empty stores: nothing can be built or crewed
 		if eco.res.money > 1500.0 and eco.res.get(res, 0.0) < 100.0 and res in w.market.resources(): w.market.buy(res, 50)
-	# Gas for the winter, bought through the autumn (540 to 720 of every 720 seconds are winter).
-	var year := fmod(w.game_time, 720.0)
-	var left := 180.0 if year < 540.0 else 720.0 - year
-	if year > 300.0 and eco.res.gas < minf(eco.caps.gas, eco.civilians * 0.006 * left * 1.1) and eco.res.money > 160.0: w.market.buy("gas", 50)
+	# Gas for the winter, bought through the autumn (the last season is winter).
+	var season: float = preload("res://scripts/daylight.gd").SEASON_LENGTH
+	var year := fmod(w.game_time, season * 4.0)
+	var left := season if year < season * 3.0 else season * 4.0 - year
+	if year > season * 1.7 and eco.res.gas < minf(eco.caps.gas, eco.civilians * eco.HEATING * left * 1.1) and eco.res.money > 160.0: w.market.buy("gas", 50)
 	for i in range(1, w.diplomacy.n):
 		if w.diplomacy.defeated(i) or w.diplomacy.at_war(0, i): continue
 		var r: float = w.diplomacy.rel(0, i)

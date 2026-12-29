@@ -69,7 +69,7 @@ func run() -> void:
 		var rig: Dictionary = w.place_building("offshoreRig", dep.pos, 0, false)
 		w.update_construction(40)
 		check(rig.built and rig.deposit == dep and rig.root.position.y > w.map.seaLevel, "marine contractors finish a floating gas rig without land workers")
-	w.game_time = 550
+	w.game_time = preload("res://scripts/daylight.gd").seconds(550)
 	w.economy.tick()
 	var winter: float = w.economy.rates.gas
 	w.game_time = 50

@@ -29,7 +29,7 @@ const STEP := 2.0
 const ADAPT := 360.0              # seconds for the measure of "normal" to settle on what is left
 const NORMAL_OUTPUT := 45.0       # output at which a nation's economy is its real-world size (world_stats.gd)
 const CAPITAL_OUTPUT := 4.0       # the capital's own ministries, banks, shops and streets
-const YEAR := 720.0               # four seasons of 180 seconds
+const YEAR := preload("res://scripts/daylight.gd").SEASON_LENGTH   # a year of debt is booked every season: a match seldom sees two years
 const CONDEMN_AT := 6.0
 const CONDEMN_DECAY := 1.0 / 60.0
 
