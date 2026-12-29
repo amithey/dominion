@@ -12,7 +12,7 @@ published Steam release.
 
 Download `DOMINION-Launcher-Setup.exe` (2 MB) from the [latest release](https://github.com/amithey/dominion/releases) and
 run it once. The launcher downloads the game, and from then on only what changed in each new version. `DOMINION-Setup.exe`
-holds the launcher and the whole game, for a computer without a good connection. (Releases up to 1.4.0 have no launcher:
+holds the launcher and the whole game, for a computer without a good connection. (Releases before 1.4.0 have no launcher:
 there, take `DOMINION-Setup.exe`.) How it works: [native/launcher/README.md](native/launcher/README.md).
 Windows may warn about an unrecognised publisher, because the installer is not code-signed yet. Releases are alpha
 pre-releases on GitHub, and the download link on the portfolio points at the latest one.
