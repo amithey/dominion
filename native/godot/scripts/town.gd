@@ -124,7 +124,7 @@ func _line_pavements(b: Dictionary, style: int, rng: RandomNumberGenerator, tree
 		return Vector3(p.x, ground_at(b, p) - b.root.position.y, p.y)
 	for k in range(6):
 		var out := -TAU / 6.0 * k            # turns +x to the street
-		var shared: bool = (int(b.streets) >> (SHARED + k)) & 1 == 1
+		var shared: bool = (int(b.get("streets", 0)) >> (SHARED + k)) & 1 == 1
 		if not shared or k < 3:            # (a shared street is lit from one side)
 			lamps.append([spot.call(k, 4.3, 2.12), out])
 		if not style in PLANTED:
@@ -357,7 +357,7 @@ func _lane(b: Dictionary, side: int, along: float) -> Vector2:
 func _choose_way(c: Dictionary) -> void:
 	var side: int = c.side
 	var ahead = world.district_hex.get(c.b.hex + SIDES[(side + 1) % 6])
-	var over = (int(c.b.streets) >> (SHARED + (side + 1) % 6)) & 1 == 1
+	var over = (int(c.b.get("streets", 0)) >> (SHARED + (side + 1) % 6)) & 1 == 1
 	if over and ahead != null and not ahead.dead and has_ring(ahead) and _rng.randf() < 0.65:
 		c.b = ahead
 		c.side = (side + 5) % 6

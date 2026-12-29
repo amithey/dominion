@@ -266,7 +266,7 @@ func pangaea_checks() -> void:
 	w.territory.tick()
 	check(int(w.territory.yields(0).cells) > cells0, "land is bought beside the capital (%s)" % bought)
 	grant_land(7)
-	var tile: float = w.NAV_TILE * w.NAV_STEP
+	var tile := 160.0   # (once the size of the tiles of the walk map; the spots are kept)
 	var half: float = float(w.map.mapSize) * 0.5
 	# 1-5: marches across tile borders.
 	var crossings := 0
@@ -299,12 +299,6 @@ func pangaea_checks() -> void:
 		spot = w.snap_to_hex(base + Vector3(60, 0, 0))
 	var block: Dictionary = w.place_building("barracks", spot, 0, true)
 	w.close_navigation(block.root.position, block.footprint)
-	# The navigation server takes in the changed tile a few frames later.
-	var nav_map: RID = w.walk_map
-	var it0: int = NavigationServer3D.map_get_iteration_id(nav_map)
-	for i in range(120):
-		await physics_frame
-		if NavigationServer3D.map_get_iteration_id(nav_map) > it0 + 1: break
 	var west: Vector3 = dry(spot + Vector3(-22, 0, 0))
 	var east: Vector3 = dry(spot + Vector3(22, 0, 0))
 	var through: PackedVector3Array = w.path_between(west, east)

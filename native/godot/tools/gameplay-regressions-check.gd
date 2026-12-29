@@ -141,7 +141,7 @@ func check_roads() -> void:
 	var second = w.place_building("villageCenter", hq.root.position + Vector3(0, 0, 80), 1, true)
 	first.supplied = false
 	second.supplied = false
-	isolated.connect_isolated(1)
+	for look in 2: isolated.connect_isolated(1)   # (one search at a time; the next, five seconds later, is for the next village)
 	check(isolated.destinations == [isolated.world_hex(first.root.position), isolated.world_hex(second.root.position)], "an unreachable village does not block the next supply connection")
 	isolated.free()
 	var lg = w.logistics

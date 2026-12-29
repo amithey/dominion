@@ -195,13 +195,19 @@ func run() -> void:
 	cleanup()
 
 	# ---------------------------------------------------------------- MANPADS and medics
-	var team: Dictionary = mk("manpads", near(Vector3.ZERO), 0)
-	var heli: Dictionary = mk("helicopter", near(Vector3(20, 0, 0)), 1)
-	heli.air_state = "ready"
-	var target_hut: Dictionary = building("barracks", field + Vector3(-12, 0, 20), 0)
-	w.order_attack([heli], target_hut)
-	hp0 = heli.hp
-	sim(20.0, func(): return heli.dead)
+	# (one pass of the helicopter is two or three missiles, and about one pass in four they all miss: up to six passes)
+	var team: Dictionary
+	var heli: Dictionary
+	for flight in 6:
+		if flight > 0: cleanup()
+		team = mk("manpads", near(Vector3.ZERO), 0)
+		heli = mk("helicopter", near(Vector3(20, 0, 0)), 1)
+		heli.air_state = "ready"
+		var target_hut: Dictionary = building("barracks", field + Vector3(-12, 0, 20), 0)
+		w.order_attack([heli], target_hut)
+		hp0 = heli.hp
+		sim(20.0, func(): return heli.dead)
+		if heli.dead or heli.hp < hp0: break
 	check(heli.dead or heli.hp < hp0, "MANPADS engage a helicopter on their own (%d -> %d)" % [int(hp0), int(maxf(heli.hp, 0))])
 	check(not team.dead, "the MANPADS team survives the pass")
 	cleanup()

@@ -25,6 +25,7 @@ var jobs: Array = []       # {town, owner, payer, lots, left, next, cost, put, a
 var done: Array = []       # [game time, payer, owner, town's name, buildings put back, cost]
 var _t := 0.0
 var _slow := 0.0
+var _asking: Array = []
 
 func _init(world: Node) -> void:
 	w = world
@@ -121,7 +122,7 @@ func start(town: Dictionary, payer: int) -> String:
 		r.hp = float(r.max_hp)
 	if not s.roads.is_empty():
 		w.logistics.dirty = true
-		w.logistics.rebuild_mesh()
+		w.streets_changed()
 		w._notify_traffic()
 	jobs.append({"town": w.towns.key_of(town), "owner": int(town.owner), "payer": payer, "lots": s.lots, "left": LONGEST, "next": 1.0, "cost": s.cost, "put": 0, "all": s.lots.size(), "tries": 0})
 	var name: String = w.towns.name_of(town)
@@ -143,8 +144,8 @@ func update(delta: float) -> void:
 	_slow += dt
 	if _slow >= 20.0:
 		_slow = 0.0
-		for n in w.ai.nations:
-			if not n.defeated: _rival(n.id)
+		_asking = w.ai.nations.filter(func(n): return not n.defeated)
+	elif not _asking.is_empty(): _rival(int(_asking.pop_back().id))   # (one nation a second)
 
 func _work(j: Dictionary, dt: float) -> void:
 	var town = _hall(j)
@@ -185,7 +186,7 @@ func _put_back(j: Dictionary, town: Dictionary) -> void:
 	var b: Dictionary = w.place_building(e.key, _at(e), owner, false, int(e.turn))
 	b.contract = true   # (contractors: world.update_construction)
 	w.close_navigation(b.root.position, w.DISTRICT_NAV_SIZE if w.is_district(e.key) else b.footprint)
-	w.refresh_streets()
+	w.streets_changed()
 	j.put = int(j.put) + 1
 
 func _finish(j: Dictionary, town: Dictionary) -> void:
