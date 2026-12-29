@@ -117,7 +117,7 @@ func run() -> void:
 	var snap: Dictionary = JSON.parse_string(JSON.stringify(w.saves.capture()))
 	w.saves.restore(snap)
 	g = w.generals
-	var back: Array = g.of(0)
+	var back: Array = g.of(0, "land")   # (the wing's commander waits in the reserve)
 	var carrier: Array = w.units.filter(func(u): return not u.dead and u.owner == 0 and u.has("general"))
 	var vets: Array = w.units.filter(func(u): return not u.dead and u.owner == 0 and V.rank(u) == 3)
 	check(back.size() == 1 and int(back[0].level) == 2 and carrier.size() == 1 and back[0].unit == carrier[0], "a save keeps the general, their level and their command")

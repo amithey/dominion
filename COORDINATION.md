@@ -16,10 +16,15 @@ life). Read native/AI-INDUSTRY-2026-12-28.md. A weapon without AI fitted gains n
 AI systems, so a test must fill industry.stock[owner]. A new nation needs a row in SUPPLY. jam_factor takes the unit key too.
 Check: tools/ai-industry-check.gd; pictures: tools/ai-industry-views.gd.
 
+2026-12-29 Claude (divisions): battle groups and divisions are ONE thing now. generals.form(branch, units, who) makes a division, air wing or
+fleet and its commander in one step; generals.formations/formation_of/choice say what belongs where. On land the player's commander has g.division,
+and u.battle_group follows u.division (generals._follow); never set the player's land battle_group by hand. A commander without units is `idle`
+(the reserve). divisions_panel.gd replaces battle_groups_panel.gd; hud.open_divisions(). Read native/DIVISIONS-2026-12-29.md. tools/divisions-check.gd.
+
 2026-12-28 Claude (battle groups): generals.gd is now battle groups, each bought and led by one commander. A unit belongs to one:
 u.battle_group = the group's id (u.general marks the unit its commander rides with). Whoever takes units off the map and brings them back
 (airlift.gd, projection.gd, save.gd) must carry battle_group along. Skills reach the group only; nothing works by distance any more.
-Read native/BATTLE-GROUPS-2026-12-28.md. Check: tools/battle-groups-check.gd; pictures: tools/battle-groups-views.gd.
+Read native/BATTLE-GROUPS-2026-12-28.md. (Checks and pictures: now tools/divisions-check.gd and divisions-views.gd.)
 
 2026-12-27 Claude (fewer messages): new news_desk.gd decides which message of hud.notice() reaches the screen: a card that opens by
 itself, the icon of its subject, or the Log alone; answers to an order still flash below. Read native/MESSAGES-2026-12-27.md. A new

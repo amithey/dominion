@@ -2,7 +2,7 @@ extends RefCounted
 ## The high command: whom a government lets run its wars (native/HIGH-COMMAND-2026-12-27.md).
 ##
 ## Four posts. Nobody in them moves a soldier: they change how the war is run, what it costs, and what the government is told.
-## (The commanders of battle groups are generals.gd.)
+## (The commanders of divisions, air wings and fleets are generals.gd.)
 ##   Chief     of the General Staff: the way of the war, one measure of his or her own that waits for approval (`PLANS`), and
 ##             the judgement a government hears before it opens an operation or a war (`verdict`)
 ##   Land      the divisions: preparation, losses, men
@@ -202,7 +202,7 @@ static func seat_for(g: Dictionary) -> Array:
 	if g.get("branch", "land") == "air": return ["air", "strike"]
 	return ["land", FROM_FIELD.get(str(g.traits[0]), "methodical")]
 
-## The commander of a battle group (generals.gd) joins the high command: no fee, and the fame of what was done there.
+## A commander from the field (generals.gd) joins the high command: no fee, and the fame of what was done there.
 func promote(field: Dictionary) -> String:
 	if not field.alive or int(field.level) < 2: return "Only a commander of the second level or higher."
 	if field.get("branch", "land") == "sea": return "The high command has no post for an admiral."
@@ -213,12 +213,17 @@ func promote(field: Dictionary) -> String:
 	g.fame = clampf(25.0 + int(field.kills) * 2.0, 0.0, 100.0)
 	var deputy: Dictionary = w.generals.succeed(field)
 	_seat(0, g)
-	return "%s leaves the field to become %s. %s takes over the group." % [g.name, POSTS[seat[0]][0], deputy.name]
+	return "%s leaves the field to become %s.%s" % [g.name, POSTS[seat[0]][0], "" if deputy.is_empty() else " %s takes over the %s." % [deputy.name, w.generals.title(deputy)]]
 
 # ---------------------------------------------------------------- what they change
 
 static func gain(g: Dictionary) -> float:
 	return 0.4 + 0.2 * int(g.skill)
+
+## What your high command changes now, all posts together, in words; "" when it changes nothing.
+func now_text(id := 0) -> String:
+	var sum: Dictionary = _sum.get(id, {})
+	return " · ".join(PackedStringArray(sum.keys().filter(func(k): return absf(float(sum[k])) > 0.001).map(func(k): return effect_text(k, float(sum[k])))))
 
 ## Read many times a second: only a look in a table.
 func value(id: int, stat: String) -> float:
