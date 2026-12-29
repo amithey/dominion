@@ -6,7 +6,7 @@ DOMINION is a real-time strategy game of nations for Windows: cities, supply, re
 It is built with Godot 4.7 in `native/godot`. Steam is the intended distribution target; this repository does not claim a
 published Steam release.
 
-**Current version: 1.3.0 ALPHA.** Playable start to finish, but little tested: expect rough edges.
+**Current version: 1.4.0 ALPHA.** Playable start to finish, but little tested: expect rough edges.
 
 ## Play
 
@@ -20,26 +20,16 @@ victory or defeat. If something goes wrong, use **Report a problem** (About, Esc
 
 From a source checkout on Windows, double-click `Start-Game.bat`, or run `dist/DOMINION.exe` after a release build.
 
-## What is new in 1.3.0 ALPHA
+## What is new in 1.4.0 ALPHA
 
-- **A country from the start:** a capital, cities and villages under their real names, joined by roads, with people who
-  move, pay taxes and flee. Regions with a budget of their own, and mayors who build. If the capital falls, the
-  government goes on from another city. New Game can still start from scratch.
-- **Every nation as in life:** all 31 nations have the units, weapons and buildings the real ones have, no more and no
-  less, and their own flags.
-- **A world with reasons:** wars need a cause. Quarrels grow over borders, ore and deeds, and can be talked over. A
-  limited operation is not a war.
-- **Rivals that use the whole game:** they besiege towns, land troops, raid, sanction, threaten and make terms, also
-  among themselves.
-- **Missiles, drones and aircraft as in life:** reach, speed and flight path by type, interceptors that can miss,
-  fuel, tankers, forward bases and evasive turns.
-- **Prices and squads:** every nation has a market of its own, and a soldier is trained as a whole squad.
-- **National projects:** 191 of them, six or seven for each nation, with loans, delays and audits. Rebuild towns and
-  send aid when money piles up.
-- **The high command:** generals for the posts that run a war; whom you choose matters.
-- **Fewer messages:** urgent ones open a card, the rest join one icon a subject.
-- **Faster:** new graphics levels and lighter battles, measured on a real graphics card.
-- **Fixes:** a crash on the first start, and a match that stood still after an order to fire at the ground.
+- **What needs you:** up to three things at a time, each with its reason and a button that does it.
+- **A steady screen:** the figures at the top no longer jump, and a click on one shows what raises and lowers it.
+- **Six main orders:** the rest wait in three trays. Squads stand behind a button, and screens open with the eras.
+- **Battle groups:** as many land, air and naval groups as you can afford, each with a commander you choose.
+- **Artificial intelligence, nation by nation:** from chips to finished systems and weapons, as each country has it in
+  life.
+- **Trenches and bunkers:** soldiers go inside, and "Take down" removes what you built.
+- **Fixes** from 100 test matches, each played differently.
 
 Earlier versions are described in [native/README.md](native/README.md) and on the
 [releases page](https://github.com/amithey/dominion/releases).
