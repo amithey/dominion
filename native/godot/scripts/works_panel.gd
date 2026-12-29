@@ -81,7 +81,7 @@ func _with_picture(card: Control, key: String, size := 92.0) -> VBoxContainer:
 func _regions() -> void:
 	var g: RefCounted = w.regions
 	if not g.active():
-		_line(hud._side_rows, "One town is governed from its own town hall. Found a village or a city, and your country has regions, with mayors who build and a budget day each year.", UI.MUTED)
+		_line(hud._side_rows, "One town is governed from its own town hall. Found a village or a city, and your country has regions, with mayors who build and a budget day each season.", UI.MUTED)
 		return
 	var all: Array = g.list()
 	var card: VBoxContainer = hud._card(UI.ministry("works"))
@@ -92,7 +92,7 @@ func _regions() -> void:
 	_line(card, "$%.1f a second. The mayors choose what to build with it, and where. Once a year, on budget day, they tell you what they need: next in %d:%02d." % [g.income, int(g.left()) / 60, int(g.left()) % 60], UI.MUTED)
 	if not g.last.is_empty():
 		var change: int = int(g.last.people) - int(g.last.was)
-		_line(card, "Last year: %s%d people, %d building%s for %s." % ["+" if change >= 0 else "", change, g.last.built, "" if int(g.last.built) == 1 else "s", _money(g.last.spent)], UI.MUTED)
+		_line(card, "Last season: %s%d people, %d building%s for %s." % ["+" if change >= 0 else "", change, g.last.built, "" if int(g.last.built) == 1 else "s", _money(g.last.spent)], UI.MUTED)
 	for r in all: _region_card(r)
 
 func _region_card(r: Dictionary) -> void:
@@ -123,7 +123,7 @@ func _region_card(r: Dictionary) -> void:
 	_line(card, words + ".", UI.TEXT)
 	if p.ask != "":
 		var got: bool = p.built.any(func(k): return g.serves(k) == p.ask)
-		_line(card, "This year it asks for %s%s." % [g.ASKS[p.ask], ", and has them" if got else ""], UI.GOOD if got else UI.GOLD)
+		_line(card, "This season it asks for %s%s." % [g.ASKS[p.ask], ", and has them" if got else ""], UI.GOOD if got else UI.GOLD)
 
 # ---------------------------------------------------------------- the great works
 

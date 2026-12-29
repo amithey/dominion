@@ -14,7 +14,7 @@ The Council, Assembly, sanctions, peacekeeping and dues were already in (UN-RESE
 
 | | |
 |---|---|
-| **Secretary-General** | A briefing every 5 minutes (wars, sanctions, appeals open) and the General Assembly's general debate as each 12-minute year begins. |
+| **Secretary-General** | A briefing every 5 minutes (wars, sanctions, appeals open) and the General Assembly's general debate every 12 minutes, as each season begins. |
 | **IAEA** | Every 3.5 minutes an inspection round. Power reactors are inspected and routine findings published. A country with a strategic weapons complex that is not a recognised or known weapon state (the United States, China, Russia, the United Kingdom, the EU's France, India, Pakistan, Israel, North Korea) is found in breach by the Board (about 24 to 29 of 35), reported to the Council, which tables a **breakout** draft (the existing mechanism). This includes you. |
 | **WFP and UNHCR** | An appeal when a nation has been at war for over 200 seconds, or when you are hungry or without winter heating. $500 to $800. Other nations give small sums; you can give $150 or $400 (goodwill with the nation helped). A funded appeal for you brings food in proportion; an appeal that closes short says so. |
 | **Messages** | Everything above is a message that starts with "UN", "IAEA", "WFP" or "UNHCR"; the situation report files it under *Diplomacy and war*. |

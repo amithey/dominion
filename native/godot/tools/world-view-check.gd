@@ -213,6 +213,8 @@ func run() -> void:
 	for i in range(20): v.gather()
 	var ms := (Time.get_ticks_usec() - t0) / 20000.0
 	check(ms < 25.0, "gathering the world map four times a second is cheap (%.1f ms)" % ms)
+	var middle: Vector2 = v.get_viewport_rect().get_center()
+	check(v._in_sight(middle) and not v._in_sight(middle + Vector2(3e5, 0)), "a place that a tilted camera throws far off the screen is not drawn")
 	print("\nWORLD_VIEW: %d passed, %d failed" % [passed, errors.size()])
 	for f in errors: print("  FAILED: " + f)
 	print("WORLD_VIEW PASS" if errors.is_empty() else "WORLD_VIEW FAIL")

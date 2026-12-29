@@ -222,7 +222,7 @@ func grant_test_resources() -> void:
 	changed.emit()
 
 func is_winter() -> bool:
-	return fmod(world.game_time, 720.0) >= 540.0
+	return Daylight.season_index(world.game_time) == 3
 
 func _enter(key: String, words: String, amount: float) -> void:
 	if absf(amount) >= 0.0005: ledger.get_or_add(key, []).append([words, amount])
@@ -274,8 +274,8 @@ func tick() -> void:
 		growth -= civilians * 0.005
 		_enter("citizens", "Hunger", -civilians * 0.005)
 	if cold:
-		growth -= civilians * 0.004   # the cold takes the old and the ill
-		_enter("citizens", "Cold homes", -civilians * 0.004)
+		growth -= civilians * COLD_DEATHS   # the cold takes the old and the ill
+		_enter("citizens", "Cold homes", -civilians * COLD_DEATHS)
 	civilians = clampf(civilians + growth, 20.0, civ_cap)
 	# Taxes reach only settlements the supply network connects (config.js
 	# supplyCoverage, weighted by how many people each settlement houses).
@@ -352,8 +352,8 @@ func tick() -> void:
 	_enter("silicon", "AI data centres", -float(dc_use.get("silicon", 0.0)))
 	_enter("money", "AI data centres", -float(dc_use.get("money", 0.0)))
 	shortages.clear()
-	# Four 180-second seasons; the final quarter needs household heating.
-	var heating := maxf(civilians - settled, 0.0) * 0.006 if is_winter() else 0.0
+	# The last season of the year needs household heating.
+	var heating := maxf(civilians - settled, 0.0) * HEATING if is_winter() else 0.0
 	if civil_programme == "Home insulation": heating *= 0.6
 	if world.get("works") != null: heating *= 1.0 - world.works.bonus(0, "heat")   # fusion heats the homes
 	rates.gas -= heating
@@ -394,6 +394,11 @@ const OIL_PER_PERSON := 0.0012     ## oil a second for each person past 150
 const CHIPS_PER_PERSON := 0.0006   ## silicon a second for each person past 400
 const SHORTAGE_UNREST := 6.0       ## happiness lost for each shortage (oil, chips)
 var shortages: Array[String] = []
+## Gas a citizen burns in one winter, and the share of them the cold would take in one without any. They are set for the whole
+## winter, so its length (daylight.gd) changes how long it lasts and not what it costs: a full store still sees a town through it.
+const Daylight := preload("res://scripts/daylight.gd")
+const HEATING := 1.08 / Daylight.SEASON_LENGTH
+const COLD_DEATHS := 0.72 / Daylight.SEASON_LENGTH
 var cold := false                  ## winter with no gas: unrest, deaths and slow factories (world.update_training)
 const COLD_UNREST := 10.0         ## happiness lost (on top of the shortage's) while the homes are unheated
 const COLD_SLOWDOWN := 0.75       ## production speed of every factory while the homes are unheated

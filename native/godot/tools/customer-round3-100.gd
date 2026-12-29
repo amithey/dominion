@@ -145,7 +145,7 @@ func run() -> void:
 	check(AudioServer.get_bus_index("Interface") >= 0, "An Interface bus for clicks", "Sound")
 	var au: Node = w.audio
 	check(au._music != null and au._music.stream != null and au._music.bus == "Music", "Music plays on its own bus", "Sound")
-	check(au._music.stream.loop_mode != AudioStreamWAV.LOOP_DISABLED, "The music loops", "Sound")
+	check(au.scene_mix.loops(au._music.stream), "The music loops", "Sound")
 	check(au._click != null and au._click.stream != null, "A button click sound", "Sound")
 	var probe := Button.new()
 	h.add_child(probe)
@@ -341,15 +341,15 @@ func run() -> void:
 	h._refresh = 0.3
 	h._process(0.3)
 	check(h._era.text.contains("Spring"), "The cartouche shows the season (%s)" % h._era.text, "Top bar")
-	w.game_time = 200.0
+	w.game_time = preload("res://scripts/daylight.gd").seconds(200)
 	h._refresh = 0.3
 	h._process(0.3)
 	check(h._era.text.contains("Summer"), "Summer follows", "Top bar")
-	w.game_time = 560.0
+	w.game_time = preload("res://scripts/daylight.gd").seconds(560)
 	h._refresh = 0.3
 	h._process(0.3)
 	check(h._era.text.contains("Winter"), "Winter, when homes burn gas", "Top bar")
-	w.game_time = 800.0
+	w.game_time = preload("res://scripts/daylight.gd").seconds(800)
 	h._refresh = 0.3
 	h._process(0.3)
 	check(h._era.text.contains("Year 2"), "A year is four seasons", "Top bar")

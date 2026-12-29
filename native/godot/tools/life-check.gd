@@ -12,6 +12,10 @@ func check(ok: bool, label: String) -> void:
 	if ok: passed += 1
 	else: errors.append(label)
 
+## The snow at a mark of the year (720 to a year: daylight.gd).
+func snow(mark: float) -> float:
+	return preload("res://scripts/ambience.gd").snow_at(preload("res://scripts/daylight.gd").seconds(mark))
+
 func run() -> void:
 	set_meta("match_config", {"map": "island", "players": 4, "nation": 0, "opening": "light"})
 	change_scene_to_file("res://world.tscn")
@@ -28,11 +32,11 @@ func run() -> void:
 	check(amb != null and amb.is_inside_tree(), "the world has its ambience")
 
 	# ---- the seasons' snow
-	check(A.snow_at(0.0) == 0.0 and A.snow_at(10.0) == 0.0, "no snow in the first spring: no winter came before it")
-	check(A.snow_at(200.0) == 0.0 and A.snow_at(450.0) == 0.0, "none in summer or autumn")
-	check(A.snow_at(560.0) > 0.4 and A.snow_at(560.0) < 0.6 and A.snow_at(600.0) == 1.0, "it settles over the first days of winter")
-	check(A.snow_at(720.0) == 1.0 and A.snow_at(730.0) > 0.0 and A.snow_at(745.0) == 0.0, "and melts as the next spring begins")
-	w.game_time = 650.0
+	check(snow(0.0) == 0.0 and snow(10.0) == 0.0, "no snow in the first spring: no winter came before it")
+	check(snow(200.0) == 0.0 and snow(450.0) == 0.0, "none in summer or autumn")
+	check(snow(560.0) > 0.4 and snow(560.0) < 0.6 and snow(600.0) == 1.0, "it settles over the first days of winter")
+	check(snow(720.0) == 1.0 and snow(730.0) > 0.0 and snow(745.0) == 0.0, "and melts as the next spring begins")
+	w.game_time = preload("res://scripts/daylight.gd").seconds(650)
 	amb.update(0.1)
 	check(is_equal_approx(amb.winter, 1.0), "the shaders are told it is winter (global winter)")
 	w.game_time = 100.0
@@ -59,7 +63,7 @@ func run() -> void:
 	w.game_time = 100.0
 	amb._update_plumes()
 	var summer: int = amb.plumes()
-	w.game_time = 620.0
+	w.game_time = preload("res://scripts/daylight.gd").seconds(620)
 	amb._update_plumes()
 	var winter: int = amb.plumes()
 	check(summer > 0, "stacks smoke in summer (%d plumes)" % summer)

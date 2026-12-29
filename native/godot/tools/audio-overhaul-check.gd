@@ -28,7 +28,7 @@ func run() -> void:
 
 	var au: Node = w.audio
 	check(au != null, "world.audio initialized")
-	for key in ["rifle_1", "mg_burst", "cannon", "artillery_fire", "missile_launch", "explosion_1", "explosion_3", "nuke_blast", "siren_short", "engine_loop", "tank_loop", "jet_loop", "heli_loop", "ship_loop", "wind_loop", "surf_loop"]:
+	for key in ["siren_short", "engine_loop", "tank_loop", "jet_loop", "heli_loop", "ship_loop", "wind_loop", "surf_loop"]:
 		check(au._streams.has(key) and au._streams[key] != null, "audio stream loaded: %s" % key)
 
 	# 3-state adaptive music

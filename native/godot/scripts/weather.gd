@@ -61,17 +61,27 @@ func _player(stream: AudioStreamWAV) -> AudioStreamPlayer:
 static func pulse(t: float, begin: float, end: float, ramp: float) -> float:
 	return smoothstep(begin,begin+ramp,t)*(1.0-smoothstep(end-ramp,end,t))
 
-static func sample(t: float, climate: Vector3, seed_value: int) -> Dictionary:
+## The weather at campaign second `seconds`. The year is written on daylight.gd's dial; showers and snowfalls come and go within a day.
+const SHOWERS := [[46,66],[78,116],[274,292],[405,436],[466,500]]
+const SNOWFALLS := [[550,580],[590,652],[664,692]]
+
+static func spells(front: float, list: Array, ramp: float) -> float:
+	var out := 0.0
+	for s in list: out = maxf(out,pulse(front,s[0],s[1],ramp))
+	return out
+
+static func sample(seconds: float, climate: Vector3, seed_value: int) -> Dictionary:
+	var t := Daylight.dial(seconds)
 	var day := fposmod(t,720.0)
 	var delay := float(posmod(seed_value*17,23))
 	var front := fposmod(day-delay,720.0)
-	var storm := maxf(pulse(front,62,149,22),pulse(front,405,509,25))
-	var cold := pulse(front,550,690,30)
+	var storm := spells(front,SHOWERS,7)
+	var cold := spells(front,SNOWFALLS,8)
 	var dust := smoothstep(.62,.91,climate.x)
 	var snow := cold*smoothstep(.38,.88,climate.y)
 	var rain := (storm*.96+cold*(1.0-snow)*.63)*(1.0-dust)
 	var sand := maxf(storm,cold)*dust
-	var breeze := clampf(.12+.14*sin(day*TAU/120.)+.76*maxf(storm,cold),0,1)
+	var breeze := clampf(.12+.14*sin(seconds*TAU/120.)+.76*maxf(storm,cold),0,1)
 	var fog := maxf(pulse(day,170,233,25),pulse(day,510,572,24))
 	var night := float(Daylight.light(t,climate).night)
 	var wet := maxf(rain,.65*maxf(pulse(front,97,188,39),pulse(front,445,545,37))*(1.0-dust))
@@ -81,6 +91,7 @@ static func sample(t: float, climate: Vector3, seed_value: int) -> Dictionary:
 		"season":Vector4(growth,ripe,wet,night),"heat":pulse(day,198,315,32)*climate.x}
 
 func apply(t: float) -> void:
+	var mark := Daylight.dial(t)
 	var values := sample(t,w.climate,int(w.map.get("mapSeed",7)))
 	state = values.state if w.weather_enabled else Vector4.ZERO
 	wet = values.wet if w.weather_enabled else 0.0
@@ -89,11 +100,11 @@ func apply(t: float) -> void:
 	var season: Vector4 = values.season
 	season.z = wet
 	season.w = night
-	var light := Daylight.light(t,w.climate,w.night_enabled)
+	var light := Daylight.light(mark,w.climate,w.night_enabled)
 	var gold := float(light.gold)
 	var dusk := float(light.dusk)
 	var glow := maxf(gold*.75,dusk)
-	RenderingServer.global_shader_parameter_set("season_look",Daylight.season(t))
+	RenderingServer.global_shader_parameter_set("season_look",Daylight.season(mark))
 	RenderingServer.global_shader_parameter_set("weather_state",state)
 	RenderingServer.global_shader_parameter_set("growing_season",season)
 	var storm := maxf(state.x,maxf(state.y,state.z))
@@ -103,7 +114,7 @@ func apply(t: float) -> void:
 	w.env.fog_density = (.00036+mist*(1.0-.65*smoothstep(120,335,w.cam_dist)))*clampf(pow(520.0/maxf(w.cam_dist,1.0),2.0),.02,1.0)
 	w.env.fog_light_color = Color("b3c7d3").lerp(Color("dcc0a4"),gold*.6).lerp(Color("d7ae7c"),maxf(state.z,heat*.33)).lerp(Color("8d7a8c"),dusk*.6).lerp(Color("33415f"),night)
 	# Mist lies in the hollows and over the water before sunrise: it thickens with the depth of the valley, whatever the distance.
-	var vale := Daylight.valley_mist(t,w.climate) if w.weather_enabled and w.night_enabled else 0.0
+	var vale := Daylight.valley_mist(mark,w.climate) if w.weather_enabled and w.night_enabled else 0.0
 	vale *= 1.0-smoothstep(150,360,w.cam_dist)
 	w.env.fog_height = float(w.map.seaLevel)+1.5+w.relief_height*.16
 	w.env.fog_height_density = vale*.30/(1.5+w.relief_height*.16)

@@ -13,6 +13,7 @@ extends CanvasLayer
 ## Buttons call back into world.gd; the panels refresh four times a second.
 
 const Prices := preload("res://scripts/prices.gd")
+const Daylight := preload("res://scripts/daylight.gd")
 const UI := preload("res://scripts/ui_theme.gd")
 const NewsDesk := preload("res://scripts/news_desk.gd")
 const BUILD_MENU := {
@@ -37,7 +38,7 @@ const RESOURCES := [
 	["oil", "oil", "Oil. From rigs on oil deposits; for aircraft and some buildings."],
 	["silicon", "silicon", "Silicon. From silicon deposits; for high technology and missiles."],
 	["uranium", "uranium", "Uranium. From uranium deposits; for the nuclear programme."],
-	["gas", "gas", "Natural gas, for winter heating (9 to 12 minutes of each 12-minute year). With none, homes freeze: unrest, deaths, slow factories."],
+	["gas", "gas", "Natural gas, for winter heating (the last season of each year). With none, homes freeze: unrest, deaths, slow factories."],
 ]
 const GOLD := UI.GOLD
 ## What an order is called on its button.
@@ -101,6 +102,8 @@ var _cargo_row: VBoxContainer     # troop transports: what is aboard, Unload / L
 var _cargo_sig := ""
 var _garrison_row: VBoxContainer  # urban garrisons: squads fortified indoors and Evacuate button
 var _garrison_sig := ""
+var _division_row: HFlowContainer      # form a division of the selected units, add them to one, or open theirs (_fill_division)
+var _division_button: Button
 var _wing_row: VBoxContainer      # an aircraft carrier: its air wing (on deck, flying, rearming), its reach, and the buttons
 var _wing_sig := ""
 var _launch_sig := ""
@@ -332,7 +335,7 @@ func _build_top_bar() -> void:
 			["cabinet", "Cabinet", "", "Cabinet (Tab): the whole state at a glance", func(): toggle_cabinet()],
 			["land", "Territory", "T", "Territory (T): your land, your towns and the borders", func(): toggle_panel("territory")],
 			["diplomacy", "Diplomacy", "G", "Diplomacy (G): friends, enemies, treaties", func(): toggle_diplomacy()],
-			["defence", "Defence", "K", "Defence (K): high command, battle groups, veterans and your weapons", func(): toggle_panel("defence")],
+			["defence", "Defence", "K", "Defence (K): high command, divisions, veterans and your weapons", func(): toggle_panel("defence")],
 			["un", "UN", "U", "United Nations (U): the Security Council and the General Assembly", func(): toggle_panel("un")],
 			["capital", "Budget", "N", "Budget (N): what comes in, what goes out and what you decide; regions, great works, rebuilding, aid abroad", func(): toggle_panel("works")],
 			["intel", "Intel", "I", "Intelligence (I): your spies and theirs", func(): toggle_panel("intel")],
@@ -952,6 +955,10 @@ func _build_selection() -> void:
 	_cargo_row.add_theme_constant_override("separation", 4)
 	_cargo_row.visible = false
 	_sel_wide.add_child(_cargo_row)
+	_division_row = HFlowContainer.new()
+	_division_row.visible = false
+	_sel_wide.add_child(_division_row)
+	_division_button = _button(_division_row, "", func(): _division_press(), true, "good")
 	_garrison_row = VBoxContainer.new()
 	_garrison_row.add_theme_constant_override("separation", 4)
 	_garrison_row.visible = false
@@ -1251,6 +1258,7 @@ func _process(delta: float) -> void:
 	if _refresh < 0.25:
 		return
 	_refresh = 0.0
+	_follow_divisions(holding_click)
 	_stack_top()
 	_command_row.get_node("BuildDock").set_pressed_no_signal(prod_open and _prod.visible)
 	for screen in _screen_buttons:
@@ -1311,8 +1319,8 @@ func _process(delta: float) -> void:
 	strip.refresh()
 	openings.update(real_delta + 0.25)
 	if world.research:
-		_era.text = "%s  ·  Year %d  ·  %s" % [world.research.eras[world.research.era].name, 1 + int(world.game_time / 720.0), ["Spring", "Summer", "Autumn", "Winter"][int(world.game_time / 180.0) % 4]]
-		_era.tooltip_text = "%s · each season lasts 3 minutes. Winter homes consume natural gas." % ["Spring", "Summer", "Autumn", "Winter"][int(world.game_time / 180.0) % 4]
+		_era.text = "%s  ·  Year %d  ·  %s" % [world.research.eras[world.research.era].name, Daylight.year(world.game_time), Daylight.season_name(world.game_time)]
+		_era.tooltip_text = "%s. %s comes in %d min. In winter, homes burn natural gas." % [Daylight.season_name(world.game_time), Daylight.season_name(world.game_time + Daylight.SEASON_LENGTH), ceili(Daylight.season_left(world.game_time) / 60.0)]
 	_fps.visible = world.show_fps
 	_fps.text = "%d FPS" % Engine.get_frames_per_second()
 	if _selected != null and _selected.dead:
@@ -1671,6 +1679,7 @@ func _update_selection() -> void:
 	_cargo_row.visible = false
 	_garrison_row.visible = false
 	_wing_row.visible = false
+	_division_row.visible = false
 	if transport_text != "":
 		_sel.visible = true
 		_sel_title.text = UI.caps("Road" if world.transport_kind == "road" else "Railway")
@@ -1855,25 +1864,20 @@ func _update_selection() -> void:
 			_sel_info.text += "
 %s%s" % [V.rank_name(one), (" - %d xp to %s" % [ceili(next), V.RANKS[V.rank(one) + 1]]) if next >= 0.0 else " - top rank"]
 			if world.generals != null:
-				var gen = world.generals.group_of(one)
-				if gen != null:
-					_sel_info.text += "\n%s, under %s (level %d)%s: %s." % [world.generals.title(gen), gen.name, int(gen.level), ", who rides here" if one.has("general") else "", world.generals.traits_text(gen)]
+				_sel_info.text += _division_text(world.generals.formation_of(one) if int(one.owner) == 0 else {}, [one])
 		else:
 			var V := preload("res://scripts/veterancy.gd")
 			var ranked: int = units.filter(func(u): return V.rank(u) > 0).size()
 			if ranked > 0:
 				_sel_info.text += "
 %d of them veterans or better." % ranked
-			var grouped: int = units.filter(func(u): return int(u.owner) == 0 and int(u.get("battle_group", 0)) > 0).size()
-			if grouped > 0 and world.generals != null:
-				var led = world.generals.group_of(units[0])
-				var whole: bool = led != null and units.all(func(u): return int(u.get("battle_group", 0)) == int(led.id))
-				_sel_info.text += "\n" + ("%s, under %s." % [world.generals.title(led), led.name] if whole else "%d of them in battle groups." % grouped)
+			if world.generals != null and own_units.size() == units.size(): _sel_info.text += _division_text(world.generals.choice(units).whole, units)
 		for fighter in units.filter(func(u): return u.key == "sixthGen"):
 			var wing: int = world.Future.mates(world, fighter).size()
-			_sel_info.text += "\nBattle group: %d of %d loyal wingmen in formation; they strike its target and meet whatever attacks the group." % [wing, world.Future.WINGMEN]
+			_sel_info.text += "\nIts wingmen: %d of %d loyal wingmen in formation; they strike its target and meet whatever attacks them." % [wing, world.Future.WINGMEN]
 			break
-		_fit_selection("u:%s:%d:%s:%s:%s:%s:%s" % [main, units.size(), str(_roster_scroll.visible), str(_launch_row.visible), str(_cargo_row.visible), str(_wing_row.visible), str(_sel_fuel.visible)])
+		_fill_division(own_units)
+		_fit_selection("u:%s:%s:%d:%s:%s:%s:%s:%s" % [_division_button.text if _division_row.visible else "", main, units.size(), str(_roster_scroll.visible), str(_launch_row.visible), str(_cargo_row.visible), str(_wing_row.visible), str(_sel_fuel.visible)])
 		return
 	_sel.visible = false
 	_sel_fit_sig = ""
@@ -2335,6 +2339,54 @@ func _fill_garrison(b: Dictionary) -> void:
 			return "")
 		btn.tooltip_text = "Deploy garrisoned squads outside the building onto the surrounding street."
 
+## What the units belong to, who commands them and what that gives, for the text of the selection.
+func _division_text(f: Dictionary, units: Array) -> String:
+	if f.is_empty(): return ""
+	var g: Dictionary = f.general
+	if g.is_empty(): return "\n%s, without a commander." % f.name
+	if float(g.wounded_until) > world.game_time: return "\n%s. %s is out of action for %d seconds." % [f.name, g.name, ceili(float(g.wounded_until) - world.game_time)]
+	var gives: Array = world.generals.effects(g.traits, units).filter(func(e): return int(e[1]) > 0).map(func(e): return e[0])
+	return "\n%s, commanded by %s%s%s." % [f.name, g.name, ", who rides here" if units.size() == 1 and units[0].has("general") else "", ". " + ". ".join(PackedStringArray(gives)) if not gives.is_empty() else ""]
+
+## The one button between units and divisions: form one, join one, or open the one they are in.
+func _fill_division(own: Array) -> void:
+	var now: Dictionary = world.generals.choice(own) if world.generals != null and not own.is_empty() else {}
+	var text := ""
+	var help := ""
+	if not now.is_empty():
+		var group: String = str(world.generals.BRANCHES[now.branch].group).to_lower()
+		if not now.into.is_empty():
+			text = "Add %d to the %s" % [now.loose.size(), now.into.name]
+			help = "The selected units that belong nowhere join it."
+		elif now.can_form and own.size() > 1:
+			text = "Form %s%s (%d)" % ["an " if group.begins_with("a") else "a ", group, now.loose.size()]
+			help = "They become one %s. Next you choose who commands it." % group
+		elif not now.whole.is_empty():
+			text = "Open the %s" % now.whole.name if not now.whole.general.is_empty() else "Choose a commander"
+			help = "Its units, its commander and what the commander gives." if not now.whole.general.is_empty() else "The %s has no commander. See who can lead it." % now.whole.name
+	_division_row.visible = text != ""
+	if text == "" or _division_button.text == text: return
+	_division_button.text = text
+	_division_button.set_meta("action_help", help)
+	_division_button.tooltip_text = help
+
+## The Divisions tab shows what is selected on the map, so it follows the selection.
+var _divisions_seen := 0
+func _follow_divisions(holding_click: bool) -> void:
+	if side_mode != "defence" or _panels == null or _panels.defence_tab != "generals" or holding_click or world.generals == null: return
+	var seen := [world.economy.res.money >= world.generals.hire_cost(), world.divisions.all.size(), world.generals.roster.size()]
+	for u in world.units: if u.selected and not u.dead: seen.append(u.node.get_instance_id())
+	if seen.hash() == _divisions_seen: return
+	_divisions_seen = seen.hash()
+	refresh_side()
+
+func _division_press() -> Variant:
+	var now: Dictionary = world.generals.choice(_selected_units())
+	if not now.into.is_empty(): return "%d units joined the %s." % [world.generals.join(now.into, now.loose), now.into.name]
+	if not now.whole.is_empty() and now.whole.general.is_empty() and _panels != null: _panels.division_change = now.whole.key
+	open_divisions()
+	return null
+
 func _fill_wing(own: Array) -> void:
 	var WT := preload("res://scripts/war_tools.gd")
 	var carriers: Array = own.filter(func(u): return u.key == "carrier" and not u.dead)
@@ -2586,8 +2638,8 @@ func toggle_panel(mode: String, force_open := false) -> void:
 		return
 	_show_side("" if side_mode == mode and not force_open else mode)
 
-## The Defence window at the battle groups (battle_groups_panel.gd).
-func open_battle_groups() -> void:
+## The Defence window at the divisions: form one of the selected units, and choose who commands it (divisions_panel.gd).
+func open_divisions() -> void:
 	toggle_panel("defence", true)
 	_panels.defence_tab = "generals"
 	refresh_side()
@@ -2676,7 +2728,7 @@ func refresh_side() -> void:
 			if _works_panel == null: _works_panel = preload("res://scripts/works_panel.gd").new(self, _panels)
 			_works_panel.draw()
 		"defence":
-			_panels.defence()  # side_panels.gd: high command, battle groups, veterans, the nuclear alert
+			_panels.defence()  # side_panels.gd: high command, divisions, veterans, the nuclear alert
 		"ordnance":
 			_panels.ordnance()  # side_panels.gd: missiles, nuclear warheads, storage sites, transfers
 		"un":

@@ -113,7 +113,7 @@ func run() -> void:
 	eco.tick()
 	check(eco.res.iron <= eco.caps.iron + 0.001, "stores never overflow their cap")
 	eco.res.gas = 0.0
-	w.game_time = 600.0
+	w.game_time = preload("res://scripts/daylight.gd").seconds(600)
 	eco.tick()
 	w.game_time = 100.0
 	check(eco.res.gas >= 0.0 and eco.res.values().all(func(v): return v >= 0.0), "and never fall below zero")
@@ -197,11 +197,11 @@ func run() -> void:
 	w.game_time = 100.0
 	eco.tick()
 	var summer: float = eco.rates.gas
-	w.game_time = 560.0
+	w.game_time = preload("res://scripts/daylight.gd").seconds(560)
 	eco.tick()
 	var winter: float = eco.rates.gas
 	w.game_time = 100.0
-	check(winter < summer and absf((summer - winter) - 600.0 * 0.006) < 0.05, "winter homes burn gas (%.2f a second for 600 citizens)" % (summer - winter))
+	check(winter < summer and absf((summer - winter) - 600.0 * eco.HEATING) < 0.05, "winter homes burn gas (%.2f a second for 600 citizens)" % (summer - winter))
 
 	# ------------------------------------------------ C. food (23-30)
 	eco.civilians = 200.0
@@ -700,7 +700,7 @@ func check_domestic_policy() -> void:
 	for key in ["tax_policy", "civil_programme", "programme_left"]: saved.economy.erase(key)
 	w.saves.restore(saved)
 	check(eco.tax_policy == "Standard" and eco.programme_left == 0, "older saves start with standard taxes and no programme")
-	w.game_time = 600.0
+	w.game_time = preload("res://scripts/daylight.gd").seconds(600)
 	eco.civilians = eco.civ_cap
 	eco.res.food = eco.caps.food
 	eco.res.gas = 100.0
@@ -710,7 +710,7 @@ func check_domestic_policy() -> void:
 	eco.res.money = 500.0
 	eco.fund_programme("Home insulation")
 	eco.tick()
-	check(is_equal_approx(eco.rates.gas - gas_before, population * 0.006 * 0.4), "insulated homes consume less winter gas")
+	check(is_equal_approx(eco.rates.gas - gas_before, population * eco.HEATING * 0.4), "insulated homes consume less winter gas")
 
 func check_civil_affairs() -> void:
 	await load_match({"map": "pangaea", "players": 2, "nation": 0})

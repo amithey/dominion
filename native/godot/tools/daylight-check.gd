@@ -52,5 +52,23 @@ func run() -> void:
 	check(gap < .01,"the seasons run into one another, also across the new year (%.4f)" % gap)
 	check(Daylight.season(630).x > .99 and Daylight.season(270).x == 0.0,"deep winter and no trace of it in summer")
 	check(Daylight.light(328,home,false).night == 0.0 and Daylight.light(328,home,false).from == Daylight.light(20,home,false).from,"night switched off: one steady daylight")
+	# --- the calendar: how long the days and seasons last, and what they cost
+	check(Daylight.SEASON_LENGTH >= 600.0 and Daylight.YEAR_LENGTH == Daylight.SEASON_LENGTH*4.0,"a season lasts %d minutes and a year %d" % [int(Daylight.SEASON_LENGTH/60.0),int(Daylight.YEAR_LENGTH/60.0)])
+	var names := range(5).map(func(i): return Daylight.season_name(Daylight.SEASON_LENGTH*(i+.5)))
+	check(names == ["Spring","Summer","Autumn","Winter","Spring"] and Daylight.year(Daylight.YEAR_LENGTH-1.0) == 1 and Daylight.year(Daylight.YEAR_LENGTH) == 2,"the seasons follow in order and the fifth opens year 2")
+	check(is_equal_approx(Daylight.dial(Daylight.seconds(328.0)),328.0) and is_equal_approx(Daylight.season_left(Daylight.SEASON_LENGTH*1.25),Daylight.SEASON_LENGTH*.75),"the dial and the clock agree")
+	var Economy := preload("res://scripts/economy.gd")
+	check(absf(Economy.HEATING*Daylight.SEASON_LENGTH-1.08) < .001,"a winter burns the same gas however long it lasts (%.2f a citizen)" % (Economy.HEATING*Daylight.SEASON_LENGTH))
+	var Weather := preload("res://scripts/weather.gd")
+	var showers := 0
+	var longest := 0
+	var run_length := 0
+	for i in range(int(Daylight.YEAR_LENGTH)):
+		if Weather.sample(i,home,7).state.x > .4:
+			run_length += 1
+			if run_length == 1: showers += 1
+			longest = maxi(longest,run_length)
+		else: run_length = 0
+	check(showers >= 5 and longest < 200,"%d showers a year, none longer than %d seconds" % [showers,longest])
 	print("DAYLIGHT "+("PASS" if failures == 0 else "FAIL"))
 	quit(1 if failures else 0)

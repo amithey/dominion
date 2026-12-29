@@ -262,6 +262,11 @@ func colour_of(id: int) -> Color:
 func _on_screen(p: Vector3) -> Vector2:
 	return world.camera.unproject_position(p)
 
+## Near enough to the screen to be drawn. While the camera is still tilted, a place level with it lands a hundred thousand pixels
+## away, where a small shape collapses and the renderer reports an error.
+func _in_sight(p: Vector2) -> bool:
+	return get_viewport_rect().grow(800.0).has_point(p)
+
 func _draw() -> void:
 	if world == null or world.camera == null or blend <= 0.25:
 		return
@@ -372,6 +377,8 @@ func _link(a: Vector2, b: Vector2, colour: Color, width: float, dash: float) -> 
 func _arrow(a: Vector2, b: Vector2, colour: Color) -> void:
 	if a.distance_to(b) < 26.0:
 		return
+	if not _in_sight(b):
+		return
 	var dir := (b - a).normalized()
 	var tip := b - dir * 10.0
 	draw_line(a, tip, Color(0, 0, 0, 0.45), 5.0, true)
@@ -409,6 +416,7 @@ func _clear(box: Rect2, placed: Array[Rect2], way: float) -> Rect2:
 
 func _draw_nation(n: Dictionary) -> void:
 	var p := _on_screen(n.at)
+	if not _in_sight(p): return
 	var colour := colour_of(n.id)
 	var star := PackedVector2Array()
 	for k in range(10):
@@ -430,6 +438,7 @@ func _draw_nation(n: Dictionary) -> void:
 ## An army counter as on a staff map: the arm's symbol in the owner's colour, how many, and its strength.
 func _draw_army(a: Dictionary, font: Font) -> void:
 	var p := _on_screen(a.at)
+	if not _in_sight(p): return
 	var box: Rect2 = a.rect
 	var colour := colour_of(a.owner)
 	var chosen: bool = a.owner == 0 and a.units.any(func(u): return u.selected)
