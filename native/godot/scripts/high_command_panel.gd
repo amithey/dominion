@@ -40,7 +40,7 @@ static func _post(hud: Node, s: RefCounted, post: String) -> void:
 	else:
 		var head: HBoxContainer = hud._row(card, 6)
 		_line(hud, head, "%s  ·  skill %d of 5" % [g.name, int(g.skill)], hud.UI.CREAM, 15)
-		if not s.settled(g): hud._pill(head, "TAKING OVER: %d S" % ceili(float(g.ready_at) - w.game_time), hud.UI.GOLD)
+		if not s.settled(g): hud._pill(head, "Takes over in %d s" % ceili(float(g.ready_at) - w.game_time), hud.UI.GOLD)
 		elif s.dangerous(g): hud._pill(head, "A DANGER TO YOU", hud.UI.BAD)
 		_general(hud, card, g)
 		_line(hud, card, "%s  ·  loyalty %d  ·  fame %d" % [Command.temper(g), int(g.loyalty), int(g.fame)], hud.UI.MUTED)

@@ -10,7 +10,7 @@ const SCREENS := {
 	"intel": ["Intelligence (I)", "You can train spies now, and catch the ones sent against you.", 1],
 	"missile": ["Missiles (P)", "You can build a silo now: this is where you choose a missile and its target.", 2],
 	"space": ["Space, a tab of Intelligence (I)", "Satellites are within your reach.", 3],
-	"great": ["Great works, a tab of National Works (N)", "Your country can build for the ages now.", 3],
+	"great": ["Great works, a tab of Budget (N)", "Your country can build for the ages now.", 3],
 	"nuclear": ["Nuclear, a tab of Defence (K)", "Nuclear weapons concern you now.", 4],
 	"ai": ["AI, a tab of Defence (K)", "Artificial intelligence is within your reach.", 4],
 }

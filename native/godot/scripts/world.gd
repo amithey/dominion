@@ -7538,6 +7538,10 @@ func update_line_preview() -> void:
 	else:
 		construction.preview_line(def_line_start, end, forts._label(line_kind), forts.cost_of(line_kind), forts.spacing_of(line_kind), 3.8 if forts.is_obstacle(line_kind) else 6.6, 20, line_kind)
 
+## Whether the pointer is on a panel, a list or a button, and not on the map.
+func over_interface() -> bool:
+	return get_viewport().gui_get_hovered_control() != null
+
 func _unhandled_input(event: InputEvent) -> void:
 	if hud != null and hud.modal_input_active():
 		return
@@ -7547,6 +7551,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return   # the place for a division's order
 	if world_view != null and world_view.handle(event):
 		return   # an army counter or a nation on the world map
+	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and over_interface():
+		return   # a list that is scrolled to its end hands the wheel on: it must not reach the camera
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
 			# Zoom in toward the point under the cursor, as in most strategy games.

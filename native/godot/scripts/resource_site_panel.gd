@@ -42,7 +42,7 @@ func paragraph(parent: Control) -> Label:
 	var label := Label.new()
 	label.custom_minimum_size.x = 380
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_font_size_override("font_size", 15)
+	label.add_theme_font_size_override("font_size", 16)
 	parent.add_child(label)
 	return label
 

@@ -220,12 +220,11 @@ func _icon(name: String, px := 22) -> TextureRect:
 
 func _text(text: String, size := 15, colour := UI.TEXT, header := false) -> Label:
 	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", maxi(size, 13))
+	l.text = UI.calm(text)
+	l.add_theme_font_size_override("font_size", UI.px(size))
 	l.add_theme_color_override("font_color", colour)
 	if header:
 		l.theme_type_variation = "HeaderLabel"
-		l.uppercase = true
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
@@ -268,7 +267,7 @@ func _divider(height := 24) -> Control:
 ## A figure in the condensed face of the headings.
 func _figure(text: String, size := 16, colour := UI.CREAM) -> Label:
 	var l := _text(text, size, colour)
-	l.add_theme_font_override("font", UI.serif(600))
+	l.add_theme_font_override("font", UI.narrow())
 	return l
 
 func _build_top_bar() -> void:
@@ -294,7 +293,8 @@ func _build_top_bar() -> void:
 	cartouche.add_theme_stylebox_override("panel", UI.box(UI.KEY_LOW, UI.EDGE, 1, 2, 6.0))
 	cartouche.tooltip_text = "The era your nation has reached. Press Y for the research tree."
 	_era = _text("", 15, UI.BRIGHT, true)
-	_era.add_theme_font_size_override("font_size", 15)
+	_era.add_theme_font_override("font", UI.narrow())   # the longest era must fit beside the figures (top_strip.gd RESERVED)
+	_era.add_theme_font_size_override("font_size", 17)
 	cartouche.add_child(_era)
 	var right_end := HBoxContainer.new()
 	right_end.name = "TimeControls"
@@ -337,7 +337,7 @@ func _build_top_bar() -> void:
 			["diplomacy", "Diplomacy", "G", "Diplomacy (G): friends, enemies, treaties", func(): toggle_diplomacy()],
 			["defence", "Defence", "K", "Defence (K): high command, divisions, veterans and your weapons", func(): toggle_panel("defence")],
 			["un", "UN", "U", "United Nations (U): the Security Council and the General Assembly", func(): toggle_panel("un")],
-			["capital", "Works", "N", "National Works (N): regions and their budget, great works, rebuilding towns, aid abroad", func(): toggle_panel("works")],
+			["capital", "Budget", "N", "Budget (N): what comes in, what goes out and what you decide; regions, great works, rebuilding, aid abroad", func(): toggle_panel("works")],
 			["intel", "Intel", "I", "Intelligence (I): your spies and theirs", func(): toggle_panel("intel")],
 			["missile", "Missiles", "P", "Missiles (P): choose a weapon and a target; the rest is done for you", func(): toggle_panel("ordnance")],
 			["log", "Log", "L", "Situation report (L): what is happening to you, grouped, and every message of the match", func(): toggle_log()],
@@ -408,10 +408,10 @@ func _speed_controls() -> Control:
 		b.text = entry[1]
 		b.toggle_mode = true
 		b.custom_minimum_size = Vector2(34, 32)
-		b.add_theme_font_override("font", UI.serif(600))
+		b.add_theme_font_override("font", UI.narrow())
 		b.focus_mode = Control.FOCUS_NONE
 		b.tooltip_text = entry[2]
-		b.add_theme_font_size_override("font_size", 14)
+		b.add_theme_font_size_override("font_size", 15)
 		var speed: float = entry[0]
 		b.pressed.connect(func(): world.set_speed(speed))
 		row.add_child(b)
@@ -424,7 +424,7 @@ func _speed_controls() -> Control:
 	_paused_banner.offset_right = 150
 	_paused_banner.offset_top = UI.TOP + 28.0
 	_paused_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var label := _text("PAUSED  ·  Space to resume", 18, UI.CREAM, true)
+	var label := _text("Paused  ·  Space to go on", 18, UI.CREAM, true)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_paused_banner.add_child(label)
 	_paused_banner.visible = false
@@ -585,7 +585,7 @@ func _build_production() -> void:
 		t.button_pressed = tab == build_tab
 		t.focus_mode = Control.FOCUS_NONE
 		t.custom_minimum_size = Vector2(0, 30)
-		t.add_theme_font_size_override("font_size", 13)
+		t.add_theme_font_size_override("font_size", 15)
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		t.pressed.connect(func():
 			build_tab = tab
@@ -1313,14 +1313,14 @@ func _process(delta: float) -> void:
 	if world.game_time - _history_at >= 5.0:
 		_history_at = world.game_time
 		var army: int = world.units.filter(func(u): return u.owner == 0 and not u.dead and u.key != "worker").size()
-		for pair in [["money", economy.res.get("money", 0.0)], ["income", economy.rates.get("money", 0.0)], ["citizens", economy.civilians], ["army", float(army)], ["research", float(world.research.completed_count()) if world.research else 0.0]]:
+		for pair in [["money", economy.res.get("money", 0.0)], ["income", preload("res://scripts/budget.gd").net(world)], ["citizens", economy.civilians], ["army", float(army)], ["research", float(world.research.completed_count()) if world.research else 0.0]]:
 			history[pair[0]].append(float(pair[1]))
 			if history[pair[0]].size() > 144:
 				history[pair[0]].pop_front()   # the last 12 minutes
 	strip.refresh()
 	openings.update(real_delta + 0.25)
 	if world.research:
-		_era.text = "%s  ·  YEAR %d  ·  %s" % [world.research.eras[world.research.era].name.to_upper(), Daylight.year(world.game_time), Daylight.season_name(world.game_time).to_upper()]
+		_era.text = "%s  ·  Year %d  ·  %s" % [world.research.eras[world.research.era].name, Daylight.year(world.game_time), Daylight.season_name(world.game_time)]
 		_era.tooltip_text = "%s. %s comes in %d min. In winter, homes burn natural gas." % [Daylight.season_name(world.game_time), Daylight.season_name(world.game_time + Daylight.SEASON_LENGTH), ceili(Daylight.season_left(world.game_time) / 60.0)]
 	_fps.visible = world.show_fps
 	_fps.text = "%d FPS" % Engine.get_frames_per_second()
@@ -2152,7 +2152,7 @@ func _payload_button(label: String, action: Callable) -> void:
 	var button := Button.new()
 	button.text = label
 	button.tooltip_text = "Choose a point to patrol with enough fuel left to return." if label == "Patrol" else label
-	button.add_theme_font_size_override("font_size", 13)
+	button.add_theme_font_size_override("font_size", 15)
 	button.focus_mode = Control.FOCUS_NONE
 	button.pressed.connect(action)
 	_launch_row.add_child(button)
@@ -2528,7 +2528,7 @@ func _fill_queue(queue: Array, progress := 0.0) -> void:
 # icon and a close button, then cards. It is only as tall as its content.
 
 const SCREENS := {"diplomacy": ["diplomacy", "Diplomacy"], "market": ["market", "World market"],
-	"intel": ["intel", "Intelligence"], "territory": ["land", "Territory"], "works": ["capital", "National Works"], "defence": ["defence", "Defence"], "ordnance": ["missile", "Missiles"], "un": ["un", "United Nations"]}
+	"intel": ["intel", "Intelligence"], "territory": ["land", "Territory"], "works": ["capital", "Budget"], "defence": ["defence", "Defence"], "ordnance": ["missile", "Missiles"], "un": ["un", "United Nations"]}
 
 var _win: PanelContainer
 var _win_icon: TextureRect
@@ -2555,7 +2555,7 @@ var trade_qty := 25
 var route_nation := -1
 var route_res := "oil"
 var route_dir := "export"
-var _works_panel: RefCounted  # works_panel.gd: the National Works window
+var _works_panel: RefCounted  # works_panel.gd: the Budget window
 var _panels: RefCounted       # side_panels.gd: the Diplomacy and Intelligence windows
 var spy_target := 1
 var spy_op := "buildNetwork"
@@ -2676,7 +2676,7 @@ func open_divisions() -> void:
 	_panels.defence_tab = "generals"
 	refresh_side()
 
-## The National Works window at one of its tabs: works, rebuild or aid (works_panel.gd).
+## The Budget window at one of its tabs: budget, regions, works, rebuild or aid (works_panel.gd).
 func open_works(which: String) -> void:
 	toggle_panel("works", true)
 	_works_panel.tab = which
@@ -2775,7 +2775,7 @@ func _dress_window() -> void:
 	# (Afghanistan's power, one long line, stretched the window past the right of the screen)
 	for l in _side_rows.find_children("*", "Label", true, false):
 		if l.get_theme_font_size("font_size") < 13:
-			l.add_theme_font_size_override("font_size", 13)
+			l.add_theme_font_size_override("font_size", 15)
 		if l.autowrap_mode == TextServer.AUTOWRAP_OFF and not l.clip_text and l.text.length() > 40:
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		if l.autowrap_mode != TextServer.AUTOWRAP_OFF:
@@ -2854,7 +2854,7 @@ func _label(parent: Control, text: String, colour := UI.TEXT, size := 14) -> Lab
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(500, 0)
 	l.add_theme_color_override("font_color", colour)
-	l.add_theme_font_size_override("font_size", maxi(size, 13))
+	l.add_theme_font_size_override("font_size", UI.px(size))
 	parent.add_child(l)
 	return l
 
@@ -2865,7 +2865,7 @@ func _heading(text: String) -> void:
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var accent: Color = UI.ministry(side_mode) if side_mode != "" else GOLD
 	var l := _text(UI.caps(text), 15, accent.lightened(0.3) if side_mode != "" else GOLD, true)
-	l.add_theme_font_size_override("font_size", 15)
+	l.add_theme_font_size_override("font_size", 16)
 	holder.add_child(l)
 	var rule := ColorRect.new()
 	rule.color = Color(accent, 0.6) if side_mode != "" else Color(UI.TRIM, 0.7)
@@ -2896,7 +2896,9 @@ func _card(stripe := Color(0, 0, 0, 0)) -> VBoxContainer:
 func _pill(parent: Control, text: String, colour: Color) -> void:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", UI.box(Color(colour, 0.22), Color(colour, 0.9), 1, 3, 4.0))
-	var l := _text(text, 12, colour.lightened(0.3))
+	var said: String = UI.calm(text)
+	if said == said.to_upper() and said.length() > 3: said = said.left(1) + said.substr(1).to_lower()   # "AT WAR" reads "At war"
+	var l := _text(said, 12, colour.lightened(0.3))
 	p.add_child(l)
 	parent.add_child(p)
 
@@ -2956,7 +2958,7 @@ func _segments(parent: Control, items: Array, selected, on_pick: Callable) -> vo
 		b.toggle_mode = true
 		b.button_pressed = item[1] == selected
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", 13)
+		b.add_theme_font_size_override("font_size", 15)
 		var value = item[1]
 		b.pressed.connect(func():
 			on_pick.call(value)
@@ -3301,7 +3303,7 @@ func notice(text: String, at := Vector3.INF, urgent := "") -> void:
 	label.text = text + ("  (click to look)" if at != Vector3.INF else "")
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.max_lines_visible = 3
-	label.add_theme_font_size_override("font_size", 13)
+	label.add_theme_font_size_override("font_size", 15)
 	label.add_theme_color_override("font_color", UI.TEXT)
 	card.add_child(label)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3511,7 +3513,7 @@ func _rs_label(parent: Control, text: String, colour := Color("b9c4c8"), size :=
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(300, 0)
 	l.add_theme_color_override("font_color", colour)
-	l.add_theme_font_size_override("font_size", maxi(size, 13))
+	l.add_theme_font_size_override("font_size", UI.px(size))
 	parent.add_child(l)
 	return l
 
@@ -3568,7 +3570,7 @@ func _refresh_research() -> void:
 		_rs_stats.remove_child(child)
 		child.queue_free()
 	_rs_stat("%d" % int(r.points), "points stored", UI.CREAM)
-	_rs_stat("+%.2f/s" % r.rate, "research rate", Color("8fd18a") if r.rate > 0.5 else UI.GOLD)
+	_rs_stat("+%.2f a second" % r.rate, "research rate", Color("8fd18a") if r.rate > 0.5 else UI.GOLD)
 	_rs_stat("%d / %d" % [r.completed_count(), r.discoveries.size()], "discoveries", UI.CREAM)
 	_rs_stat("%d" % r.labs(), "schools and labs", UI.CREAM)
 	_research_eras()

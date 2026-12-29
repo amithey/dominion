@@ -28,35 +28,35 @@ static func append_to(parent: Control, faction_id: String, resized := Callable()
 	for group in [["strengths", "STRENGTHS", UI.GOOD], ["weaknesses", "WEAKNESSES", UI.BAD]]:
 		var title := Label.new()
 		title.text = group[1]
-		title.add_theme_font_size_override("font_size", 12)
+		title.add_theme_font_size_override("font_size", 14)
 		title.add_theme_color_override("font_color", group[2])
 		details.add_child(title)
 		for line in profile.get(group[0], []):
 			var text := Label.new()
 			text.text = "• " + str(line)
 			text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			text.add_theme_font_size_override("font_size", 13)
+			text.add_theme_font_size_override("font_size", 15)
 			text.add_theme_color_override("font_color", UI.TEXT)
 			details.add_child(text)
 	var air := Label.new()
-	air.text = "AIR DEFENCE  " + preload("res://scripts/air_defence_systems.gd").line(faction_id)
+	air.text = "Air defence: " + preload("res://scripts/air_defence_systems.gd").line(faction_id)
 	air.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	air.add_theme_font_size_override("font_size", 13)
+	air.add_theme_font_size_override("font_size", 15)
 	air.add_theme_color_override("font_color", UI.MUTED)
 	details.add_child(air)
 	var facts: Dictionary = preload("res://scripts/real_nations.gd").facts(faction_id)
-	for group in [["has", "HAS IN REALITY", UI.GOOD], ["develops", "IN DEVELOPMENT OR ON ORDER", UI.GOLD], ["lacks", "DOES NOT HAVE", UI.BAD]]:
+	for group in [["has", "Has in reality", UI.GOOD], ["develops", "In development or on order", UI.GOLD], ["lacks", "Does not have", UI.BAD]]:
 		if facts[group[0]].is_empty(): continue
 		var title := Label.new()
 		title.text = group[1]
-		title.add_theme_font_size_override("font_size", 12)
+		title.add_theme_font_size_override("font_size", 14)
 		title.add_theme_color_override("font_color", group[2])
 		details.add_child(title)
 		var text := Label.new()
 		text.name = "Facts" + str(group[0]).capitalize()
 		text.text = ("  ·  " if group[0] == "lacks" else "\n").join(PackedStringArray(facts[group[0]]))
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		text.add_theme_font_size_override("font_size", 13)
+		text.add_theme_font_size_override("font_size", 15)
 		text.add_theme_color_override("font_color", UI.TEXT)
 		details.add_child(text)
 	toggle.toggled.connect(func(on):

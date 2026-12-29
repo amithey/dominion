@@ -138,7 +138,7 @@ static func draw(panel: RefCounted) -> void:
 		toggle.flat = true
 		toggle.text = "hide" if not hidden else "show"
 		toggle.focus_mode = Control.FOCUS_NONE
-		toggle.add_theme_font_size_override("font_size", 11)
+		toggle.add_theme_font_size_override("font_size", 13)
 		toggle.pressed.connect(func():
 			panel.stats_hidden[id] = not panel.stats_hidden.get(id, false)
 			hud.refresh_side())

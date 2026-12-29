@@ -25,7 +25,7 @@ written there.
 - **Price**: $5,200 times the fifth root of the real cost in billions, between $3,000 and $15,000. What a project gives follows its price,
   between half and one and a quarter of what its kind gives. So the poor country's small project is cheap and does less.
 - **The investment line**: 0, 10, 20 or 35% of the income goes to a fund that pays the stages before the treasury does. It stays until it is
-  changed. It is in the National Works window (N) and on the Budget page of the world level. The fund can be taken back.
+  changed. It is in the Budget window (N) and on the Budget page of the world level. The fund can be taken back.
 - **Loans**: the real lender where one is known, else government bonds (40%, a quarter interest), and no credit where no market would lend.
   The lender pays its share of every stage. From the day the work stands it is paid back over ten minutes. A lender that is a nation of
   the match gets the money, and thanks (+6) at the end; it does not lend to a country it fights or hates (below -40). An instalment that

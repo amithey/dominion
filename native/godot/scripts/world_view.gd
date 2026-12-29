@@ -394,7 +394,7 @@ func _layout() -> void:
 	for n in nations:
 		var p := _on_screen(n.at)
 		var size := _name_size(n)
-		var width: float = UI.serif().get_string_size(str(world.map.nations[n.id].name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		var width: float = UI.narrow().get_string_size(str(world.map.nations[n.id].name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 		n.plate = _clear(Rect2(p + Vector2(-width * 0.5 - 10.0 - size * 0.9, -28.0 - size), Vector2(width + 20.0 + size * 1.8, size + 10.0)), placed, -1.0)
 		n.rect = n.plate.merge(Rect2(p - Vector2(12, 12), Vector2(24, 24))) if n.plate.get_center().distance_to(p) < 60.0 else n.plate
 	for n in nations:
@@ -424,7 +424,7 @@ func _draw_nation(n: Dictionary) -> void:
 	draw_circle(p, 11.0, Color("141716"))
 	draw_arc(p, 11.0, 0.0, TAU, 28, colour, 2.0, true)
 	draw_colored_polygon(star, Color("f7e3ab"))
-	var serif: Font = UI.serif()
+	var serif: Font = UI.narrow()
 	var text: String = str(world.map.nations[n.id].name).to_upper()
 	var size := _name_size(n)
 	var box: Rect2 = n.plate
@@ -596,7 +596,6 @@ func _build_panel(hud: Node) -> void:
 	column.add_child(band)
 	var title := _text(band, "World Affairs", 18, UI.BRIGHT)
 	title.add_theme_font_override("font", UI.serif())
-	title.uppercase = true
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(_scroll)
@@ -619,7 +618,7 @@ func _build_panel(hud: Node) -> void:
 func _text(parent: Node, text: String, size := 13, colour := UI.TEXT) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_font_size_override("font_size", UI.px(size))
 	l.add_theme_color_override("font_color", colour)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(l)
@@ -841,7 +840,7 @@ func _action(parent: Node, text: String, action: Callable, reason := "", colour 
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.custom_minimum_size = Vector2(146, 30)
 	b.add_theme_font_override("font", UI.serif())
-	b.add_theme_font_size_override("font_size", 14)
+	b.add_theme_font_size_override("font_size", 15)
 	b.add_theme_color_override("font_color", colour)
 	b.disabled = reason != ""
 	b.tooltip_text = reason
