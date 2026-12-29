@@ -6,18 +6,22 @@ var out := "user://strike"
 var w: Node
 var hud: Node
 
+var only: Array = []
 func _initialize() -> void: call_deferred("_run")
 
 func frames(n: int) -> void:
 	for i in range(n): await process_frame
 
 func shot(name: String) -> void:
+	if not only.is_empty() and not name in only: return
 	hud._refresh = 1.0
 	RenderingServer.render_loop_enabled = true
 	await frames(5)
 	root.get_texture().get_image().save_jpg("%s/%s.jpg" % [out, name], 0.9)
 	RenderingServer.render_loop_enabled = false
 	print("shot ", name)
+	only.erase(name)
+	if only.is_empty() and "storage" in OS.get_cmdline_user_args(): quit(0)
 
 func look(at: Vector3, dist: float) -> void:
 	w.cam_focus = at
@@ -35,7 +39,9 @@ func point_at(at: Vector3) -> void:
 
 func _run() -> void:
 	seed(4)
-	for a in OS.get_cmdline_user_args(): out = a
+	for a in OS.get_cmdline_user_args():
+		if a == "storage": only = ["8-storage", "9-choose-a-place"]   # (just the Storage pictures)
+		else: out = a
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out))
 	set_meta("match_config", {"map": "island", "players": 4, "nation": 0, "style": "standard", "fog": false, "opening": "light", "country": true, "progression": false})
 	change_scene_to_file("res://world.tscn")
@@ -81,8 +87,8 @@ func _run() -> void:
 	depot.payload_owner = 0
 	depot.payloads = {"tactical": 2}
 	w.missiles.stock.cruise = 5
-	if w.missiles.stock.has("ballistic"): w.missiles.stock.ballistic = 2
-	w.missiles.stock.antiShip = 2
+	if w.missiles.stock.has("ballistic"): w.missiles.stock.ballistic = 1
+	w.missiles.stock.antiShip = 1
 	w.diplomacy.declare_war(0, 1)
 	var foe: Dictionary = w.buildings.filter(func(b): return b.owner == 1 and b.key == "hq")[0]
 	await look(home, 95.0)
@@ -93,6 +99,18 @@ func _run() -> void:
 	hud.refresh_side()
 	await frames(8)
 	await shot("4-produce")
+	hud._panels.ordnance_tab = "platforms"
+	w.missiles.place_from_reserve("cruise", silo)
+	w.missiles.place_from_reserve("cruise", depot)
+	hud.refresh_side()
+	await frames(8)
+	await shot("8-storage")
+	w.begin_reserve_transfer("cruise")
+	hud.refresh_side()
+	await frames(8)
+	await shot("9-choose-a-place")
+	w.cancel_payload_transfer()
+	for b in [silo, depot]: w.missiles.return_to_reserve(b, "cruise")
 	hud.open_strike(foe)
 	await frames(8)
 	await shot("5-strike-this")

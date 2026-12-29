@@ -1543,7 +1543,7 @@ func _action_bars(b: Dictionary) -> void:
 			for m in ms.types():
 				if b.key != "missileSilo" and ms.category(m) != cat:
 					continue
-				if ms.local_weapon(m):
+				if ms.local_weapon(m) or ms.local_count(b, m) > 0:
 					var local_here: int = ms.local_count(b, m)
 					if local_here <= 0:
 						continue
@@ -1555,13 +1555,13 @@ func _action_bars(b: Dictionary) -> void:
 						_list.get_child(_list.get_child_count() - 1).tooltip_text = preload("res://scripts/weapon_copy.gd").tooltip(world, m, false)
 					_bar("missile:" + m, "Transfer %s · %d stored" % [preload("res://scripts/weapon_copy.gd").display_name(world, m), local_here], "Highlight valid green launch platforms & storage sites on the 3D map.", {}, 0.0, "", func(): world.begin_payload_transfer(b, m), "Transfer")
 					_list.get_child(_list.get_child_count() - 1).tooltip_text = preload("res://scripts/weapon_copy.gd").tooltip(world, m, false)
-					continue
+					if ms.local_weapon(m): continue
 				if int(ms.stock.get(m, 0)) <= 0:
 					continue
 				count += 1
 				var why: String = ms.locked(m)
 				if why == "" and ms.platforms_for(m).is_empty(): why = "Fired from " + ms.launchers_text(m)
-				_bar("missile:" + m, "%s · %d available" % [preload("res://scripts/weapon_copy.gd").display_name(world, m), ms.stock[m]], preload("res://scripts/weapon_copy.gd").summary(world, m), {}, 0.0, why, func(): world.begin_missile(m), "Choose target · uses 1 stored weapon on launch")
+				_bar("missile:" + m, "%s · %d in the reserve" % [preload("res://scripts/weapon_copy.gd").display_name(world, m), ms.stock[m]], preload("res://scripts/weapon_copy.gd").summary(world, m), {}, 0.0, why, func(): world.begin_missile(m), "Choose target · uses 1 stored weapon on launch")
 				_list.get_child(_list.get_child_count() - 1).tooltip_text = preload("res://scripts/weapon_copy.gd").tooltip(world, m, false) + ("\nUnavailable: " + why if why != "" else "")
 			if count == 0 and b.key in ["specialLab", "strategicComplex"]:
 				var empty := _text("No weapons in storage. Open Produce weapons to add an item to the production queue.", 14, UI.MUTED)
@@ -2116,8 +2116,6 @@ func _payload_storage(b: Dictionary) -> void:
 	var ms: Node = world.missiles
 	_section("Stored Warheads & Payloads · %d/%d slots free" % [ms.free_storage(b), ms.storage_slots(b)])
 	for key in ms.types():
-		if not ms.local_weapon(key):
-			continue
 		var count: int = ms.local_count(b, key)
 		if count > 0:
 			var label: String = ms.def_of(key).name
@@ -2187,18 +2185,18 @@ func _fill_launch(chosen: Array) -> void:
 			notice("Click an area to patrol. Right click to cancel.")])
 		signature = "patrol;"
 	for key in ms.types():
-		var local: bool = ms.local_weapon(key)
-		if not local and ms.pooled_available(key) <= 0:
+		var local: bool = ms.local_weapon(key) or chosen.any(func(u): return ms.local_count(u, key) > 0)
+		if not local and ms.pooled_available(key) <= 0 and ms.placed(key) <= 0:
 			continue
 		var loaded: bool = not local or chosen.any(func(u): return u.has("payloads") and ms.local_count(u, key) > 0)
 		var ready: Array = ms.ready_platforms(key) if loaded else []
 		for u in chosen:
-			if ready.any(func(p): return is_same(p, u)):
+			if ready.any(func(p): return is_same(p, u)) and (not local or ms.local_count(u, key) > 0):
 				var count: int = ms.local_count(u, key) if local else ms.pooled_available(key)
 				actions.append(["Target %s (%d)" % [ms.def_of(key).name, count], func(): world.begin_missile(key, u)])
 				signature += "%s:%s:%d;" % [u.node.get_instance_id(), key, count]
 				break
-		if not local or chosen.size() != 1 or not ms.available_to(0, key):
+		if not local and ms.placed(key) <= 0 or chosen.size() != 1 or not ms.available_to(0, key):
 			continue
 		var unit: Dictionary = chosen[0]
 		if ms.local_count(unit, key) > 0:

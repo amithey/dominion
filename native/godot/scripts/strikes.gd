@@ -26,7 +26,7 @@ func _init(missiles: Node) -> void:
 
 ## How many of `key` you have, wherever they are.
 func stored(key: String) -> int:
-	return maxi(0, ms.total_for(key) - int(ms.unassigned.get(key, 0))) if ms.local_weapon(key) else ms.pooled_available(key)
+	return maxi(0, ms.total_for(key) - int(ms.unassigned.get(key, 0))) if ms.local_weapon(key) else ms.pooled_available(key) + ms.total_for(key) - int(ms.stock.get(key, 0))
 
 ## Why `launcher` cannot send `key` to `target` ("": it can). No target: whether it could fire at all.
 func _short(key: String, launcher: Dictionary, target) -> String:
@@ -55,6 +55,8 @@ func plan(key: String, target = null, source = null) -> Dictionary:
 		out.why = ms._target_blocked(key, target)
 		if out.why != "": return out
 	var local: bool = ms.local_weapon(key)
+	var pool: int = 0 if local else ms.pooled_available(key)   # (the shared reserve: any launcher draws on it)
+	var drawn := false
 	var ready: Array = _nearest(ms.ready_platforms(key).filter(func(p): return source == null or is_same(p, source)), target)
 	var short := ""
 	var asked := 0
@@ -66,10 +68,13 @@ func plan(key: String, target = null, source = null) -> Dictionary:
 			if short == "": short = no
 			continue
 		if out.from == null: out.from = p
-		out.now += ms.local_count(p, key) if local else (1 if p.get("fly", false) else have)
+		out.now += ms.local_count(p, key)
+		if pool > 0 and not drawn:
+			out.now += 1 if p.get("fly", false) else pool
+			drawn = not p.get("fly", false)
 	out.now = mini(out.now, have)
 	if source == null and out.now < have:
-		if local:
+		if local or have > pool:
 			for job in ms.transfers:
 				if job.owner == 0 and job.key == key and ms._alive(job.destination) and _fires(key, job.destination) and _short(key, job.destination, target) == "":
 					out.later += int(job.count)
@@ -80,7 +85,7 @@ func plan(key: String, target = null, source = null) -> Dictionary:
 				out.later += int(m.room)
 				out.wait = float(m.wait) if out.wait <= 0.0 else minf(out.wait, float(m.wait))
 				if out.from == null: out.from = m.to
-		else:
+		if pool > 0:
 			for p in _busy(key, target):
 				out.later += 1
 				out.wait = maxf(out.wait, 15.0)
@@ -113,7 +118,7 @@ func _busy(key: String, target) -> Array:
 func _no_launcher(key: String) -> String:
 	var all := _all(key)
 	if all.is_empty(): return "It is fired from %s. You have none." % ms.launchers_text(key)
-	if ms.local_weapon(key):
+	if ms.pooled_available(key) <= 0:
 		if all.any(func(p): return p.get("naval", false)) and not all.any(func(p): return p.get("is_building", false)): return "Your ships load it at a shipyard: bring one there and stop it."
 		if all.any(func(p): return p.get("fly", false)) and not all.any(func(p): return p.get("is_building", false)): return "Your aircraft load it at an airfield: land one there."
 	return "No launcher is free. It is fired from %s." % ms.launchers_text(key)
@@ -200,7 +205,8 @@ func order(key: String, target: Vector3, count := 1, source = null, place := "")
 
 ## Brings up to `n` rounds to launchers that reach the target; how many are on their way.
 func _prepare(key: String, target: Vector3, n: int) -> int:
-	if not ms.local_weapon(key): return mini(n, _busy(key, target).size())
+	var flying := mini(n, _busy(key, target).size()) if ms.pooled_available(key) > 0 else 0   # (they rearm by themselves)
+	n -= flying
 	var coming := 0
 	for job in ms.transfers:
 		if job.owner == 0 and job.key == key and ms._alive(job.destination) and _fires(key, job.destination) and _short(key, job.destination, target) == "": coming += int(job.count)
@@ -213,7 +219,7 @@ func _prepare(key: String, target: Vector3, n: int) -> int:
 		var take := mini(int(moves[0].room), n - coming)
 		if ms.start_transfer(moves[0].from, moves[0].to, key, take) != "": break
 		coming += take
-	return coming
+	return flying + coming
 
 func call_off(o: Dictionary) -> String:
 	orders.erase(o)

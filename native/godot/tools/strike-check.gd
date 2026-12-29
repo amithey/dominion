@@ -159,6 +159,62 @@ func run() -> void:
 	w.hud.openings.update(2.0)
 	check(w.hud._screen_buttons.missile.visible, "the rail shows Missiles now")
 
+	# ---- a conventional missile kept in a place of your choosing
+	depot.payloads = {}
+	silo.payloads = {}
+	for key in ms.stock: ms.stock[key] = 0
+	ms.stock.cruise = 3
+	w.map.nations[0].missile_km = {"cruise": 20000.0, "tactical": 20000.0}
+	check(ms.placed("cruise") == 0 and ms.stored("conventional", true) == 3, "three cruise missiles in the shared reserve")
+	w.hud._panels.ordnance_tab = "platforms"
+	w.hud._show_side("")
+	w.hud.toggle_panel("ordnance", true)
+	w.hud._panels.ordnance_tab = "platforms"
+	w.hud.refresh_side()
+	var choose := buttons("Choose place").filter(func(b): return not b.disabled)
+	check(words().contains("Shared reserve") and choose.size() == 1, "Storage shows the reserve, with a choice of place")
+	if not choose.is_empty(): choose[0].pressed.emit()
+	check(w.payload_pick.get("reserve", false) and ms.stock.cruise == 3 and words().contains("Where should the"), "choosing moves nothing yet")
+	w.cancel_payload_transfer()
+	check(ms.stock.cruise == 3 and ms.transfers.is_empty() and ms.placed("cruise") == 0, "and it can be called off")
+	check(ms.place_from_reserve("cruise", depot) == "" and ms.place_from_reserve("cruise", silo) == "" and ms.local_count(depot, "cruise") == 1 and ms.local_count(silo, "cruise") == 1 and ms.stock.cruise == 1, "one waits in the depot, one in the silo, one in the reserve")
+	check(ms.strikes.stored("cruise") == 3 and ms.stored("conventional", true) == 1 and ms.stored("conventional") == 3 and ms.free_storage(depot) == 3, "all three count, only one of them takes room in the reserve")
+	w.hud.refresh_side()
+	check(not buttons("Fire from here").is_empty() and buttons("To reserve").size() == 2, "each has its buttons where it lies")
+	var store = JSON.parse_string(JSON.stringify(ms.capture()))
+	silo.payloads = {}
+	depot.payloads = {}
+	ms.restore(store)
+	check(ms.local_count(depot, "cruise") == 1 and ms.local_count(silo, "cruise") == 1 and int(ms.stock.cruise) == 1, "each is where it was after saving and loading")
+	check(ms.return_to_reserve(depot, "cruise") == "" and ms.stock.cruise == 2 and ms.placed("cruise") == 1, "back to the reserve")
+	ms.flying.clear()
+	w.strike("cruise", goal, 1, silo)
+	check(ms.flying.size() == 1 and ms.local_count(silo, "cruise") == 0 and ms.stock.cruise == 2, "fired from the silo, it is the silo's own that goes")
+	ms.stock.cruise = 0
+	silo.payloads = {}
+	depot.payloads = {"cruise": 2}
+	plan = ms.strikes.plan("cruise", goal)
+	check(int(plan.now) == 0 and int(plan.later) == 2, "with the reserve empty, those in the depot are loaded first (%d in %.0f s) %s" % [plan.later, plan.wait, plan.why])
+	ms.flying.clear()
+	w.strike("cruise", goal, 2)
+	flew = 0
+	for i in range(900):
+		var before: int = ms.flying.size()
+		step(0.1)
+		flew += maxi(0, ms.flying.size() - before)
+		if ms.strikes.orders.is_empty(): break
+	check(flew == 2 and ms.strikes.stored("cruise") == 0, "and both leave by themselves (%d)" % flew)
+	ms.stock.cruise = 2
+	silo.payloads = {}
+	depot.payloads = {"cruise": 1}
+	plan = ms.strikes.plan("cruise", goal)
+	check(int(plan.now) == 2 and int(plan.later) == 1, "reserve and depot together: %d now, %d after loading" % [plan.now, plan.later])
+	silo.payloads = {"cruise": 4}
+	check(ms.place_from_reserve("cruise", silo) != "" and ms.stock.cruise == 2, "a full place takes no more, and nothing is lost")
+	silo.payloads = {}
+	depot.payloads = {}
+	w.hud._show_side("")
+
 	# ---- a rival's building has the button
 	w.select_building(foe)
 	w.hud._selected = foe
