@@ -1488,6 +1488,11 @@ func _lift_off(m: Dictionary) -> void:
 		return   # it falls clear of the aircraft and its motor lights
 	var way := (position_at(m, 0.03) - Vector3(m.from)).normalized()
 	fx.shots.backblast(m.from, (way + Vector3.UP).normalized(), 3.2)
+	var floor_y: float = maxf(world.height_at(m.from.x, m.from.z), float(world.map.seaLevel))
+	if m.from.y - floor_y < 9.0:
+		# Its smoke stands on the ground under the launcher, not in the air where the nozzle was.
+		m["was"] = Vector3(m.from.x, floor_y - 0.4, m.from.z)
+		m["grounded"] = true
 	fx.shots.kick_dust(Vector3(m.from) + Vector3.UP * 0.5, 22, 7.0, 0.1)
 	fx._light(Vector3(m.from) + Vector3.UP * 2.0, 8.0, 26.0, 0.7)
 	if fx.audio:
@@ -1515,7 +1520,7 @@ func _burn_on(m: Dictionary, at: Vector3, dir: Vector3, f: float, delta: float) 
 		plume.position.z = half
 		plume.scale = Vector3.ONE * maxf(float(look.flame[0 if boosting else 1]), 0.01) * BODY_SCALE
 	if burns:
-		fx.shots.trail(look.trail if boosting else look.haze, was, tail, delta, m)
+		fx.shots.trail(look.trail if boosting else look.haze, was, tail, delta, m, clampf((float(look.boost if boosting else look.burn) - f) / 0.1, 0.0, 1.0))
 	var vel := (tail - was) / maxf(delta, 0.001)
 	var heat: float = smoothstep(float(look.get("heat", 2.0)), float(look.get("heat", 2.0)) + 0.14, f) * float(look.get("glow", 0.0))
 	if heat > 0.01:

@@ -40,9 +40,7 @@ func run() -> void:
 		if not good: ok_all = false
 		check(good, "sheet %s loads (%dx%d), %d frames as the manifest says" % [def.file, tex.get_width() if tex else 0, tex.get_height() if tex else 0, int(def.frames)])
 	check(ok_all, "all %d sheets are in the manifest" % fx.BOOKS.size())
-	# Low keeps particles, High and Balanced use the films (and tests can force them)
-	w.quality = "low"
-	check(not fx.books_on(), "Low keeps the cheap particles")
+	check(not fx.books_on(), "nothing is filmed where nothing is seen (headless)")
 	fx.force_books = true
 	check(fx.books_on(), "the films can be switched on")
 	var hq: Vector3 = w.buildings.filter(func(b): return b.owner == 0 and b.key == "hq")[0].root.position
@@ -62,13 +60,13 @@ func run() -> void:
 	check(sea_books.size() >= 2, "a burst over the sea adds a water splash (%d flipbooks)" % sea_books.size())
 	n0 = books().size()
 	fx.explosion(land, 5.0, true)
-	check(books().slice(n0).size() >= 3, "a big blast adds the glow of the fireball (%d)" % books().slice(n0).size())
+	check(books().slice(n0).size() >= 4, "in a big blast more goes up a moment later (%d)" % books().slice(n0).size())
 	# time: the frame runs and the quad goes
 	var probe: Dictionary = books()[0]
 	var life: float = probe.life
 	fx._physics_process(life * 0.5)
 	var mid: float = probe.node.get_instance_shader_parameter("frame")
-	check(mid > 20.0 and mid < 44.0, "half-way through the film it is at frame %.0f of %d" % [mid, int(probe.frames)])
+	check(mid > 20.0 and mid < 50.0, "half-way through the film it is at frame %.0f of %d" % [mid, int(probe.frames)])
 	fx._physics_process(life)
 	check(not is_instance_valid(probe.node) or probe.node.is_queued_for_deletion(), "the film ends and its quad is freed")
 	# a burning wreck loops

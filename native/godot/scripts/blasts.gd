@@ -6,7 +6,7 @@ extends Node3D
 ##   flash     a white-hot flash at the point of burst            light     the light it throws on the ground around
 ##   book      a filmed sheet (effects.BOOKS: the ground burst, the air burst, the fireball, the smoke column, a puff,
 ##             the dust of an impact, a splash), any size, shape and tint
-##   fire      tongues of fire: filmed fireballs round the point of burst (glowing particles on Low)
+##   fire      tongues of fire: filmed fireballs round the point of burst (fewer on Low)
 ##   smoke     what is left: soft smoke, dust or vapour that rises, spreads and thins, tinted by its palette, with a film
 ##   sparks    a shower of sparks                                 streaks   fragments flying out, drawn as streaks
 ##   dirt      a fountain of earth and clods thrown from the hole dust      a low ring of dust rolling out along the ground
@@ -35,14 +35,14 @@ const NOT_IN_WARMUP := ["light", "scorch", "fires", "pops", "sound", "shake", "m
 ## Looks that make their own crater (they are the old explosion).
 const OWN_CRATER := ["classic", "pulse"]
 
-## What smoke and fire are made of: [soot (the smoke's own colour), the film it is shown with, the tint of the fire's
-## film]. The films are photographs of grey smoke and orange fire; the tint colours them.
+## What smoke and fire are made of: [soot (the smoke's own colour), the film it is shown with ("": the soft smoke alone),
+## the tint of the fire's film]. The films are photographs of grey smoke and orange fire; the tint colours them.
 const PALETTES := {
-	"he": [Color(0.2, 0.19, 0.18), "smoke", Color(1.0, 1.0, 1.0)],          # high explosive: a quick yellow fire, grey-black smoke
-	"fuel": [Color(0.11, 0.1, 0.095), "smoke", Color(1.0, 0.78, 0.55)],     # burning fuel: deep orange, thick black smoke
-	"smoke": [Color(0.2, 0.19, 0.18), "smoke", Color(1.0, 1.0, 1.0)],         # dark grey smoke
+	"he": [Color(0.2, 0.19, 0.18), "", Color(1.0, 1.0, 1.0)],          # high explosive: a quick yellow fire, grey-black smoke
+	"fuel": [Color(0.11, 0.1, 0.095), "", Color(1.0, 0.78, 0.55)],     # burning fuel: deep orange, thick black smoke
+	"smoke": [Color(0.2, 0.19, 0.18), "", Color(1.0, 1.0, 1.0)],         # dark grey smoke
 	"grey": [Color(0.46, 0.45, 0.43), "puff", Color(1.0, 1.0, 1.0)],          # light grey smoke
-	"dust": [Color(0.42, 0.35, 0.26), "dust", Color(1.0, 1.0, 1.0)],          # earth thrown up
+	"dust": [Color(0.42, 0.35, 0.26), "", Color(1.0, 1.0, 1.0)],          # earth thrown up
 	"mist": [Color(0.78, 0.79, 0.77), "puff", Color(1.0, 1.0, 1.0)],          # an aerosol cloud, water vapour
 	"blue": [Color(0.4, 0.42, 0.46), "puff", Color(0.72, 0.86, 1.15)],        # a hypervelocity strike: white-blue plasma
 }
@@ -55,7 +55,7 @@ const LOOKS := {
 		["fire", {"n": 1, "w": 2.8, "life": 0.45, "pal": "blue"}],
 		["streaks", {"n": 26, "speed": 1.6, "life": 0.7, "col": Color(0.75, 0.88, 1.0)}],
 		["sparks", {"n": 36}],
-		["book", {"kind": "dust", "w": 5.2, "life": 1.3}],
+		["book", {"kind": "ground", "w": 7.0, "life": 3.2}],
 		["dirt", {"n": 12, "debris": 8}],
 		["smoke", {"pal": "grey", "w": 3.5, "life": 2.4, "n": 5, "delay": 0.15}],
 		["ring", {}], ["scorch", {"s": 2.4}],
@@ -65,11 +65,9 @@ const LOOKS := {
 	"grenade": [
 		["flash", {"s": 1.6}],
 		["light", {"e": 6.0, "life": 0.18}],
-		["book", {"kind": "dust", "w": 2.8, "life": 0.9}],
-		["fire", {"n": 1, "w": 1.3, "life": 0.3}],
-		["streaks", {"n": 22, "speed": 1.1, "life": 0.45, "spread": 85.0}],
-		["smoke", {"pal": "grey", "w": 3.2, "life": 2.2, "n": 5, "delay": 0.08}],
-		["dust", {"n": 10, "reach": 2.2}],
+		["book", {"kind": "ground", "w": 5.4, "life": 2.6}],
+		["streaks", {"n": 10, "speed": 1.1, "life": 0.3, "spread": 85.0}],
+		["dirt", {"n": 6, "debris": 3}],
 		["scorch", {"s": 2.2}],
 		["sound", {"vol": -5.0}], ["shake", {"k": 0.18}],
 	],
@@ -77,21 +75,19 @@ const LOOKS := {
 	"shell": [
 		["flash", {"s": 2.2}],
 		["light", {}],
-		["book", {"kind": "ground", "w": 5.0, "life": 1.7}],
-		["fire", {"n": 1, "w": 2.4, "life": 0.5, "up": 0.5}],
-		["sparks", {"n": 18}],
-		["dirt", {"n": 12, "debris": 8}],
-		["smoke", {"pal": "smoke", "w": 4.2, "life": 3.6, "n": 6, "delay": 0.3}],
+		["book", {"kind": "ground", "w": 7.6, "life": 4.2}],
+		["book", {"kind": "fuel", "w": 4.4, "life": 2.6, "up": 0.1, "tint": Color(1.7, 1.7, 1.7)}],
+		["sparks", {"n": 14}],
+		["dirt", {"n": 14, "debris": 9}],
+		["dust", {"n": 12, "reach": 3.0}],
 		["ring", {}], ["scorch", {}],
 		["sound", {}], ["shake", {}],
 	],
 	# One small shell of an automatic gun: a snap of fire, a spurt of dust, splinters. Five of them walk along a wall.
 	"autocannon": [
 		["flash", {"s": 2.2, "life": 0.07}],
-		["book", {"kind": "dust", "w": 3.4, "life": 0.8}],
-		["fire", {"n": 1, "w": 1.7, "life": 0.24}],
+		["book", {"kind": "dust", "w": 4.4, "life": 1.7}],
 		["sparks", {"n": 10}],
-		["smoke", {"pal": "grey", "w": 2.6, "life": 1.6, "n": 3, "delay": 0.06}],
 		["scorch", {"s": 2.0}],
 		["sound", {"vol": -9.0}],
 	],
@@ -110,11 +106,10 @@ const LOOKS := {
 	"heat": [
 		["flash", {"s": 2.6, "col": Color(1.0, 0.97, 0.9), "life": 0.08}],
 		["light", {"e": 12.0, "life": 0.22}],
-		["fire", {"n": 1, "w": 2.3, "life": 0.35, "up": 0.4}],
-		["book", {"kind": "dust", "w": 2.6, "life": 0.8}],
-		["streaks", {"n": 34, "speed": 1.6, "life": 0.4, "spread": 24.0, "dir": "back"}],
+		["book", {"kind": "air", "w": 5.6, "life": 3.0, "up": 0.3}],
+		["streaks", {"n": 22, "speed": 1.6, "life": 0.32, "spread": 24.0, "dir": "back"}],
 		["sparks", {"n": 26}],
-		["smoke", {"pal": "grey", "w": 3.2, "life": 2.4, "n": 5, "up": 0.5, "delay": 0.1}],
+		["dust", {"n": 8, "reach": 2.2}],
 		["scorch", {"s": 2.4}],
 		["sound", {}], ["shake", {"k": 0.2}],
 	],
@@ -122,12 +117,10 @@ const LOOKS := {
 	"mortar": [
 		["flash", {"s": 1.8}],
 		["light", {"e": 7.0}],
-		["book", {"kind": "dust", "w": 3.6, "life": 1.4, "aspect": 1.7}],
-		["book", {"kind": "ground", "w": 3.8, "life": 1.4}],
+		["book", {"kind": "ground", "w": 7.0, "life": 3.8, "aspect": 1.25}],
 		["dirt", {"n": 20, "h": 1.5, "debris": 10}],
-		["streaks", {"n": 24, "speed": 1.2, "life": 0.5, "spread": 88.0}],
-		["dust", {"n": 14, "reach": 3.0}],
-		["smoke", {"pal": "dust", "w": 4.2, "life": 3.2, "n": 6, "delay": 0.25}],
+		["streaks", {"n": 10, "speed": 1.2, "life": 0.3, "spread": 88.0}],
+		["dust", {"n": 16, "reach": 3.4}],
 		["ring", {}], ["scorch", {}],
 		["sound", {}], ["shake", {}],
 	],
@@ -135,12 +128,11 @@ const LOOKS := {
 	"artillery": [
 		["flash", {"s": 3.0}],
 		["light", {}],
-		["book", {"kind": "ground", "w": 6.6, "life": 2.0}],
-		["fire", {"n": 2, "w": 2.4, "life": 0.6, "spread": 0.6, "up": 0.6}],
+		["book", {"kind": "ground", "w": 9.6, "life": 5.2, "aspect": 1.12}],
+		["book", {"kind": "fuel", "w": 6.0, "life": 3.2, "up": 0.1, "tint": Color(1.7, 1.7, 1.7)}],
 		["dirt", {"n": 26, "h": 1.7, "debris": 14}],
-		["streaks", {"n": 30, "speed": 1.4, "life": 0.6, "spread": 82.0}],
-		["dust", {"n": 22, "reach": 4.5}],
-		["smoke", {"pal": "smoke", "w": 6.0, "life": 5.0, "n": 10, "delay": 0.35}],
+		["streaks", {"n": 12, "speed": 1.4, "life": 0.36, "spread": 82.0}],
+		["dust", {"n": 26, "reach": 4.8}],
 		["ring", {}], ["scorch", {}],
 		["sound", {}], ["shake", {}],
 	],
@@ -148,12 +140,11 @@ const LOOKS := {
 	"rocket": [
 		["flash", {"s": 2.0}],
 		["light", {}],
-		["book", {"kind": "ground", "w": 4.6, "life": 1.6}],
-		["fire", {"n": 2, "w": 2.2, "life": 0.6, "spread": 0.5, "up": 0.5, "pal": "fuel"}],
+		["book", {"kind": "fuel", "w": 6.8, "life": 4.0}],
+		["book", {"kind": "dust", "w": 6.0, "life": 2.6}],
 		["sparks", {"n": 22}],
-		["streaks", {"n": 12, "speed": 1.0, "life": 0.5}],
-		["dust", {"n": 12, "reach": 3.0}],
-		["smoke", {"pal": "fuel", "w": 4.8, "life": 4.0, "n": 7, "delay": 0.25}],
+		["streaks", {"n": 8, "speed": 1.0, "life": 0.35}],
+		["dust", {"n": 14, "reach": 3.2}],
 		["ring", {}], ["scorch", {}],
 		["sound", {}], ["shake", {}],
 	],
@@ -161,12 +152,12 @@ const LOOKS := {
 	"missile": [
 		["flash", {"s": 2.8}],
 		["light", {}],
-		["book", {"kind": "ground", "w": 5.6, "life": 1.9}],
-		["fire", {"n": 3, "w": 2.4, "life": 0.7, "spread": 0.6, "up": 0.6}],
-		["streaks", {"n": 20, "speed": 1.3, "life": 0.65}],
+		["book", {"kind": "ground", "w": 8.4, "life": 4.6}],
+		["book", {"kind": "fuel", "w": 6.0, "life": 4.4, "up": 0.3}],
+		["streaks", {"n": 10, "speed": 1.3, "life": 0.4}],
 		["sparks", {"n": 24}],
-		["dirt", {"n": 10, "debris": 8}],
-		["smoke", {"pal": "he", "w": 6.0, "life": 4.6, "n": 9, "delay": 0.3}],
+		["dirt", {"n": 12, "debris": 9}],
+		["dust", {"n": 14, "reach": 3.6}],
 		["ring", {}], ["scorch", {}],
 		["sound", {}], ["shake", {}],
 	],
@@ -174,13 +165,13 @@ const LOOKS := {
 	"bomb": [
 		["flash", {"s": 4.0}],
 		["light", {"e": 12.0}],
-		["dome", {"reach": 11.0, "life": 0.34, "strength": 0.25}],
-		["book", {"kind": "ground", "w": 8.0, "life": 2.3}],
-		["fire", {"n": 4, "w": 3.0, "life": 0.9, "spread": 0.8, "up": 0.8, "stagger": 0.04}],
+		["dome", {"reach": 11.0, "life": 0.3, "strength": 0.04}],
+		["book", {"kind": "ground", "w": 13.0, "life": 6.5, "aspect": 1.1}],
+		["book", {"kind": "fuel", "w": 8.0, "life": 5.6, "up": 0.6}],
 		["dirt", {"n": 34, "h": 1.9, "debris": 22}],
-		["streaks", {"n": 34, "speed": 1.6, "life": 0.75, "spread": 80.0}],
-		["dust", {"n": 30, "reach": 6.0}],
-		["smoke", {"pal": "he", "w": 9.0, "life": 6.5, "n": 14, "delay": 0.35, "aspect": 1.3}],
+		["streaks", {"n": 14, "speed": 1.6, "life": 0.4, "spread": 80.0}],
+		["dust", {"n": 38, "reach": 7.0}],
+		["book", {"kind": "smoke", "w": 9.0, "life": 11.0, "delay": 1.0}],
 		["ring", {}], ["scorch", {}],
 		["sound", {}], ["shake", {}],
 	],
@@ -190,13 +181,13 @@ const LOOKS := {
 		["smoke", {"pal": "mist", "w": 7.0, "life": 0.7, "n": 8, "aspect": 0.45, "rise": 0.1, "density": 0.6}],
 		["flash", {"s": 4.5, "delay": 0.25, "col": Color(1.0, 0.86, 0.55)}],
 		["light", {"e": 14.0, "life": 0.9, "delay": 0.25}],
-		["dome", {"reach": 12.0, "life": 0.4, "strength": 0.3, "delay": 0.27}],
-		["book", {"kind": "ground", "w": 9.0, "life": 2.4, "aspect": 0.8, "delay": 0.25}],
-		["fire", {"n": 6, "w": 3.0, "life": 1.4, "spread": 1.4, "up": 0.5, "aspect": 0.6, "pal": "fuel", "delay": 0.25, "stagger": 0.025}],
-		["dust", {"n": 30, "reach": 6.5, "delay": 0.3}],
+		["dome", {"reach": 12.0, "life": 0.36, "strength": 0.045, "delay": 0.27}],
+		["book", {"kind": "fuel", "w": 13.0, "life": 7.5, "aspect": 0.9, "delay": 0.25}],
+		["book", {"kind": "fuel", "w": 8.5, "life": 6.5, "up": 0.7, "delay": 0.4}],
+		["dust", {"n": 34, "reach": 7.0, "delay": 0.3}],
 		["embers", {"n": 40, "reach": 2.2, "delay": 0.5}],
 		["fires", {"n": 4, "reach": 1.8, "life": 9.0, "delay": 0.7}],
-		["smoke", {"pal": "fuel", "w": 9.0, "life": 7.0, "n": 14, "delay": 0.8, "aspect": 1.2}],
+		["book", {"kind": "smoke", "w": 9.0, "life": 11.0, "delay": 1.4}],
 		["ring", {"delay": 0.27}], ["scorch", {"s": 5.0}],
 		["sound", {"delay": 0.25}], ["shake", {"delay": 0.25}],
 	],
@@ -204,11 +195,9 @@ const LOOKS := {
 	"flak": [
 		["flash", {"s": 2.4}],
 		["light", {"e": 7.0, "life": 0.25}],
-		["book", {"kind": "air", "w": 3.4, "life": 1.4}],
-		["fire", {"n": 1, "w": 1.5, "life": 0.3}],
-		["streaks", {"n": 30, "speed": 1.3, "life": 0.5, "dir": "all"}],
+		["book", {"kind": "air", "w": 6.6, "life": 4.6}],
+		["streaks", {"n": 12, "speed": 1.3, "life": 0.3, "dir": "all"}],
 		["sparks", {"n": 16}],
-		["smoke", {"pal": "smoke", "w": 3.2, "life": 4.0, "n": 6, "rise": 0.15, "delay": 0.05, "film": "puff", "tint": Color(0.2, 0.19, 0.19)}],
 		["sound", {"vol": -2.0}], ["shake", {"k": 0.1}],
 	],
 	# A torpedo under a hull: the sea is thrown up in a tall column, with a dull flash inside it, and spray drifts off.
@@ -223,8 +212,7 @@ const LOOKS := {
 	# One bomblet of a cluster warhead (the pops of "cluster").
 	"bomblet": [
 		["flash", {"s": 1.8}],
-		["book", {"kind": "dust", "w": 3.4, "life": 1.0}],
-		["fire", {"n": 1, "w": 1.9, "life": 0.3}],
+		["book", {"kind": "ground", "w": 5.6, "life": 2.8}],
 		["sparks", {"n": 8}],
 		["scorch", {"s": 2.0}],
 	],
@@ -239,7 +227,7 @@ const LOOKS := {
 	"penetrator": [
 		["flash", {"s": 1.2}],
 		["streaks", {"n": 12, "speed": 0.9, "life": 0.35, "spread": 30.0}],
-		["book", {"kind": "dust", "w": 6.5, "life": 2.0, "aspect": 1.3, "delay": 0.35}],
+		["book", {"kind": "dust", "w": 9.5, "life": 4.4, "aspect": 1.25, "delay": 0.35}],
 		["dirt", {"n": 40, "h": 1.3, "debris": 26, "delay": 0.35}],
 		["dust", {"n": 34, "reach": 5.5, "delay": 0.35}],
 		["fire", {"n": 1, "w": 1.6, "life": 0.5, "up": 0.5, "delay": 0.4}],
@@ -300,12 +288,12 @@ func setup(effects: Node) -> void:
 	_streak_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	_streak_mat.vertex_color_use_as_albedo = true
 	_streak_mesh = BoxMesh.new()
-	_streak_mesh.size = Vector3(0.07, 1.1, 0.07)
+	_streak_mesh.size = Vector3(0.035, 0.75, 0.035)
 	_streak_mesh.material = _streak_mat
 	# Dust rolling out along the ground: thrown flat in every direction, slowing fast, hanging.
-	_dust = fx._particle_material(Vector3.RIGHT, 180.0, 5.0, 9.0, Vector3(0, 0.25, 0), 3.2,
-		[Color(0.45, 0.39, 0.31, 0.0), Color(0.45, 0.39, 0.31, 0.32), Color(0.52, 0.47, 0.4, 0.18), Color(0.56, 0.52, 0.46, 0.0)],
-		[0.0, 0.12, 0.55, 1.0], 1.6, 2.8, [0.6, 1.6, 2.8])
+	_dust = fx._particle_material(Vector3.RIGHT, 180.0, 1.5, 9.0, Vector3(0, 0.25, 0), 3.2,
+		[Color(0.45, 0.39, 0.31, 0.0), Color(0.45, 0.39, 0.31, 0.2), Color(0.52, 0.47, 0.4, 0.11), Color(0.56, 0.52, 0.46, 0.0)],
+		[0.0, 0.12, 0.55, 1.0], 1.5, 3.4, [0.6, 1.8, 3.2])
 	_dust.flatness = 1.0
 	_dust_mesh = fx._quad(2.2, fx.puffs(fx._billboard(fx.PUFFS, false, true)))
 	_embers = fx._particle_material(Vector3.UP, 60.0, 2.0, 6.0, Vector3(0, -1.6, 0), 1.4,
@@ -355,11 +343,20 @@ func play(look: String, at: Vector3, size: float, opts := {}) -> void:
 	if ctx.sea and not look in ["torpedo", "pulse", "classic", "nuclear"]:
 		_layer("water", Vector3(at.x, float(fx.world_ref.map.seaLevel), at.z), {"n": 26, "h": 1.0}, ctx)
 	var burning := 0.0
+	var filmed := false
 	for entry in LOOKS[look]:
 		var layer: String = entry[0]
 		var p: Dictionary = entry[1]
+		if layer == "book" and float(p.get("delay", 0.0)) > 0.0 and not ctx.ground and str(p.kind) == "smoke":
+			continue   # the column stands on the ground
 		if layer == "book":
-			burning = float(p.get("life", 1.7)) * 0.4
+			burning = 0.9
+		if ctx.low and layer in ["streaks", "ring", "dome"]:
+			continue
+		if ctx.low and layer == "book" and float(p.get("delay", 0.0)) <= 0.0:
+			if filmed:
+				continue   # one film a burst
+			filmed = true
 		if layer in GROUND and not ctx.ground:
 			continue
 		if warmup and layer in NOT_IN_WARMUP:
@@ -405,8 +402,16 @@ func _layer(layer: String, at: Vector3, p: Dictionary, ctx: Dictionary) -> void:
 		"book":
 			if ctx.books:
 				# (the ground burst is filmed standing on the ground: on a wall or a roof the burst in the air takes its place)
-				fx.flipbook("air" if str(p.kind) == "ground" and not ctx.ground else str(p.kind), at + Vector3.UP * float(p.get("up", 0.0)) * g, float(p.get("w", 5.0)) * g,
-					float(p.get("life", 1.7)) * (1.0 + 0.05 * minf(size, 12.0)), 0.0, p.get("tint", Color.WHITE), false, float(p.get("aspect", 1.0)))
+				var kind := str(p.kind)
+				var width: float = float(p.get("w", 5.0)) * g * 1.2
+				var life: float = float(p.get("life", 1.7)) * (1.0 + 0.05 * minf(size, 12.0))
+				if kind in ["ground", "dust"] and not ctx.ground:
+					kind = "air"
+				if kind == "air" and not ctx.sea and size >= 0.5 and not ctx.low:
+					# In the air or on a vehicle there is no earth to throw: a ball of fire that turns to smoke, and the shot-out smoke smaller behind it.
+					fx.flipbook("fuel", at - Vector3.UP * 0.2 * width, width * 0.72, life * 0.95)
+					width *= 0.72
+				fx.flipbook(kind, at + Vector3.UP * float(p.get("up", 0.0)) * g, width, life, 0.0, p.get("tint", Color.WHITE), false, float(p.get("aspect", 1.0)))
 		"fire":
 			var n: int = int(p.get("n", 1))
 			if ctx.low:
@@ -438,8 +443,6 @@ func _layer(layer: String, at: Vector3, p: Dictionary, ctx: Dictionary) -> void:
 			# Soft smoke that rises and thins (the particles carry the motion); the film gives it its folds.
 			fx._burst(mat, fx._smoke_mesh, at + Vector3.UP * float(p.get("up", 0.5)) * g, count, life, width * 0.22)
 			var film: String = p.get("film", pal[1])
-			if not ctx.ground and film == "smoke":
-				film = ""   # (the column is filmed standing on the ground: over a roof its foot would show)
 			if ctx.books and film != "":
 				var tint: Color = p.get("tint", _film_tint(pal, film))
 				tint.a = float(p.get("density", 1.0)) * tint.a
@@ -555,7 +558,7 @@ func _layer(layer: String, at: Vector3, p: Dictionary, ctx: Dictionary) -> void:
 ## The tint that turns a smoke film into a palette's smoke: the films are photographs of grey smoke, so the tint is the
 ## palette's colour against the film's own grey.
 func _film_tint(pal: Array, film: String) -> Color:
-	var own: float = {"smoke": 0.22, "puff": 0.62, "dust": 0.5}.get(film, 0.5)
+	var own: float = {"puff": 0.62}.get(film, 0.5)
 	var soot: Color = pal[0]
 	return Color(soot.r / own, soot.g / own, soot.b / own, 1.0)
 

@@ -140,6 +140,7 @@ func run() -> void:
 
 	# ---- the trail does not depend on the length of the step
 	var counts := []
+	var metres := []
 	for dt in [1.0 / 60.0, 1.0 / 30.0, 1.0 / 8.0]:
 		var state := {}
 		var n0: int = fx.shots.air.puffed
@@ -149,7 +150,11 @@ func run() -> void:
 			fx.shots.trail(O.FLIGHTS.agm.trail, at, next, dt, state)
 			at = next
 		counts.append(fx.shots.air.puffed - n0)
-	check(absi(counts[0] - counts[2]) <= 1 and counts[0] > 50, "a trail has as many puffs in long steps as in short ones %s" % str(counts))
+		var last: Dictionary = state.ribbons.values()[0]
+		check(Vector3(last.to).distance_to(at) < 0.01, "the ribbon of smoke reaches the motor")
+		metres.append(fx.shots.air.ribboned)
+	check(absi(counts[0] - counts[2]) <= 1 and counts[0] > 20, "a trail sheds as many puffs in long steps as in short ones %s" % str(counts))
+	check(metres[2] > metres[1] and metres[1] > metres[0], "and every trail lays its ribbon")
 
 	# ---- flares
 	for t in [["helicopter", true], ["drone", false]]:
@@ -170,11 +175,12 @@ func run() -> void:
 	for key in ["cruise", "ballistic", "hypersonic", "antiShip"]:
 		var m: Dictionary = w.missiles.fly(key, land, land + Vector3(120, 0, 0), 0)
 		var puffs: int = fx.shots.air.puffed
+		var lengths: int = fx.shots.air.ribboned
 		var t := 0.0
 		while w.missiles.flying.has(m) and t < 20.0:
 			w.missiles._physics_process(DT)
 			t += DT
-		check(t < 12.0 and fx.shots.air.puffed > puffs + 20, "%s: flew %.1f s and left a trail (%d puffs)" % [key, t, fx.shots.air.puffed - puffs])
+		check(t < 12.0 and fx.shots.air.puffed > puffs + 5 and fx.shots.air.ribboned > lengths + 5, "%s: flew %.1f s and left a trail (%d lengths, %d puffs)" % [key, t, fx.shots.air.ribboned - lengths, fx.shots.air.puffed - puffs])
 
 	# ---- nothing is left
 	step(6.0)

@@ -1,39 +1,5 @@
 [
   {
-    "file": "fx/fx_explosion_ground_8x8.png",
-    "kind": "flipbook",
-    "size": [
-      2048,
-      2048
-    ],
-    "grid": [
-      8,
-      8
-    ],
-    "tileable": false,
-    "frames": 64,
-    "notes": "Original imagery generated with built-in image_gen, no downloaded imagery or reference likeness. Source 1254x1254, 64 extracted source frames; repacked to 64 cells at 256x256 with uniform global scale, fixed base anchor and Lanczos resampling. Premultiplied intermediates used only for resampling; exported straight alpha. RGBA, transparent background with soft alpha. One-shot, first and final frames empty; temporal fade applied. Suggested 24 fps. ",
-    "generation_prompt": "Use case: photorealistic-natural. Original production game VFX sprite atlas: ground explosion, fireball, thrown dirt, rising grey smoke, only muted grey and orange. Precisely 8 columns by 8 rows of equal 256px square cells, total 2048x2048 PNG. 64 consecutive chronological frames left to right then top to bottom of ONE filmed explosion, locked orthographic camera and fixed ground origin at bottom center of every cell. Starts empty at frame 1, tiny ignition then rapidly expands, fire dies into billowing smoke which rises and gradually dissipates to fully empty frame 64. Photographic high speed film realism, turbulent volumetric detail, no illustration. Each effect fits entirely within its own cell with transparent margin; no touching neighboring cells. Genuine transparent background with soft straight alpha, no black matte, no checkerboard baked in, no floor, no scenery, no grid lines, no text. Self luminous fire is allowed; smoke neutral diffuse daylight, no cast shadows.",
-    "sha256": "830177166d99ce279a21e95483288431451882bc389ec91c96ff12bc1917b5b9"
-  },
-  {
-    "file": "fx/fx_explosion_air_8x8.png",
-    "kind": "flipbook",
-    "size": [
-      2048,
-      2048
-    ],
-    "grid": [
-      8,
-      8
-    ],
-    "tileable": false,
-    "frames": 64,
-    "notes": "Original imagery generated with built-in image_gen, no downloaded imagery or reference likeness. Source 1254x1254, 64 extracted source frames; repacked to 64 cells at 256x256 with uniform global scale, fixed center anchor and Lanczos resampling. Premultiplied intermediates used only for resampling; exported straight alpha. RGBA, transparent background with soft alpha. One-shot, first and final frames empty; temporal fade applied. Suggested 24 fps. ",
-    "generation_prompt": "Original photographic VFX sprite atlas for a realistic RTS. Air explosion: spherical orange fireball becomes expanding toroidal grey smoke ring then disperses. EXACT 8x8 grid, 64 equal square cells, row-major time sequence, 2048x2048. Locked camera, same center every frame, effect fully fits inside each cell with at least 12% empty margin, never crosses cell boundary. First cell empty, ignition in second, maximum blast in frames 8-18, cooling grey smoke frames 19-42, progressive dissipation frames 43-63, final cell empty. Genuine transparent backdrop, soft straight alpha, no ground, no scenery, no text, no lines, no baked checkerboard. High speed film volumetric turbulence, realistic muted orange and grey, no cartoon, no painted strokes. No cast shadow or cinematic colored lighting.",
-    "sha256": "b4d35484cc601915e8b4e304e8b27066fffaa52afa1ff1c6b5575db98aae04e7"
-  },
-  {
     "file": "fx/fx_fireball_additive_8x8.png",
     "kind": "flipbook",
     "size": [
@@ -51,23 +17,6 @@
     "sha256": "6b6dc6091ec6784c58c20c417b35d3b602ae3b10383214791f26a664c9d46f1f"
   },
   {
-    "file": "fx/fx_smoke_column_8x8.png",
-    "kind": "flipbook",
-    "size": [
-      2048,
-      2048
-    ],
-    "grid": [
-      8,
-      8
-    ],
-    "tileable": false,
-    "frames": 64,
-    "notes": "Original imagery generated with built-in image_gen, no downloaded imagery or reference likeness. Source 1254x1254, 56 extracted source frames; repacked to 64 cells at 256x256 with uniform global scale, fixed base anchor and Lanczos resampling. Premultiplied intermediates used only for resampling; exported straight alpha. Source sequence retimed with adjacent-frame interpolation. RGBA, transparent background with soft alpha. One-shot, first and final frames empty; temporal fade applied. Suggested 24 fps. ",
-    "generation_prompt": "Create original photographic game VFX sprite atlas of DARK SMOKE COLUMN rising and spreading, neutral charcoal grey to black, no fire. Precisely 8 columns x 8 rows, 64 equal cells on 2048x2048 canvas, chronological left-right top-bottom. Locked camera and fixed origin near bottom center in every cell. First cell empty, a small dark puff grows into twisting tall turbulent smoke column, crown spreads and rises, then thins and fades until final cell empty. Leave generous 18% transparent margins within every cell and no clipping; use identical framing throughout. Genuine transparent background, straight soft alpha, no black matte, no checkerboard, no grid lines, no text, no scenery, no floor. Real filmed volumetric smoke, flat neutral daylight illumination, no cast shadows, no stylized brushwork.",
-    "sha256": "dc7511a1b8b87416a00ff6668c6952d75cc92652e1d5d0a627e0e37731dab73e"
-  },
-  {
     "file": "fx/fx_smoke_light_8x8.png",
     "kind": "flipbook",
     "size": [
@@ -83,23 +32,6 @@
     "notes": "Original imagery generated with built-in image_gen, no downloaded imagery or reference likeness. Source 1254x1254, 64 extracted source frames; repacked to 64 cells at 256x256 with uniform global scale, fixed center anchor and Lanczos resampling. Premultiplied intermediates used only for resampling; exported straight alpha. RGBA, transparent background with soft alpha. One-shot, first and final frames empty; temporal fade applied. Suggested 24 fps. ",
     "generation_prompt": "Photorealistic VFX contact sheet: 64 consecutive frames of a light grey-white dust and chimney smoke puff, a single one-shot, true transparent background. Layout must be STRICT uniform 8 columns by 8 rows across square 2048x2048 atlas. Every cell 256x256, no extra borders or labels. Each puff stays inside central 70% of its cell, separated from all adjacent puffs by large clear transparent gutters. Fixed camera and origin center. Frame 1 empty, small airy puff then expansion into soft billowing pale grey smoke, delicate filament turbulence; late frames fade out smoothly, frame 64 empty. Flat neutral diffuse illumination, realistic filmed atmospheric wisps with fractional alpha, no floor, no shadows, no fire, no black matte, no checkerboard or grid lines. Original photographic game texture, no illustration.",
     "sha256": "aeb7413e365e5b5db6f3eb2f39f70977e7dacdd16c1c4ef47f660651b837a210"
-  },
-  {
-    "file": "fx/fx_dust_impact_8x8.png",
-    "kind": "flipbook",
-    "size": [
-      2048,
-      2048
-    ],
-    "grid": [
-      8,
-      8
-    ],
-    "tileable": false,
-    "frames": 64,
-    "notes": "Original imagery generated with built-in image_gen, no downloaded imagery or reference likeness. Source 1254x1254, 64 extracted source frames; repacked to 64 cells at 256x256 with uniform global scale, fixed base anchor and Lanczos resampling. Premultiplied intermediates used only for resampling; exported straight alpha. RGBA, transparent background with soft alpha. One-shot, first and final frames empty; temporal fade applied. Suggested 24 fps. ",
-    "generation_prompt": "Create original realistic photographed dust impact animation sprite sheet. The MOST IMPORTANT requirement is exactly 64 distinct dust puffs arranged in STRICT 8 columns by 8 rows of IDENTICAL square cells. Canvas 2048x2048. Every individual puff is SMALL: it must occupy AT MOST the central 40% of cell width and 40% of cell height. Huge empty transparent gaps between every puff; absolutely no touching neighbors. No changing column counts. Chronological single brown dust impact left-right top-bottom: first frame empty, tiny brown dust ignition expands into low dust puff, peaks frames 24-34 then wisps slowly disperse to empty frame64. All same framing, base origin same position in each cell. Muted earth brown, fine irregular grit and dust, real high speed film look, soft transparent alpha. No grey smoke fireball, no backdrop, no floor, no text, no drawn grid or checkerboard. This is a functional game flipbook, prioritize uniform equal grid and empty gutters over large detail.",
-    "sha256": "de405e06335078cabf9535b7d4226c73a4301fb590aa90d906f1e8adfb60a371"
   },
   {
     "file": "fx/fx_muzzle_flash_4x4.png",
@@ -778789,7 +778721,7 @@
     "name": "Flamant-class PSP",
     "priority": "P7",
     "approximate": true,
-    "representative_vehicle": "Flamant/Pluvier PSP54 baseline; published54\u00d710m. Draft and private deck components estimated; stern launch ramp is for its RHIB, no amphibious assault well dock. Only two12.7mm guns, no invented20/30mm cannon.",
+    "representative_vehicle": "Flamant/Pluvier PSP54 baseline; published54×10m. Draft and private deck components estimated; stern launch ramp is for its RHIB, no amphibious assault well dock. Only two12.7mm guns, no invented20/30mm cannon.",
     "triangles": [
       8888,
       1176
@@ -823108,7 +823040,7 @@
     "priority": "P2",
     "pilot": false,
     "approximate": true,
-    "representative_vehicle": "First Japanese delivery September2025; 82 firm orders across 2024\u20132026 are not 82 deliveries. M2 fit follows firsthand June2026 firing photographs, rather than treating factory protective covers as ballistic shields. XP family dimensions and axle positions approximate the national exterior.",
+    "representative_vehicle": "First Japanese delivery September2025; 82 firm orders across 2024–2026 are not 82 deliveries. M2 fit follows firsthand June2026 firing photographs, rather than treating factory protective covers as ballistic shields. XP family dimensions and axle positions approximate the national exterior.",
     "triangles": [
       6454,
       1106
@@ -935574,7 +935506,7 @@
     "primary_source_urls": [
       "https://lockheedmartin.com/en-il/index.html",
       "https://news.lockheedmartin.com/2003-11-14-Lockheed-Martin-Israel-Air-Force-Celebrate-Inauguration-of-Newest-F-16-Jet-Fighter",
-      "https://www.idf.il/\u05d0\u05ea\u05e8\u05d9-\u05d9\u05d7\u05d9\u05d3\u05d5\u05ea/\u05d7\u05d9\u05dc-\u05d4\u05d0\u05d5\u05d5\u05d9\u05e8/\u05db\u05dc-\u05d4\u05db\u05ea\u05d1\u05d5\u05ea/2025/\u05d0\u05dc\u05d4-\u05d4\u05de\u05d8\u05d5\u05e1\u05d9\u05dd-\u05e9\u05ea\u05e7\u05e4\u05d5-\u05d4\u05db\u05d9-\u05d4\u05e8\u05d1\u05d4-\u05d1\u05d0\u05d9\u05e8\u05d0\u05df-\u05d4\u05e8\u05e9\u05d9\u05de\u05d4-\u05d5\u05d4\u05d3\u05d9\u05e8\u05d5\u05d2/",
+      "https://www.idf.il/אתרי-יחידות/חיל-האוויר/כל-הכתבות/2025/אלה-המטוסים-שתקפו-הכי-הרבה-באיראן-הרשימה-והדירוג/",
       "https://www.idf.il/217365/",
       "https://www.mod.gov.il/en/press-releases/press-room/israel-mod-launches-approximately-80m-self-protection-suite-program-for-f-16i-fighter-aircraft",
       "https://www.jetphotos.com/photo/10529345"
@@ -937693,7 +937625,7 @@
     "primary_source_urls": [
       "https://lockheedmartin.com/en-il/index.html",
       "https://news.lockheedmartin.com/2003-11-14-Lockheed-Martin-Israel-Air-Force-Celebrate-Inauguration-of-Newest-F-16-Jet-Fighter",
-      "https://www.idf.il/\u05d0\u05ea\u05e8\u05d9-\u05d9\u05d7\u05d9\u05d3\u05d5\u05ea/\u05d7\u05d9\u05dc-\u05d4\u05d0\u05d5\u05d5\u05d9\u05e8/\u05db\u05dc-\u05d4\u05db\u05ea\u05d1\u05d5\u05ea/2025/\u05d0\u05dc\u05d4-\u05d4\u05de\u05d8\u05d5\u05e1\u05d9\u05dd-\u05e9\u05ea\u05e7\u05e4\u05d5-\u05d4\u05db\u05d9-\u05d4\u05e8\u05d1\u05d4-\u05d1\u05d0\u05d9\u05e8\u05d0\u05df-\u05d4\u05e8\u05e9\u05d9\u05de\u05d4-\u05d5\u05d4\u05d3\u05d9\u05e8\u05d5\u05d2/",
+      "https://www.idf.il/אתרי-יחידות/חיל-האוויר/כל-הכתבות/2025/אלה-המטוסים-שתקפו-הכי-הרבה-באיראן-הרשימה-והדירוג/",
       "https://www.idf.il/217365/",
       "https://www.mod.gov.il/en/press-releases/press-room/israel-mod-launches-approximately-80m-self-protection-suite-program-for-f-16i-fighter-aircraft",
       "https://www.dvidshub.net/image/6912366/blue-flag-hosts-international-partners"
@@ -939856,7 +939788,7 @@
     "primary_source_urls": [
       "https://lockheedmartin.com/en-il/index.html",
       "https://news.lockheedmartin.com/2003-11-14-Lockheed-Martin-Israel-Air-Force-Celebrate-Inauguration-of-Newest-F-16-Jet-Fighter",
-      "https://www.idf.il/\u05d0\u05ea\u05e8\u05d9-\u05d9\u05d7\u05d9\u05d3\u05d5\u05ea/\u05d7\u05d9\u05dc-\u05d4\u05d0\u05d5\u05d5\u05d9\u05e8/\u05db\u05dc-\u05d4\u05db\u05ea\u05d1\u05d5\u05ea/2025/\u05d0\u05dc\u05d4-\u05d4\u05de\u05d8\u05d5\u05e1\u05d9\u05dd-\u05e9\u05ea\u05e7\u05e4\u05d5-\u05d4\u05db\u05d9-\u05d4\u05e8\u05d1\u05d4-\u05d1\u05d0\u05d9\u05e8\u05d0\u05df-\u05d4\u05e8\u05e9\u05d9\u05de\u05d4-\u05d5\u05d4\u05d3\u05d9\u05e8\u05d5\u05d2/",
+      "https://www.idf.il/אתרי-יחידות/חיל-האוויר/כל-הכתבות/2025/אלה-המטוסים-שתקפו-הכי-הרבה-באיראן-הרשימה-והדירוג/",
       "https://www.idf.il/217365/",
       "https://www.mod.gov.il/en/press-releases/press-room/israel-mod-launches-approximately-80m-self-protection-suite-program-for-f-16i-fighter-aircraft",
       "https://www.dvidshub.net/image/7570550/afcent-commander-meets-with-iaf-commander-israel"
@@ -941050,7 +940982,7 @@
       "https://sikorskyarchives.com/home/sikorsky-product-history/helicopter-innovation-era/sikorsky-s-65/",
       "https://www.jetphotos.com/photo/8321300",
       "https://mod.gov.il/en/press-releases/press-room/israel-ministry-of-defense-signs-approx-130-million-deal-with-elbit-systems-to-integrate-israeli-systems-on-ch-53k-helicopters",
-      "https://mod.gov.il/\u05db\u05ea\u05d1\u05d5\u05ea-\u05d5\u05de\u05d1\u05d6\u05e7\u05d9\u05dd/\u05d7\u05d3\u05e9\u05d5\u05ea-\u05de\u05e9\u05e8\u05d3-\u05d4\u05d1\u05d9\u05d8\u05d7\u05d5\u05df/\u05d4\u05d7\u05dc-\u05ea\u05d4\u05dc\u05d9\u05da-\u05d4\u05d4\u05e8\u05db\u05d1\u05d4-\u05e9\u05dc-\u05de\u05e1\u05d5\u05e7\u05d9-\u05d4\u05e4\u05e8\u05d0-\u05e9\u05e8\u05db\u05e9-\u05de\u05e9\u05e8\u05d3-\u05d4\u05d1\u05d9\u05d8\u05d7\u05d5\u05df"
+      "https://mod.gov.il/כתבות-ומבזקים/חדשות-משרד-הביטחון/החל-תהליך-ההרכבה-של-מסוקי-הפרא-שרכש-משרד-הביטחון"
     ]
   },
   {
@@ -943957,7 +943889,7 @@
     ],
     "primary_source_urls": [
       "https://www.idf.il/en/mini-sites/israeli-air-force/opening-of-the-blue-flag-2021-exercise-the-largest-and-most-advanced-held-in-israel/",
-      "https://www.idf.il/\u05d0\u05ea\u05e8\u05d9-\u05d9\u05d7\u05d9\u05d3\u05d5\u05ea/\u05d7\u05d9\u05dc-\u05d4\u05d0\u05d5\u05d5\u05d9\u05e8/\u05db\u05dc-\u05d4\u05db\u05ea\u05d1\u05d5\u05ea/2025/\u05d0\u05dc\u05d4-\u05d4\u05de\u05d8\u05d5\u05e1\u05d9\u05dd-\u05e9\u05ea\u05e7\u05e4\u05d5-\u05d4\u05db\u05d9-\u05d4\u05e8\u05d1\u05d4-\u05d1\u05d0\u05d9\u05e8\u05d0\u05df-\u05d4\u05e8\u05e9\u05d9\u05de\u05d4-\u05d5\u05d4\u05d3\u05d9\u05e8\u05d5\u05d2/",
+      "https://www.idf.il/אתרי-יחידות/חיל-האוויר/כל-הכתבות/2025/אלה-המטוסים-שתקפו-הכי-הרבה-באיראן-הרשימה-והדירוג/",
       "https://www.jetphotos.com/photo/10484681",
       "https://www.jetphotos.com/photo/10484678",
       "https://www.jetphotos.com/photo/11930672"
@@ -946911,7 +946843,7 @@
     ],
     "primary_source_urls": [
       "https://www.idf.il/en/mini-sites/israeli-air-force/opening-of-the-blue-flag-2021-exercise-the-largest-and-most-advanced-held-in-israel/",
-      "https://www.idf.il/\u05d0\u05ea\u05e8\u05d9-\u05d9\u05d7\u05d9\u05d3\u05d5\u05ea/\u05d7\u05d9\u05dc-\u05d4\u05d0\u05d5\u05d5\u05d9\u05e8/\u05db\u05dc-\u05d4\u05db\u05ea\u05d1\u05d5\u05ea/2025/\u05d0\u05dc\u05d4-\u05d4\u05de\u05d8\u05d5\u05e1\u05d9\u05dd-\u05e9\u05ea\u05e7\u05e4\u05d5-\u05d4\u05db\u05d9-\u05d4\u05e8\u05d1\u05d4-\u05d1\u05d0\u05d9\u05e8\u05d0\u05df-\u05d4\u05e8\u05e9\u05d9\u05de\u05d4-\u05d5\u05d4\u05d3\u05d9\u05e8\u05d5\u05d2/",
+      "https://www.idf.il/אתרי-יחידות/חיל-האוויר/כל-הכתבות/2025/אלה-המטוסים-שתקפו-הכי-הרבה-באיראן-הרשימה-והדירוג/",
       "https://www.jetphotos.com/photo/10484681",
       "https://www.jetphotos.com/photo/10484678",
       "https://www.jetphotos.com/photo/11930672"
@@ -948455,7 +948387,7 @@
     ],
     "primary_source_urls": [
       "https://www.iai.co.il/press/iai-awarded-israel-defence-prize-for-the-development-and-production-of-the-shavit-eitam-and-oron-special-mission-aircraft/",
-      "https://mod.gov.il/\u05db\u05ea\u05d1\u05d5\u05ea-\u05d5\u05de\u05d1\u05d6\u05e7\u05d9\u05dd/\u05d7\u05d3\u05e9\u05d5\u05ea-\u05de\u05e9\u05e8\u05d3-\u05d4\u05d1\u05d9\u05d8\u05d7\u05d5\u05df/\u05d4\u05db\u05d9\u05e8\u05d5-\u05d0\u05ea-\u05de\u05d8\u05d5\u05e1-\u05d4\u05d1\u05d9\u05d5\u05df-\u05d4\u05d7\u05d3\u05e9-\u05e9\u05dc-\u05d9\u05e9\u05e8\u05d0\u05dc",
+      "https://mod.gov.il/כתבות-ומבזקים/חדשות-משרד-הביטחון/הכירו-את-מטוס-הביון-החדש-של-ישראל",
       "https://www.iai.co.il/press/iai-delivers-first-wide-area-persistent-surveillance-multi-sensor-aircraft-to-israel-defence-forces/",
       "https://resources.globalair.com/specs/aircraftbrochures/1935_g550_spec_sheet.pdf"
     ]
@@ -951056,7 +950988,7 @@
     ],
     "primary_source_urls": [
       "https://www.elbitsystems.com/autonomous/aerial/tactical-uas/hermes-450",
-      "https://www.idf.il/\u05d0\u05ea\u05e8\u05d9-\u05d9\u05d7\u05d9\u05d3\u05d5\u05ea/\u05d7\u05d9\u05dc-\u05d4\u05d0\u05d5\u05d5\u05d9\u05e8/\u05db\u05dc-\u05d4\u05db\u05ea\u05d1\u05d5\u05ea/2022/\u05e2\u05e9\u05d5\u05e8-\u05d8\u05d9\u05d9\u05e1\u05ea-161-\u05d4\u05e0\u05d7\u05e9-\u05d4\u05e9\u05d7\u05d5\u05e8-\u05db\u05d8\u05de\u05dd-\u05db\u05d8\u05de-\u05dd/",
+      "https://www.idf.il/אתרי-יחידות/חיל-האוויר/כל-הכתבות/2022/עשור-טייסת-161-הנחש-השחור-כטמם-כטמ-ם/",
       "https://www.mindef.gov.sg/news-and-events/latest-releases/2015mar30-news-releases-01655/"
     ]
   },
@@ -952249,7 +952181,7 @@
     ],
     "primary_source_urls": [
       "https://mod.gov.il/en/press-releases/press-room/israel-ministry-of-defense-signs-approx-130-million-deal-with-elbit-systems-to-integrate-israeli-systems-on-ch-53k-helicopters",
-      "https://mod.gov.il/\u05db\u05ea\u05d1\u05d5\u05ea-\u05d5\u05de\u05d1\u05d6\u05e7\u05d9\u05dd/\u05d7\u05d3\u05e9\u05d5\u05ea-\u05de\u05e9\u05e8\u05d3-\u05d4\u05d1\u05d9\u05d8\u05d7\u05d5\u05df/\u05d4\u05d7\u05dc-\u05ea\u05d4\u05dc\u05d9\u05da-\u05d4\u05d4\u05e8\u05db\u05d1\u05d4-\u05e9\u05dc-\u05de\u05e1\u05d5\u05e7\u05d9-\u05d4\u05e4\u05e8\u05d0-\u05e9\u05e8\u05db\u05e9-\u05de\u05e9\u05e8\u05d3-\u05d4\u05d1\u05d9\u05d8\u05d7\u05d5\u05df",
+      "https://mod.gov.il/כתבות-ומבזקים/חדשות-משרד-הביטחון/החל-תהליך-ההרכבה-של-מסוקי-הפרא-שרכש-משרד-הביטחון",
       "https://www.lockheedmartin.com/content/dam/lockheed-martin/israel/CH53K_IAF_Valley.jpg",
       "https://www.lockheedmartin.com/content/dam/lockheed-martin/rms/documents/ch53k/9218_CH-53K_Brochure_%202024_web.pdf",
       "https://www.navair.navy.mil/product/CH-53K-King-Stallion"
@@ -953838,7 +953770,7 @@
       "https://www.elbitsystems.com/news/elbit-systems-supply-advanced-skylark-mini-uas-system-idf",
       "https://www.elbitsystems.com/sites/default/files/2025-02/skylark_3_2016.pdf",
       "https://www.elbitsystems.com/autonomous/aerial/tactical-uas/skylark-3",
-      "https://www.idf.il/\u05d0\u05ea\u05e8\u05d9-\u05d9\u05d7\u05d9\u05d3\u05d5\u05ea/\u05d9\u05d5\u05de\u05df-\u05d4\u05de\u05dc\u05d7\u05de\u05d4/\u05db\u05dc-\u05d4\u05db\u05ea\u05d1\u05d5\u05ea/\u05d4\u05e4\u05e6\u05d5\u05ea/\u05ea\u05d9\u05e2\u05d5\u05d3-\u05de\u05d9\u05d5\u05d7\u05d3-\u05de\u05ea\u05e8\u05d2\u05d9\u05dc-\u05e9\u05dc-\u05d9\u05d7\u05d9\u05d3\u05ea-\u05de\u05d9\u05ea\u05e8-\u05d4\u05de\u05d3\u05de\u05d4-\u05ea\u05e8\u05d7\u05d9\u05e9\u05d9-\u05d7\u05d9\u05e8\u05d5\u05dd-\u05de\u05d1\u05e6\u05e2\u05d9\u05d9\u05dd/"
+      "https://www.idf.il/אתרי-יחידות/יומן-המלחמה/כל-הכתבות/הפצות/תיעוד-מיוחד-מתרגיל-של-יחידת-מיתר-המדמה-תרחישי-חירום-מבצעיים/"
     ]
   },
   {
@@ -960379,7 +960311,7 @@
     "primary_source_urls": [
       "https://commons.wikimedia.org/wiki/File:M109_idf.webp",
       "https://www.jpost.com/israel-hamas-war/article-808005",
-      "https://www.himush.co.il/himush.co.il/originals/\u05e1\u05e4\u05e8%20\u05de\u05d5\u05e8\u05e9\u05ea%20653.pdf"
+      "https://www.himush.co.il/himush.co.il/originals/ספר%20מורשת%20653.pdf"
     ]
   },
   {
@@ -964392,7 +964324,7 @@
     ],
     "primary_source_urls": [
       "https://www.idf.il/en/articles/2023/joint-idf-and-ministry-of-defense-announcement-the-israeli-navys-new-landing-craft/",
-      "https://www.idf.il/\u05d0\u05ea\u05e8\u05d9-\u05d9\u05d7\u05d9\u05d3\u05d5\u05ea/\u05d9\u05d5\u05de\u05df-\u05d4\u05de\u05dc\u05d7\u05de\u05d4/\u05db\u05dc-\u05d4\u05db\u05ea\u05d1\u05d5\u05ea/\u05d4\u05e4\u05e6\u05d5\u05ea/\u05d8\u05e7\u05e1-\u05e0\u05d7\u05ea\u05d5\u05ea-\u05d7\u05d3\u05e9\u05d5\u05ea-\u05d6\u05e8\u05d5\u05e2-\u05d4\u05d9\u05dd/",
+      "https://www.idf.il/אתרי-יחידות/יומן-המלחמה/כל-הכתבות/הפצות/טקס-נחתות-חדשות-זרוע-הים/",
       "https://www.idf.il/218547",
       "https://www.bairdmaritime.com/security/naval/naval-auxiliary-support/vessel-review-nahshon-israeli-navy-landing-craft-with-2000-tonne-transport-capacity"
     ]
@@ -965448,7 +965380,7 @@
     "frames": null,
     "sources": [
       {
-        "url": "https://www.idf.il/\u05d0\u05ea\u05e8\u05d9-\u05d9\u05d7\u05d9\u05d3\u05d5\u05ea/\u05d6\u05e8\u05d5\u05e2-\u05d4\u05d9\u05dd/\u05db\u05dc-\u05d4\u05db\u05ea\u05d1\u05d5\u05ea/2025/\u05e9\u05de\u05d5\u05ea-\u05d4\u05e6\u05d5\u05dc\u05dc\u05d5\u05ea/",
+        "url": "https://www.idf.il/אתרי-יחידות/זרוע-הים/כל-הכתבות/2025/שמות-הצוללות/",
         "use": "Exterior identification and dimensions; original procedural geometry, estimated cross sections and fitting locations."
       }
     ],
@@ -965494,7 +965426,7 @@
       "IL-DOLPHIN-PARTICIPANT-PHOTOS"
     ],
     "primary_source_urls": [
-      "https://www.idf.il/\u05d0\u05ea\u05e8\u05d9-\u05d9\u05d7\u05d9\u05d3\u05d5\u05ea/\u05d6\u05e8\u05d5\u05e2-\u05d4\u05d9\u05dd/\u05db\u05dc-\u05d4\u05db\u05ea\u05d1\u05d5\u05ea/2025/\u05e9\u05de\u05d5\u05ea-\u05d4\u05e6\u05d5\u05dc\u05dc\u05d5\u05ea/",
+      "https://www.idf.il/אתרי-יחידות/זרוע-הים/כל-הכתבות/2025/שמות-הצוללות/",
       "https://www.israelisubmarines.com/dolphins/"
     ]
   },
@@ -966599,7 +966531,7 @@
     "primary_source_urls": [
       "https://tkmsgroup.com/news/article/tkms-successfully-delivers-the-submarine-ins-drakon-to-the-israeli-navy-and-continues-its-long-standing-partnership",
       "https://www.mod.gov.il/en/press-releases/press-room/years-of-joint-work-become-an-operational-reality-ins-drakon-en-route-from-germany-to-israel",
-      "https://m.www.idf.il/\u05d0\u05ea\u05e8\u05d9-\u05d9\u05d7\u05d9\u05d3\u05d5\u05ea/\u05d6\u05e8\u05d5\u05e2-\u05d4\u05d9\u05dd/\u05db\u05dc-\u05d4\u05db\u05ea\u05d1\u05d5\u05ea/2026/5-\u05e2\u05d5\u05d1\u05d3\u05d5\u05ea-\u05e9\u05dc\u05d0-\u05d9\u05d3\u05e2\u05ea\u05dd-\u05e2\u05dc-\u05d4\u05e6\u05d5\u05dc\u05dc\u05ea-\u05d4\u05e9\u05d9\u05e9\u05d9\u05ea-\u05d5\u05d4\u05d7\u05d3\u05e9\u05d4-\u05e9\u05dc-\u05e6\u05d4-\u05dc/",
+      "https://m.www.idf.il/אתרי-יחידות/זרוע-הים/כל-הכתבות/2026/5-עובדות-שלא-ידעתם-על-הצוללת-השישית-והחדשה-של-צה-ל/",
       "https://www.israelhayom.com/2026/09/28/inside-ins-drakon-israels-most-advanced-submarine-yet/"
     ]
   },
@@ -970488,8 +970420,8 @@
     ],
     "primary_source_urls": [
       "https://commons.wikimedia.org/wiki/File:Merkava_Mk_III_tank_01.jpg",
-      "https://www.mod.gov.il/\u05d0\u05d2\u05e4\u05d9\u05dd/\u05de\u05e0\u05ea\u05e7-\u05de\u05e0\u05d4\u05dc\u05ea-\u05d4\u05de\u05e8\u05db\u05d1\u05d4-\u05d5\u05d4\u05e8\u05e7\u05dd",
-      "https://www.idf.il/\u05d0\u05ea\u05e8\u05d9-\u05d9\u05d7\u05d9\u05d3\u05d5\u05ea/\u05de\u05e8\u05db\u05d6-\u05d3\u05d3\u05d5/\u05d2\u05d9\u05dc\u05d9\u05d5\u05df-44-\u05de\u05dc\u05d7\u05de\u05ea-\u05d7\u05e8\u05d1\u05d5\u05ea-\u05d1\u05e8\u05d6\u05dc-\u05d2/\u05e6\u05d4-\u05dc-\u05dc\u05d0\u05d7\u05e8-\u05d7\u05e8\u05d1\u05d5\u05ea-\u05d1\u05e8\u05d6\u05dc-\u05de\u05e9\u05de\u05e2\u05d5\u05d9\u05d5\u05ea-\u05dc\u05d1\u05e0\u05d9\u05d9\u05df-\u05d4\u05db\u05d5\u05d7-\u05d1\u05ea\u05e7\u05d5\u05e4\u05d4-\u05e9\u05dc-\u05d0\u05d9-\u05d5\u05d3\u05d0\u05d5\u05ea-\u05dc\u05d2\u05d1\u05d9-\u05ea\u05e8\u05d7\u05d9\u05e9-\u05d4\u05de\u05dc\u05d7\u05de\u05d4-\u05d4\u05e2\u05ea\u05d9\u05d3\u05d9\u05ea-\u05d5\u05d4\u05d0\u05d5\u05d9\u05d1-\u05d4\u05de\u05e8\u05db\u05d6\u05d9-\u05ea\u05d0-\u05dc-\u05de\u05d9\u05dc-\u05d3-\u05e8-\u05de\u05d0\u05d9\u05e8-\u05e4\u05d9\u05e0\u05e7\u05dc-\u05d5\u05d0\u05dc\u05d5\u05e3-\u05de\u05d9\u05dc-\u05de\u05d5\u05d8\u05d9-\u05d1\u05e8\u05d5\u05da/"
+      "https://www.mod.gov.il/אגפים/מנתק-מנהלת-המרכבה-והרקם",
+      "https://www.idf.il/אתרי-יחידות/מרכז-דדו/גיליון-44-מלחמת-חרבות-ברזל-ג/צה-ל-לאחר-חרבות-ברזל-משמעויות-לבניין-הכוח-בתקופה-של-אי-ודאות-לגבי-תרחיש-המלחמה-העתידית-והאויב-המרכזי-תא-ל-מיל-ד-ר-מאיר-פינקל-ואלוף-מיל-מוטי-ברוך/"
     ]
   },
   {
@@ -972161,7 +972093,7 @@
     "notes": "Original generate_inventory_additions_32.py and shared approved vehicle_parts.py geometry. Metres,+Z front, ground origin, metre UVs except canonical Track U0..1; plain white named PBR roles, LOD0/LOD1, hidden static Wreck/Collision_Box. Every saved hinge read back with local/world pivot tree and propagation checks. Selected photographic configurations and buyer-described options, current type presence and unverified factory dimensions are distinguished in research/evidence.json. No imported geometry/pixels/insignia or functional weapon internals.",
     "sources": [
       {
-        "url": "https://www.mod.gov.il/\u05d0\u05d2\u05e4\u05d9\u05dd/\u05de\u05e0\u05ea\u05e7-\u05de\u05e0\u05d4\u05dc\u05ea-\u05d4\u05de\u05e8\u05db\u05d1\u05d4-\u05d5\u05d4\u05e8\u05e7\u05dd",
+        "url": "https://www.mod.gov.il/אגפים/מנתק-מנהלת-המרכבה-והרקם",
         "use": "Vehicle exterior identification and size class; original geometry, no photographs embedded."
       }
     ],
@@ -972234,7 +972166,7 @@
       "IL-NAMER-OPERATOR18"
     ],
     "primary_source_urls": [
-      "https://www.mod.gov.il/\u05d0\u05d2\u05e4\u05d9\u05dd/\u05de\u05e0\u05ea\u05e7-\u05de\u05e0\u05d4\u05dc\u05ea-\u05d4\u05de\u05e8\u05db\u05d1\u05d4-\u05d5\u05d4\u05e8\u05e7\u05dd",
+      "https://www.mod.gov.il/אגפים/מנתק-מנהלת-המרכבה-והרקם",
       "https://commons.wikimedia.org/wiki/File:Nammer-Handasa_--_Our-IDF-2018-IZE-073_(44815210772).jpg",
       "https://www.idf.il/en/mini-sites/training-and-preparation/what-is-the-nemera-armored-vehicle/"
     ]
@@ -972908,7 +972840,7 @@
       "https://commons.wikimedia.org/wiki/File:Tigris-APC-0005.jpg",
       "https://plasan.com/news/plasan-supplies-dozens-of-sandcat-tigris-armored-vehicles-to-the-idf/",
       "https://plasan.com/tactical-armored-vehicles/",
-      "https://m.www.idf.il/\u05d0\u05ea\u05e8\u05d9-\u05d9\u05d7\u05d9\u05d3\u05d5\u05ea/\u05d4\u05d7\u05d8\u05d9\u05d1\u05d4-\u05d4\u05d8\u05db\u05e0\u05d5\u05dc\u05d5\u05d2\u05d9\u05ea-\u05dc\u05d9\u05d1\u05e9\u05d4/\u05db\u05dc-\u05d4\u05db\u05ea\u05d1\u05d5\u05ea/2026/\u05e2\u05d5\u05e9\u05d9\u05dd-\u05dc\u05db\u05dd-\u05e1\u05d3\u05e8-\u05de\u05d0\u05d5\u05e9\u05e7\u05d5\u05e9-\u05d5\u05e2\u05d3-zmag-\u05d1\u05e8\u05db\u05d1\u05d9\u05dd-\u05e9\u05dc-\u05e6\u05d4-\u05dc/"
+      "https://m.www.idf.il/אתרי-יחידות/החטיבה-הטכנולוגית-ליבשה/כל-הכתבות/2026/עושים-לכם-סדר-מאושקוש-ועד-zmag-ברכבים-של-צה-ל/"
     ]
   },
   {
@@ -973356,7 +973288,7 @@
     "primary_source_urls": [
       "https://www.iai.co.il/news/redefining-light-maneuver-in-complex-combat-terrain/",
       "https://www.iai.co.il/product/z-family/",
-      "https://m.www.idf.il/\u05d0\u05ea\u05e8\u05d9-\u05d9\u05d7\u05d9\u05d3\u05d5\u05ea/\u05d4\u05d7\u05d8\u05d9\u05d1\u05d4-\u05d4\u05d8\u05db\u05e0\u05d5\u05dc\u05d5\u05d2\u05d9\u05ea-\u05dc\u05d9\u05d1\u05e9\u05d4/\u05db\u05dc-\u05d4\u05db\u05ea\u05d1\u05d5\u05ea/2026/\u05e2\u05d5\u05e9\u05d9\u05dd-\u05dc\u05db\u05dd-\u05e1\u05d3\u05e8-\u05de\u05d0\u05d5\u05e9\u05e7\u05d5\u05e9-\u05d5\u05e2\u05d3-zmag-\u05d1\u05e8\u05db\u05d1\u05d9\u05dd-\u05e9\u05dc-\u05e6\u05d4-\u05dc/"
+      "https://m.www.idf.il/אתרי-יחידות/החטיבה-הטכנולוגית-ליבשה/כל-הכתבות/2026/עושים-לכם-סדר-מאושקוש-ועד-zmag-ברכבים-של-צה-ל/"
     ]
   },
   {
@@ -973980,8 +973912,8 @@
     ],
     "primary_source_urls": [
       "https://www.idf.il/220860/",
-      "https://www.idf.il/\u05d0\u05ea\u05e8\u05d9-\u05d9\u05d7\u05d9\u05d3\u05d5\u05ea/\u05d4\u05d7\u05d8\u05d9\u05d1\u05d4-\u05d4\u05d8\u05db\u05e0\u05d5\u05dc\u05d5\u05d2\u05d9\u05ea-\u05dc\u05d9\u05d1\u05e9\u05d4/\u05db\u05dc-\u05d4\u05db\u05ea\u05d1\u05d5\u05ea/2025/4-\u05d7\u05d9\u05d3\u05d5\u05e9\u05d9\u05dd-\u05d8\u05db\u05e0\u05d5\u05dc\u05d5\u05d2\u05d9\u05d9\u05dd-\u05e9\u05db\u05d1\u05e8-\u05e6\u05dc\u05d7\u05d5-\u05d0\u05ea-\u05de\u05d1\u05d7\u05df-\u05d4\u05d0\u05e9/",
-      "https://m.www.idf.il/\u05d0\u05ea\u05e8\u05d9-\u05d9\u05d7\u05d9\u05d3\u05d5\u05ea/\u05d4\u05d7\u05d8\u05d9\u05d1\u05d4-\u05d4\u05d8\u05db\u05e0\u05d5\u05dc\u05d5\u05d2\u05d9\u05ea-\u05dc\u05d9\u05d1\u05e9\u05d4/\u05db\u05dc-\u05d4\u05db\u05ea\u05d1\u05d5\u05ea/2026/\u05e2\u05d5\u05e9\u05d9\u05dd-\u05dc\u05db\u05dd-\u05e1\u05d3\u05e8-\u05de\u05d0\u05d5\u05e9\u05e7\u05d5\u05e9-\u05d5\u05e2\u05d3-zmag-\u05d1\u05e8\u05db\u05d1\u05d9\u05dd-\u05e9\u05dc-\u05e6\u05d4-\u05dc/"
+      "https://www.idf.il/אתרי-יחידות/החטיבה-הטכנולוגית-ליבשה/כל-הכתבות/2025/4-חידושים-טכנולוגיים-שכבר-צלחו-את-מבחן-האש/",
+      "https://m.www.idf.il/אתרי-יחידות/החטיבה-הטכנולוגית-ליבשה/כל-הכתבות/2026/עושים-לכם-סדר-מאושקוש-ועד-zmag-ברכבים-של-צה-ל/"
     ]
   },
   {
@@ -974696,7 +974628,7 @@
       "https://www.idf.il/175005/",
       "https://milsysgroup.com/idf-receives-flyer-tactical-vehicles-names-them-beeri/",
       "https://flyerdefense.com/wp-content/uploads/2024/10/Flyer-Brochure_F72-LD_Centerfold.pdf",
-      "https://m.www.idf.il/\u05d0\u05ea\u05e8\u05d9-\u05d9\u05d7\u05d9\u05d3\u05d5\u05ea/\u05d4\u05d7\u05d8\u05d9\u05d1\u05d4-\u05d4\u05d8\u05db\u05e0\u05d5\u05dc\u05d5\u05d2\u05d9\u05ea-\u05dc\u05d9\u05d1\u05e9\u05d4/\u05db\u05dc-\u05d4\u05db\u05ea\u05d1\u05d5\u05ea/2026/\u05e2\u05d5\u05e9\u05d9\u05dd-\u05dc\u05db\u05dd-\u05e1\u05d3\u05e8-\u05de\u05d0\u05d5\u05e9\u05e7\u05d5\u05e9-\u05d5\u05e2\u05d3-zmag-\u05d1\u05e8\u05db\u05d1\u05d9\u05dd-\u05e9\u05dc-\u05e6\u05d4-\u05dc/"
+      "https://m.www.idf.il/אתרי-יחידות/החטיבה-הטכנולוגית-ליבשה/כל-הכתבות/2026/עושים-לכם-סדר-מאושקוש-ועד-zmag-ברכבים-של-צה-ל/"
     ]
   },
   {
@@ -977725,7 +977657,7 @@
     "primary_source_urls": [
       "https://mod.gov.il/en/press-releases/press-room/delivery-of-first-eitan-armored-personnel-carriers-apc-to-the-israel-defense-forces-nahal-infantry-brigade",
       "https://mod.gov.il/en/press-releases/press-room/eitan-apc-procurement-agreement-finalized",
-      "https://www.idf.il/\u05d0\u05ea\u05e8\u05d9-\u05d9\u05d7\u05d9\u05d3\u05d5\u05ea/\u05d9\u05d5\u05de\u05df-\u05d4\u05de\u05dc\u05d7\u05de\u05d4/\u05db\u05dc-\u05d4\u05db\u05ea\u05d1\u05d5\u05ea/\u05d4\u05e4\u05e6\u05d5\u05ea/\u05db\u05d5\u05d7\u05d5\u05ea-\u05d4\u05d1\u05d9\u05d8\u05d7\u05d5\u05df-\u05de\u05de\u05e9\u05d9\u05db\u05d9\u05dd-\u05dc\u05e4\u05e2\u05d5\u05dc-\u05d1\u05de\u05d1\u05e6\u05e2-\u05d1\u05e6\u05e4\u05d5\u05df-\u05d4\u05e9\u05d5\u05de\u05e8\u05d5\u05df-\u05ea\u05d9\u05e2\u05d5\u05d3\u05d9\u05dd/",
+      "https://www.idf.il/אתרי-יחידות/יומן-המלחמה/כל-הכתבות/הפצות/כוחות-הביטחון-ממשיכים-לפעול-במבצע-בצפון-השומרון-תיעודים/",
       "https://www.mod.gov.il/en/press-releases/press-room/israel-defense-procurement-committee-approves-approximately-15b-plan-to-expand-tank-and-apc-production"
     ],
     "has_radar": false,
@@ -988125,5 +988057,114 @@
       "https://www.dvidshub.net/image/8294959/arctic-edge-24-27th-special-operations-wing",
       "https://boeing.mediaroom.com/news-releases-statements?item=131537"
     ]
+  },
+  {
+    "file": "fx/fx_sim_he_8x8.png",
+    "kind": "flipbook",
+    "size": [
+      2560,
+      2560
+    ],
+    "grid": [
+      8,
+      8
+    ],
+    "tileable": false,
+    "frames": 64,
+    "notes": "Simulated and rendered by native/tools/fx/make_blast_films.py (blast_sim.cpp). Channels: R/B light with the sun left/right, G heat, A opacity; drawn by shaders/fx_blast.gdshader.",
+    "sha256": "d7a5123170556492998ad35dde04d535d1efb64bc4bfbc4f5572b81712429e93"
+  },
+  {
+    "file": "fx/fx_sim_he2_8x8.png",
+    "kind": "flipbook",
+    "size": [
+      2560,
+      2560
+    ],
+    "grid": [
+      8,
+      8
+    ],
+    "tileable": false,
+    "frames": 64,
+    "notes": "Simulated and rendered by native/tools/fx/make_blast_films.py (blast_sim.cpp). Channels: R/B light with the sun left/right, G heat, A opacity; drawn by shaders/fx_blast.gdshader.",
+    "sha256": "a03017cbd74f1c9a9e9a9780e08f9a7bd1ebcf54ffb29e3e367bbb4d71d6462d"
+  },
+  {
+    "file": "fx/fx_sim_fuel_8x8.png",
+    "kind": "flipbook",
+    "size": [
+      2560,
+      2560
+    ],
+    "grid": [
+      8,
+      8
+    ],
+    "tileable": false,
+    "frames": 64,
+    "notes": "Simulated and rendered by native/tools/fx/make_blast_films.py (blast_sim.cpp). Channels: R/B light with the sun left/right, G heat, A opacity; drawn by shaders/fx_blast.gdshader.",
+    "sha256": "08fdfaee272f854acf40dbb086358df4aecb4c011c7c046e249d265c6c0eec7c"
+  },
+  {
+    "file": "fx/fx_sim_air_8x8.png",
+    "kind": "flipbook",
+    "size": [
+      2560,
+      2560
+    ],
+    "grid": [
+      8,
+      8
+    ],
+    "tileable": false,
+    "frames": 64,
+    "notes": "Simulated and rendered by native/tools/fx/make_blast_films.py (blast_sim.cpp). Channels: R/B light with the sun left/right, G heat, A opacity; drawn by shaders/fx_blast.gdshader.",
+    "sha256": "63b18ea20e2ca85e755aa368ac9115d74dc12d13a9d6d5999adf33983f40b1ba"
+  },
+  {
+    "file": "fx/fx_sim_dust_8x8.png",
+    "kind": "flipbook",
+    "size": [
+      2560,
+      2560
+    ],
+    "grid": [
+      8,
+      8
+    ],
+    "tileable": false,
+    "frames": 64,
+    "notes": "Simulated and rendered by native/tools/fx/make_blast_films.py (blast_sim.cpp). Channels: R/B light with the sun left/right, G heat, A opacity; drawn by shaders/fx_blast.gdshader.",
+    "sha256": "8869ab1b75e0b1804aaaac1cd3426555f0fbe2933787956f2e19ffe5196d5804"
+  },
+  {
+    "file": "fx/fx_sim_column_8x8.png",
+    "kind": "flipbook",
+    "size": [
+      2560,
+      2560
+    ],
+    "grid": [
+      8,
+      8
+    ],
+    "tileable": false,
+    "frames": 64,
+    "notes": "Simulated and rendered by native/tools/fx/make_blast_films.py (blast_sim.cpp). Channels: R/B light with the sun left/right, G heat, A opacity; drawn by shaders/fx_blast.gdshader.",
+    "sha256": "b4b1acea28a3fbff1077c37ffd4b0b3bdb831530055ce2657d0118a53bbc6476"
+  },
+  {
+    "file": "fx/fx_trail_noise.png",
+    "kind": "texture",
+    "size": [
+      256,
+      256
+    ],
+    "grid": null,
+    "tileable": true,
+    "frames": null,
+    "notes": "Made by native/tools/fx/make_trail_noise.py for shaders/fx_ribbon.gdshader.",
+    "sha256": "5b863bc7c72b1114ed14fbed2726525c5a44c1c1df6f441dedc932eb8f0c19ba"
   }
 ]

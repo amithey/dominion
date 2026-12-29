@@ -147,27 +147,63 @@ func spall(at: Vector3, dir: Vector3, k: float) -> void:
 ## A rocket or missile leaves its tube along `dir`: gas and dust thrown out behind it. `k`: its size.
 func backblast(at: Vector3, dir: Vector3, k: float) -> void:
 	dir = dir.normalized()
+	var floor_y := _ground(at)
+	var room: float = (at.y - floor_y) / dir.y if dir.y > 0.5 else 1000.0      # metres down to the ground, when it is thrown down
 	for i in range(int(7 + 4 * k)):
 		var go := randf()
+		if room < lerpf(0.45, 3.9, go) * sqrt(k):
+			# It strikes the ground and rolls away along it, a pale cloud round the foot of the launcher.
+			var a := randf() * TAU
+			var out := Vector3(cos(a), 0.0, sin(a))
+			air.puff(Vector3(at.x, floor_y + 0.35 * k, at.z) + out * 0.4 * k, out * lerpf(3.0, 13.0, go) * sqrt(k) + Vector3.UP * 0.5, SMOKE * 1.35,
+				{"life": lerpf(3.4, 2.2, go) * (0.8 + 0.2 * k), "s0": 0.6 * k, "s1": lerpf(2.6, 1.9, go) * k, "density": 0.5, "drag": 3.4, "heat": 1.0, "rise": 0.5, "delay": 0.03 * room / sqrt(k)})
+			continue
 		air.puff(at - dir * 0.3, -dir * lerpf(2.0, 17.0, go) * sqrt(k) + scatter(1.8) * sqrt(k), SMOKE.darkened(0.12 * randf()),
 			{"life": lerpf(2.2, 1.2, go) * (0.8 + 0.2 * k), "s0": 0.35 * k, "s1": lerpf(2.4, 1.5, go) * k, "density": 0.45, "drag": 4.4, "heat": 1.0, "rise": 0.4})
 	air.streak(at, dir * 0.01, Color(1.0, 0.7, 0.34), {"ball": true, "life": 0.12, "width": 1.1 * k, "glow": 2.4})
 	kick_dust(at - dir * 1.5 * k, int(5 + 4 * k), 1.9 * k)
 
-## The trail of a motor between two places of its flight: a puff every so many metres, wherever the steps of the game
-## fall. `t` is the row's `trail`; `state.owed` remembers the way left over from the last step.
-func trail(t: Array, from: Vector3, to: Vector3, delta: float, state: Dictionary) -> void:
+## The trail of a motor between two places of its flight: a ribbon of smoke without a break (shot_fields.ribbon), the same
+## wherever the steps of the game fall. `t` is the row's `trail`; `state` remembers the length that is still growing.
+## `fade` (1 to 0) thins the smoke as a motor burns out, so that a trail ends in a wisp and not at a cut.
+func trail(t: Array, from: Vector3, to: Vector3, delta: float, state: Dictionary, fade := 1.0) -> void:
 	var way := to - from
 	var length := way.length()
 	if length < 0.001 or t.is_empty():
 		return
 	var dir := way / length
-	var gap: float = t[0]
+	var wide: float = float(t[2]) * 1.15
+	var reach: float = clampf(wide * 2.2, 2.0, 12.0)      # metres in one length
+	if not state.has("ribbons"):
+		state.ribbons = {}
+	var key: float = t[0]      # (a motor and the glowing air may trail together)
+	var r: Dictionary = state.ribbons.get(key, {})
+	if r.is_empty() or Vector3(r.to).distance_squared_to(from) > 1.0 + length * length * 0.25:
+		r = {"i": air.new_ribbon(), "from": from, "way0": dir, "born0": air.clock - delta, "along": randf() * 200.0, "wide0": wide, "whole0": 1.0 if state.get("grounded", false) else 0.3}
+		state.ribbons[key] = r
+		r.first = true
+	r.to = to
+	r.way1 = dir
+	r.born1 = air.clock
+	r.life = float(t[3]) * 1.7
+	r.s0 = float(t[1]) * 1.3
+	r.wide1 = wide
+	r.dense = float(t[4]) * 1.5
+	r.whole1 = fade
+	r.grey = t[5]
+	air.ribbon(r.i, r)
+	var done: float = Vector3(r.from).distance_to(to)
+	if done >= (reach * 0.35 if r.has("first") else reach):
+		state.ribbons[key] = {"i": air.new_ribbon(), "from": to, "to": to, "way0": dir, "born0": r.born1, "along": float(r.along) + done, "wide0": r.wide1, "whole0": r.whole1}
+	# Loose puffs shed at its side: they break its outline, and stand for it when it is seen from behind.
+	if wide < 0.8 or fade < 0.4:
+		return
+	var gap: float = float(t[0]) * 2.6
 	var at: float = gap - float(state.get("owed", 0.0))
 	while at <= length:
 		var k := at / length
-		air.puff(from + dir * at, -dir * gap * 3.8 + scatter(0.3), Color(t[5], t[5], t[5]),
-			{"life": t[3], "s0": float(t[1]) * 1.7, "s1": t[2], "density": -float(t[4]), "drag": 3.0, "heat": 1.1, "rise": 0.12, "delay": -delta * (1.0 - k)})
+		air.puff(from + dir * at + scatter(float(t[1]) * 0.5), -dir * gap * 0.8 + scatter(0.4 + 0.16 * wide), Color(t[5], t[5], t[5]),
+			{"life": float(t[3]) * 1.15, "s0": float(t[1]) * 1.6, "s1": float(t[2]) * 0.95, "density": float(t[4]) * 0.42, "drag": 2.2, "heat": 0.9, "rise": 0.15, "delay": -delta * (1.0 - k)})
 		at += gap
 	state.owed = length - (at - gap)
 

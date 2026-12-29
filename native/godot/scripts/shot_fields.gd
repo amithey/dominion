@@ -7,6 +7,7 @@ extends Node3D
 
 const STREAKS := 1536
 const PUFFS := 3072
+const RIBBONS := 1024            # lengths of trail (fx_ribbon): a third MultiMesh
 const SHEET := preload("res://assets/art/fx/fx_puffs_4x4.png")
 
 var clock := 0.0                 # game seconds; stands still while the game is paused
@@ -17,6 +18,10 @@ var _streaks: MultiMesh
 var _puffs: MultiMesh
 var _streak_mat: ShaderMaterial
 var _puff_mat: ShaderMaterial
+var ribboned := 0
+var _ribbons: MultiMesh
+var _ribbon_mat: ShaderMaterial
+var _next_ribbon := 0
 var _next_streak := 0
 var _next_puff := 0
 var _owed := 0.0
@@ -32,11 +37,17 @@ func _ready() -> void:
 	_puff_mat.render_priority = 1
 	_streaks = _field(STREAKS, _streak_mat)
 	_puffs = _field(PUFFS, _puff_mat)
+	_ribbon_mat = ShaderMaterial.new()
+	_ribbon_mat.shader = preload("res://shaders/fx_ribbon.gdshader")
+	_ribbon_mat.set_shader_parameter("noise", preload("res://assets/art/fx/fx_trail_noise.png"))
+	_ribbon_mat.render_priority = 1   # over the sea
+	_ribbons = _field(RIBBONS, _ribbon_mat, 5)
 	clear()
 
-func _field(count: int, mat: Material) -> MultiMesh:
-	var quad := QuadMesh.new()
+func _field(count: int, mat: Material, cuts := 0) -> MultiMesh:
+	var quad := PlaneMesh.new() if cuts > 0 else QuadMesh.new()
 	quad.size = Vector2.ONE
+	if cuts > 0: quad.subdivide_width = cuts   # (a length of trail bends)
 	quad.material = mat
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -60,6 +71,8 @@ func clear() -> void:
 		_streaks.set_instance_transform(i, gone)
 	for i in range(PUFFS):
 		_puffs.set_instance_transform(i, gone)
+	for i in range(RIBBONS):
+		_ribbons.set_instance_transform(i, Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3(-1000.0, -1000.0, 0.0)))
 
 func advance(delta: float) -> void:
 	clock += delta
@@ -71,9 +84,35 @@ func _process(_delta: float) -> void:
 	var now := clock - _step * behind
 	_streak_mat.set_shader_parameter("now", now)
 	_puff_mat.set_shader_parameter("now", now)
+	_ribbon_mat.set_shader_parameter("now", now)
 
 func set_daylight(light: Vector3) -> void:
 	_puff_mat.set_shader_parameter("daylight", light)
+	_ribbon_mat.set_shader_parameter("daylight", light)
+
+## Where the sun stands (the way to it).
+func set_sun(way: Vector3) -> void:
+	_ribbon_mat.set_shader_parameter("sun", way)
+
+func new_ribbon() -> int:
+	var i := _next_ribbon
+	_next_ribbon = (i + 1) % RIBBONS
+	ribboned += 1
+	return i
+
+static func _heading(way: Vector3) -> Vector2:
+	way = way.normalized()
+	return Vector2(fposmod(atan2(way.z, way.x) / TAU, 1.0), asin(clampf(way.y, -1.0, 1.0)) / PI + 0.5)
+
+## Writes length `i` of a trail. e: from, to (its ends), way0, way1 (which way the trail runs there), born0, born1 (on this
+## clock), along (metres from its beginning), life, s0 (width at birth), wide0, wide1 (full width), whole0, whole1 (1, or less where it
+## thins away), dense, grey.
+func ribbon(i: int, e: Dictionary) -> void:
+	_ribbons.set_instance_transform(i, Transform3D(Basis(e.from, e.to, Vector3(e.life, e.s0, roundf(float(e.grey) * 100.0) + clampf(e.dense, 0.0, 0.98))), Vector3(e.born0, e.born1, e.along)))
+	var a := _heading(e.way0)
+	var b := _heading(e.way1)
+	_ribbons.set_instance_color(i, Color(a.x, a.y, b.x, b.y))
+	_ribbons.set_instance_custom_data(i, Color(e.wide0, e.wide1, e.whole0, e.whole1))
 
 ## Something bright thrown from `at` at `vel`. o: life, len, width, gravity, drag, glow, ball, delay, flight (seconds
 ## until it strikes; its tail runs on into the mark).

@@ -67,7 +67,7 @@ func run() -> void:
 			if float(p.get("delay", 0.0)) < 0.0 or float(p.get("delay", 0.0)) > 3.0:
 				bad.append("%s: %s delayed %s s" % [look, layer, p.get("delay")])
 	for pal in B.PALETTES:
-		if not fx.BOOKS.has(str(B.PALETTES[pal][1])):
+		if str(B.PALETTES[pal][1]) != "" and not fx.BOOKS.has(str(B.PALETTES[pal][1])):
 			bad.append("palette %s: unknown film '%s'" % [pal, B.PALETTES[pal][1]])
 	check(bad.is_empty(), "every look is built from known layers, palettes and films (%d looks)%s" % [B.LOOKS.size(), "" if bad.is_empty() else ": " + "; ".join(bad)])
 

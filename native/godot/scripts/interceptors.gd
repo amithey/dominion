@@ -192,7 +192,7 @@ func step(delta: float) -> void:
 			var burns := u < 0.72
 			(s.node.get_node("Plume") as Node3D).visible = burns
 			var tail: Vector3 = way * Ordnance.body_length(s.look.body) * 0.5 * s.look.k
-			w.effects.shots.trail(s.look.trail if burns else [2.0, 0.2, 1.0, 2.5, 0.2, 0.95], was - tail, p - tail, delta, s)
+			w.effects.shots.trail(s.look.trail if burns else [2.0, 0.2, 1.0, 2.5, 0.2, 0.95], was - tail, p - tail, delta, s, clampf((0.72 - u) / 0.08, 0.0, 1.0) if burns else 1.0)
 		if u < 1.0: continue
 		s.node.queue_free()
 		shots.remove_at(i)
