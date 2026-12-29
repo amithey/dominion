@@ -1,13 +1,18 @@
 # Builds the Windows release of DOMINION:
 #   1. copies the repository's art into the Godot project (prepare-desktop.ps1),
 #   2. imports it and exports dist\DOMINION.exe (one file, the game packed inside),
-#   3. wraps it in an installer, dist\DOMINION-Setup.exe (the version is in its file properties).
+#   3. builds the launcher, dist\DOMINION-Launcher.exe, and the update files it downloads
+#      from, dist\update\v<version>-<label> (native/launcher/README.md),
+#   4. wraps them in two installers: dist\DOMINION-Setup.exe (launcher and game; the version
+#      is in its file properties) and dist\DOMINION-Launcher-Setup.exe (the launcher alone,
+#      small, which then downloads the game).
 # By default the build is made from the last COMMIT, in a clean copy under %TEMP%:
 # two agents share this working folder, and half-finished, uncommitted work of
 # either must never reach a release. -Working builds the folder as it is (to try
 # uncommitted changes locally).
 # Needs the Godot 4.7.2 Windows export template (for the portable Godot, in
-# .local-tools\godot\editor_data\export_templates\4.7.2.stable) and Inno Setup 6.
+# .local-tools\godot\editor_data\export_templates\4.7.2.stable), Inno Setup 6 and the
+# .NET SDK 8 or newer.
 # Usage:  powershell -ExecutionPolicy Bypass -File native\build-windows.ps1 [-Version 0.9.0] [-Working]
 param([string]$Version = "", [switch]$Working)
 $ErrorActionPreference = 'Stop'
@@ -42,7 +47,9 @@ if (-not $Working) {
     New-Item -ItemType Directory -Force -Path $dist | Out-Null
     Get-ChildItem -LiteralPath $dist -Filter 'DOMINION*.exe' | Remove-Item -Force
     Copy-Item -LiteralPath (Join-Path $stage 'dist\DOMINION.exe') -Destination $dist
-    Copy-Item -LiteralPath (Join-Path $stage 'dist\DOMINION-Setup.exe') -Destination $dist
+    foreach ($name in 'DOMINION-Setup.exe', 'DOMINION-Launcher.exe', 'DOMINION-Launcher-Setup.exe') { Copy-Item -LiteralPath (Join-Path $stage "dist\$name") -Destination $dist }
+    if (Test-Path -LiteralPath (Join-Path $dist 'update')) { Remove-Item -LiteralPath (Join-Path $dist 'update') -Recurse -Force }
+    Copy-Item -LiteralPath (Join-Path $stage 'dist\update') -Destination $dist -Recurse
     cmd /c rmdir "$tools" | Out-Null
     & (Join-Path $native 'verify-release.ps1') -Directory $dist -ExpectedVersion $Version
     Get-ChildItem -LiteralPath $dist -Filter 'DOMINION*.exe' | ForEach-Object { '{0}  {1:N0} MB  (commit {2})' -f $_.Name, ($_.Length / 1MB), $head }
@@ -59,20 +66,49 @@ if (-not $template) { throw 'Godot 4.7.2 Windows export template missing (window
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
     Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) was not found. Install it with: winget install JRSoftware.InnoSetup' }
+if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { throw 'The .NET SDK was not found. Install it with: winget install Microsoft.DotNet.SDK.8' }
 
 Write-Output "Building DOMINION $Version"
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $native 'prepare-desktop.ps1')
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 & $godot --headless --path $project --import | Out-Null
+# Unchanged models come out the same in every build, so that updates stay small.
+$ErrorActionPreference = 'Continue'      # (Windows PowerShell takes any line on the error stream for a failure)
+$steady = & $godot --headless --path $project --script tools/steady-scenes.gd 2>&1 | Out-String
+$ErrorActionPreference = 'Stop'
+if ($steady -notmatch 'STEADY_SCENES PASS') { Write-Warning "Some models will look new to the update:`n$steady" } else { ($steady -split "`n" | Select-String 'STEADY_SCENES').Line }
 $exe = Join-Path $dist 'DOMINION.exe'
 if (Test-Path -LiteralPath $exe) { Remove-Item -LiteralPath $exe -Force }
 & $godot --headless --path $project --export-release 'Windows Desktop' $exe
 if (-not (Test-Path -LiteralPath $exe)) { throw 'The Godot export did not produce dist\DOMINION.exe' }
-# dist\ holds exactly two files: DOMINION.exe (the game, to play and test) and
-# DOMINION-Setup.exe (the one release for the public; its version is inside the
-# file, in its properties). Older numbered installers are removed.
-Get-ChildItem -LiteralPath $dist -Filter 'DOMINION-Setup*.exe' | Remove-Item -Force
+# Older installers are removed.
+Get-ChildItem -LiteralPath $dist -Filter 'DOMINION-*.exe' | Remove-Item -Force
 $label = (Select-String -Path (Join-Path $project 'project.godot') -Pattern '^config/version_label="(.*)"' -ErrorAction SilentlyContinue).Matches | ForEach-Object { $_.Groups[1].Value } | Select-Object -First 1
+
+# The launcher, and the update files: the game cut into pieces, of which a player downloads only the new ones.
+$launcher = Join-Path $native 'launcher'
+$tools = Join-Path $repo 'build\launcher'
+foreach ($part in 'app', 'pack') {
+    & dotnet build (Join-Path $launcher $part) -c Release -o (Join-Path $tools $part) --nologo -v quiet
+    if ($LASTEXITCODE -ne 0) { throw "The launcher ($part) could not be built ($LASTEXITCODE)" }
+}
+$launcherExe = Join-Path $dist 'DOMINION-Launcher.exe'
+Copy-Item -LiteralPath (Join-Path $tools 'app\DOMINION-Launcher.exe') -Destination $launcherExe -Force
+$launcherVersion = ((Get-Item -LiteralPath $launcherExe).VersionInfo.FileVersion -split '\.')[0..2] -join '.'
+$updates = Join-Path $dist 'update'
+if (Test-Path -LiteralPath $updates) { Remove-Item -LiteralPath $updates -Recurse -Force }
+$commit = if (Test-Path -LiteralPath (Join-Path $repo '.git')) { (& git -C $repo rev-parse --short HEAD).Trim() } else { '-' }
+$tag = "v$Version" + $(if ($label) { '-' + $label.ToLowerInvariant() } else { '' })
+# The same files under the same names as the installer puts there (installer\dominion.iss).
+$shipped = @("DOMINION.exe=$exe", "ALPHA-README.txt=$(Join-Path $native 'installer\ALPHA-README.txt')", "LICENSE.txt=$(Join-Path $repo 'LICENSE')",
+    "THIRD-PARTY-NOTICES.txt=$(Join-Path $native 'installer\THIRD-PARTY-NOTICES.txt')")
+$shipped += Get-ChildItem (Join-Path $project 'ui\fonts') -Filter '*-OFL.txt' | ForEach-Object { "licenses/$($_.Name)=$($_.FullName)" }
+$labelled = if ($label) { $label } else { '-' }
+& dotnet (Join-Path $tools 'pack\dominion-pack.dll') make (Join-Path $updates $tag) $Version $labelled $commit $launcherExe $launcherVersion @shipped
+if ($LASTEXITCODE -ne 0) { throw "The update files were not made ($LASTEXITCODE)" }
+
+& $iscc "/DAppVersion=$launcherVersion" "/DAppLabel=Launcher" /DLauncherOnly (Join-Path $native 'installer\dominion.iss')
+if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed for the launcher ($LASTEXITCODE)" }
 & $iscc "/DAppVersion=$Version" "/DAppLabel=$label" (Join-Path $native 'installer\dominion.iss')
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed ($LASTEXITCODE)" }
 & (Join-Path $native 'verify-release.ps1') -Directory $dist -ExpectedVersion $Version
