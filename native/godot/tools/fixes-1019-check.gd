@@ -88,7 +88,7 @@ func run() -> void:
 	if not gas.is_empty():
 		var field: Dictionary = gas[0]
 		check(w.site_problem("extractor", field.pos, 0) == "" or not w.site_problem("extractor", field.pos, 0).begins_with("Needs"), "an extractor works a gas field")
-	w.game_time = 560.0   # winter
+	w.game_time = preload("res://scripts/daylight.gd").seconds(560)   # winter
 	w.economy.civilians = 400.0
 	w.economy.res.gas = 0.0
 	var pop_before: float = w.economy.civilians
@@ -237,7 +237,7 @@ func run() -> void:
 	stocks.gas = 0
 	ag._open_appeal()
 	check(ag.appeals.is_empty(), "a gas shortage outside winter does not trigger heating relief")
-	w.game_time = 550
+	w.game_time = preload("res://scripts/daylight.gd").seconds(550)
 	ag._open_appeal()
 	check(ag.appeals.size() == 1 and ag.appeals[0].nation == 1 and ag.appeals[0].kind == "cold", "a rival without heating gas qualifies in winter")
 	ag.appeals.clear()

@@ -294,7 +294,7 @@ func _header() -> void:
 	_label(names, leader, 17, UI.CREAM)
 	var r: Node = world.research
 	if r != null:
-		_label(names, "%s  ·  year %d  ·  %s" % [r.eras[r.era].name, 1 + int(world.game_time / 720.0), ["Spring", "Summer", "Autumn", "Winter"][int(world.game_time / 180.0) % 4]], 14, UI.MUTED)
+		_label(names, "%s  ·  year %d  ·  %s" % [r.eras[r.era].name, preload("res://scripts/daylight.gd").year(world.game_time), preload("res://scripts/daylight.gd").season_name(world.game_time)], 14, UI.MUTED)
 	var eco: Node = world.economy
 	var chips := HBoxContainer.new()
 	chips.add_theme_constant_override("separation", 12)

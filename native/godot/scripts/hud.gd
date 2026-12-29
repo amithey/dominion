@@ -13,6 +13,7 @@ extends CanvasLayer
 ## Buttons call back into world.gd; the panels refresh four times a second.
 
 const Prices := preload("res://scripts/prices.gd")
+const Daylight := preload("res://scripts/daylight.gd")
 const UI := preload("res://scripts/ui_theme.gd")
 const NewsDesk := preload("res://scripts/news_desk.gd")
 const BUILD_MENU := {
@@ -37,7 +38,7 @@ const RESOURCES := [
 	["oil", "oil", "Oil. From rigs on oil deposits; for aircraft and some buildings."],
 	["silicon", "silicon", "Silicon. From silicon deposits; for high technology and missiles."],
 	["uranium", "uranium", "Uranium. From uranium deposits; for the nuclear programme."],
-	["gas", "gas", "Natural gas, for winter heating (9 to 12 minutes of each 12-minute year). With none, homes freeze: unrest, deaths, slow factories."],
+	["gas", "gas", "Natural gas, for winter heating (the last season of each year). With none, homes freeze: unrest, deaths, slow factories."],
 ]
 const GOLD := UI.GOLD
 ## What an order is called on its button.
@@ -1311,8 +1312,8 @@ func _process(delta: float) -> void:
 	strip.refresh()
 	openings.update(real_delta + 0.25)
 	if world.research:
-		_era.text = "%s  ·  YEAR %d  ·  %s" % [world.research.eras[world.research.era].name.to_upper(), 1 + int(world.game_time / 720.0), ["SPRING", "SUMMER", "AUTUMN", "WINTER"][int(world.game_time / 180.0) % 4]]
-		_era.tooltip_text = "%s · each season lasts 3 minutes. Winter homes consume natural gas." % ["Spring", "Summer", "Autumn", "Winter"][int(world.game_time / 180.0) % 4]
+		_era.text = "%s  ·  YEAR %d  ·  %s" % [world.research.eras[world.research.era].name.to_upper(), Daylight.year(world.game_time), Daylight.season_name(world.game_time).to_upper()]
+		_era.tooltip_text = "%s. %s comes in %d min. In winter, homes burn natural gas." % [Daylight.season_name(world.game_time), Daylight.season_name(world.game_time + Daylight.SEASON_LENGTH), ceili(Daylight.season_left(world.game_time) / 60.0)]
 	_fps.visible = world.show_fps
 	_fps.text = "%d FPS" % Engine.get_frames_per_second()
 	if _selected != null and _selected.dead:

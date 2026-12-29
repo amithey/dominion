@@ -115,7 +115,7 @@ func run() -> void:
 	for i in range(180): 
 		w.game_time += 4.0
 		folk.settle(4.0)
-	check(folk.people_in(quiet) < there * 0.97 and folk.people_in(quiet) > there * 0.55, "a year without a road costs a village some of its people (%d to %d)" % [there, folk.people_in(quiet)])
+	check(folk.people_in(quiet) < there * 0.97 and folk.people_in(quiet) > there * 0.55, "a season without a road costs a village some of its people (%d to %d)" % [there, folk.people_in(quiet)])
 	quiet.supplied = true
 	var farmed: Array = villages.filter(func(v): return w.buildings.any(func(b): return b.key == "farm" and b.built and b.owner == 0 and is_same(w.logistics.settlement_of(b), v)))
 	var none: float = folk.fallow()

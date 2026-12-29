@@ -208,7 +208,7 @@ func _gun() -> void:
 	await shot("gun", u, Vector3(-7, 3.5, -10), Vector3(0, -2, 10), 55.0, 0.05)
 
 func _night() -> void:
-	w.game_time = 120.0   # dusk (daylight.gd); full night by the time it flies
+	w.game_time = preload("res://scripts/daylight.gd").seconds(120)   # dusk (daylight.gd); full night by the time it flies
 	var u := made("jet", airfield.node.position)
 	A.park_new(w, u, airfield)
 	w.order_move([u], airfield.node.position + Vector3(200, 0, 100))
