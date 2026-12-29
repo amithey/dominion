@@ -30,14 +30,15 @@ const BAIL_CHANCE := 0.22
 const CAPTURE_SECONDS := 6.0
 const GRENADE_AGAIN := 40.0
 const HEAL_COST := 0.4           # money for each point of health made good after a retreat
-const LINKED := 6.5              # metres between two stretches of one trench
+const LINKED := 7.6              # metres between two stretches of one trench
 const TRENCH_GRENADES := 12.0    # seconds until the party has the next grenades ready
+const COVER_REACH := 26.0        # how far a soldier runs when told to take cover
 const DRILLS := {
 	"suppress": ["Suppress", "Keep firing at one place: whoever is there cannot move or aim. Click the place."],
-	"bound": ["Bound", "Half the squad fires while the other half advances, turn by turn. Click where to go. Fails when the enemy is on the flank."],
+	"bound": ["Advance in turns", "Half the squad fires while the other half advances, turn by turn. Click where to go. Fails when the enemy is on the flank."],
 	"flank": ["Flank", "Part of the squad pins the enemy, the rest goes round and attacks from the side, past his cover. Click the enemy. Fails when the way round is seen."],
 	"assault": ["Assault", "Smoke, grenades and a rush onto the position. Click it. Costly unless the defender is pinned first."],
-	"breach": ["Clear", "Infantry break into an enemy building, faster through a hole in its ground floor, or roll up a trench from its end, grenade by grenade, while the heavy weapons fire ahead of them. Click it. Slow against a strong garrison; stuck when the men are pinned."],
+	"breach": ["Clear building", "Infantry break into an enemy building, faster through a hole in its ground floor, or roll up a trench from its end, grenade by grenade, while the heavy weapons fire ahead of them. Click it. Slow against a strong garrison; stuck when the men are pinned."],
 }
 const FIRE := {"free": "Fire at will", "return": "Return fire", "ambush": "Ambush"}
 const PERKS := {
@@ -182,6 +183,21 @@ func take_positions(list: Array, point: Vector3) -> int:
 	var n := 0
 	for s in positions(list, point):
 		if s.quality <= 0 or s.unit.target == null: continue
+		s.unit.target = s.at
+		s.unit.cover = {"spot": s.at, "toward": s.toward, "heavy": s.quality == 2}
+		n += 1
+	return n
+
+## The order to take cover: every soldier to the nearest cover from where the danger lies. How many found some.
+func take_cover(list: Array) -> int:
+	var men: Array = able(list).filter(func(u): return foot(u) and u.get("garrisoned_in") == null and u.get("garrison_building") == null)
+	if men.is_empty() or w.soldiers == null: return 0
+	var at := _centre(men)
+	var n := 0
+	for s in covers(men, men.map(func(u): return u.node.position), at, _threat(men, at + Vector3(0, 0, 0.01)), COVER_REACH):
+		if s.quality <= 0: continue
+		w.order_move([s.unit], s.at)
+		if s.unit.target == null: continue
 		s.unit.target = s.at
 		s.unit.cover = {"spot": s.at, "toward": s.toward, "heavy": s.quality == 2}
 		n += 1

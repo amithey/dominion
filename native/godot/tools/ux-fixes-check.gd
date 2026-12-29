@@ -85,11 +85,15 @@ func run() -> void:
 	await key(KEY_B)
 	check(w.hud.prod_open, "B opens the build list")
 	await create_timer(0.8).timeout
-	check(w.hud._guide != null and w.hud._guide.step == 1, "the guide moved on to placing a farm")
+	check(w.hud._guide != null and w.hud._guide.step == 0, "the build list alone does not tick the guide's first step, the figures")
+	w.hud.why("money", w.hud._chips.money[2])
+	await create_timer(0.8).timeout
+	check(w.hud._guide.step == 1, "the guide moved on to placing a building")
+	w.hud._why.close()
 	check(not w.hud.get_node("Reopen").visible, "the old floating Build button is gone")
 	var first_group: String = w.hud.BUILD_GROUPS.Economy[0][0]
 	check(first_group == "Food and resources", "the build list opens with food")
-	# guide: place a farm
+	# guide: place a building
 	var farms_before: int = w.buildings.filter(func(b): return b.owner == 0 and b.key == "farm").size()
 	w.economy.res.money = 5000.0
 	var at: Vector3 = w.test_site("farm", w.start + Vector3(-30, 0, 20))

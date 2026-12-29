@@ -53,6 +53,10 @@ func eligible(owner: int, key: String) -> String:
 func price(key: String, commission: bool) -> float:
 	return float(Data.PROGRAMS[key].money) * (0.6 if commission else 0.4)
 
+## The AI systems installed when a service starts (ai_industry.gd).
+func systems_needed(key: String) -> int:
+	return a.industry.service_systems(int(Data.PROGRAMS[key].level))
+
 func affordable(owner: int, money: float) -> bool:
 	if owner == 0: return w.economy != null and w.economy.can_afford({"money": money})
 	for n in w.ai.nations:
@@ -95,6 +99,7 @@ func commission_blocked(owner: int, key: String) -> String:
 	if why != "": return why
 	if not bool(row(owner, key).validated): return "Complete local trials first."
 	if bool(row(owner, key).enabled): return "Already commissioned."
+	if not bool(row(owner, key).get("commissioned", false)) and a.industry.systems(owner) < systems_needed(key): return "Needs %d AI systems (you have %d)." % [systems_needed(key), a.industry.systems(owner)]
 	if not bool(row(owner, key).get("commissioned", false)) and not affordable(owner, price(key, true)): return "Needs $%d to commission." % roundi(price(key, true))
 	return ""
 
@@ -104,6 +109,7 @@ func commission(owner: int, key: String) -> String:
 	var r := row(owner, key)
 	if not bool(r.get("commissioned", false)):
 		if not pay(owner, price(key, true)): return "Insufficient funds."
+		a.industry.take(owner, systems_needed(key))
 		r.commissioned = true
 		if key == "surveillance": _surveillance_reaction(owner)
 	r.enabled = true
@@ -174,11 +180,14 @@ func upgrade(owner: int, key: String) -> String:
 
 ## AI exports: the player's sale of a package to `target`.
 func export_blocked(owner: int, target: int) -> String:
-	return Strategic.export_blocked(w, owner, target, float(export_ready.get(owner, 0.0)))
+	var why: String = Strategic.export_blocked(w, owner, target, float(export_ready.get(owner, 0.0)))
+	if why == "" and a.industry.systems(owner) < a.industry.EXPORT_SYSTEMS: why = "Needs %d AI systems to sell (you have %d)." % [a.industry.EXPORT_SYSTEMS, a.industry.systems(owner)]
+	return why
 
 func export_to(owner: int, target: int) -> String:
 	var why := export_blocked(owner, target)
 	if why != "": return why
+	a.industry.take(owner, a.industry.EXPORT_SYSTEMS)
 	export_ready[owner] = w.game_time + Strategic.EXPORT_COOLDOWN
 	return Strategic.export_to(w, owner, target)
 

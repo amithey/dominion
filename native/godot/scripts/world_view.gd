@@ -20,7 +20,7 @@ const PANEL_W := 318.0
 const WAR := Color("f0674f")
 const ALLY := Color("8fd68d")
 const TRADE := Color("d9b45f")
-const TIERS := ["Battle", "Theatre", "World"]
+const TIERS := ["Battle", "Region", "World"]
 
 var world: Node
 var blend := 0.0                ## 0 the ordinary camera, 1 the world map
@@ -556,7 +556,7 @@ func _build_bar(hud: Node) -> void:
 	row.add_theme_constant_override("separation", 2)
 	_bar.add_child(row)
 	var tips := ["Down to the battlefield: single units (Z, or roll the wheel up over a place)",
-		"A whole front", "The whole world: armies, nations and politics (Z, or roll the wheel down)"]
+		"A whole region: your divisions, towns and provinces", "The whole world: armies, nations and politics (Z, or roll the wheel down)"]
 	for i in range(3):
 		var b := UI.tile(Button.new(), ["battle", "theatre", "world"][i], TIERS[i], "", Vector2(60, 40), 18)
 		b.tooltip_text = tips[i]

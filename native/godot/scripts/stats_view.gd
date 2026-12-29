@@ -30,6 +30,7 @@ static func overview(hud: Node, S: RefCounted) -> void:
 		var name: Label = hud._text("You" if id == 0 else w.diplomacy.name_of(id), 12, hud._nation_colour(id).lightened(0.35), id == 0)
 		name.custom_minimum_size.x = float(cols[0][1])
 		name.clip_text = true
+		name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		row.add_child(name)
 		var growth: float = S.latest(id, "growth")
 		var cells := [[Stats.format("gdp", pair[1]), UI.CREAM], [Stats.format("growth", growth), UI.GOOD if growth > 0.05 else (UI.BAD if growth < -0.05 else UI.MUTED)],

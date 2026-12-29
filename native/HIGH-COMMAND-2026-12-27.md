@@ -2,7 +2,7 @@
 
 Asked for by Amit: generals belong to the running of the war. They do not send soldiers; whom you choose should matter.
 What exactly a general does he left open, so every post, school, number and rule below is Claude's choice.
-(Generals who fight beside a unit existed before, `scripts/generals.gd`, and stay as they were: the "Field" tab.)
+(The generals of the field, `scripts/generals.gd`, became the commanders of battle groups a day later: `BATTLE-GROUPS-2026-12-28.md`.)
 
 ## What the real ones are like
 

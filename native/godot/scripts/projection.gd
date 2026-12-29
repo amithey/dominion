@@ -134,7 +134,7 @@ func _board(d: Dictionary, dt: float) -> void:
 	d.size = maxi(int(d.size), here.size())
 	for u in here:
 		var gen := int(u.get("general", -1))
-		l.aboard.append({"key": u.key, "hp": float(u.hp), "max": float(u.max_hp), "xp": float(u.get("xp", 0.0)), "general": gen, "kept": w.drills.keep(u)})
+		l.aboard.append({"key": u.key, "hp": float(u.hp), "max": float(u.max_hp), "xp": float(u.get("xp", 0.0)), "general": gen, "battle_group": int(u.get("battle_group", 0)), "kept": w.drills.keep(u)})
 		if gen >= 0 and w.generals != null:
 			for g in w.generals.roster:
 				if g.alive and int(g.id) == gen: g.unit = null   # aboard: it commands nobody until it lands
@@ -238,6 +238,7 @@ func _land(d: Dictionary) -> void:
 		if float(c.xp) > 0.0: w.Vet.set_xp(u, float(c.xp))
 		w.drills.put_back(u, c.kept)
 		u.division = d.id
+		if int(c.get("battle_group", 0)) > 0: u.battle_group = int(c.battle_group)
 		if int(c.general) >= 0 and w.generals != null:
 			for g in w.generals.roster:
 				if g.alive and int(g.id) == int(c.general):

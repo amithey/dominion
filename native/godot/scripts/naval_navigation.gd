@@ -64,6 +64,12 @@ func move(u: Dictionary, goal: Vector3, delta: float) -> void:
 			# ship arrives where it was sent and a sea drone reaches its target.
 			if not u.path.is_empty() and world.is_water(goal):
 				u.path[u.path.size()-1] = goal
+			# Sent to a lake or behind a land bridge: she says so and is free again, instead of waiting for ever.
+			if u.path.is_empty() and u.target != null and u.get("enemy") == null and not open.is_empty():
+				u.target = null
+				if int(u.owner) == 0 and world.game_time - float(u.get("no_route_told", -99.0)) > 20.0:   # (a patrol asks again and again)
+					u.no_route_told = world.game_time
+					world.hud.notice("No sea route to that spot: land lies between.")
 	if u.path.is_empty():
 		u.moving = false
 		u.sailing_speed = 0.0

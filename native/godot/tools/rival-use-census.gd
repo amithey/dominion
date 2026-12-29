@@ -50,6 +50,14 @@ func look() -> void:
 		r._seen = int(r.owner)
 		if int(r.owner) > 0 and str(r.policy) != "": mark("policy:" + str(r.policy), "%s %d" % [k, r.owner])
 		if int(r.owner) > 0 and r.has("asked"): mark("town summoned", "%s %d" % [k, int(r.asked)])
+	for owner in w.directorate.st:
+		if int(owner) == 0: continue
+		var who: String = preload("res://scripts/factions.gd").identity(w, int(owner))
+		for l in range(1, w.directorate.level(owner) + 1): mark("AI level %d" % l, who, who)
+		for key in w.directorate.industry.fitted.get(owner, {}): mark("AI fitted", "%s %s" % [who, key], "%s %s" % [who, key])
+		for key in w.directorate.applications.rows.get(owner, {}):
+			if w.directorate.applications.row(owner, key).enabled: mark("AI service", "%s %s" % [who, key], "%s %s" % [who, key])
+		if w.directorate.industry.made.get(owner, 0) > 0: used["AI systems " + who] = w.directorate.industry.made[owner]
 	for b in w.reach.blockades:
 		if int(b.by) > 0:
 			mark("blockade", "%d %d %d" % [b.by, b.on, int(b.since)], "%d on %d" % [b.by, b.on])

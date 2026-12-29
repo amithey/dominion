@@ -156,7 +156,7 @@ var ui_scale := 1.0
 
 func apply_ui_scale() -> void:
 	get_tree().root.content_scale_factor = ui_scale
-var generals: RefCounted = null   # generals.gd: commanders with traits
+var generals: RefCounted = null   # generals.gd: battle groups and their commanders
 var defcon: RefCounted = null   # defcon.gd: the nuclear escalation ladder
 var wmd: RefCounted = null   # wmd.gd: fallout, gas, disease; who used what
 var un: RefCounted = null   # un.gd: the Security Council and the General Assembly
@@ -192,6 +192,7 @@ var quarters: RefCounted = null   # close_quarters.gd: walls by side and floor, 
 var drills: RefCounted = null     # combat_drills.gd: squad drills, positions, fire orders, broken parts, retreat
 var squads: Node3D = null   # squads.gd: a foot unit is a squad; replacements, and the men one sees
 var soldiers: RefCounted = null   # soldiers.gd: cover, suppression, the wounded, prisoners
+var field_works: Node3D = null          # field_works.gd: troops take their own works down, and what the mouse says of them
 var fortifications: RefCounted = null   # fortifications.gd: infantry-dug trenches & field dugouts
 var tree_nodes: Array[Node3D] = []
 var grass_nodes: Array[Node3D] = []
@@ -329,6 +330,7 @@ var edge_scroll := true   # pan when the mouse touches the screen edge (Settings
 var pan_speed := 1.0      # camera pan speed multiplier (Settings)
 var show_fps := false     # the frame counter in the corner (Settings; off for players)
 var testing_tools := false   # Settings, Game: the Cheats button, F8 and F10 (cheats.gd)
+var all_screens := false     # Settings, Game: every screen from the first minute (openings.gd)
 var all_messages := false    # Settings, Game: every message on the screen, not only what matters (news_desk.gd)
 var road_traffic := true     # Settings, Game: cars, lorries and trains on the roads and railways (route_traffic.gd)
 var middle_drag := false  # the middle mouse button turns the view (with Shift: drags the map)
@@ -1776,10 +1778,13 @@ func is_water(p: Vector3, depth := DEEP) -> bool:
 
 # Nearest point on open water to `from` (for ships leaving a shipyard).
 func water_near(from: Vector3, reach := 90, depth_factor := 1.5):
+	var half := float(map.mapSize) * 0.5
 	for r in range(6, reach, 3):
 		for i in range(16):
 			var a := i * TAU / 16.0
 			var p := from + Vector3(cos(a), 0, sin(a)) * r
+			var past := maxf(absf(p.x), absf(p.z)) - half
+			if past > 0.0 and past < 12.0: continue   # (beside the map's edge she would lie with half her hull in the land)
 			if is_water(p, DEEP * depth_factor):
 				return p
 	return null
@@ -1900,6 +1905,7 @@ func order_attack(selected: Array, enemy: Dictionary) -> void:
 		u.erase("entering_fort")
 		u.erase("digging_target")
 		u.erase("digging")
+		u.erase("clearing")
 		_cancel_airlift_order(u)
 		u.forced = true  # an ordered target is not swapped for a nearer one
 		u.ignore = {}
@@ -1927,6 +1933,8 @@ func _cancel_airlift_order(u: Dictionary) -> void:
 
 func order_move(selected: Array, point: Vector3, attack := false) -> void:
 	selected = selected.filter(func(u): return not u.dead and not (drills != null and not drills._issuing and drills.deaf(u)))   # the fallen take no orders, nor squads in full retreat
+	if selected.any(func(u): return not u.get("fly", false) and not u.get("naval", false)):   # nobody marches over the edge of the map
+		point = _on_map(point)
 	# Aircraft sent onto one of their nation's air bases land there and stay.
 	var landed := []
 	var base_orders := []
@@ -1976,6 +1984,7 @@ func order_move(selected: Array, point: Vector3, attack := false) -> void:
 		u.erase("entering_fort")
 		u.erase("digging_target")
 		u.erase("digging")
+		u.erase("clearing")
 		u.build_site = null  # a new order takes a worker off its construction site
 		u.erase("repair_site")
 		u.build_queue = []   # and off its list of jobs
@@ -2001,7 +2010,7 @@ func order_move(selected: Array, point: Vector3, attack := false) -> void:
 	for u in ground:
 		pace = minf(pace, float(u.speed))
 	for i in range(ground.size()):
-		ground[i].target = slots[i]
+		ground[i].target = _on_map(slots[i])
 		ground[i].pace = pace if ground.size() > 1 else INF
 		ground[i].erase("start_at")
 		ground[i].gear_for = null
@@ -2018,6 +2027,10 @@ func order_move(selected: Array, point: Vector3, attack := false) -> void:
 			continue
 		var spacing := 12.0 if selected[i].get("fly", false) else 14.0
 		selected[i].target = point + Vector3((i % width - (width - 1) / 2.0) * spacing, 0, (floori(float(i) / width) - (rows - 1) / 2.0) * spacing)
+
+func _on_map(p: Vector3) -> Vector3:
+	var edge := float(map.mapSize) * 0.5 - NAV_STEP * 1.5
+	return Vector3(clampf(p.x, -edge, edge), p.y, clampf(p.z, -edge, edge))
 
 func order_patrol(selected: Array, point: Vector3) -> void:
 	var assigned := 0
@@ -2059,6 +2072,7 @@ func order_bombard(selected: Array, point: Vector3) -> void:
 		u.erase("entering_fort")
 		u.erase("digging_target")
 		u.erase("digging")
+		u.erase("clearing")
 		if not is_instance_valid(u.get("bombard_marker")):
 			u.bombard_marker = Node3D.new()
 			add_child(u.bombard_marker)
@@ -2238,7 +2252,7 @@ func _physics_process(delta: float) -> void:
 			space.update(delta)  # satellites in orbit
 			tb = lap("  space", tb)
 		if generals != null:
-			generals.update(delta)  # generals' commands (and veterans' field repairs)
+			generals.update(delta)  # battle groups (and veterans' field repairs)
 			tb = lap("  generals", tb)
 		if defcon != null:
 			defcon.update(delta)  # the nuclear escalation ladder
@@ -2269,6 +2283,7 @@ func _physics_process(delta: float) -> void:
 		Bunker.update(self, delta)
 		if fortifications != null:
 			fortifications.update(delta)
+			field_works.update(delta)
 		tb = lap("  bunkers", tb)
 		BuildingFires.update(self, delta)
 		tb = lap("  fires", tb)
@@ -2399,6 +2414,8 @@ func _physics_process(delta: float) -> void:
 			UrbanGarrison.exit_unit(self, unit, unit.garrison_building)
 		# Inside a trench or forward bunker (fortifications.gd): hold position and fire from cover until given a move order.
 		if unit.get("garrisoned_in") != null:
+			if unit.target == null and unit.has("settling"):
+				continue   # on his feet, to his own place in it
 			if unit.target == null:
 				unit.moving = false
 				if unit.enemy != null and is_instance_valid(unit.enemy.get("node")):
@@ -2411,7 +2428,7 @@ func _physics_process(delta: float) -> void:
 			if fortifications != null:
 				fortifications.exit_unit(unit)
 		# Actively digging a field fortification: stay on site and finish digging instead of chasing nearby enemies.
-		if unit.get("digging") != null and unit.target == null:
+		if (unit.get("digging") != null or unit.get("clearing_on") != null) and unit.target == null:
 			unit.moving = false
 			continue
 		if unit.get("fly", false) or unit.get("naval", false):
@@ -2918,6 +2935,7 @@ func continue_after_end() -> void:
 func start_match(difficulty: String) -> void:
 	game_over = ""
 	audio.reset_match()
+	if hud != null: hud.openings.reset()
 	continuing_after_end = false
 	game_speed = 1.0
 	apply_pace()
@@ -2982,6 +3000,7 @@ func start_match(difficulty: String) -> void:
 	else:
 		fortifications = preload("res://scripts/fortifications.gd").new()
 		fortifications.setup(self)
+	preload("res://scripts/field_works.gd").begin_match(self)
 	if ai != null:
 		ai._hq_cache.clear()
 	preload("res://scripts/war_tools.gd").restore(self, {})
@@ -3045,7 +3064,7 @@ func _release_targets() -> void:
 		u.enemy = null
 		u.erase("chase_of")
 		u.erase("garrison_building")
-		u.erase("garrisoned_in")
+		for key in ["garrisoned_in", "clearing", "clearing_on"]: u.erase(key)
 	for b in buildings:
 		b.enemy = null
 		b.erase("garrison")
@@ -3440,6 +3459,8 @@ func nav_test() -> void:
 # their queue and send each new unit a few metres out of the door.
 func update_construction(delta: float) -> void:
 	site_timer -= delta
+	for u in units:   # (saves from before 1.4 can hold workers bound to a great work)
+		if u.build_site != null and GreatWorks.is_work(u.build_site.key): u.build_site = null
 	for b in buildings:
 		if b.built or b.dead or GreatWorks.is_work(b.key):   # (a great work has its own contractors: great_works.gd)
 			continue
@@ -3502,6 +3523,9 @@ func update_construction(delta: float) -> void:
 ## With `queue` (shift + right click) the site is added to each worker's list
 ## of jobs instead: a worker still busy finishes its current site first.
 func order_build(selected: Array, site: Dictionary, queue := false) -> void:
+	if GreatWorks.is_work(site.key):   # its own contractors build it: workers sent there would stand at its fence for good
+		if site.owner == 0: hud.notice("Contractors build the %s. Your workers are free for other sites." % site.def.name)
+		return
 	var crew: Array = selected.filter(func(u): return not u.dead and u.key == "worker" and u.owner == site.owner)
 	for i in range(crew.size()):
 		var u: Dictionary = crew[i]
@@ -3534,7 +3558,7 @@ func next_job(u: Dictionary) -> void:
 	var best = null
 	var best_d := 160.0
 	for b in buildings:
-		if b.dead or b.built or b.owner != u.owner or b.def.get("water", false):
+		if b.dead or b.built or b.owner != u.owner or b.def.get("water", false) or GreatWorks.is_work(b.key):
 			continue
 		var d: float = u.node.position.distance_to(b.root.position)
 		if d < best_d:
@@ -3594,7 +3618,7 @@ func site_reach(site: Dictionary) -> float:
 	return reach
 
 func call_worker(site: Dictionary) -> void:
-	if site.def.get("water", false): return
+	if site.def.get("water", false) or GreatWorks.is_work(site.key): return
 	for u in units:
 		if is_same(u.build_site, site) and not u.dead:
 			return  # already on the way, or at work
@@ -6603,7 +6627,7 @@ func blast(shooter: Dictionary, at: Vector3, dmg: float, radius: float, size: fl
 ## How widely a unit's shots scatter from its nation's fire control (unit_quality.gd):
 ## 1 for the shared unit, more for old sights, less for the best.
 func scatter(unit: Dictionary) -> float:
-	return clampf(2.0 - float(unit.get("accuracy", 1.0)) - Vet.aim(unit) - (directorate.aim(int(unit.owner)) if directorate != null else 0.0), 0.7, 1.6)
+	return clampf(2.0 - float(unit.get("accuracy", 1.0)) - Vet.aim(unit) - (directorate.aim(int(unit.owner)) + 0.12 * directorate.industry.strength(int(unit.owner), str(unit.key), "aim") if directorate != null else 0.0), 0.7, 1.6)
 
 ## The chance an older guided missile goes astray (60% of its accuracy shortfall, at most 35%).
 func astray(unit: Dictionary) -> bool:
@@ -6615,7 +6639,7 @@ func guidance(unit: Dictionary) -> float:
 
 ## Satellite communications (space.gd): halves the chance jamming downs a drone.
 func jam_factor(unit: Dictionary) -> float:
-	return (space.jam_factor(int(unit.owner)) if space != null else 1.0) * (directorate.jam_factor(int(unit.owner)) if directorate != null else 1.0)
+	return (space.jam_factor(int(unit.owner)) if space != null else 1.0) * (directorate.jam_factor(int(unit.owner), str(unit.key)) if directorate != null else 1.0)
 
 func _fire_gun(unit: Dictionary, enemy: Dictionary, power := 1.0) -> void:
 	var aim: Vector3 = enemy.node.position + Vector3.UP * (3.0 if enemy.get("is_building", false) else (1.3 if enemy.vehicle else 1.2))
@@ -6766,7 +6790,7 @@ func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 	if source.has("owner"):
 		unit.last_by = int(source.owner)   # who struck last (a reactor's ruin is laid at their door: wmd.gd)
 	if generals != null:
-		amount *= generals.damage_mult(source) * generals.taken_mult(unit)  # a general's traits
+		amount *= generals.damage_mult(source, unit) * generals.taken_mult(unit)  # the commander of its battle group
 	if staff != null and source.get("fly", false):
 		amount *= 1.0 + staff.value(int(source.owner), "airDmg")   # who commands the air force (high_command.gd)
 	if directorate != null:
@@ -7464,7 +7488,7 @@ func update_line_preview() -> void:
 	if mines:
 		construction.preview_line(def_line_start, end, "minefields", tools.MINE_COST, tools.MINE_RADIUS * 1.45, 3.0, 10)
 	else:
-		construction.preview_line(def_line_start, end, forts._label(line_kind), forts.cost_of(line_kind), 4.0 if forts.is_obstacle(line_kind) else 3.7, 3.8)
+		construction.preview_line(def_line_start, end, forts._label(line_kind), forts.cost_of(line_kind), forts.spacing_of(line_kind), 3.8 if forts.is_obstacle(line_kind) else 6.6, 20, line_kind)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if hud != null and hud.modal_input_active():
@@ -7575,14 +7599,8 @@ func _unhandled_input(event: InputEvent) -> void:
 						order_patrol(selected, point)
 					elif order_mode == "mine" or order_mode == "apMine":
 						preload("res://scripts/war_tools.gd").order_lay_mine(self, selected, point, "ap" if order_mode == "apMine" else "at")
-					elif order_mode == "demolish_fort":
-						var cleared := 0
-						if fortifications != null and fortifications.demolish_at(point, 0, 10.0):
-							cleared += 1
-						cleared += preload("res://scripts/war_tools.gd").clear_own_mines_at(self, point, 0, 10.0)
-						if cleared == 0 and hud != null:
-							hud.notice("No friendly trench, obstacle or minefield at that spot.")
-						order_mode = ""
+					elif order_mode == "clear":
+						field_works.from = point   # letting go of the button gives the order
 					elif order_mode.begins_with("line:"):
 						if def_line_start == null:
 							def_line_start = point
@@ -7592,6 +7610,11 @@ func _unhandled_input(event: InputEvent) -> void:
 						order_defence_line(selected, point)
 					else:
 						passage.check_order(selected, point, func(): order_move(selected,point,true))
+			elif order_mode == "clear":
+				var to = ground_point(event.position)
+				if to == null: to = field_works.from
+				if to != null: field_works.finish(units.filter(func(u): return u.selected and not u.dead and u.owner == 0), to)
+				order_mode = ""
 			elif not order_mode.begins_with("line:") or def_line_start == null:
 				order_mode = ""
 			else:
@@ -7636,8 +7659,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				# A click on empty ground or a building selects that building.
 				if click and closest.is_empty():
 					var resource = preload("res://scripts/resource_picking.gd").marker_at(self, event.position)
-					select_building(building_under(event.position) if resource == null else null)
-					if selected_building == null:
+					var spot = ground_point(event.position)
+					var work = field_works.at_point(spot) if resource == null and spot != null and hud.zoom_ui.level == 0 and field_works != null else null
+					select_building(building_under(event.position) if resource == null and work == null else null)
+					hud.open_field_work(work)
+					if selected_building == null and work == null:
 						if resource == null: resource = preload("res://scripts/resource_picking.gd").site_at(self, event.position)
 						hud.open_resource_site(resource)
 						if resource == null and hud.zoom_ui.level == 1 and ground_point(event.position) != null: hud.zoom_ui.clicked(ground_point(event.position))
@@ -7647,6 +7673,9 @@ func _unhandled_input(event: InputEvent) -> void:
 							hud.pick_territory(territory.describe(point))  # who holds this land
 				elif not closest.is_empty() or not click:
 					select_building(null)
+					# The squad inside a bunker is chosen by clicking the bunker: its card comes with it.
+					var inside = closest.get("garrisoned_in") if not closest.is_empty() else null
+					hud.open_field_work(inside if inside != null and closest.selected else null)
 				for unit in units:
 					unit.ring.visible = unit.selected
 		elif event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed:
@@ -7836,7 +7865,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_N:
 		hud.toggle_panel("works")   # great works, rebuilding, aid (with troops chosen up close, N is theirs: zoom_battle.gd)
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_K:
-		hud.toggle_panel("defence")   # generals, veterans, the nuclear alert
+		hud.toggle_panel("defence")   # high command, battle groups, veterans, the nuclear alert
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_U:
 		hud.toggle_panel("un")   # the United Nations
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_O and occupation != null:

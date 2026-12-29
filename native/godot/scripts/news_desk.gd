@@ -27,12 +27,13 @@ const ANSWERS := ["not enough", "cannot", "can't", "no ", "queue", "army capacit
 ## [subject, level, [the wording begins with one of], [it contains one of]]; an empty list asks for nothing, "\n" is the end
 ## of the message.
 const RULES := [
+	["ready", NOTE, ["new screen:"], []],
 	# ---- what cannot wait
 	["war", URGENT, [], ["declared war on you", "declares war on you", "attacked you", "joins the war", "opens a military operation against you", "you are now at war", "has struck across the border and calls it", "answers in kind", " answers you, at a place"]],
 	["war", NOTE, ["crisis: you demand"], []],
 	["war", URGENT, ["crisis: "], [" demands "]],
-	["war", URGENT, [], ["brink of war with you"]],
-	["war", URGENT, ["defcon 1:", "defcon 2:"], []],
+	["war", URGENT, [], ["is close to war with you"]],
+	["war", URGENT, ["nuclear alert now nuclear war", "nuclear alert now critical"], []],
 	["war", URGENT, ["red line crossed", "you crossed the line"], []],
 	["war", URGENT, ["blockade:"], ["to you"]],
 	["alarm", URGENT, ["nuclear launch detected", "early warning (", "intelligence (", "terror attack", "automated retaliation: your"], []],
@@ -54,7 +55,7 @@ const RULES := [
 	["ready", LOG, [], [" sent to build the ", " will then build the "]],
 	["works", LOG, [], [" begins: planning"]],
 	["economy", LOG, [], ["supply restored"]],
-	["war", LOG, ["defcon"], ["(easing)"]],
+	["war", LOG, ["nuclear alert eases"], []],
 	["war", LOG, ["positions are locked", "incident with"], []],
 	["front", LOG, ["promoted:", "incoming ", "mines: enemy", "aircraft returning", "engineers: laid", "engineers: a", "carrier: a replacement", "a wounded ", "ambush:"], []],
 	["front", LOG, [], [" slipped past ", "is back to full strength", "the crew is mending", "bailed out", "leaves the reserve", "run out of breath", "soldiers reached your front line", "rises to level", "has noticed ", "loyal wingman", "won back. the enemy", " is open on floor", "a way in"]],
@@ -67,7 +68,7 @@ const RULES := [
 	["threat", LOG, ["nobody in the", "a source in the", "agent \""], []],
 	["economy", LOG, ["territory "], ["taken from"]],
 	# ---- what is worth an icon
-	["war", NOTE, ["ceasefire", "you declared war", "un: make peace", "defcon"], []],
+	["war", NOTE, ["ceasefire", "you declared war", "un: make peace", "nuclear alert"], []],
 	["war", NOTE, [], ["says it will answer", "fires a few rockets at", "the crisis ends without", "close the matter"]],
 	["loss", NOTE, ["your ", "mines: your", "defence: enemy"], ["shot down", "destroyed", "went down", "was lost", "ran into", "breached your"]],
 	["home", NOTE, ["election", "war support", "strike in", "a new law", "resistance in", "an armed cell", "security:", "a mole", "the rigged count"], []],
@@ -83,7 +84,7 @@ const RULES := [
 	["threat", NOTE, [], ["from your treasury", "stole your research", "searched your laboratories", "saboteurs are working"]],
 	["front", NOTE, ["battle over", "you hold ", "operational zone secured", "you have encircled"], []],
 	["front", NOTE, [], [" blocks of ", "has surrendered", "has arrived.", "are deserting", "headquarters is gone", "taken prisoner", "went down with", " destroyed\n", "took over ", "find a camp of", "has been killed", "has been captured"]],
-	["abroad", NOTE, [], ["has a quarrel with you", "tension with", " ends, ", " ends: ", "closed the strait", "stopped rare-earth", "off from the dollar", "sanctions", "export controls", "sends you", "guarantees", "protests", "ends its operation", "operation is over", "the operation against", "wants your troops"]],
+	["abroad", NOTE, [], ["is unhappy with you", "is angry with you", " ends, ", " ends: ", "closed the strait", "stopped rare-earth", "off from the dollar", "sanctions", "export controls", "sends you", "guarantees", "protests", "ends its operation", "operation is over", "the operation against", "wants your troops"]],
 ]
 
 ## Where a message belongs: {"subject", "level", "sev"}. `cat` and `sev`: its kind and weight in the situation report; `me`: your

@@ -49,15 +49,15 @@ const PROFILE := {
 		"why": "Large public supercomputers and chip-making tools; its models trail the leaders."},
 	"india":       {"compute": 2, "models": 3, "autonomy": 2, "cyber": 3, "lean": "in", "signs": [], "ceiling": 4,
 		"why": "A deep pool of engineers and a national GPU mission, though compute is still scarce."},
-	"saudi":       {"compute": 3, "models": 1, "autonomy": 1, "cyber": 1, "lean": "in", "signs": ["laws"], "ceiling": 3,
+	"saudi":       {"compute": 2, "models": 1, "autonomy": 1, "cyber": 1, "lean": "in", "signs": ["laws"], "ceiling": 3,
 		"why": "It buys compute at scale, but has few researchers and no leading models."},
 	"turkiye":     {"compute": 1, "models": 2, "autonomy": 3, "cyber": 2, "lean": "on", "signs": [], "ceiling": 3,
 		"why": "Autonomous drones from its own defence industry; modest compute."},
-	"australia":   {"compute": 1, "models": 2, "autonomy": 3, "cyber": 3, "lean": "in", "signs": ["nuclear"], "ceiling": 3,
+	"australia":   {"compute": 2, "models": 2, "autonomy": 3, "cyber": 3, "lean": "in", "signs": ["nuclear"], "ceiling": 3,
 		"why": "Good research and uncrewed combat aircraft built with allies; modest compute."},
 	"brazil":      {"compute": 1, "models": 1, "autonomy": 1, "cyber": 2, "lean": "in", "signs": ["laws"], "ceiling": 3,
 		"why": "A funded national AI plan and public supercomputers; a young AI industry."},
-	"indonesia":   {"compute": 1, "models": 1, "autonomy": 1, "cyber": 1, "lean": "in", "signs": ["laws"], "ceiling": 2,
+	"indonesia":   {"compute": 2, "models": 1, "autonomy": 1, "cyber": 1, "lean": "in", "signs": ["laws"], "ceiling": 2,
 		"why": "Sovereign AI centres are being built with foreign partners; its forces buy rather than build AI."},
 	"iran":        {"compute": 0, "models": 1, "autonomy": 2, "cyber": 3, "lean": "on", "signs": ["laws"], "ceiling": 2,
 		"why": "Applied AI in its drones and missiles, but sanctions bar advanced chips and foreign clouds."},
@@ -77,6 +77,9 @@ const DEFAULT := {"compute": 1, "models": 1, "autonomy": 1, "cyber": 1, "lean": 
 ## The AI level each discovery leads to: a nation whose ceiling is lower does
 ## not pursue it (research.gd blocker), and rivals never train past it.
 const NEEDS := {"machineLearning": 1, "militaryAI": 3, "collaborativeCombatAircraft": 3, "frontierModels": 4, "agiProject": 4}
+## National programmes that exist only where there is evidence of one (ai_use_data.gd): without a record the nation
+## neither researches nor runs them, player or rival (the rule of real_nations.gd).
+const EVIDENCE := {"aiTargetingSupport": "targeting", "aiUnderseaSensing": "undersea", "aiMassSurveillance": "surveillance", "aiExports": "export"}
 ## The chip supply chain: nations that can deny advanced chips to another
 ## (export controls on AI chips and the machines that make them), and those
 ## that make the chips (they sell more in a shortage).
@@ -108,5 +111,7 @@ static func beyond(w: Node, owner: int, key: String) -> String:
 	if key == "aiStrategicVerification" and (w.get("defcon") == null or w.defcon == null or not w.defcon.nuclear(owner)):
 		return "Strategic warning verification requires a nuclear arsenal."
 	if need <= 0 or ceiling(w, owner) >= need:
+		if EVIDENCE.has(key) and preload("res://scripts/ai_use_data.gd").status(Factions.identity(w, owner), EVIDENCE[key]) == "":
+			return "No such programme in this country."
 		return ""
 	return "Beyond your nation's AI capacity: %s" % str(profile(w, owner).get("why", ""))

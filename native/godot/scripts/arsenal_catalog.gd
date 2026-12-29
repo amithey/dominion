@@ -8,8 +8,8 @@ const UNIT_PROGRAMS := {
 	"raider": ["usa"],
 	"stealthFighter": ["india", "turkiye"],
 	"sixthGen": ["usa", "china", "germany", "france", "uk", "japan", "italy"],
-	"wingman": ["usa", "china", "germany", "france", "uk", "japan", "australia"],
-	"railgunShip": ["china", "japan"], "orca": ["usa", "china", "australia"],
+	"wingman": ["usa", "china", "germany", "france", "uk", "japan", "australia", "turkiye", "south_korea", "india", "russia", "italy", "netherlands"],   # real_nations.UNCREWED_WINGMEN
+	"railgunShip": ["china", "japan"], "orca": ["usa", "china"],   # Australia's Ghost Shark entered service in April 2026
 	"laserAD": ["usa", "china", "germany", "france", "russia", "india", "japan", "turkiye"],
 	"hpmVehicle": ["china", "japan"],
 	"abmLauncher": ["uk", "india"],
@@ -26,7 +26,7 @@ const UNIT_NAMES := {
 	"drone": {"india": "Heron ISR", "pakistan": "Shahpar II / Burraq"},
 	"abmLauncher": {"uk": "Sea Viper Evolution programme", "south_korea": "Patriot PAC-3"},
 	"sixthGen": {"germany": "FCAS programme", "france": "SCAF / FCAS programme", "uk": "GCAP programme", "japan": "GCAP programme"},
-	"wingman": {"usa": "FQ-42 Vengeance", "australia": "MQ-28 Ghost Bat"},
+	"wingman": {"usa": "FQ-42 Vengeance", "australia": "MQ-28 Ghost Bat", "turkiye": "Bayraktar Kizilelma", "south_korea": "LOWUS", "india": "CATS Warrior", "russia": "S-70 Okhotnik-B"},
 	"corvette": {"uk": "Type 23 frigate", "brazil": "Tamandare frigate"},
 	"destroyer": {"russia": "Udaloy-class", "north_korea": "Choe Hyon-class"},
 	"gunboat": {"ukraine": "Island-class patrol boat", "iraq": "Patrol boat"},
@@ -157,7 +157,7 @@ static func apply(w: Node) -> void:
 	if w.unit_defs.has("drone") and id in ISR:
 		w.unit_defs.drone.desc = "Unarmed ISR aircraft: reconnaissance only. No attack payload is credited to this national variant."
 	if w.unit_defs.has("wingman"):
-		w.unit_defs.wingman.nation = ["blue", "red", "green", "uk", "japan", "australia"]
+		w.unit_defs.wingman.nation = preload("res://scripts/real_nations.gd").arsenals(UNIT_PROGRAMS.wingman)
 	if w.unit_defs.has("samLauncher") and id in UNIT_PROGRAMS.samLauncher:
 		w.unit_defs.samLauncher.desc = "Procurement programme; delivery and operational readiness unconfirmed. Unlock through Future Arsenal."
 	if w.unit_defs.has("jet") and id == "south_korea":

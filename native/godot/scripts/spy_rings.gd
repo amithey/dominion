@@ -11,7 +11,7 @@ extends RefCounted
 const Spy := preload("res://scripts/espionage.gd")
 const FIELDS := {
 	"government": ["Government", ["assassinate", "cyberAttack", "falseFlag"], "Its fears and its next crisis"],
-	"army": ["Army", ["sabotage", "armRebels", "proxyCell"], "Its attack plans, drawn on the theatre map"],
+	"army": ["Army", ["sabotage", "armRebels", "proxyCell"], "Its attack plans, drawn on the Region map"],
 	"industry": ["Industry", ["stealFunds", "stealTech", "shipping"], "Its treasury and its laboratories"],
 	"media": ["Media", ["influence"], "Its people's mood; your evidence travels further"],
 }

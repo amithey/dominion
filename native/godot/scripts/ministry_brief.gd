@@ -76,6 +76,9 @@ static func _figure(box: VBoxContainer, value: String, caption: String, accent: 
 	var v := _label(col, value, 26 if value.length() <= 9 else (20 if value.length() <= 14 else 16), (accent if tone.a == 0.0 else tone).lightened(0.35), true)
 	v.autowrap_mode = TextServer.AUTOWRAP_OFF
 	v.clip_text = true
+	v.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	v.tooltip_text = value
+	v.mouse_filter = Control.MOUSE_FILTER_PASS
 	_label(col, caption, 12, UI.MUTED)
 
 static func _diplomacy(hud: Node, box: VBoxContainer, accent: Color) -> void:
@@ -146,10 +149,10 @@ static func _defence(hud: Node, box: VBoxContainer, accent: Color) -> void:
 	var w: Node = hud.world
 	if w.defcon != null:
 		var lvl: int = w.defcon.level()
-		_figure(box, "DEFCON %d" % lvl, "the world's nuclear alert", accent, UI.BAD if lvl <= 2 else Color(0, 0, 0, 0))
-		_figure(box, "DEFCON %d" % int(w.defcon.posture[0]), "your forces' alert", accent)
+		_figure(box, w.defcon.word(lvl), "the world's nuclear alert (DEFCON %d)" % lvl, accent, UI.BAD if lvl <= 2 else Color(0, 0, 0, 0))
+		_figure(box, w.defcon.word(int(w.defcon.posture[0])), "your forces' alert (DEFCON %d)" % int(w.defcon.posture[0]), accent)
 	if w.generals != null:
-		_figure(box, "%d / %d" % [w.generals.of(0).size(), w.generals.MAX_PLAYER], "generals in the field", accent)
+		_figure(box, str(w.generals.of(0).size()), "battle groups", accent)
 	if w.get("staff") != null: _figure(box, "%d / 4" % w.staff.desk[0].posts.size(), "posts of the high command filled", accent)
 	var c: Array = preload("res://scripts/veterancy.gd").census(w)
 	_figure(box, str(c[1] + c[2] + c[3]), "veteran units (%d elite, %d heroic)" % [c[2], c[3]], accent)

@@ -8,7 +8,8 @@ extends RefCounted
 ## the reserve bring it back. Below 25 an attack stops where it is.
 ##
 ## Encircled (no way left to a town of its own) a division starves, and may be offered terms. Its headquarters hit, it
-## keeps its last order and takes no new one for a minute. The general's traits reach the whole division (generals.gd).
+## keeps its last order and takes no new one for a minute. A division with the commander of a battle group in it is that
+## group: his traits reach its men as far as the group has room (generals.gd).
 ##
 ## The rivals form divisions for their attacks (`ai_attack`), prepare them in sight of a source in their army
 ## (spy_rings.gd), and send reserves to what they believe you are preparing to attack.
@@ -32,7 +33,7 @@ const ORDERS := {
 	"encircle": ["Encircle", "Two wings round the target, meeting behind it, to cut every road."],
 	"raid": ["Raid", "Strike and come back: fast, at the enemy's supply rather than the town."],
 	"reserve": ["Reserve", "Rest near home: organisation returns three times as fast, and it answers calls alone."],
-	"withdraw": ["Withdraw", "Break off and fall back to the nearest town of yours."],
+	"withdraw": ["Withdraw", "Break off and retreat to the nearest town of yours."],
 	"sealift": ["By sea", "Board at a port or shipyard and land on a coast. Warships on the way sink men; an escort halves that."],
 	"airlift": ["By air", "Board at an airfield. Infantry drops anywhere open; vehicles need an airfield or a base at the other end. Air defence on the way costs men."],
 }
@@ -72,7 +73,8 @@ func division_of(u: Dictionary) -> Dictionary:
 	return by_id(int(u.get("division", 0))) if u.has("division") else {}
 
 func most(owner: int) -> int:
-	return BASE_COUNT + w.buildings.filter(func(b): return b.owner == owner and b.built and not b.dead and b.key in ["cityCenter", "villageCenter"]).size() / 2
+	var led: int = w.generals.of(0, "land").size() if owner == 0 and w.generals != null else 0   # each brings a staff of its own
+	return BASE_COUNT + led + w.buildings.filter(func(b): return b.owner == owner and b.built and not b.dead and b.key in ["cityCenter", "villageCenter"]).size() / 2
 
 static func fit(u: Dictionary) -> bool:
 	return not u.dead and u.key != "worker" and not u.get("fly", false) and not u.get("naval", false) and not u.has("convoy") and not u.has("wave") and not u.get("captive", false)
@@ -83,7 +85,7 @@ func form(list: Array, owner := 0) -> Dictionary:
 		if owner == 0: w.hud.notice("A division needs at least %d ground units: select them first." % FEWEST)
 		return {}
 	if of(owner).size() >= most(owner):
-		if owner == 0: w.hud.notice("Your staff can run %d divisions. Two more towns allow another." % most(owner))
+		if owner == 0: w.hud.notice("Your staff can run %d divisions. Another land battle group or two more towns allow one more." % most(owner))
 		return {}
 	_serial += 1
 	var used: Array = of(owner).map(func(d): return d.number)
@@ -381,8 +383,8 @@ func _live(d: Dictionary, men: Array, dt: float) -> void:
 		d.silent_until = w.game_time + SILENCE
 		if d.owner == 0: w.hud.notice("%s's headquarters is gone: it follows its last order and takes no new one for a minute." % d.name, from)
 	d.hq_id = id
-	# What the general does on their own.
-	if g != null and fighting == 0 and d.order in ["defend", "line"] and d.get("reached", false) and "reckless" in g.traits and float(d.org) > 60.0:
+	# What a rival's general does on their own. (Yours never moves your men.)
+	if d.owner != 0 and g != null and fighting == 0 and d.order in ["defend", "line"] and d.get("reached", false) and "reckless" in g.traits and float(d.org) > 60.0:
 		var prey = _nearest_foe(d.owner, from, 70.0)
 		if prey != null: w.order_move(men.slice(0, maxi(1, men.size() / 2)), prey, true)
 

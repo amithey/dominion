@@ -63,6 +63,8 @@ func run() -> void:
 	for i in range(180): apps.update()
 	check(bool(apps.row(0, "administration").validated) and not apps.projects.has(0), "local validation finishes from real compute")
 	check(apps.factor(0, "administration") == 0.0, "validated model waits for commissioning")
+	check(apps.commission_blocked(0, "administration").contains("AI systems"), "a validated service needs AI systems to run on")
+	a.industry.stock[0] = 1000.0
 	cash = w.economy.res.money
 	apps.commission(0, "administration")
 	check(is_equal_approx(cash - w.economy.res.money, apps.price("administration", true)), "commissioning charges remaining capital")
@@ -75,6 +77,7 @@ func run() -> void:
 	check(is_equal_approx(cash, w.economy.res.money), "commissioned service resumes without a second capital charge")
 	for key in Data.PROGRAMS:
 		apps.row(0, key).validated = true
+		a.industry.stock[0] = 1000.0
 		apps.commission(0, key)
 	check(apps.factor(0, "science") > 0.0, "frontier research automation is commissionable")
 	check(w.research.bonus("trainPct") > 0.0 and w.research.bonus("foodPct") >= 0.12, "logistics and farming feed gameplay effects")
@@ -155,6 +158,7 @@ func run() -> void:
 		var key: String = apps.projects[1]
 		apps.row(1, key).work = float(Data.PROGRAMS[key].work) - 0.001
 		var before: float = rival.money
+		a.industry.stock[1] = 40.0
 		apps.update()
 		apps._rivals()
 		check(bool(apps.row(1, key).enabled) and rival.money < before, "rival pays for validated deployment")

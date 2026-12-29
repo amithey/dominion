@@ -27,7 +27,9 @@ func register_window(panel: Control, header: Control, id: String) -> void:
 	if positions.has(id):
 		_set_position(panel, positions[id])
 	panel.visibility_changed.connect(func():
-		if panel.visible: reflow.call_deferred(panel))
+		if panel.visible:
+			if id not in ["selection", "production"]: raise_window.call_deferred(panel)   # a window that opens lies over the unit's card
+			reflow.call_deferred(panel))
 	reflow.call_deferred(panel)
 
 func _pass_header(header: Control) -> void:
@@ -64,7 +66,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func raise_window(panel: Control) -> void:
-	panel.get_parent().move_child(panel, -1)
+	if is_instance_valid(panel) and panel.is_inside_tree(): panel.get_parent().move_child(panel, -1)
 
 func _set_position(panel: Control, at: Vector2) -> void:
 	if panel.anchor_left == 0.0 and panel.anchor_right == 0.0 and panel.anchor_top == 0.0 and panel.anchor_bottom == 0.0:

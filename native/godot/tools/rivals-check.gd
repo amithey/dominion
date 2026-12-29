@@ -129,6 +129,7 @@ func _run() -> void:
 	div.order = "attack"
 	div.goal = village.root.position
 	div.reached = true
+	w.towns.of(village).mayor.loyalty = 50.0   # (a much-loved mayor would not be asked: the dice decide who it is)
 	Command.watch(w, div)
 	ok(int(village.owner) == 1 or w.towns.of(village).has("asked"), "an undefended town is asked to surrender")
 	if int(village.owner) != 1:

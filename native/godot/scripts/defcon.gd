@@ -38,6 +38,13 @@ const FLOOR := {5: 0.0, 4: 25.0, 3: 45.0, 2: 65.0}
 const BAND := [[80.0, 1], [60.0, 2], [40.0, 3], [20.0, 4]]
 const USED_LOCK := 300.0
 const SECOND_STRIKE := 0.8
+## The same five steps in words, for whoever does not know the numbers.
+const WORDS := {5: "calm", 4: "watchful", 3: "high", 2: "critical", 1: "nuclear war"}
+
+## The words as they stand alone: "Nuclear war", "Calm".
+static func word(alert: int) -> String:
+	return str(WORDS[alert]).left(1).to_upper() + str(WORDS[alert]).substr(1)
+
 const DESC := {
 	5: "Peacetime readiness.",
 	4: "Increased watch: a nuclear power is at war.",
@@ -162,7 +169,7 @@ func _announce() -> void:
 	var up := now < _level
 	_level = now
 	if w.hud != null:
-		w.hud.notice("DEFCON %d%s: %s%s" % [now, "" if up else " (easing)", DESC[now], (" Cause: %s." % cause()) if up and cause() != "" else ""])
+		w.hud.notice("Nuclear alert %s%s (DEFCON %d): %s%s" % ["now " if up else "eases to ", WORDS[now], now, DESC[now], (" Cause: %s." % cause()) if up and cause() != "" else ""])
 	if w.research != null:
 		w.research._recompute()
 

@@ -37,6 +37,9 @@ $tests = @(
     @('fish and gold: clickable deposits, construction actions, coastal reach, food / treasury output and supply gating', @('--script', 'res://tools/resource-use-check.gd'), 'RESOURCE_USE PASS', 180),
     @('28 arsenal dossiers, evidence-backed operators, new support / artillery / air-defence roles, production, live combat and save round trip', @('--script', 'res://tools/arsenal-diversity-check.gd'), 'ARSENAL_DIVERSITY PASS', 600),
     @('tools of war: engineers and minefields, mine clearing, field recovery, decoys, counter-battery radar, coastal anti-ship, AEW, electronic attack, submarine hunters, carriers, saves', @('--script', 'res://tools/war-tools-check.gd'), 'WAR_TOOLS PASS', 600),
+    @('field works: troops in their trenches and bunkers, room by men, taking works down by order, stroke and card, saves', @('--script', 'res://tools/field-works-check.gd'), 'FIELD_WORKS PASS', 300),
+    @('hundred matches: workers at great works, ships without a route, the edge of the map, panels at the top centre', @('--script', 'res://tools/hundred-fixes-check.gd'), 'HUNDRED_FIXES PASS', 240),
+    @('fortifications: building, cover, obstacles against vehicles, breaching, mine lines, saves', @('--script', 'res://tools/fortifications-check.gd'), ' 0 failed', 300),
     @('strategic AI: who uses what, targeting, counter-drone, undersea sensing, surveillance, counter-disinformation, revenue, exports, the dead hand and its accidents, biosecurity, the second generation, saves, rivals and screens', @('--script', 'res://tools/ai-strategic-check.gd'), 'AI_STRATEGIC PASS', 600),
     @('practical AI: national evidence, research, validation, commissioning, compute budgets, live effects, diplomacy, rivals and saves', @('--script', 'res://tools/ai-applications-check.gd'), 'AI_APPLICATIONS PASS', 600),
     @('the six regional entities: national names, unit quality, Houthi missiles and launch sites, South Sudan helicopters, regime, plan, sanctions, treaties, generals', @('--script', 'res://tools/regional-entities-check.gd'), 'REGIONAL_ENTITIES PASS', 900),
@@ -91,6 +94,7 @@ $tests = @(
     @('floating window input, queued alerts, resize, UI scaling and munition portraits', @('--script', 'res://tools/windows-portraits-check.gd'), 'WINDOWS_PORTRAITS PASS', 240),
     @('UN Council, Assembly, consent, humanitarian access, future members and saves', @('--script', 'res://tools/un-check.gd'), 'UN_CHECK PASS', 240),
     @('national arsenals, future programmes, payload launch platforms and new country metadata', @('--script', 'res://tools/arsenal-check.gd'), 'ARSENAL_CHECK PASS', 240),
+    @('the AI industry: chips by nation, AI systems as the end product, the weapons that carry AI in life and those that never do, services and sales, rivals, saves, screens', @('--script', 'res://tools/ai-industry-check.gd'), 'AI_INDUSTRY PASS', 300),
     @('artificial intelligence: compute, data centres, AI levels, autonomy doctrine and incidents, seekers, fusion cell, AI cyber, rivals, saves', @('--script', 'res://tools/ai-check.gd'), 'AI_CHECK PASS', 600),
     @('artificial intelligence 2: AI economy and retraining, chip controls, smuggling and the shortage, AI analysis, influence, model theft, loyal wingmen, battle management, treaties', @('--script', 'res://tools/ai2-check.gd'), 'AI2_CHECK PASS', 600),
     @('artificial intelligence 3: automated early warning and false alarms, the AGI project, safety, runaway AI, the race, sabotage, the victory', @('--script', 'res://tools/ai3-check.gd'), 'AI3_CHECK PASS', 600),
@@ -151,10 +155,12 @@ $tests = @(
     @('people and government: who lives where, migration, flight, regions and mayors, budget day, a capital that falls', @('--script', 'res://tools/regions-check.gd'), 'REGIONS CHECK OK', 300),
     @('the late game: great works in stages, overruns, the Games, towns rebuilt, aid abroad, the rivals doing the same, saves', @('--script', 'res://tools/late-game-check.gd'), 'LATE-GAME PASS', 300),
     @('the high command: four posts, schools with a price, the chief''s measure, truth and flattery, fame, the rivals'' generals, saves', @('--script', 'res://tools/high-command-check.gd'), 'HIGH-COMMAND PASS', 300),
+    @('battle groups: bought on land, in the air and at sea, their commanders, deputies, divisions, transports, rivals, saves', @('--script', 'res://tools/battle-groups-check.gd'), 'BATTLE-GROUPS PASS', 300),
     @('operations and wars: one aim, limits, four answers, no town taken, rivals by their policy, the choice put to you, saves', @('--script', 'res://tools/operations-check.gd'), 'PASS operations-check', 300),
     @('a world like the real one: no war without a cause, quarrels that grow and are settled, truces, policies abroad and at home, forbidden weapons, armed groups, saves', @('--script', 'res://tools/world-order-check.gd'), 'PASS world-order-check', 300),
     @('rivals use what you can: army, towns chosen and held, raids, landings, terms, sanctions, promises, ultimatums, blockades, saves', @('--script', 'res://tools/rivals-check.gd'), 'RIVALS PASS', 300),
     @('the interface of each zoom level: what shows where, no overlaps, every button', @('--script', 'res://tools/zoom-interface-check.gd'), 'ZOOM_INTERFACE PASS', 300),
+    @('the game explains itself: a frame that never moves, what needs you, six orders, why each figure is what it is, screens that open, first steps', @('--script', 'res://tools/clarity-check.gd'), 'CLARITY PASS', 300),
     @('a new match on another map after the largest one', @('--script', 'res://tools/map-change-check.gd'), 'MAP_CHANGE PASS', 400),
     @('map picker: previews, capacities and campaign selection', @('--script', 'res://tools/map-picker-check.gd'), 'MAP_PICKER_TEST PASS', 180),
     @('5-10 map regions: space, resources, passages and reproducible seeds', @('--script', 'res://tools/map-capacity-check.gd'), 'MAP_CAPACITY_TEST PASS', 600),
@@ -289,6 +295,7 @@ foreach ($t in $tests) {
     $seconds = [int]((Get-Date) - $start).TotalSeconds
     if ($status -ne 'PASS' -and $env:GITHUB_ACTIONS) {  # on CI nobody can open the log afterwards: show its end
         "::group::log of $name"
+        if (Test-Path $out) { Get-Content $out | Where-Object { $_ -cmatch '\bFAIL\b' } | Select-Object -First 20 }  # (what failed may stand above the end)
         if (Test-Path $out) { Get-Content $out -Tail 60 }
         if (Test-Path "$out.err") { Get-Content "$out.err" -Tail 60 }
         '::endgroup::'

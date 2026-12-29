@@ -42,7 +42,7 @@ const LACKS := {
 	"ukraine": ["bomber", "stealthFighter", "sixthGen", "nuclearSub", "submarine", "abmLauncher"],
 	"north_korea": ["bomber", "stealthFighter", "sixthGen", "nuclearSub", "abmLauncher"],
 	"egypt": ["bomber", "stealthFighter", "sixthGen", "nuclearSub", "abmLauncher"],
-	"australia": ["bomber", "sixthGen", "nuclearSub", "railgunShip", "orca"],
+	"australia": ["bomber", "sixthGen", "nuclearSub", "railgunShip"],
 	"pakistan": ["bomber", "stealthFighter", "sixthGen", "nuclearSub", "abmLauncher"],
 	"iraq": ["bomber", "stealthFighter", "sixthGen", "nuclearSub", "submarine", "himars", "abmLauncher", "railgunShip", "orca"],
 	"syria": ["bomber", "stealthFighter", "sixthGen", "nuclearSub", "submarine", "jet", "gunship", "corvette", "samLauncher", "himars", "abmLauncher"],

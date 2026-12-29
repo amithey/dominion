@@ -233,7 +233,7 @@ func _seek_cover(u: Dictionary) -> void:
 	# Only a squad that is free to choose its ground: standing, or stopped by a fight on an attack-move.
 	if u.key == "worker" or u.has("helping") or _sheltered(u) or u.get("moving", false) or u.get("forced", false) or u.has("ground_attack"):
 		return
-	if u.get("garrison_order") != null or u.get("board") != null or u.get("entering_fort") != null or u.get("digging_target") != null:
+	if u.get("garrison_order") != null or u.get("board") != null or u.get("entering_fort") != null or u.get("digging_target") != null or u.has("clearing"):
 		return
 	if u.target != null and not (u.attack_move and u.get("holding", false)):
 		return
@@ -515,7 +515,7 @@ func update(delta: float) -> void:
 		if s > 0.0:
 			u.suppressed = maxf(0.0, s - CALM * (1.0 + 0.25 * float(Vet.rank(u))) * delta)
 		var kneel := 0.0
-		if not u.moving and (in_cover(u) or pinned(u) or (u.has("helping") and u.helping.stage == "treat")):
+		if not u.moving and (in_cover(u) or pinned(u) or (u.has("helping") and u.helping.stage == "treat") or (u.get("garrisoned_in") != null and u.enemy == null)):
 			kneel = 1.0
 		Stance.hold(u, kneel, s >= PINNED)
 		if not w.thinks(u):

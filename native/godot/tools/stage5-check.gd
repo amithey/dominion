@@ -79,34 +79,36 @@ func run() -> void:
 
 	# ---- generals
 	var g = w.generals
-	check(g != null and g.candidates.size() == 3, "three candidates for the general staff")
+	check(g != null and g.candidates.land.size() == 3, "three candidates for a land group")
 	w.economy.res.money = 100000.0
 	var money: float = w.economy.res.money
 	var hired: String = g.hire(0)
-	check(g.of(0).size() == 1 and w.economy.res.money < money, "appointing one costs money: \"%s\"" % hired.left(60))
+	check(g.of(0).size() == 1 and w.economy.res.money < money, "buying one costs money: \"%s\"" % hired.left(60))
 	var gen: Dictionary = g.of(0)[0]
 	gen.traits = ["spearhead", "fortress"]
 	var cmd: Dictionary = w.spawn_unit("tank", ground(field + Vector3(-30, 0, 0)), 0)
 	check(g.assign(gen, cmd).contains("takes command") and cmd.has("general"), "the general takes command from a tank")
 	var near: Dictionary = w.spawn_unit("tank", ground(field + Vector3(-20, 0, 0)), 0)
+	g.add(gen, [near])
 	var far: Dictionary = w.spawn_unit("tank", ground(home + Vector3(150, 0, -150)), 0)
-	check(is_equal_approx(g.damage_mult(near), 1.15) and is_equal_approx(g.damage_mult(far), 1.0), "Armoured Spearhead: a tank 10 m away deals +15%, one far off does not")
+	check(is_equal_approx(g.damage_mult(near), 1.15) and is_equal_approx(g.damage_mult(far), 1.0), "Armoured Spearhead: a tank of the group deals +15%, one outside it does not")
 	check(is_equal_approx(g.taken_mult(near), 0.88), "Defensive Genius: it takes 12% less damage")
 	var jet: Dictionary = w.spawn_unit("jet", ground(home + Vector3(100, 0, 100)), 0)
-	gen.traits = ["airpower", "fortress"]
-	check(is_equal_approx(g.damage_mult(jet), 1.15) and is_equal_approx(g.damage_mult(near), 1.0), "Air Power reaches the whole air force, and only aircraft")
-	gen.traits = ["spearhead", "fortress"]
+	var wing: Dictionary = g._new(0, "Gen. Test", ["airpower", "cautious"], "air")
+	g.add(wing, [jet])
+	check(is_equal_approx(g.damage_mult(jet), 1.11) and is_equal_approx(g.damage_mult(near), 1.15), "an air group has its own commander, and only aircraft")
+	g.dismiss(wing)
 	for i in range(8):
 		var foe: Dictionary = w.spawn_unit("tank", ground(field + Vector3(-10, 0, 8)), 1)
 		w.damage(foe, foe.hp * 5.0, near)
 	check(int(gen.kills) == 8 and int(gen.level) == 2 and is_equal_approx(g.damage_mult(near), 1.1875), "8 kills under command: level 2, traits +25%")
 	var rivals_ok := true
 	for n in w.ai.nations:
-		if g.of(int(n.id)).size() != 2: rivals_ok = false
+		if g.of(int(n.id)).size() < 2: rivals_ok = false
 	g._ai_next = 0.0
 	g._ai_staff()
 	var rival_cmd: int = g.roster.filter(func(x): return x.alive and int(x.owner) > 0 and x.unit != null).size()
-	check(rivals_ok and rival_cmd > 0, "every rival keeps two generals, at the head of its strongest units (%d in command)" % rival_cmd)
+	check(rivals_ok and rival_cmd > 0, "every rival keeps at least two commanders, with its strongest units (%d in command)" % rival_cmd)
 	var rival := 1
 	var senior: int = g.of(rival).size()
 	var killed: String = g.assassinated(rival)
@@ -187,7 +189,7 @@ func run() -> void:
 		w.hud.refresh_side()
 		check(w.hud._side_rows.get_child_count() >= 2, "the Defence window's %s tab" % tab)
 	w.hud._process(0.5)
-	check(str(w.hud._extra.defcon[0].text).replace("\n", " ") == "1", "the top bar shows DEFCON 1 (the number beside the DEFCON icon)")
+	check(str(w.hud._extra.defcon[0].text).replace("\n", " ") == "Nuclear war", "the top strip says in words that DEFCON is 1 (nuclear war): %s" % str(w.hud._extra.defcon[0].text))
 	print("\nSTAGE5: %d passed, %d failed" % [passed, errors.size()])
 	for f in errors: print("  FAILED: " + f)
 	print("STAGE5 PASS" if errors.is_empty() else "STAGE5 FAIL")

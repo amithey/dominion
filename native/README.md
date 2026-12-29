@@ -666,15 +666,13 @@ Checks: tools/wmd-un-check.gd (40).
   - Gold chevrons over the unit show its rank, and its card shows its experience.
   - A promotion is announced.
   - Experience is saved.
-- **Generals** (scripts/generals.gd; the new Defence window, K, Generals tab): appoint up to three from
-  three candidates, each with two traits, such as Armoured Spearhead, Master Gunner, Defensive Genius,
-  Air Power, Infantry Commander, Logistician, Inspiring, Reckless, Cautious, Drone Warfare and Admiral.
-  - A general commands from a ground or naval unit (a star over it). Your units within 50 m fight under
-    their traits; Air Power covers the whole air force.
-  - Generals rise with the kills made under their command: level 2 at 8 kills, level 3 at 20.
-  - If their unit is destroyed, a general is killed or wounded, and a death costs war support.
-  - Every rival keeps two generals with its doctrine's traits. A CIA assassination of a rival's general
-    now kills its most senior one.
+- **Battle groups** (scripts/generals.gd; the Defence window, K, Battle groups tab): buy as many land, air and naval
+  groups as you can afford, each dearer than the last. Each brings a commander with two skills, chosen from three.
+  - The skills work for the units of that group only, wherever they are. The commander gives no orders.
+  - Commanders rise with the kills of their group: level 2 at 8 kills, level 3 at 20, with room for more units.
+  - If the commander's unit (or airfield) is lost, he is killed or wounded; a deputy takes over from one who is killed.
+  - Rivals have groups of their own and buy more. An assassination kills a rival's most senior commander.
+  - Rules, numbers and sources: BATTLE-GROUPS-2026-12-28.md.
 - **DEFCON** (scripts/defcon.gd; the DEFCON chip on the top bar and the Nuclear alert tab): the world's
   nuclear alert follows its wars:
   - a nuclear power at war: DEFCON 4;

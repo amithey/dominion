@@ -5,8 +5,17 @@ Barlow Condensed (titles in capitals), running text in Fira Sans, and one set of
 SIL Open Font License; the licence texts sit beside the font files.
 
 - The frame never moves: the strip of figures above, the rail of screens down the left (`UI.RAIL`), and the map with the level switch and
-  the lenses at the lower right (`UI.FOOT`). Panels begin at `UI.LEFT`, `UI.TOP`.
-- The three zoom levels differ in the light only (`UI.set_level`): field green for the battle, map blue for the theatre, state gold for the
+  the lenses at the lower right (`UI.FOOT`). Panels begin at `UI.LEFT`, `UI.TOP`. No zoom level, window or amount moves, hides or adds a
+  figure or a key; what has no room waits under More. `tools/clarity-check.gd` holds this.
+- Every figure has its name beside it, and a click says what it is made of (`hud.why(key, under)`, `scripts/figures.gd`). A new figure needs
+  a card there, and a new line in the economy goes through `economy._enter()`, so that the parts still add up.
+- What asks for the player stands in "What needs you" (`scripts/needs_list.gd`): at most three, each a sentence with its reason and a button
+  that does it.
+- Six orders on the bar; a new order goes into a tray (`TRAYS` in `scripts/zoom_battle.gd`), not beside them.
+- A screen or tab that means nothing in the first hour opens later (`scripts/openings.gd`).
+- One word for one thing: Happiness (the people), Political support (the government's groups), Retreat, Region, Relations, Your divisions,
+  Nuclear alert.
+- The three zoom levels differ in the light only (`UI.set_level`): field green for the battle, map blue for the region, state gold for the
   world. Whatever is chosen, open or armed is filled or edged with it. Make such plates with `UI.lit`, so that they follow the level.
 - Every order, drill, screen and tab is a `UI.tile`: a silhouette over one or two words, its key in the corner.
 - Red and green keep their meaning (bad, good) and are never decoration. Nation colours belong to nations only.

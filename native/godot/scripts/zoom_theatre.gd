@@ -30,7 +30,7 @@ func _init(hud_node: Node) -> void:
 	order_of_battle.name = "OrderOfBattle"
 	order_of_battle.width = 292.0
 	order_of_battle.tier = 1
-	order_of_battle.setup(hud, "Order of battle", "defence")
+	order_of_battle.setup(hud, "Your divisions", "defence")
 	place = Panel_.new()
 	place.name = "PlaceCard"
 	place.width = 330.0
@@ -106,7 +106,7 @@ func loose() -> Array:
 
 func press(kind: String) -> bool:
 	if chosen().is_empty():
-		hud.notice("Choose a division first: form one from selected troops in the order of battle.")
+		hud.notice("Choose a division first: form one from selected troops in the list of your divisions.")
 		aim = ""
 		sync_table()
 		return false
@@ -226,17 +226,18 @@ func sync_order_of_battle(top: float, bottom: float) -> void:
 	var divs: Array = world.divisions.commanded()
 	var free: Array = loose()
 	var most: int = world.divisions.most(0)
-	order_of_battle.title("Order of battle · %d/%d" % [world.divisions.of(0).size(), most])
+	order_of_battle.title("Your divisions · %d/%d" % [world.divisions.of(0).size(), most])
 	var sums := divs.map(func(d): return [d.id, world.divisions.members(d).size(), roundi(world.divisions.strength(d) * 20.0), int(d.org) / 5, int(d.supply) / 5, d.order, d.plan.get("kind", ""), int(d.prep * 50.0), d.cut, world.divisions.silent(d), d.name, d.get("lift", {}).get("stage", ""), int(d.get("lift", {}).get("whole", 0.0)) / 5, int(d.get("faith", 0.0)) / 3])
 	if order_of_battle.stale([sums, picked, free.size(), most]):
 		for d in divs: _division_row(d)
 		if divs.is_empty(): order_of_battle.label(order_of_battle.rows, "Select troops, form them into a division, and command the whole front with arrows on the map.", 13, UI.MUTED, true)
 		var short: String = "" if free.size() >= world.divisions.FEWEST else "Select at least %d fighting units that belong to no division" % world.divisions.FEWEST
-		if world.divisions.of(0).size() >= most: short = "Your staff can run %d divisions: more generals and towns allow more" % most
+		if world.divisions.of(0).size() >= most: short = "Your staff can run %d divisions: more land battle groups and towns allow more" % most
 		order_of_battle.button(order_of_battle.rows, "Form division (%d selected)" % free.size(), func():
 			var d: Dictionary = world.divisions.form(loose(), 0)
 			if not d.is_empty(): choose(d), "A division marches, digs in and attacks as one", short)
 		var idle: Array = world.drills.able(world.units.filter(func(u): return u.owner == 0 and int(u.get("division", 0)) == 0 and u.get("garrisoned_in") == null and u.get("garrison_building") == null))
+		order_of_battle.button(order_of_battle.rows, "Buy a battle group", func(): hud.open_battle_groups(), "A land, air or naval group and the commander who comes with it")
 		order_of_battle.button(order_of_battle.rows, "Select unattached (%d)" % idle.size(), func():
 			for u in world.units: u.selected = false
 			for u in idle: if not u.dead: u.selected = true
@@ -265,7 +266,7 @@ func _division_row(d: Dictionary) -> void:
 	var g = world.divisions.general_of(d)
 	var count: int = d.lift.aboard.size() if d.has("lift") and d.lift.stage == "way" else world.divisions.members(d).size()
 	if d.has("joint"): o.label(column, "Allied, %d units · faith in you %d" % [count, roundi(d.faith)], 12, o.tone((float(d.faith) - 20.0) / 60.0))
-	else: o.label(column, "%s · %d units" % ["Gen. %s" % g.name if g != null else "No general", count], 12, UI.MUTED)
+	else: o.label(column, "%s · %d units" % [g.name if g != null else "No commander", count], 12, UI.MUTED)
 	var bars: HBoxContainer = o.line(column, 8)
 	bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for t in [["Str", world.divisions.strength(d)], ["Org", float(d.org) / 100.0], ["Sup", float(d.supply) / 100.0]]:
@@ -295,7 +296,7 @@ func study(b, at := Vector3.INF) -> void:
 	place.said = ""
 
 func sync_place(top: float, bottom: float, edge: float) -> bool:
-	if town != null and (town.dead or world.fog != null and town.owner != 0 and not world.fog.shows(town)): town = null
+	if town != null and (town.dead or not is_instance_valid(town.root) or world.fog != null and town.owner != 0 and not world.fog.shows(town)): town = null
 	if town == null and province.is_empty(): return false
 	if training and town != null and hud._prod.visible: return false
 	if town != null: _town()
@@ -342,7 +343,7 @@ func _town() -> void:
 			place.button(two, "Call to surrender (%d%%)" % roundi(t.surrender_chance(b, 0) * 100.0), func(): return t.summon(b, 0), "Cut off, outnumbered and tired towns open their gates")
 			place.button(two, "Local ceasefire", func(): return t.local_ceasefire(b.root.position), "Two quiet minutes around this town, to bring out the wounded")
 			place.button(two, "Swap prisoners", func(): return t.swap_prisoners(int(b.owner)))
-			place.button(two, "Go there", func(): world.world_view.dive(b.root.position))
+			place.button(two, "Go there", func(): if is_instance_valid(b.root): world.world_view.dive(b.root.position))
 		if b.key == "hq": place.button(rows, "Open talks", func(): hud.open_diplomatic_contact(int(b.owner)))
 		return
 	if t.occupied(b):

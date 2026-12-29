@@ -55,6 +55,20 @@ const STANDING := {            # words, what is demanded for it
 	"towns": ["the towns it lost", "province"], "ally": ["an attack on its friend", "demilitarise"], "power": ["the other's growing power", "demilitarise"],
 	"enmity": ["an old enmity", "reparations"],
 }
+## The same causes as whole sentences to the player: [when you are to blame, when they are, when nobody is].
+const SAYS := {
+	"border": ["", "", "You both want the border at %s."], "ore": ["", "", "You both want the ore and oil at %s."], "fishing": ["", "", "You argue over fishing grounds."],
+	"tariffs": ["", "", "You argue over taxes on trade."], "minority": ["", "", "You argue over the rights of its people at %s."], "claim": ["", "", "You both claim %s."],
+	"shipping": ["Ships of theirs were attacked at sea.", "Ships of yours were attacked at sea.", "Ships were attacked at sea."], "incident": ["", "", "Shots were fired at the border."],
+	"spy": ["They caught your spies.", "You caught their spies.", "Spies were caught."], "strike": ["You struck across their border.", "They struck across your border.", "There was a strike across the border."],
+	"betrayal": ["You broke a pact.", "They broke a pact.", "A pact was broken."], "aggressor": ["You started a war.", "They started a war.", "There is a war of aggression."],
+	"test": ["You tested nuclear weapons.", "They tested nuclear weapons.", "Nuclear weapons were tested."], "shelter": ["Armed groups hide in your country.", "Armed groups hide in their country.", "Armed groups find shelter."],
+	"wmd": ["You used forbidden weapons.", "They used forbidden weapons.", "Forbidden weapons were used."], "arming": ["You sent weapons to their enemies.", "They sent weapons to your enemies.", "Weapons go to enemies."],
+	"insult": ["You refused what they demanded.", "They refused what you demanded.", "A demand was refused."], "sanctions": ["You hold sanctions against them.", "They hold sanctions against you.", "There are sanctions."],
+	"blockade": ["You closed their sea.", "They closed your sea.", "There is a blockade."], "troops": ["Your troops stand on their land.", "Their troops stand on your land.", "Troops stand on foreign land."],
+	"towns": ["You hold towns that were theirs.", "They hold towns that were yours.", "Towns changed hands."], "ally": ["You attacked a friend of theirs.", "They attacked a friend of yours.", "A friend was attacked."],
+	"power": ["They fear how strong you have grown.", "You fear how strong they have grown.", "One of you has grown very strong."], "enmity": ["", "", "You are old enemies."],
+}
 const PROGRAMME_COST := 900.0
 const SCIENCE := 0.06            # of a technology level, for the smallest science programme; the last levels cost more (research.gd)
 const PROGRAMME_EVERY := 170.0
@@ -266,6 +280,19 @@ func matter(a: int, b: int) -> String:
 		if best == "" or _rank(kind, q.causes[kind]) > _rank(best, q.causes[best]): best = kind
 	return words_of(best, q.causes[best]) if best != "" else ""
 
+## What the player's quarrel with `b` is about, as a sentence. (`a` is the player.)
+func why(a: int, b: int) -> String:
+	var q := of(a, b)
+	var best := ""
+	for kind in q.get("causes", {}):
+		if best == "" or _rank(kind, q.causes[kind]) > _rank(best, q.causes[best]): best = kind
+	if best == "" or not SAYS.has(best): return ""
+	var c: Dictionary = q.causes[best]
+	var said: String = SAYS[best][0 if int(c.by) == a else (1 if int(c.by) == b else 2)]
+	if said == "": said = SAYS[best][2]
+	if not said.contains("%s"): return said
+	return said % str(c.at) if str(c.at) != "" else said.replace(" at %s", "").replace("claim %s", "claim the same land")
+
 ## The world hears of a quarrel when it starts, and when it turns dangerous.
 func _tell(a: int, b: int, q: Dictionary) -> void:
 	var level := 0 if float(q.heat) < DISPUTE * 0.6 else (1 if float(q.heat) < TENSE else (2 if float(q.heat) < WAR else 3))
@@ -276,7 +303,7 @@ func _tell(a: int, b: int, q: Dictionary) -> void:
 	q.told = level
 	var over := matter(a, b)
 	if a == 0:
-		w.hud.notice(["", "%s has a quarrel with you: %s.", "Tension with %s: %s. Talk to them, or give something up, before it grows (World Affairs).", "%s stands on the brink of war with you: %s."][level] % [w.diplomacy.name_of(b), over])
+		w.hud.notice(["", "%s is unhappy with you. %s Talks now cost little (Diplomacy, G).", "%s is angry with you. %s Talk to them, or give something up, before it grows (Diplomacy, G).", "%s is close to war with you. %s Talk to them now (Diplomacy, G), or make your army ready."][level] % [w.diplomacy.name_of(b), why(0, b)])
 	elif level >= 2 or over.contains(" at ") or over.contains(" to "): w.hud.notice(["", "World news: %s quarrel over %s.", "World news: tension between %s over %s. Ambassadors are called home.", "World news: %s are on the brink of war over %s."][level] % [_pair(a, b), over])
 
 # ---------------------------------------------------------------- friction
@@ -476,7 +503,7 @@ func state_text(id: int) -> String:
 	if float(truce.get(key(0, id), -1.0)) > w.game_time and not w.diplomacy.at_war(0, id): return "Truce after the war: %d minutes left" % ceili((float(truce[key(0, id)]) - w.game_time) / 60.0)
 	var h := heat(0, id)
 	if h < 1.0: return "No quarrel between you"
-	return "%s, %d of 100: %s" % ["On the brink of war" if h >= WAR else ("Tension" if h >= TENSE else ("Quarrel" if h >= DISPUTE else "Friction")), roundi(h), matter(0, id)]
+	return "%s, %d of 100: %s" % ["Close to war with you" if h >= WAR else ("Angry with you" if h >= TENSE else ("Unhappy with you" if h >= DISPUTE else "Slightly unhappy with you")), roundi(h), matter(0, id)]
 
 # ---------------------------------------------------------------- war, or not
 

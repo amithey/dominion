@@ -95,7 +95,7 @@ func _create(point: Vector3, forces: Array, owner: int, quiet := false) -> void:
 	var army: Array = forces.filter(func(u): return not u.dead and u.owner == owner and u.dmg > 0.0 and not u.get("naval", false))
 	deploy(zone, army)
 	if owner == 0 and not quiet and world.hud != null:
-		world.hud.notice("Operational zone marked: %d cells to take. %d units advancing." % [zone.cells.filter(func(i): return world.territory.owner_of[i] != 0).size(), army.size()])
+		world.hud.notice("Operational zone marked: %d cells to take. %d unit%s advancing." % [zone.cells.filter(func(i): return world.territory.owner_of[i] != 0).size(), army.size(), "" if army.size() == 1 else "s"])
 
 ## Spreads the force over the zone: each detachment takes one of the cells
 ## still to be won (the rest cover the centre), on an attack-move, so the
