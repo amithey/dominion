@@ -1,5 +1,10 @@
 # Working in parallel: Claude and Codex
 
+2026-12-29 Claude (a launcher with small updates): native/launcher is a Windows program that installs, updates and mends the game. Read
+native/launcher/README.md. The build makes update files beside the installers; publishing a release is what sends an update out. Raise
+<Version> in app/Launcher.csproj with every change of the launcher. tools/steady-scenes.gd runs between import and export, so that models
+nobody touched stay out of updates: keep imports and exports repeatable. Checks: dominion-pack test, launcher/check.ps1.
+
 2026-12-28 Claude (a hundred varied matches): tools/hundred_matches.py plays whole matches in ten different ways and reports what does not
 come true, stands still, overlaps or is badly worded. Read native/HUNDRED-MATCHES-2026-12-28.md. What stands at the top centre of the
 screen goes through hud._top_centre(), or it lies over the rest. Workers never go to a great work (GreatWorks.is_work).
