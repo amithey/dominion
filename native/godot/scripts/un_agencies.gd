@@ -4,7 +4,7 @@ extends RefCounted
 ## so the situation report files it under diplomacy.
 ##
 ##   Secretary-General   a briefing on the state of the world every few minutes: wars, sanctions, hunger;
-##                       and the General Assembly's general debate as each year begins
+##                       and the General Assembly's general debate as each season begins
 ##   IAEA                inspection rounds. A country with a nuclear weapons complex that is not a recognised
 ##                       or known weapon state is found in breach of its safeguards: the Board of Governors
 ##                       (two-thirds of its members) reports it to the Security Council, which takes it up
@@ -22,7 +22,7 @@ const IAEA_EVERY := 210.0
 const APPEAL_EVERY := 120.0
 const APPEAL_LENGTH := 220.0
 const APPEAL_COOLDOWN := 600.0
-const YEAR := 720.0
+const SESSION := preload("res://scripts/daylight.gd").SEASON_LENGTH   # the General Assembly meets every season
 const NUCLEAR_STATES := ["usa", "china", "russia", "uk", "france", "india", "pakistan", "israel", "north_korea"]
 const WAR_FOR := 200.0       # seconds at war before an appeal is made for it
 const GOODWILL := 6.0
@@ -46,7 +46,7 @@ func _init(world: Node) -> void:
 	next_briefing = w.game_time + 150.0
 	next_iaea = w.game_time + 120.0
 	next_appeal = w.game_time + 90.0
-	last_year = int(w.game_time / YEAR)
+	last_year = int(w.game_time / SESSION)
 
 func _name(i: int) -> String:
 	return "You" if i == 0 else str(w.diplomacy.name_of(i))
@@ -69,7 +69,7 @@ func update(delta: float) -> void:
 	_tick = 0.0
 	var now: float = w.game_time
 	_wars(now)
-	var year := int(now / YEAR)
+	var year := int(now / SESSION)
 	if year > last_year:
 		last_year = year
 		_general_debate(year)
@@ -257,7 +257,7 @@ func calendar() -> Array:
 	var out := []
 	out.append(["Secretary-General's briefing", maxf(0.0, next_briefing - now)])
 	out.append(["IAEA inspection round", maxf(0.0, next_iaea - now)])
-	out.append(["General Assembly: next general debate", maxf(0.0, (last_year + 1) * YEAR - now)])
+	out.append(["General Assembly: next general debate", maxf(0.0, (last_year + 1) * SESSION - now)])
 	return out
 
 # ---------------------------------------------------------------- saves
@@ -282,7 +282,7 @@ func restore(data: Dictionary) -> void:
 		next_briefing = w.game_time + 150.0
 		next_iaea = w.game_time + 120.0
 		next_appeal = w.game_time + 90.0
-		last_year = int(w.game_time / YEAR)
+		last_year = int(w.game_time / SESSION)
 		_id = 1
 		_war_clock.clear()
 		return

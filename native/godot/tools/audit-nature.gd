@@ -1,5 +1,6 @@
 extends SceneTree
 const Kit := preload("res://tools/audit_kit.gd")
+const Daylight := preload("res://scripts/daylight.gd")
 const Weather := preload("res://scripts/weather.gd")
 const Climate := preload("res://scripts/landscape.gd")
 const Maps := preload("res://scripts/map_catalogue.gd")
@@ -12,10 +13,10 @@ func run() -> void:
 	for key in Maps.KEYS:
 		var climate := Climate.climate(key)
 		var ok := true
-		for i in range(720):
+		for i in range(0,int(Daylight.YEAR_LENGTH),3):
 			var values := Weather.sample(i,climate,7)
 			var front: Vector4 = values.state
-			if front != Weather.sample(i+720,climate,7).state or not front.is_finite() or front != front.clamp(Vector4.ZERO,Vector4.ONE):
+			if front != Weather.sample(i+int(Daylight.YEAR_LENGTH),climate,7).state or not front.is_finite() or front != front.clamp(Vector4.ZERO,Vector4.ONE):
 				ok = false
 			if climate.y<.2 and front.y>0:
 				ok = false
@@ -27,32 +28,32 @@ func run() -> void:
 	var wx: Node = w.weather
 	w.weather_enabled = true
 	w.night_enabled = true
-	wx.apply(108)
+	wx.apply(Daylight.seconds(108))
 	k.expect(wx.state.x>.8 and wx.rain.playing and wx.precipitation.visible,"rain","storm")
-	wx.apply(328)
+	wx.apply(Daylight.seconds(328))
 	k.expect(wx.night>.9 and not wx.rain.playing,"light","night")
-	wx.apply(620)
+	wx.apply(Daylight.seconds(620))
 	k.expect(wx.state.y>.9 and wx.precipitation.visible,"winter","snow")
 	w.weather_enabled = false
-	wx.apply(108)
+	wx.apply(Daylight.seconds(108))
 	k.expect(not wx.precipitation.visible and not wx.rain.playing,"options","disabled")
 	w.weather_enabled = true
 	for quality in ["low","balanced","high"]:
 		w.quality = quality
 		w.apply_quality()
-		wx.apply(108)
+		wx.apply(Daylight.seconds(108))
 		k.expect(wx.precipitation.multimesh.visible_instance_count>0,"quality",quality)
 	w.quality = "low"
 	w.apply_quality()
-	wx.apply(328)
+	wx.apply(Daylight.seconds(328))
 	k.expect(w.sky_plain.sky_material.sky_energy_multiplier<.8,"light","low night")
 	w.night_enabled = false
-	wx.apply(328)
+	wx.apply(Daylight.seconds(328))
 	k.expect(wx.night==0 and w.sky_plain.sky_material.sky_energy_multiplier>1.,"light","disable while paused")
 	w.night_enabled = true
 	w.quality = "balanced"
 	w.apply_quality()
-	wx.apply(108)
+	wx.apply(Daylight.seconds(108))
 	var old_camera: Transform3D = w.camera.transform
 	w.photo.enter()
 	k.expect(paused and w.photo.active and not w.hud.visible,"photo","enter")
@@ -97,7 +98,7 @@ func run() -> void:
 		break
 	k.expect(tested,"trails","visible imprint")
 	var save_data: Dictionary = JSON.parse_string(JSON.stringify(w.saves.capture()))
-	save_data.game_time = 108.0
+	save_data.game_time = Daylight.seconds(108)
 	w.saves.restore(save_data)
 	k.expect(wx.state.x>.8,"save","storm immediately restored")
 	await k.frames(5)

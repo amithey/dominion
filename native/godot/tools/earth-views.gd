@@ -80,6 +80,7 @@ func run() -> void:
 			continue
 		# "ridge@620" shows the ridge at second 620 of the year.
 		var at: float = float(key.get_slice("@",1)) if "@" in key else float({"storm":108,"night":328,"mist":180,"autumn":467,"snow":620,"harvest":267}.get(key,20))
+		at = preload("res://scripts/daylight.gd").seconds(at)   # `view@mark`: 720 marks to a year
 		w.game_time = at
 		RenderingServer.global_shader_parameter_set("winter",w.climate.y*preload("res://scripts/ambience.gd").snow_at(at))
 		w.weather.apply(at)

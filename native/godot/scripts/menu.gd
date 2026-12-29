@@ -766,7 +766,7 @@ func _campaign_line() -> void:
 	var era := ""
 	if world.research:
 		era = "%s  \u00b7  " % world.research.eras[world.research.era].name
-	var line := _description("%s  \u00b7  %s%s  \u00b7  year %d" % [nation, era, str(world.match_difficulty).capitalize(), 1 + int(world.game_time / 720.0)])
+	var line := _description("%s  \u00b7  %s%s  \u00b7  year %d" % [nation, era, str(world.match_difficulty).capitalize(), preload("res://scripts/daylight.gd").year(world.game_time)])
 	line.add_theme_color_override("font_color", UI.GOLD)
 
 func _description(text: String) -> Label:
