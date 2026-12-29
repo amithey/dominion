@@ -50,6 +50,11 @@ const MISSILES := {
 ## Dropped, not fired: the aircraft must fly over its target (missiles.gd AIR_RELEASE_RANGE).
 const GRAVITY := ["bunkerBuster", "tsarBomba"]
 
+## The winged bomb of each nation's fighters, km: SDB, Spice 1000, UMPK, AASM, LS-6, KGK, SAAW, KGGB, JDAM-ER (RANGES-2026-12-29.md:
+## which are looked up and which are estimates). Without one a guided bomb falls some 25 km from where it was let go.
+const STAND_OFF := {"": 25.0, "usa": 110.0, "israel": 100.0, "turkiye": 110.0, "india": 100.0, "south_korea": 100.0, "australia": 72.0, "ukraine": 72.0, "russia": 60.0, "china": 60.0,
+	"france": 60.0, "pakistan": 60.0, "saudi": 110.0, "netherlands": 110.0, "italy": 110.0, "japan": 25.0}
+
 ## Reach on the ground and at sea, km. Under about 4 km the hand-set ranges stand.
 const UNITS := {
 	# Rockets and guns (rocket-assisted shells reach 40 km and more; the common shell does not).
@@ -70,9 +75,10 @@ const UNITS := {
 	"samLauncher": {"": 50.0, "usa": 160.0, "germany": 160.0, "netherlands": 160.0, "saudi": 160.0, "ukraine": 160.0, "china": 260.0, "russia": 250.0, "iran": 200.0, "india": 30.0,
 		"japan": 50.0, "turkiye": 25.0, "israel": 250.0, "uk": 25.0, "south_korea": 40.0, "brazil": 8.0, "indonesia": 30.0, "north_korea": 150.0, "egypt": 200.0,
 		"australia": 30.0, "pakistan": 125.0, "ethiopia": 28.0, "france": 120.0, "italy": 120.0},
-	# Aircraft against the ground: a guided bomb or a missile released from a distance.
-	"jet": {"": 25.0}, "lightFighter": {"": 25.0}, "jf17": {"": 25.0}, "stealthFighter": {"": 25.0}, "raptor": {"": 25.0}, "sixthGen": {"": 40.0}, "wingman": {"": 25.0},
-	"carrierJet": {"": 25.0}, "carrierDrone": {"": 15.0}, "attackJet": {"": 15.0}, "superTucano": {"": 8.0}, "ewJet": {"": 25.0},
+	# Aircraft against the ground: a guided bomb or a missile released from a distance. Nations with a winged bomb let it go
+	# from much farther off (STAND_OFF).
+	"jet": STAND_OFF, "lightFighter": STAND_OFF, "jf17": {"": 60.0}, "stealthFighter": STAND_OFF, "raptor": {"": 110.0}, "sixthGen": {"": 110.0}, "wingman": {"": 25.0},
+	"carrierJet": STAND_OFF, "carrierDrone": {"": 15.0}, "attackJet": {"": 15.0}, "superTucano": {"": 8.0}, "ewJet": {"": 25.0},
 	"drone": {"": 8.0}, "akinci": {"": 15.0}, "gunship": {"": 8.0}, "helicopter": {"": 5.0}, "navalHelicopter": {"": 25.0}, "maritimePatrol": {"": 30.0},
 }
 ## An aircraft's reach against another aircraft, km.
