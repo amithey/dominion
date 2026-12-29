@@ -1,18 +1,19 @@
 """Builds DOMINION's battle sounds (audio/battle/*.ogg) out of real recordings, all of them CC0 (public domain).
 
-    python3 tools/compose_battle.py <firearm library> <sfx library> [name ...]
+    python3 tools/compose_battle.py <firearm library> <sfx library> <usc library> [name ...]
 
 firearm library: github.com/buddingmonkey/FreeFirearmsSFXLibrary (Ben Jaszczak's Free Firearm Sound Library, CC0)
 sfx library:     github.com/Robj1925/free-sfx-library, folder sounds/lavender-cc0-sounds (rubberduck, Kenney, Ben Burnes; CC0)
+usc library:     archive.org, the USC Optical Sound Effects Library (CC0), its .wav files in one folder for each of these items:
+                 Red_Library_Explosions, Red_Library_Guns_Artillery, SSE_Library_EXPLOSIONS, SSE_Library_GUNS
 Ordinary speakers give little below 100 Hz, so the weight of a blast is kept between 100 and 400 Hz, not in a sub-bass hum.
 Needs numpy, scipy and soundfile. With names, only the sounds that begin with them are built again.
 
-How a sound is made. The guns were recorded at 96 and 192 kHz by microphones near, at middle distance and far away. A gun
-bigger than a rifle is a rifle's shot played slower: the pressure wave of a blast keeps its shape and stretches with the
-charge, and at that rate of sampling it stays full of detail at a fifth of its speed. Each sound is layered from different
-takes (the crack, the body, the ground's answer), so no two variants share a recording in the same place. What is heard
-from afar is made of the far microphones' takes, dulled by the air and smeared by echoes; it is not the near sound turned
-down. scripts/battle_sounds.gd plays them.
+How a sound is made. Explosions, cannon, howitzers, mortars and naval guns are single events cut out of real recordings of
+those very things (REAL below), one recording to a variant. They were made on film, which kept nothing above 5 kHz or under
+90 Hz and pressed the peak flat; `real` gives those back and otherwise leaves them alone. Rifles and machine guns are takes
+of real ones, near, middle and far microphones together. What is heard from afar is another recording again, dulled by the
+air; it is not the near sound turned down. scripts/battle_sounds.gd plays them.
 """
 import sys
 import zlib
@@ -23,9 +24,10 @@ from scipy.signal import butter, sosfilt, fftconvolve, resample
 
 SR = 44100
 OUT = Path(__file__).resolve().parents[1] / "audio" / "battle"
-GUNS, SFX = Path(sys.argv[1]), Path(sys.argv[2])
-ONLY = sys.argv[3:]
+GUNS, SFX, USC = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+ONLY = sys.argv[4:]
 rng = np.random.default_rng(1)
+variant = 0                  # which take of its sound is being made: each has a recording of its own
 
 # ---------------------------------------------------------------- recordings
 
@@ -119,6 +121,48 @@ def clip(pattern, speed=1.0):
     x = resample(x, max(16, int(len(x) / (sr * speed) * SR)))
     return x / (np.abs(x).max() + 1e-9)
 
+
+# Single events in the USC recordings: (file, start, length in seconds). No voices, and nothing else begins within them.
+REAL = {
+    "small": [("EXPLReal_Grenade explodes_CHS", 0, 3.5), ("EXPLReal_Hand grenade; 3", 0.7, 0.85), ("EXPLReal_Hand grenade; 3", 1.55, 1.7),
+              ("EXPLReal_2 small muffled", 0, 2.2), ("R29-59", 0.1, 1.7), ("R29-59", 1.8, 1.65), ("R29-59", 4.4, 2.0), ("R11-53", 2.0, 2.3),
+              ("EXPLReal_Explosion with falling", 0, 2.6)],
+    "medium": [("R30-06", 3.0, 5), ("R30-06", 9.6, 5), ("R30-06", 24.5, 4.2), ("R30-07", 4.0, 2.4), ("R30-07", 6.3, 4), ("R30-07", 12.4, 5),
+               ("EXPLReal_Heavy explosions; 2", 0, 4.8), ("EXPLReal_Heavy explosions; 2", 5.1, 5), ("EXPLReal_Single heavy explosions 1", 0, 4.2),
+               ("EXPLReal_Single heavy explosions 2", 0, 4.4), ("EXPLReal_Heavy sharp", 0, 3.2), ("R09-47", 0.4, 5.5), ("R09-47", 6.6, 5.5),
+               ("EXPLReal_Dynamite", 0, 5.4), ("EXPLReal_Explosion; bomb or shell", 0, 6)],
+    "large": [("EXPLReal_Several large", 21.6, 9), ("EXPLReal_Several large", 31.0, 6.8), ("EXPLReal_Several large", 38.1, 8.4),
+              ("EXPLReal_Several large", 46.8, 9), ("EXPLReal_Large explosion with debris", 0, 9), ("EXPLReal_Land explosion", 0, 7.8),
+              ("R30-07", 19.8, 8), ("R09-53", 0.1, 6), ("EXPLReal_Heavy explosion with reverb", 0.2, 6.4)],
+    "huge": [("EXPLReal_Violent explosion", 0.4, 11), ("EXPLReal_Violent explosion", 12.5, 6.8), ("R09-48", 1.0, 6), ("R30-07", 39.9, 8), ("R11-55", 0.9, 8)],
+    "water": [("EXPLReal_Underwater explosions", 0, 4.8), ("EXPLReal_Underwater explosions", 6.6, 5.4), ("EXPLReal_Underwater explosions", 12.0, 5.4),
+              ("EXPLReal_Depth charge", 0.4, 5), ("EXPLReal_Depth charge", 12.1, 6), ("EXPLReal_Depth charge", 24.9, 6)],
+    "cannon": [("R12-37", 6.1, 3.3), ("R12-37", 9.5, 2.9), ("R12-37", 13.5, 2.9), ("GUNArtl_squad firing 37mm", 3.2, 2.6), ("R12-07", 0.5, 2.5),
+               ("R12-07", 5.8, 2.9), ("R12-07", 8.8, 1.9), ("GUNCano_Cannon shot", 0, 4.6)],
+    "naval": [("GUNCano_6 inch", 0.2, 5.6), ("GUNCano_8 inch", 12.8, 6.8), ("GUNCano_8 inch", 0.2, 6.4), ("GUNCano_8? gun", 0, 7.5), ("GUNCano_Big cannon", 0.1, 4.6)],
+    "howitzer": [("R12-36", 8.1, 5.3), ("R12-36", 13.4, 3.5), ("R12-36", 17.0, 3.7), ("R12-38", 1.1, 4.2), ("R12-38", 5.3, 4.2), ("R12-39", 11.4, 1.9)],
+    "mortar": [("GUNArtl_Mortar Fire; long", 0.4, 3.0), ("GUNArtl_Mortar fire_", 0.9, 2.6), ("GUNArtl_Mortar fire_", 4.4, 3.6),
+               ("GUNArtl_Mortar fire_", 10.2, 4.2), ("GUNArtl_Mortar fire_", 18.0, 4.2)],
+    "rocket": [("GUNArtl_Bazooka shooting", 1.2, 2.6), ("GUNArtl_Bazooka shooting", 6.0, 2.6), ("GUNArtl_Bazooka shooting", 10.8, 2.6),
+               ("GUNArtl_Bazooka shooting", 15.7, 2.6), ("GUNArtl_Bazooka shot_", 0, 4.6)],
+    "distant": [("GUNCano_Distant cannon", 3.2, 3.5), ("GUNCano_Distant cannon", 15.7, 3.5), ("GUNCano_Distant cannon", 19.3, 4.0),
+                ("GUNCano_Distant cannon", 23.4, 5.0), ("GUNCano_Distant cannon", 28.7, 4.8), ("EXPLReal_Medium distant", 0, 6.2)],
+    "atom": [("EXPLReal_Atomic bomb explosion then", 0, 14.5), ("EXPLReal_Atomic bomb_CHS", 0.3, 24)],
+}
+
+
+def event(group, n):
+    """The n-th recording of a kind of event, from its first crack on."""
+    name, start, seconds = REAL[group][n % len(REAL[group])]
+    found = [f for f in USC.glob("*/*.wav") if f.name.startswith(name)]
+    assert len(found) == 1, (name, found)
+    x, sr = sf.read(found[0], always_2d=True)
+    x = filt(x[int(start * sr):int((start + seconds) * sr), 0], sr, low=30)
+    loud = np.abs(x[: int(1.2 * sr)])
+    first = int(np.argmax(loud > loud.max() * 0.3))
+    x = x[max(0, first - sr // 500):]
+    return x / np.abs(x).max(), sr
+
 # ---------------------------------------------------------------- shaping
 
 
@@ -142,6 +186,25 @@ def noise(seconds, low, high):
 def drive(x, amount):
     """Presses the peak down onto the body, as loud sound does to an ear and a microphone."""
     return np.tanh(x * amount) / np.tanh(amount)
+
+
+def press(x, ratio=3.0, floor=-34.0, release=0.09):
+    """A compressor: what follows the crack is lifted towards it by turning the level, so the wave itself stays as it was
+    recorded. A gunshot's peak is over in a millisecond; without this only a click is heard, not the shot."""
+    x = x / np.abs(x).max()
+    block = 44
+    n = len(x) // block + 1
+    peaks = np.abs(np.pad(x, (0, n * block - len(x)))).reshape(n, block).max(1)
+    fall = np.exp(-block / SR / release)
+    level = 0.0
+    env = np.empty(n)
+    for i, v in enumerate(peaks):
+        level = max(v, level * fall)
+        env[i] = level
+    env = np.maximum(env, 10 ** (floor / 20))
+    gain = np.interp(np.arange(len(x)), np.arange(n) * block, env ** (1 / ratio - 1))
+    y = x * gain
+    return y / np.abs(y).max()
 
 
 def echoes(x, seconds, wet, dull, scatter=26, first=0.06):
@@ -176,7 +239,8 @@ def thump(seconds, f0, f1, glide, decay):
 def save(name, x, peak=0.93, rate=SR, low=38):
     x = filt(x, SR, low=low)
     x = x + 0.55 * filt(x, SR, 150, 1800, 1)                    # the body, which an ordinary speaker can carry
-    x = drive(x / np.abs(x).max(), 2.0)
+    if not name.startswith(AS_RECORDED):
+        x = drive(x / np.abs(x).max(), 2.0)
     limit = LONGEST.get(name.rsplit("_", 1)[0], 4.5)            # a voice is let go once the ear has lost it under the battle
     t = np.arange(len(x)) / SR
     loop = name.endswith("loop")
@@ -204,41 +268,27 @@ def save(name, x, peak=0.93, rate=SR, low=38):
 # ---------------------------------------------------------------- guns
 
 
-def round_of(kind, speed, body=0.45, bark=1.6, seconds=1.4, far=0.0):
-    """One round heard from close by: the near microphone's crack over the middle one's body."""
-    x = silence(seconds + 0.4)
-    put(x, shot(NEAR, kind, speed * rng.uniform(0.97, 1.03), seconds))
-    put(x, shot(MID, kind, speed * rng.uniform(0.94, 1.04), seconds), body, 0.004)
-    if far:
-        put(x, shot(FAR, kind, speed * rng.uniform(0.9, 1.0), seconds), far, 0.03)
-    return drive(x, bark)
+def round_of(kind, speed, near=0.55, far=0.25, seconds=2.4):
+    """One round as it was recorded: the crack from the near microphone, the shot and the land's own answer from the middle
+    and far ones. No echo is added: the takes were made outdoors and have a real one."""
+    x = silence(seconds + 0.3)
+    put(x, shot(MID, kind, speed * rng.uniform(0.98, 1.02), seconds), 1.0)
+    put(x, shot(NEAR, kind, speed * rng.uniform(0.98, 1.02), seconds), near)
+    put(x, shot(FAR, kind if kind in FAR else "bolt", speed * rng.uniform(0.94, 1.0), seconds), far, 0.018)
+    return x / np.abs(x).max()
 
 
-def burst(kinds, rounds, gap, speed, body=0.45, bark=1.6, tail=1.2, seconds=0.9, bolt=0.0):
-    """Rounds fired one after another, every one another take, never exactly on the beat."""
-    x = silence(rounds * gap + tail + 0.6)
+def burst(kinds, rounds, gap, speed, near=0.55, far=0.25, ratio=2.6, bolt=0.0):
+    """Rounds fired one after another, every one another take of the same gun, never exactly on the beat."""
+    kind = kinds[rng.integers(len(kinds))]
+    x = silence(rounds * gap + 2.8)
     at = 0.0
     for i in range(rounds):
-        put(x, round_of(kinds[rng.integers(len(kinds))], speed, body, bark, seconds), rng.uniform(0.78, 1.0), at)
+        put(x, round_of(kind, speed * rng.uniform(0.985, 1.015), near, far), rng.uniform(0.8, 1.0), at)
         if bolt:                                              # the action: steel on steel between the shots
             put(x, filt(clip("100-CC0-wood-metal-SFX/metal_hit_0*.ogg", rng.uniform(1.1, 1.5)), SR, 900), bolt * rng.uniform(0.5, 1), at + gap * 0.45)
-        at += gap * rng.uniform(0.93, 1.08)
-    x = echoes(x, tail, 0.16, 1800)
-    return drive(x / np.abs(x).max(), 1.5)
-
-
-def gun(kind, speed, crack, seconds, sub, bark=2.2, roll=1.8, dull=900):
-    """A cannon: a sharp muzzle crack, the slowed blast under it, the ground's thump, and the shot rolling away."""
-    x = silence(seconds)
-    put(x, shot(NEAR, kind, speed * 2.1), crack)
-    put(x, shot(NEAR, "shotgun", speed * rng.uniform(0.95, 1.05)), 1.0)
-    put(x, shot(MID, kind, speed * rng.uniform(0.9, 1.0)), 0.75, 0.008)
-    put(x, shot(FAR, "bolt", speed * 0.8), 0.4, 0.05)
-    put(x, thump(0.9, 120 * rng.uniform(0.9, 1.1), 46, 0.05, 0.1), sub * 0.4)
-    x = drive(x / np.abs(x).max(), bark)
-    x = echoes(x, roll, 0.24, dull, 30, 0.12)
-    put(x, rumble(seconds, 48, 380, roll * 0.42, 0.08), 0.26, 0.05)
-    return x
+        at += gap * rng.uniform(0.94, 1.06)
+    return press(x, ratio)
 
 
 def far_shots(kinds, rounds, gap, speed, dull, seconds, wet=0.75):
@@ -252,25 +302,47 @@ def far_shots(kinds, rounds, gap, speed, dull, seconds, wet=0.75):
     x = echoes(x / np.abs(x).max(), seconds, wet, dull * 0.7, 34, 0.09)
     return drive(x / np.abs(x).max(), 1.8)
 
-# ---------------------------------------------------------------- blasts
+# ---------------------------------------------------------------- the real thing
 
 
-def blast(speed, seconds, crack, sub, roll, dull=700, grit=0.3, bark=2.6):
-    """A burst of high explosive: the shock (a crack that clips the ear), the blast wind, the ground's blow, a long roll."""
-    x = silence(seconds)
-    put(x, shot(NEAR, rng.choice(["bolt", "ak"]), speed * 2.6), crack)
-    for i in range(2):                                        # the front is never clean: it arrives in folds
-        put(x, shot(NEAR, "shotgun", speed * rng.uniform(0.85, 1.15)), 0.9, i * rng.uniform(0.012, 0.04) / speed * 0.2)
-    put(x, shot(MID, "bolt", speed * rng.uniform(0.7, 0.9)), 0.8, 0.02)
-    put(x, clip("25-CC0-bang-sfx/bang_0[1-7].ogg", min(1.0, speed * 2.4)), 0.7, 0.004)
-    put(x, thump(1.2, 105 * rng.uniform(0.85, 1.15), 40, 0.07, 0.08 + 0.012 / speed), sub * 0.4)
-    x = drive(x / np.abs(x).max(), bark)
+def level_of(x, release=0.02):
+    """How loud it is from moment to moment."""
+    k = np.exp(-np.arange(int(release * 5 * SR)) / SR / release)
+    return np.sqrt(np.maximum(fftconvolve(x ** 2, k / k.sum())[: len(x)], 0))
+
+
+def real(group, speed=1.0, settle=0.9, crack=0.35, air=0.3, depth=0.4):
+    """A recording of the thing itself. The film pressed its first second flat, so its fall is restored (`settle`: seconds in
+    which it loses 8.7 dB once the shock is past). What the film could not hold is laid back along the recording's own loudness:
+    the air above 4 kHz, the ground under 90 Hz, and the shock's edge, a real crack from a near microphone."""
+    global variant
+    x, sr = event(group, variant)
+    x = resample(x, int(len(x) / (sr * speed) * SR))
     t = np.arange(len(x)) / SR
-    dirt = noise(seconds, 300, 5200) * np.exp(-t / (0.10 / speed * 0.35 + 0.06)) * np.minimum(t / 0.02, 1)
-    x += dirt * grit
-    x = echoes(x, roll, 0.3, dull, 36, 0.1)
-    put(x, rumble(seconds, 45, 420, roll * 0.45, 0.12), 0.42, 0.06)
-    return x
+    hush = level_of(x, 0.05)
+    x = x * np.clip(hush / (hush.max() * 0.012), 0, 1) ** 1.5       # the film's own hiss, once the sound has sunk into it
+    x = x * np.exp(-np.maximum(t - 0.07, 0) / settle)
+    top, floor = level_of(filt(x, SR, 1200, 4000)), level_of(filt(x, SR, 70, 220), 0.05)
+    hiss = filt(rng.normal(size=len(x)), SR, 3600, 11000)
+    ground = filt(rng.normal(size=len(x)), SR, 42, 95)
+    y = x + air * 1.6 * hiss / hiss.std() * top + depth * ground / ground.std() * floor
+    y = y / np.abs(y).max()
+    edge = shot(NEAR, "bolt" if speed > 0.9 else "shotgun", max(0.5, speed * 0.8), 0.5)
+    put(y, filt(edge, SR, 700), crack)
+    return y / np.abs(y).max()
+
+
+def afar(group, speed, dull, roll, wet=0.35):
+    """The same from kilometres off: the air has taken the edge, and the land goes on answering."""
+    x, sr = event(group, variant)
+    x = resample(x, int(len(x) / (sr * speed) * SR))
+    t = np.arange(len(x)) / SR
+    x = filt(x, SR, 45, dull) * np.exp(-np.maximum(t - 0.3, 0) / (roll * 0.6)) * np.minimum(t / 0.012, 1)
+    low = filt(rng.normal(size=len(x)), SR, 42, 100)
+    x = x + 0.45 * low / low.std() * level_of(x, 0.08)
+    return echoes(x / np.abs(x).max(), roll, wet, dull * 0.8, 34, 0.12)
+
+# ---------------------------------------------------------------- blasts
 
 
 def shower(patterns, count, seconds, low, speeds=(0.7, 1.2), heavy=0.35):
@@ -317,8 +389,7 @@ def motor(seconds, rise, fall, low, high, crackle):
 
 def launch(seconds, rise, fall, low, high, kick, speed, crackle=0.5):
     x = silence(seconds + 0.5)
-    put(x, shot(NEAR, "shotgun", speed), kick)
-    put(x, shot(MID, "shotgun", speed * 0.8), kick * 0.6, 0.01)
+    put(x, real("rocket", speed, 0.35, 0.2), kick)
     put(x, motor(seconds, rise, fall, low, high, crackle), 0.85, 0.02)
     return echoes(x / np.abs(x).max(), 1.4, 0.2, 1100)
 
@@ -368,20 +439,22 @@ def struck():
 
 
 def nuke():
-    x = silence(15)
-    put(x, blast(0.13, 6, 0.9, 1.0, 5.0, 420), 1.0)
-    put(x, blast(0.075, 9, 0.2, 1.2, 7.0, 260), 1.0, 0.5)
-    put(x, filt(clip("Micro Pack - Chairmat/Fake Thunder *.wav", 0.7), SR, 24, 300), 0.8, 1.2)
-    put(x, rumble(14, 20, 90, 4.5, 1.2), 1.1, 0.4)
-    return drive(x / np.abs(x).max(), 2.4)
+    x = silence(16)
+    put(x, real("huge", 0.62, 3.0, 0.5), 1.0)
+    y = real("atom", 0.8, 9.0, 0.0, 0.1, 0.9)
+    put(x, y * np.minimum(np.arange(len(y)) / SR / 0.8, 1), 0.9, 0.25)
+    put(x, filt(clip("Micro Pack - Chairmat/Fake Thunder *.wav", 0.7), SR, 24, 300), 0.35, 1.6)
+    return drive(x / np.abs(x).max(), 1.5)
 
 
 def distant_front():
     """Half a minute of a front beyond the hills: guns, bursts and small arms at no fixed beat."""
     seconds = 36
     x = silence(seconds + 5)
-    for i in range(20):
-        put(x, filt(shot(FAR, "bolt", rng.uniform(0.09, 0.2)), SR, 30, rng.uniform(160, 420)), rng.uniform(0.25, 1), rng.uniform(0, seconds))
+    global variant
+    for i in range(22):
+        variant = i
+        put(x, afar(("distant", "howitzer", "medium")[i % 3], rng.uniform(0.7, 0.95), rng.uniform(220, 480), 2.6), rng.uniform(0.2, 1), rng.uniform(0, seconds))
     for i in range(16):
         put(x, far_shots(["ak", "ar"], int(rng.integers(2, 9)), rng.uniform(0.07, 0.11), rng.uniform(0.7, 1), rng.uniform(500, 1100), 1.4),
             rng.uniform(0.06, 0.2), rng.uniform(0, seconds))
@@ -468,9 +541,11 @@ def engine(kind):
 
 # ---------------------------------------------------------------- the list
 
+AS_RECORDED = ("rifle", "carbine", "sniper", "mg_burst", "heavy_mg", "autocannon", "flak", "naval_fast", "cannon", "naval_gun",
+               "artillery_fire", "mortar_fire", "railgun", "blast_", "far_cannon", "far_artillery", "far_blast")
 # Seconds at which a sound has faded away, where that is not 4.5.
 LONGEST = {"nuke_blast": 16, "blast_huge": 7.5, "blast_large": 5.5, "blast_small": 2.4, "far_blast_big": 8, "far_blast": 5.5, "far_artillery": 6,
-           "far_cannon": 5, "far_small": 3, "far_mg": 3.2, "rifle": 2.2, "carbine": 2.2, "mg_burst": 2.6, "impact": 0.6, "autocannon": 3.2, "flak": 3}
+           "far_cannon": 5, "far_small": 3, "far_mg": 3.2, "rifle": 3, "carbine": 3, "mg_burst": 3.4, "heavy_mg": 3.6, "sniper": 3.4, "impact": 0.6, "autocannon": 4, "flak": 3.4}
 
 METAL = ["100-CC0-wood-metal-SFX/metal_sheet_0*.ogg", "100-CC0-wood-metal-SFX/metal_falling_0*.ogg", "100-CC0-wood-metal-SFX/metal_hit_0*.ogg",
          "100-CC0-wood-metal-SFX/metal_slam_01.ogg", "kenney_impactsounds/Audio/impactPlate_heavy_*.ogg", "100-cc0-sfx-2/sfx100v2_metal_0*.ogg"]
@@ -483,23 +558,22 @@ u = lambda a, b: rng.uniform(a, b)
 # name: (variants, recipe, sample rate)
 SOUNDS = {
     # Close by. The number of rounds and their gap are those of Ordnance.GUNS.
-    "rifle": (7, lambda: burst(["ak"], 3, 0.088, u(0.97, 1.04)), SR),
-    "carbine": (6, lambda: burst(["ar"], 4, 0.072, u(0.98, 1.06), 0.4), SR),
-    "sniper": (5, lambda: echoes(round_of("bolt", u(0.84, 0.94), 0.55, 1.9, 1.8, 0.3), 2.4, 0.3, 1500), SR),
-    "mg_burst": (6, lambda: burst(["ak", "bolt"], 6, 0.066, u(0.84, 0.9), 0.4, 1.8, 1.3, 0.7, 0.05), SR),
-    "heavy_mg": (6, lambda: burst(["bolt", "shotgun"], 5, 0.077, u(0.56, 0.62), 0.5, 2.0, 1.5, 0.8, 0.07), SR),
-    "autocannon": (6, lambda: burst(["shotgun", "bolt"], 5, 0.11, u(0.4, 0.46), 0.5, 2.3, 1.8, 1.0, 0.1), SR),
-    "flak": (5, lambda: burst(["shotgun", "bolt"], 10, 0.046, u(0.54, 0.6), 0.35, 2.0, 1.6, 0.6, 0.06), SR),
-    "cannon": (7, lambda: gun("bolt", u(0.27, 0.32), 0.75, 3.2, 0.7), SR),
-    "naval_gun": (5, lambda: gun("bolt", u(0.2, 0.24), 0.5, 4.0, 0.9, 2.4, 2.6, 700), SR),
-    "naval_fast": (4, lambda: burst(["shotgun"], 3, 0.24, u(0.33, 0.38), 0.6, 2.4, 2.0, 1.2, 0.05), SR),
-    "artillery_fire": (6, lambda: gun("shotgun", u(0.18, 0.22), 0.3, 4.2, 1.0, 2.2, 3.0, 520), SR),
-    "mortar_fire": (5, lambda: echoes(put(filt(shot(NEAR, "shotgun", u(0.42, 0.5), 0.8), SR, 60, 620),
-                                          thump(0.4, u(150, 185), 92, 0.05, 0.07), 0.8), 1.0, 0.2, 700), SR),
-    "railgun": (4, lambda: gun("ar", u(0.3, 0.36), 1.0, 2.8, 0.5) + 0.0, SR),
-    "rocket_launch": (6, lambda: launch(u(1.3, 1.6), 0.05, 0.36, 260, 5200, 0.6, u(0.5, 0.65)), SR),
-    "missile_launch": (6, lambda: launch(u(2.6, 3.2), 0.14, 0.8, 90, 3600, 0.75, u(0.26, 0.34), 0.7), SR),
-    "torpedo_launch": (3, lambda: filt(put(launch(1.3, 0.08, 0.3, 80, 900, 0.7, 0.4, 0.2), rumble(1.4, 90, 700, 0.5, 0.05), 0.5), SR, None, 900), SR),
+    "rifle": (7, lambda: burst(["ak"], 3, 0.088, u(0.98, 1.03)), SR),
+    "carbine": (6, lambda: burst(["ar"], 4, 0.072, u(0.98, 1.04)), SR),
+    "sniper": (5, lambda: press(round_of("bolt", u(0.94, 1.0), 0.6, 0.4), 3.0), SR),
+    "mg_burst": (6, lambda: burst(["ak", "bolt"], 6, 0.066, u(0.88, 0.95), 0.5, 0.25, 2.8, 0.03), SR),
+    "heavy_mg": (6, lambda: burst(["bolt"], 5, 0.077, u(0.68, 0.75), 0.6, 0.3, 3.0, 0.04), SR),
+    "autocannon": (6, lambda: burst(["bolt", "shotgun"], 5, 0.11, u(0.5, 0.57), 0.6, 0.35, 3.2, 0.05), SR),
+    "flak": (5, lambda: burst(["bolt"], 10, 0.046, u(0.62, 0.7), 0.5, 0.2, 2.6, 0.03), SR),
+    "cannon": (8, lambda: real("cannon", u(0.88, 0.96), 0.55, 0.5), SR),
+    "naval_gun": (5, lambda: real("naval", u(0.84, 0.92), 1.1, 0.4, 0.3, 0.55), SR),
+    "naval_fast": (4, lambda: burst(["bolt", "shotgun"], 3, 0.24, u(0.4, 0.46), 0.6, 0.4, 3.2), SR),
+    "artillery_fire": (6, lambda: real("howitzer", u(0.84, 0.92), 0.85, 0.35, 0.28, 0.55), SR),
+    "mortar_fire": (5, lambda: real("mortar", u(0.96, 1.04), 0.4, 0.12, 0.2, 0.4), SR),
+    "railgun": (4, lambda: real("cannon", u(1.1, 1.2), 0.45, 1.0, 0.6), SR),
+    "rocket_launch": (6, lambda: launch(u(1.3, 1.6), 0.05, 0.36, 260, 5200, 0.9, u(1.0, 1.1)), SR),
+    "missile_launch": (6, lambda: launch(u(2.6, 3.2), 0.14, 0.8, 90, 3600, 0.9, u(0.75, 0.85), 0.7), SR),
+    "torpedo_launch": (3, lambda: filt(put(launch(1.3, 0.08, 0.3, 80, 900, 0.7, 0.9, 0.2), rumble(1.4, 90, 700, 0.5, 0.05), 0.5), SR, None, 900), SR),
     "fpv_launch": (3, drone, SR),
     "incoming": (4, incoming, SR),
     "ricochet": (6, ricochet, SR),
@@ -507,12 +581,11 @@ SOUNDS = {
     "impact_metal": (6, lambda: echoes(put(filt(clip("100-CC0-wood-metal-SFX/metal_hit_0*.ogg", u(0.9, 1.4)), SR, 500),
                                            filt(clip("kenney_impactsounds/Audio/impactMetal_light_*.ogg", u(0.9, 1.3)), SR, 700), 0.6, 0.006), 0.4, 0.12, 3000), SR),
     # Bursts by size: a grenade or small shell, a tank's shell, a bomb or heavy shell, a magazine going up.
-    "blast_small": (7, lambda: blast(u(0.46, 0.58), 1.8, 0.9, 0.35, 1.1, 1300, 0.3, 2.2), SR),
-    "blast_medium": (8, lambda: blast(u(0.27, 0.34), 3.0, 0.75, 0.6, 1.9, 850, 0.32), SR),
-    "blast_large": (6, lambda: blast(u(0.17, 0.21), 4.4, 0.6, 0.9, 3.0, 600, 0.34), SR),
-    "blast_huge": (4, lambda: blast(u(0.1, 0.125), 6.5, 0.45, 1.1, 4.6, 430, 0.36, 3.0), SR),
-    "blast_water": (4, lambda: put(filt(blast(u(0.2, 0.26), 3.2, 0.25, 1.0, 1.8, 420, 0.1), SR, None, 1100),
-                                   noise(2.6, 500, 6500) * np.hanning(int(2.6 * SR)) ** 1.5, 0.34, 0.12), SR),
+    "blast_small": (9, lambda: real("small", u(0.96, 1.06), 0.45, 0.5), SR),
+    "blast_medium": (12, lambda: real("medium", u(0.9, 1.0), 0.85, 0.45), SR),
+    "blast_large": (9, lambda: real("large", u(0.8, 0.9), 1.5, 0.4, 0.32, 0.55), SR),
+    "blast_huge": (5, lambda: real("huge", u(0.7, 0.78), 2.4, 0.4, 0.34, 0.65), SR),
+    "blast_water": (6, lambda: real("water", u(0.86, 0.96), 1.1, 0.1, 0.5, 0.55), SR),
     "nuke_blast": (2, nuke, 32000),
     # What comes down afterwards.
     "debris_earth": (5, lambda: shower(EARTH, 46, u(1.0, 1.5), 150), 32000),
@@ -524,11 +597,11 @@ SOUNDS = {
     "far_sniper": (4, lambda: far_shots(["bolt"], 1, 0.1, u(0.8, 0.9), 1300, 2.4), 22050),
     "far_mg": (6, lambda: far_shots(["ak", "bolt"], int(rng.integers(5, 9)), 0.07, u(0.75, 0.85), 1100, 1.9), 22050),
     "far_auto": (5, lambda: far_shots(["bolt", "shotgun"], 5, 0.11, u(0.38, 0.46), 700, 2.2), 22050),
-    "far_cannon": (7, lambda: far_shots(["bolt", "shotgun"], 1, 0.1, u(0.23, 0.32), 420, 3.0, 0.9), 22050),
-    "far_artillery": (6, lambda: far_shots(["bolt", "shotgun"], 1, 0.1, u(0.13, 0.18), 260, 3.8, 1.0), 22050),
-    "far_launch": (4, lambda: filt(launch(u(2.4, 3.0), 0.3, 0.8, 60, 900, 0.5, 0.25, 0.3), SR, 40, 700), 22050),
-    "far_blast": (8, lambda: put(far_shots(["shotgun", "bolt"], 1, 0.1, u(0.15, 0.23), 340, 3.4, 1.0), rumble(3.2, 28, 170, 0.9, 0.05), 0.45), 22050),
-    "far_blast_big": (5, lambda: put(far_shots(["shotgun", "bolt"], 1, 0.1, u(0.08, 0.11), 210, 5.0, 1.1), rumble(5.5, 24, 110, 1.6, 0.1), 0.6), 22050),
+    "far_cannon": (7, lambda: afar("cannon", u(0.84, 0.94), 700, 2.4), 22050),
+    "far_artillery": (6, lambda: afar("howitzer", u(0.78, 0.88), 480, 3.2), 22050),
+    "far_launch": (4, lambda: filt(launch(u(2.4, 3.0), 0.3, 0.8, 60, 900, 0.6, 0.75, 0.3), SR, 40, 700), 22050),
+    "far_blast": (8, lambda: afar(("distant", "medium")[variant % 2], u(0.8, 0.95), 560, 3.0), 22050),
+    "far_blast_big": (5, lambda: afar("large", u(0.66, 0.76), 380, 4.6, 0.45), 22050),
 }
 
 if __name__ == "__main__":
@@ -536,6 +609,7 @@ if __name__ == "__main__":
         if ONLY and not any(name.startswith(o) for o in ONLY):
             continue
         for i in range(count):
+            variant = i
             rng = np.random.default_rng(zlib.crc32(("%s %d" % (name, i)).encode()))
             save("%s_%d" % (name, i), recipe(), rate=rate)
     for name in ("tank_loop", "engine_loop", "ship_loop", "heli_loop", "jet_loop"):

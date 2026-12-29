@@ -37,6 +37,10 @@ layered into the game's guns, blasts, debris and engines
   The Free Firearm Sound Library - Ben Jaszczak, Brian Nelson, Kevin Heras,
     Matthew Nanney
     https://opengameart.org/content/the-free-firearm-sound-library
+  USC Optical Sound Effects Library (Red Library, SSE Library) - preserved by
+    Craig Smith, University of Southern California: explosions, artillery,
+    mortars and naval guns
+    https://archive.org/details/sound-effect-libraries-red-gold-sunset-editorial
   rubberduck - 25 CC0 bang sounds, 100 CC0 SFX (1 and 2), 100 CC0 metal and
     wood SFX
     https://opengameart.org/users/rubberduck

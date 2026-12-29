@@ -5,10 +5,10 @@ extends RefCounted
 
 ## Recordings of each sound (audio/battle/<name>_<n>.ogg).
 const TAKES := {
-	"rifle": 7, "carbine": 6, "sniper": 5, "mg_burst": 6, "heavy_mg": 6, "autocannon": 6, "flak": 5, "cannon": 7, "naval_gun": 5, "naval_fast": 4,
+	"rifle": 7, "carbine": 6, "sniper": 5, "mg_burst": 6, "heavy_mg": 6, "autocannon": 6, "flak": 5, "cannon": 8, "naval_gun": 5, "naval_fast": 4,
 	"artillery_fire": 6, "mortar_fire": 5, "railgun": 4, "rocket_launch": 6, "missile_launch": 6, "torpedo_launch": 3, "fpv_launch": 3,
 	"incoming": 4, "ricochet": 6, "impact": 8, "impact_metal": 6,
-	"blast_small": 7, "blast_medium": 8, "blast_large": 6, "blast_huge": 4, "blast_water": 4, "nuke_blast": 2,
+	"blast_small": 9, "blast_medium": 12, "blast_large": 9, "blast_huge": 5, "blast_water": 6, "nuke_blast": 2,
 	"debris_earth": 5, "debris_metal": 5, "debris_rubble": 5, "debris_glass": 4,
 	"far_small": 7, "far_sniper": 4, "far_mg": 6, "far_auto": 5, "far_cannon": 7, "far_artillery": 6, "far_launch": 4, "far_blast": 8, "far_blast_big": 5,
 }

@@ -29,4 +29,4 @@ official CC0 release.
 ## Sound recordings (CC0)
 
 Used by `native/godot/tools/compose_battle.py` to build `native/godot/audio/battle/`:
-The Free Firearm Sound Library (Ben Jaszczak and others), rubberduck's CC0 packs, Kenney **Impact Sounds**, Ben Burnes **Micro Pack: Chairmat**.
+The Free Firearm Sound Library (Ben Jaszczak and others), USC Optical Sound Effects Library (Craig Smith, University of Southern California; explosions, cannon, artillery, mortars), rubberduck's CC0 packs, Kenney **Impact Sounds**, Ben Burnes **Micro Pack: Chairmat**.

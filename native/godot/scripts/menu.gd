@@ -872,7 +872,7 @@ func open_about() -> void:
 	report.custom_minimum_size = Vector2(240, 46)
 	_description("Writes a report (version, machine, match, last messages), copies it and opens the log folder.")
 	_section("Credits")
-	_description("Godot Engine (MIT). Art: Kenney, Quaternius, ambientCG, Poly Haven (public domain). Recordings: The Free Firearm Sound Library, rubberduck, Kenney, Ben Burnes (public domain). Icons: game-icons.net by Lorc, Delapouite and others (CC BY 3.0). Fonts: Barlow Condensed, Fira Sans (SIL OFL). The rest is made for DOMINION. See THIRD-PARTY-NOTICES.txt.")
+	_description("Godot Engine (MIT). Art: Kenney, Quaternius, ambientCG, Poly Haven (public domain). Recordings: The Free Firearm Sound Library, USC Optical Sound Effects Library, rubberduck, Kenney, Ben Burnes (public domain). Icons: game-icons.net by Lorc, Delapouite and others (CC BY 3.0). Fonts: Barlow Condensed, Fira Sans (SIL OFL). The rest is made for DOMINION. See THIRD-PARTY-NOTICES.txt.")
 	var foot := HBoxContainer.new()
 	_footer.show()
 	_footer.add_child(foot)
