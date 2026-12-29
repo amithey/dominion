@@ -25,3 +25,8 @@ The downloaded materials were integrated and, where appropriate, optimized or
 restyled for the game's RTS camera and physically based rendering pipeline.
 The city kit's `Textures/colormap.png` palette was restored from Kenney's
 official CC0 release.
+
+## Sound recordings (CC0)
+
+Used by `native/godot/tools/compose_battle.py` to build `native/godot/audio/battle/`:
+The Free Firearm Sound Library (Ben Jaszczak and others), rubberduck's CC0 packs, Kenney **Impact Sounds**, Ben Burnes **Micro Pack: Chairmat**.

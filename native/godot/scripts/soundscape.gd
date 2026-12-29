@@ -3,7 +3,9 @@ extends Node3D
 ## audio state is attached to saveable entities. Only the closest groups play.
 const Radio := preload("res://scripts/radio_lines.gd")
 const MOTIFS := ["hover","click","denied","ready","alert","trade","accord","science","news","site","foot","vehicle","tank","ship","jet","heli","drone","sub","robot","prop","load","unload","start","pause","resume","victory","loss"]
-const LOOPS := ["drone","robot","sub","prop","works","grid","harbor","grass","stone","snow","sand","water","build","repair","fire","frost","dunes","night","grove","river","horizon","council","frontier"]
+const LOOPS := ["drone","robot","sub","prop","works","grid","harbor","grass","stone","snow","sand","water","build","repair","fire","frost","dunes","night","grove","river"]
+## Four minutes each, on one clock (tools/compose_score.py).
+const SCORE := ["horizon","council","frontier"]
 const LEGACY := {"vehicle":"engine_loop","tank":"tank_loop","ship":"ship_loop","heli":"heli_loop","jet":"jet_loop"}
 const BUSES := ["Vehicles","Footsteps","Cities","Environment","Notifications"]
 const SETTINGS := {"adaptive":true, "hover":true, "advisor":false, "responses":false, "localized":true, "background":false}
@@ -51,6 +53,10 @@ func _ready() -> void:
 		var stream: AudioStreamWAV = load("res://audio/atlas/%s.wav" % key)
 		ensure_loop(stream)
 		bank[key] = stream
+	for key in SCORE:
+		var stem: AudioStream = load("res://audio/score/%s.ogg" % key)
+		ensure_loop(stem)
+		bank[key] = stem
 	for key in LEGACY:
 		bank[key] = get_parent()._streams[LEGACY[key]]
 		ensure_loop(bank[key])
@@ -68,11 +74,16 @@ func _ready() -> void:
 		add_child(p)
 		pool.append(p)
 
-static func ensure_loop(stream: AudioStreamWAV) -> void:
-	if stream.loop_mode == AudioStreamWAV.LOOP_DISABLED:
+static func ensure_loop(stream: AudioStream) -> void:
+	if stream is AudioStreamOggVorbis:
+		stream.loop = true
+	elif stream.loop_mode == AudioStreamWAV.LOOP_DISABLED:
 		stream.loop_begin = 0
 		stream.loop_end = roundi(stream.get_length() * stream.mix_rate)
 		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+
+static func loops(stream: AudioStream) -> bool:
+	return stream.loop if stream is AudioStreamOggVorbis else stream.loop_mode != AudioStreamWAV.LOOP_DISABLED
 
 func cue(key: String, channel := "Notifications", db := -17.0) -> void:
 	if not voices.has(channel) or not key in MOTIFS:

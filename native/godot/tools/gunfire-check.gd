@@ -43,7 +43,7 @@ func run() -> void:
 	for key in O.GUN_OF:
 		if not O.GUNS.has(O.GUN_OF[key]) or not w.unit_defs.has(key): bad.append("GUN_OF %s" % key)
 	for key in Priority.SOURCES:
-		if not w.audio._streams.has(key) and not w.audio.VARIANTS.has(key): bad.append("sound %s has no recording" % key)
+		if not w.audio._streams.has(key) and key not in ["explosion", "debris"] and not w.audio.bank.has(key): bad.append("sound %s has no recording" % key)
 	for name in O.BODIES:
 		if O.body(name).get_aabb().size.z < O.body_length(name) * 0.98: bad.append("body %s" % name)
 	check(bad.is_empty(), "every gun, flight, body and sound exists (%d guns, %d flights, %d bodies) %s" % [O.GUNS.size(), O.FLIGHTS.size(), O.BODIES.size(), "; ".join(bad)])

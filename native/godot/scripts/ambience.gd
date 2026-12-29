@@ -429,7 +429,7 @@ func _update_lighting_and_windows(_delta: float) -> void:
 
 func _load_amb_stream(path: String) -> AudioStream:
 	if ResourceLoader.exists(path):
-		var stream: AudioStreamWAV = load(path)
+		var stream: AudioStream = load(path)
 		preload("res://scripts/soundscape.gd").ensure_loop(stream)
 		return stream
 	return null
@@ -443,7 +443,7 @@ func _setup_soundscape() -> void:
 	add_child(_city_player)
 
 	_crisis_player = AudioStreamPlayer.new()
-	_crisis_player.stream = _load_amb_stream("res://audio/amb_battle.wav")
+	_crisis_player.stream = _load_amb_stream("res://audio/battle/front_loop.ogg")
 	_crisis_player.bus = bus
 	_crisis_player.volume_db = -80.0
 	add_child(_crisis_player)
