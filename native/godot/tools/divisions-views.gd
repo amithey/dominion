@@ -1,6 +1,6 @@
 extends SceneTree
-## Pictures of the battle groups: the window for land, air and sea, and a group chosen on the map.
-## xvfb-run godot --fixed-fps 60 --rendering-driver opengl3 --path . --script res://tools/battle-groups-views.gd   (to build/groups-*.png)
+## Pictures of divisions and their commanders: units selected, the choice of a commander, the division formed, the list, the region view.
+## xvfb-run godot --fixed-fps 60 --rendering-driver opengl3 --path . --script res://tools/divisions-views.gd   (to build/divisions-*.png)
 var w: Node
 func _initialize() -> void: call_deferred("run")
 func still(frames: int) -> void:
@@ -10,7 +10,7 @@ func still(frames: int) -> void:
 func shot(name: String) -> void:
 	for i in range(5): await process_frame
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png("res://build/groups-%s.png" % name)
+	root.get_texture().get_image().save_png("res://build/divisions-%s.png" % name)
 	print("SHOT ", name)
 func group(branch: String, traits: Array, men: Array) -> Dictionary:
 	for u in w.units: u.selected = false
@@ -49,10 +49,6 @@ func run() -> void:
 		var p: Vector3 = field + Vector3(i % 3 * 7, 0, i / 3 * 7)
 		p.y = w.height_at(p.x, p.z)
 		men.append(w.spawn_unit(["tank", "tank", "apc"][i % 3], p, 0))
-	var first := group("land", ["spearhead", "fortress"], men)
-	first.kills = 11
-	first.level = 2
-	group("land", ["infantry", "logistician"], [])
 	w.place_building("airfield", w.start + Vector3(-44, 0, 44), 0, true)
 	group("air", ["airpower", "ace"], range(4).map(func(i): return w.spawn_unit("jet", w.start + Vector3(-44 + i * 6, 0, 60), 0)))
 	var sea := Vector3.INF
@@ -63,23 +59,30 @@ func run() -> void:
 	group("sea", ["admiral", "hunter"], ["carrier", "destroyer", "destroyer", "submarine"].map(func(k): return w.spawn_unit(k, sea, 0)))
 	w.economy.res.money = 6400.0
 	w.cam_focus = field
-	w.cam_dist_target = 90.0
-	w.cam_dist = 90.0
-	w.hud.open_battle_groups()
-	await still(60)
-	for branch in ["land", "sea", "air"]:
-		w.hud._panels.group_branch = branch
-		w.hud.refresh_side()
-		await still(10)
-		await shot(branch)
-	w.hud._panels.group_buying = true
-	w.hud.refresh_side()
-	await still(10)
-	await shot("buy")
-	w.hud._show_side("")
-	preload("res://scripts/battle_groups_panel.gd")._select(w, men)
 	w.cam_dist_target = 60.0
 	w.cam_dist = 60.0
-	await still(40)
-	await shot("chosen")
+	for u in w.units:
+		u.selected = men.any(func(m): return is_same(m, u))
+		u.ring.visible = u.selected
+	await still(60)
+	await shot("1-select")
+	w.hud._division_button.pressed.emit()
+	await still(30)
+	await shot("2-choose")
+	w.generals.candidates.land[0].traits = ["spearhead", "fortress"]
+	print(w.generals.form("land", men, {"candidate": 0}).said)
+	w.hud.refresh_side()
+	await still(30)
+	await shot("3-formed")
+	w.hud._panels.defence_tab = "command"
+	w.hud.refresh_side()
+	await still(10)
+	await shot("4-high-command")
+	w.hud._show_side("")
+	await still(30)
+	await shot("5-card")
+	w.world_view.go_to(1)
+	w.cam_dist = w.cam_dist_target
+	await still(60)
+	await shot("6-region")
 	quit(0)

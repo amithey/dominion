@@ -518,7 +518,7 @@ static func embark(w: Node, heli: Dictionary, u: Dictionary) -> void:
 	var gen_id := int(u.get("general", -1))
 	if heli.owner == 0 and w.get("audio") != null:
 		w.audio.scene_mix.cue("load","Selection")
-	heli.cargo.append({"key": u.key, "hp": float(u.hp), "places": places(w, heli, u), "xp": float(u.get("xp", 0.0)), "general": gen_id, "battle_group": int(u.get("battle_group", 0))})
+	heli.cargo.append({"key": u.key, "hp": float(u.hp), "places": places(w, heli, u), "xp": float(u.get("xp", 0.0)), "general": gen_id, "battle_group": int(u.get("battle_group", 0)), "division": int(u.get("division", 0))})
 	if gen_id >= 0 and w.get("generals") != null:
 		for g in w.generals.roster:
 			if g.alive and int(g.id) == gen_id:
@@ -611,6 +611,7 @@ static func unload(w: Node, heli: Dictionary) -> Array:
 		if float(c.get("xp", 0.0)) > 0.0:
 			preload("res://scripts/veterancy.gd").set_xp(u, float(c.xp))
 		if int(c.get("battle_group", 0)) > 0: u.battle_group = int(c.battle_group)
+		if int(c.get("division", 0)) > 0 and w.divisions != null and not w.divisions.by_id(int(c.division)).is_empty(): u.division = int(c.division)
 		var gen_id := int(c.get("general", -1))
 		if gen_id >= 0 and w.get("generals") != null:
 			for g in w.generals.roster:

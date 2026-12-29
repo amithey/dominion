@@ -1,17 +1,21 @@
 extends RefCounted
-## Battle groups and their commanders. Reasons, sources and numbers: native/BATTLE-GROUPS-2026-12-28.md.
+## Commanders. Reasons, sources and numbers: native/DIVISIONS-2026-12-29.md (and BATTLE-GROUPS-2026-12-28.md before it).
 ##
-## A nation buys as many groups as it can afford, on land, in the air or at sea, each dearer than the last. Every group
-## brings one commander with two traits, chosen from three candidates of its branch (new ones every five minutes).
-## The traits work for the units of that group and for nobody else, wherever they are. A unit belongs to one group.
+## The player selects units and forms a division (land, divisions.gd), an air wing or a fleet, and in the same step
+## chooses who commands it: one of three candidates, each dearer than the last one bought, or a commander who has no
+## units now, for nothing. His two skills work for every unit of that division and for nobody else, wherever it is.
 ## The commander gives no orders: the player moves the units as before.
 ##
-## A land or naval commander rides with the strongest unit of the group (the flagship); an air commander sits at an
-## airfield. Lose that unit or that airfield and the commander is killed half the time, and otherwise wounded; for two
-## minutes the group fights without its traits. A commander of yours who is killed is followed by a deputy, who starts again.
-## Kills by the group raise its commander: at 8 and at 20, each level a quarter more of the traits and room for more units.
+## In the code: a commander is a record of `roster`, and u.battle_group is the number of the commander whose skills work
+## for `u`. On land the player's commander has a `division`, and its units are his (_follow). An air wing or a fleet is
+## the commander's own record. A commander of the player's without units waits in the reserve (idle).
 ##
-## Every rival starts with two groups, buys more when it has the money and the units, and fills them itself.
+## A land or naval commander rides with the strongest unit (the flagship); an air commander sits at an airfield. Lose
+## that unit or that airfield and the commander is killed half the time, and otherwise wounded; for two minutes the
+## units fight without the skills. A commander of yours who is killed is followed by a deputy, who starts again.
+## Kills by the units raise the commander: at 8 and at 20, each level a quarter more of the skills.
+##
+## Every rival starts with two commanders, buys more when it has the money and the units, and fills their groups itself.
 ## An assassination (espionage.gd) kills a rival's most senior commander.
 
 const Factions := preload("res://scripts/factions.gd")
@@ -23,11 +27,11 @@ const WOUNDED := 120.0
 const FIRST_PRICE := 600.0
 const PRICE_STEP := 400.0          # each group after the first costs this much more
 const LEVELS := [0, 8, 20]          # kills for levels 1, 2, 3
-## branch -> its name, the name of a group, units a new commander can lead, and what one is called in a sentence
+## branch -> its name, what its units form, the most units in it, the fewest to form it, and what one is called in a sentence
 const BRANCHES := {
-	"land": {"name": "Land", "group": "Battle Group", "size": 16, "units": "ground fighting units"},
-	"air": {"name": "Air", "group": "Air Group", "size": 8, "units": "aircraft"},
-	"sea": {"name": "Sea", "group": "Naval Group", "size": 6, "units": "ships"},
+	"land": {"name": "Land", "group": "Division", "size": 24, "least": 3, "units": "ground fighting units"},
+	"air": {"name": "Air", "group": "Air Wing", "size": 12, "least": 1, "units": "aircraft"},
+	"sea": {"name": "Sea", "group": "Fleet", "size": 8, "least": 1, "units": "ships"},
 }
 ## Air forces that keep the ranks of the Royal Air Force.
 const AIR_MARSHALS := ["uk", "australia", "india", "pakistan", "nigeria"]
@@ -46,21 +50,21 @@ const DRONES := ["drone", "loiterer", "fpvTeam", "seaDrone", "shahed", "harop", 
 ##   xp x             experience earned
 ##   heal x           health a second (share of max) out of combat
 const TRAITS := {
-	"spearhead": {"name": "Armoured Spearhead", "desc": "Tanks and armour +15% damage", "in": ["land"], "dmg": {"armor": 0.15}},
-	"gunner": {"name": "Master Gunner", "desc": "Artillery and rocket launchers +20% damage", "in": ["land"], "dmg": {"artillery": 0.2}},
-	"fortress": {"name": "Defensive Genius", "desc": "12% less damage taken", "in": ["land", "sea"], "taken": -0.12},
-	"infantry": {"name": "Infantry Commander", "desc": "Infantry +15% damage and 8% less damage taken", "in": ["land"], "dmg": {"infantry": 0.15}, "taken_infantry": -0.08},
-	"logistician": {"name": "Logistician", "desc": "Units repair 0.4% of their health a second out of combat", "in": ["land", "sea"], "heal": 0.004},
-	"inspiring": {"name": "Inspiring", "desc": "Units gain experience 50% faster", "in": ["land", "air", "sea"], "xp": 0.5},
-	"reckless": {"name": "Reckless", "desc": "+12% damage, but 10% more damage taken", "in": ["land", "air", "sea"], "dmg": {"*": 0.12}, "taken": 0.1},
-	"cautious": {"name": "Cautious", "desc": "12% less damage taken, but 4% less damage", "in": ["land", "air", "sea"], "dmg": {"*": -0.04}, "taken": -0.12},
-	"drones": {"name": "Drone Warfare", "desc": "Drones and robots +20% damage", "in": ["land", "air"], "dmg": {"drone": 0.2}},
-	"airpower": {"name": "Air Power", "desc": "All aircraft of the group +15% damage", "in": ["air"], "dmg": {"air": 0.15}},
-	"ace": {"name": "Air Superiority", "desc": "+25% damage against aircraft", "in": ["air"], "vs": {"air": 0.25}},
-	"interdiction": {"name": "Interdiction", "desc": "+20% damage against ground units", "in": ["air"], "vs": {"land": 0.2}},
-	"admiral": {"name": "Fleet Gunnery", "desc": "Ships and submarines +15% damage", "in": ["sea"], "dmg": {"naval": 0.15}},
-	"hunter": {"name": "Submarine Hunter", "desc": "+30% damage against submarines", "in": ["sea"], "vs": {"submarine": 0.3}},
-	"coast": {"name": "Coastal Assault", "desc": "+20% damage against ground units", "in": ["sea"], "vs": {"land": 0.2}},
+	"spearhead": {"name": "Armoured Spearhead", "desc": "Tanks and armour hit 15% harder", "in": ["land"], "dmg": {"armor": 0.15}},
+	"gunner": {"name": "Master Gunner", "desc": "Artillery and rocket launchers hit 20% harder", "in": ["land"], "dmg": {"artillery": 0.2}},
+	"fortress": {"name": "Defensive Genius", "desc": "All units take 12% less damage", "in": ["land", "sea"], "taken": -0.12},
+	"infantry": {"name": "Infantry Commander", "desc": "Infantry hits 15% harder and takes 8% less damage", "in": ["land"], "dmg": {"infantry": 0.15}, "taken_infantry": -0.08},
+	"logistician": {"name": "Logistician", "desc": "All units heal by themselves out of combat, fully in 4 minutes", "in": ["land", "sea"], "heal": 0.004},
+	"inspiring": {"name": "Inspiring", "desc": "All units gain experience 50% faster", "in": ["land", "air", "sea"], "xp": 0.5},
+	"reckless": {"name": "Reckless", "desc": "All units hit 12% harder, but take 10% more damage", "in": ["land", "air", "sea"], "dmg": {"*": 0.12}, "taken": 0.1},
+	"cautious": {"name": "Cautious", "desc": "All units take 12% less damage, but hit 4% weaker", "in": ["land", "air", "sea"], "dmg": {"*": -0.04}, "taken": -0.12},
+	"drones": {"name": "Drone Warfare", "desc": "Drones and robots hit 20% harder", "in": ["land", "air"], "dmg": {"drone": 0.2}},
+	"airpower": {"name": "Air Power", "desc": "All aircraft hit 15% harder", "in": ["air"], "dmg": {"air": 0.15}},
+	"ace": {"name": "Air Superiority", "desc": "They hit enemy aircraft 25% harder", "in": ["air"], "vs": {"air": 0.25}},
+	"interdiction": {"name": "Interdiction", "desc": "They hit ground targets 20% harder", "in": ["air"], "vs": {"land": 0.2}},
+	"admiral": {"name": "Fleet Gunnery", "desc": "Ships and submarines hit 15% harder", "in": ["sea"], "dmg": {"naval": 0.15}},
+	"hunter": {"name": "Submarine Hunter", "desc": "They hit submarines 30% harder", "in": ["sea"], "vs": {"submarine": 0.3}},
+	"coast": {"name": "Coastal Assault", "desc": "They hit ground targets 20% harder", "in": ["sea"], "vs": {"land": 0.2}},
 }
 ## The traits each nation's officer corps tends to (the rest are rarer).
 const DOCTRINE := {
@@ -103,7 +107,7 @@ const NAMES := {
 }
 
 var w: Node
-var roster: Array = []        # {id, name, owner, branch, number, traits, kills, level, unit, post, wounded_until, alive}
+var roster: Array = []        # {id, name, owner, branch, number, traits, kills, level, unit, post, wounded_until, alive, division, command}
 var candidates := {}          # the player's: branch -> [{name, traits}]
 var _serial := 0
 var _next_offer := 0.0
@@ -111,6 +115,7 @@ var _tick := 0.0
 var _ai_next := 0.0
 var _led := {}                # group id -> its commander, while he is fit to command (rebuilt each second)
 var _men := {}                # group id -> its units (the same)
+var _settled := true          # false while a save is read: the divisions are not there yet (settle)
 var _rng := RandomNumberGenerator.new()   # (its own, so that it does not shift the dice of everything else)
 
 func _init(world: Node) -> void:
@@ -173,23 +178,26 @@ func _traits_for(owner: int, branch := "land") -> Array:
 
 func _new(owner: int, name: String, traits: Array, branch := "land") -> Dictionary:
 	_serial += 1
-	var used: Array = of(owner, branch).map(func(o): return int(o.number))
-	var number := 1
-	while number in used: number += 1
-	var g := {"id": _serial, "name": name, "owner": owner, "branch": branch, "number": number, "traits": traits, "kills": 0, "level": 1, "unit": null, "post": null, "wounded_until": 0.0, "alive": true}
+	var g := {"id": _serial, "name": name, "owner": owner, "branch": branch, "number": _free_number(owner, branch), "traits": traits, "kills": 0, "level": 1, "unit": null, "post": null, "wounded_until": 0.0, "alive": true, "division": 0, "command": ""}
 	roster.append(g)
 	return g
+
+func _free_number(owner: int, branch: String) -> int:
+	var used: Array = of(owner, branch).filter(func(o): return owner != 0 or not idle(o)).map(func(o): return int(o.number))
+	var number := 1
+	while number in used: number += 1
+	return number
 
 func _enlist(owner: int, branch := "land") -> Dictionary:
 	return _new(owner, _name_for(owner, branch), _traits_for(owner, branch), branch)
 
-## One more for the list of `branch`: another surname and another first skill than those already on it, so that there is a choice.
+## One more for the list of `branch`: another surname and other skills than those already on it, so that there is a choice.
 func _candidate(branch: String) -> Dictionary:
 	var rows: Array = candidates.get(branch, [])
 	var c := {}
-	for i in range(40):
+	for i in range(120):
 		c = {"name": _name_for(0, branch), "traits": _traits_for(0, branch)}
-		if not rows.any(func(o): return o.traits[0] == c.traits[0] or o.name.get_slice(" ", o.name.get_slice_count(" ") - 1) == c.name.get_slice(" ", c.name.get_slice_count(" ") - 1)): break
+		if not rows.any(func(o): return (i < 80 and c.traits.any(func(t): return t in o.traits)) or o.traits[0] == c.traits[0] or o.name.get_slice(" ", o.name.get_slice_count(" ") - 1) == c.name.get_slice(" ", c.name.get_slice_count(" ") - 1)): break
 	return c
 
 func _offer() -> void:
@@ -199,7 +207,7 @@ func _offer() -> void:
 		for i in range(CANDIDATES): candidates[b].append(_candidate(b))
 	_next_offer = w.game_time + REFRESH
 
-# ---------------------------------------------------------------- buying a group
+# ---------------------------------------------------------------- forming, and choosing who commands
 
 func hire_cost(owner := 0) -> float:
 	return FIRST_PRICE + PRICE_STEP * of(owner).size()
@@ -223,40 +231,220 @@ func closed(owner: int, branch: String) -> String:
 	if w.units.any(func(u): return not u.dead and int(u.owner) == owner and branch_of(u) == branch and _counts(u.key)): return ""
 	return "Your nation has no %s." % ("combat aircraft" if branch == "air" else "warships")
 
-## The player buys a group: candidate `index` takes command, and the chosen units that fit join.
-func hire(index: int, branch := "land") -> String:
+## A commander of the player's who has no units: in the reserve, ready to be given some for nothing.
+func idle(g: Dictionary) -> bool:
+	return int(g.division) == 0 and _strength_on_paper(g) == 0
+
+func reserve(branch: String) -> Array:
+	return of(0, branch).filter(func(g): return idle(g))
+
+## Candidate `index` enters your service and waits in the reserve. {} when there is no money (said) or no such candidate.
+func recruit(index: int, branch := "land") -> Dictionary:
 	var rows: Array = candidates.get(branch, [])
-	if index < 0 or index >= rows.size(): return ""
-	var why := closed(0, branch)
-	if why != "": return why
-	var cost := hire_cost()
-	if not w.economy.pay({"money": cost}): return "Another group costs $%d." % int(cost)
+	if index < 0 or index >= rows.size() or closed(0, branch) != "" or not w.economy.pay({"money": hire_cost()}): return {}
 	var c: Dictionary = rows[index]
 	rows.remove_at(index)
 	var g := _new(0, c.name, c.traits, branch)
 	rows.append(_candidate(branch))
-	var chosen: Array = w.units.filter(func(u): return u.get("selected", false) and int(u.get("battle_group", 0)) == 0 and blocked(g, u) == "")
-	var joined := add(g, chosen)
-	return "%s formed under %s%s" % [title(g), g.name, ", with the %d unit%s you had selected." % [joined, "" if joined == 1 else "s"] if joined > 0 else ". Now give it units."]
+	return g
 
-## The group is broken up; its units stay.
-func dismiss(g: Dictionary) -> String:
-	g.alive = false
+## The units of `list` that could form something new: `branch` only, and in nothing yet.
+func loose(list: Array, branch: String) -> Array:
+	return list.filter(func(u): return int(u.owner) == 0 and branch_of(u) == branch and int(u.get("division", 0)) == 0 and int(u.get("battle_group", 0)) == 0 and _fits(branch, u))
+
+func _fits(branch: String, u: Dictionary) -> bool:
+	if branch == "land": return w.divisions.fit(u)
+	return blocked({"owner": 0, "branch": branch, "number": 1}, u) == ""
+
+## The one step: `units` become a division, an air wing or a fleet under `who`: {"candidate": index}, {"reserve": id},
+## or {} for a division that has no commander yet. {"said": words, "division": {}, "general": {}}.
+func form(branch: String, units: Array, who := {}) -> Dictionary:
+	var men := loose(units, branch)
+	var B: Dictionary = BRANCHES[branch]
+	if men.size() < int(B.least): return {"said": "Select at least %d %s first." % [B.least, B.units]}
+	var left: int = men.size() - int(B.size)
+	men = men.slice(0, int(B.size))
+	var g := {}
+	if who.has("reserve"):
+		for one in reserve(branch): if int(one.id) == int(who.reserve): g = one
+		if g.is_empty(): return {"said": "That commander is no longer free."}
+	elif who.has("candidate"):
+		g = recruit(int(who.candidate), branch)
+		if g.is_empty(): return {"said": closed(0, branch) if closed(0, branch) != "" else "This commander costs $%d." % int(hire_cost())}
+	elif branch != "land": return {"said": "Choose who commands it."}
+	var d := {}
+	if branch == "land":
+		d = w.divisions.form(men, 0)
+		if d.is_empty(): return {"said": ""}
+		if not g.is_empty(): appoint(g, d)
+	else:
+		g.number = _free_number(0, branch)
+		add(g, men)
+	var name: String = full(d) if not d.is_empty() else title(g)
+	return {"said": "The %s is formed: %d units%s.%s" % [name, men.size(), ", commanded by %s" % g.name if not g.is_empty() else ", without a commander", " %d units were left out: %d is the most." % [left, B.size] if left > 0 else ""], "division": d, "general": g}
+
+## `g` takes over division `d`; whoever led it goes to the reserve.
+func appoint(g: Dictionary, d: Dictionary) -> String:
+	var old := leader(d)
+	if not old.is_empty() and int(old.id) != int(g.id): stand_down(old)
 	_release(g)
-	for u in w.units:
-		if int(u.get("battle_group", 0)) == int(g.id): u.erase("battle_group")
+	g.division = int(d.id)
+	g.command = full(d)
 	_rebuild()
-	return "%s is disbanded. Its units stay with you." % title(g)
+	return "%s now commands the %s." % [g.name, full(d)]
+
+## `next`, from the reserve, takes over the air wing or fleet of `g`.
+func relieve(g: Dictionary, next: Dictionary) -> String:
+	next.number = g.number
+	_hand_over(g, next)
+	_release(g)
+	g.post = null
+	_rebuild()
+	return "%s now commands the %s." % [next.name, title(next)]
+
+## Commander `g` gives up his units and goes to the reserve. (A division stays, without a commander.)
+func stand_down(g: Dictionary) -> void:
+	_release(g)
+	g.post = null
+	g.division = 0
+	g.command = ""
+	_hand_over(g, {})
+	_rebuild()
+
+## The player's commander of division `d`, fit or wounded, or {}.
+func leader(d: Dictionary) -> Dictionary:
+	for g in roster:
+		if g.alive and int(g.owner) == int(d.owner) and int(g.get("division", 0)) == int(d.id): return g
+	return {}
+
+## The units of `from`, on the map and aboard transports, now belong to `to`, or to nobody.
+func _hand_over(from: Dictionary, to: Dictionary) -> void:
+	var lists: Array = [w.units]
+	for u in w.units: if u.has("cargo"): lists.append(u.cargo)
+	if w.get("divisions") != null:
+		for d in w.divisions.all: if d.has("lift"): lists.append(d.lift.aboard)
+	for list in lists:
+		for u in list:
+			if int(u.get("battle_group", 0)) != int(from.id): continue
+			if to.is_empty(): u.erase("battle_group")
+			else: u.battle_group = int(to.id)
+
+# What the player has, land, air and sea alike: {key, branch, name, division ({} in the air and at sea), general ({} when
+# nobody commands it), units (on the map)}.
+
+func formations(owner := 0) -> Array:
+	var out := []
+	if w.get("divisions") != null:
+		for d in w.divisions.of(owner): out.append(_formation("land", d, leader(d)))
+	for b in ["air", "sea"]:
+		for g in of(owner, b): if not idle(g): out.append(_formation(b, {}, g))
+	return out
+
+func _formation(branch: String, d: Dictionary, g: Dictionary) -> Dictionary:
+	if not d.is_empty(): return {"key": "d%d" % int(d.id), "branch": branch, "name": full(d), "division": d, "general": g, "units": w.divisions.members(d)}
+	return {"key": "g%d" % int(g.id), "branch": branch, "name": title(g), "division": {}, "general": g, "units": members(g)}
+
+## What `u` belongs to, or {}.
+func formation_of(u: Dictionary) -> Dictionary:
+	var branch := branch_of(u)
+	if branch == "land":
+		var d: Dictionary = w.divisions.division_of(u) if w.get("divisions") != null else {}
+		return {} if d.is_empty() else _formation(branch, d, leader(d))
+	var g = group_of(u)
+	return {} if g == null else _formation(branch, {}, g)
+
+## What the selected units allow: `loose` ones of the branch that has most of them, whether they can form something
+## (`can_form`), the one formation in the selection that they could join (`into`), and the one all of it belongs to (`whole`).
+func choice(picked: Array) -> Dictionary:
+	var out := {"branch": "land", "loose": [], "can_form": false, "into": {}, "whole": {}}
+	for b in BRANCHES:
+		var some := loose(picked, b)
+		if some.size() > out.loose.size():
+			out.branch = b
+			out.loose = some
+	out.can_form = out.loose.size() >= int(BRANCHES[out.branch].least)
+	var keys := {}
+	for u in picked:
+		var id := "d%d" % int(u.get("division", 0)) if branch_of(u) == "land" else "g%d" % int(u.get("battle_group", 0))
+		if not keys.has(id): keys[id] = u
+	keys.erase("d0")
+	keys.erase("g0")
+	if keys.size() == 1:
+		var f := formation_of(keys.values()[0])
+		if not f.is_empty() and out.loose.is_empty(): out.whole = f
+		elif not f.is_empty() and f.branch == out.branch: out.into = f
+	return out
+
+## Units of `f` aboard transports.
+func away(f: Dictionary) -> int:
+	if f.division.is_empty(): return maxi(0, _strength_on_paper(f.general) - f.units.size())
+	var n: int = f.division.lift.aboard.size() if f.division.has("lift") else 0
+	for u in w.units:
+		if not u.dead: n += u.get("cargo", []).filter(func(c): return int(c.get("division", 0)) == int(f.division.id)).size()
+	return n
+
+func join(f: Dictionary, list: Array) -> int:
+	if f.division.is_empty(): return add(f.general, list)
+	var before: int = w.divisions.members(f.division).size()
+	w.divisions.add(f.division, list)
+	_rebuild()
+	return w.divisions.members(f.division).size() - before
+
+## Loose units that could join `f`, the nearest first.
+func free_near(f: Dictionary) -> Array:
+	var out := loose(w.units.filter(func(u): return not u.dead), f.branch).filter(func(u): return float(u.get("dmg", 0.0)) > 0.0)
+	if f.units.is_empty(): return out
+	var at: Vector3 = f.units[0].node.position
+	out.sort_custom(func(a, b): return a.node.position.distance_squared_to(at) < b.node.position.distance_squared_to(at))
+	return out
+
+## Another commander for `f`: {"candidate": index} or {"reserve": id}.
+func give(f: Dictionary, who: Dictionary) -> String:
+	var next := {}
+	if who.has("reserve"):
+		for one in reserve(f.branch): if int(one.id) == int(who.reserve): next = one
+	else: next = recruit(int(who.candidate), f.branch)
+	if next.is_empty(): return "A new commander costs $%d." % int(hire_cost())
+	return appoint(next, f.division) if not f.division.is_empty() else relieve(f.general, next)
+
+func disband(f: Dictionary) -> String:
+	if not f.general.is_empty(): return dismiss(f.general)
+	w.divisions.disband(f.division)
+	return "The %s is disbanded. Its units stay with you." % f.name
+
+## Candidate `index` is bought and, when units are selected, forms something of them (one call, for tools and checks).
+func hire(index: int, branch := "land") -> String:
+	var why := closed(0, branch)
+	if why != "": return why
+	if w.economy.res.money < hire_cost(): return "Another commander costs $%d." % int(hire_cost())
+	var chosen := loose(w.units.filter(func(u): return u.get("selected", false) and not u.dead), branch)
+	if chosen.size() >= int(BRANCHES[branch].least): return form(branch, chosen, {"candidate": index}).said
+	var g := recruit(index, branch)
+	return "" if g.is_empty() else "%s waits in the reserve. Give them units." % g.name
+
+## What `g` commands is broken up. The units stay, and the commander goes to the reserve.
+func dismiss(g: Dictionary) -> String:
+	var name := title(g)
+	var d: Dictionary = w.divisions.by_id(int(g.division)) if int(g.division) > 0 and w.divisions != null else {}
+	stand_down(g)
+	if not d.is_empty(): w.divisions.disband(d)
+	return "The %s is disbanded. Its units stay with you, and %s is free to lead others." % [name, g.name]
+
+## "1st Armoured Division": the whole name, where there is room for it.
+static func full(d: Dictionary) -> String:
+	return "%s Division" % d.name
 
 static func title(g: Dictionary) -> String:
-	var n := int(g.number)
-	var suffix: String = "th" if n % 100 in [11, 12, 13] else str({1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th"))
-	return "%d%s %s" % [n, suffix, BRANCHES[g.branch].group]
+	if str(g.get("command", "")) != "": return str(g.command)
+	return "%s %s" % [ordinal(int(g.number)), BRANCHES[g.branch].group]
+
+static func ordinal(n: int) -> String:
+	return "%d%s" % [n, "th" if n % 100 in [11, 12, 13] else str({1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th"))]
 
 # ---------------------------------------------------------------- its units
 
 static func capacity(g: Dictionary) -> int:
-	return roundi(int(BRANCHES[g.branch].size) * strength(g))
+	return int(BRANCHES[g.branch].size)
 
 ## Its units on the map. (Those aboard a transport are away until they land.)
 func members(g: Dictionary) -> Array:
@@ -279,6 +467,12 @@ func blocked(g: Dictionary, u) -> String:
 
 ## Units of `list` that fit join `g`, out of any other group, while there is room. How many joined.
 func add(g: Dictionary, list: Array) -> int:
+	if int(g.division) > 0:   # a division's commander: they join the division
+		var d: Dictionary = w.divisions.by_id(int(g.division))
+		var before: int = w.divisions.members(d).size() if not d.is_empty() else 0
+		if not d.is_empty(): w.divisions.add(d, list)
+		_rebuild()
+		return w.divisions.members(d).size() - before if not d.is_empty() else 0
 	var room := capacity(g) - _strength_on_paper(g)
 	var n := 0
 	for u in list:
@@ -310,6 +504,7 @@ func remove(list: Array) -> int:
 	for u in list:
 		if int(u.get("battle_group", 0)) > 0:
 			_leave(u)
+			if int(u.owner) == 0 and int(u.get("division", 0)) > 0: w.divisions._loose(u)
 			n += 1
 	if n > 0: _rebuild()
 	return n
@@ -321,7 +516,7 @@ func _leave(u: Dictionary) -> void:
 
 ## Units of `owner` that could join `g` and belong to no group, the nearest to it first.
 func free_for(g: Dictionary) -> Array:
-	var out: Array = w.units.filter(func(u): return int(u.owner) == int(g.owner) and int(u.get("battle_group", 0)) == 0 and blocked(g, u) == "")
+	var out: Array = w.units.filter(func(u): return int(u.owner) == int(g.owner) and int(u.get("battle_group", 0)) == 0 and (int(g.division) == 0 or int(u.get("division", 0)) == 0) and blocked(g, u) == "")
 	var at: Vector3 = place_of(g)
 	if at != Vector3.INF: out.sort_custom(func(a, b): return a.node.position.distance_squared_to(at) < b.node.position.distance_squared_to(at))
 	return out
@@ -387,6 +582,7 @@ func _rebuild() -> void:
 		if g.alive:
 			live[int(g.id)] = g
 			_men[int(g.id)] = []
+	if _settled: _follow()
 	for u in w.units:
 		var id := int(u.get("battle_group", 0))
 		if id == 0 or u.dead: continue
@@ -394,7 +590,7 @@ func _rebuild() -> void:
 		else: u.erase("battle_group")   # its group is gone
 	for id in live:
 		var g: Dictionary = live[id]
-		if g.branch == "land": _muster(g)
+		if g.branch == "land" and int(g.owner) != 0: _muster(g)
 		if float(g.wounded_until) > w.game_time: continue
 		if g.branch == "air":
 			if g.post == null and not _men[id].is_empty(): g.post = _seat(int(g.owner))
@@ -414,7 +610,54 @@ func _rebuild() -> void:
 func _worth(u: Dictionary) -> float:
 	return float(u.max_hp) + (1000000.0 if u.key == "carrier" else 0.0)
 
-## A division led by a commander is his group: men who join it join the group, while there is room (divisions.gd).
+## On land the units of the player's commander are those of his division. When the division is gone he is in the reserve.
+func _follow() -> void:
+	if w.get("divisions") == null: return
+	var of_division := {}   # division -> its commander's number
+	var ids := {}
+	for g in roster:
+		if not g.alive or int(g.owner) != 0 or g.branch != "land": continue
+		if int(g.division) == 0 and g.unit != null and not g.unit.dead and int(g.unit.get("division", 0)) > 0:
+			var led: Dictionary = w.divisions.by_id(int(g.unit.division))
+			if not led.is_empty() and leader(led).is_empty(): g.division = int(led.id)
+		if int(g.division) == 0: continue
+		var d: Dictionary = w.divisions.by_id(int(g.division))
+		if d.is_empty() or int(d.owner) != 0:
+			g.division = 0
+			g.command = ""
+			if g.unit != null and g.unit.get("cargo", []).is_empty(): _release(g)
+		else:
+			g.command = full(d)
+			of_division[int(d.id)] = int(g.id)
+		ids[int(g.id)] = true
+	if ids.is_empty(): return
+	for u in w.units:
+		if int(u.owner) != 0 or u.dead: continue
+		var now := int(u.get("battle_group", 0))
+		var should: int = of_division.get(int(u.get("division", 0)), 0)
+		if now == should or (should == 0 and not ids.has(now)): continue
+		var rider = general_of(u)
+		if rider != null and int(rider.id) != should and u.get("cargo", []).is_empty(): _release(rider)
+		if should > 0: u.battle_group = should
+		else: u.erase("battle_group")
+
+## The save is read, divisions and all (divisions.restore). A land group of 1.4.0 that was no division becomes one.
+func settle() -> void:
+	_settled = true
+	for g in roster:
+		if not g.get("old", false): continue
+		g.erase("old")
+		if int(g.owner) != 0 or not g.alive or g.branch != "land": continue
+		var men := members(g)
+		if men.any(func(u): return int(u.get("division", 0)) > 0): continue   # (_follow finds it by the unit he rides with)
+		var d: Dictionary = w.divisions.form(men, 0) if men.size() >= int(BRANCHES.land.least) else {}
+		if d.is_empty(): stand_down(g)
+		else:
+			g.division = int(d.id)
+			g.command = full(d)
+	_rebuild()
+
+## A division led by a rival's commander is his group: men who join it join the group, while there is room (divisions.gd).
 func _muster(g: Dictionary) -> void:
 	if g.unit == null or g.unit.dead or int(g.unit.get("division", 0)) == 0: return
 	var id := int(g.unit.division)
@@ -493,7 +736,32 @@ func credit_kill(source: Dictionary) -> void:
 	if lvl > int(g.level):
 		g.level = lvl
 		if int(g.owner) == 0:
-			w.hud.notice("%s of the %s rises to level %d after %d kills: traits +%d%%, room for %d units." % [g.name, title(g), lvl, int(g.kills), roundi((strength(g) - 1.0) * 100.0), capacity(g)])
+			w.hud.notice("%s of the %s rises to level %d after %d kills: the skills are %d%% stronger." % [g.name, title(g), lvl, int(g.kills), roundi((strength(g) - 1.0) * 100.0)])
+
+## Whether skill `t` does anything for `u` ("vs" skills do for everyone who shoots).
+func helps(t: String, u: Dictionary) -> bool:
+	var T: Dictionary = TRAITS[t]
+	if T.has("taken") or T.has("heal") or T.has("xp") or T.has("vs"): return true
+	var cls := _class(u)
+	return T.get("dmg", {}).keys().any(func(c): return c in cls)
+
+## What a commander with these skills does for `units`, in plain words, a line for each skill: [words, how many it helps].
+func effects(traits: Array, units: Array) -> Array:
+	return traits.map(func(t): return [TRAITS[t].desc, units.filter(func(u): return helps(t, u)).size()])
+
+## How well the skills suit `units`: a rough sum, to mark the best of several commanders.
+func suits(traits: Array, units: Array) -> float:
+	var sum := 0.0
+	for u in units:
+		var cls := _class(u)
+		for t in traits:
+			var T: Dictionary = TRAITS[t]
+			for c in T.get("dmg", {}): if c in cls: sum += float(T.dmg[c])
+			sum -= float(T.get("taken", 0.0))
+			if T.has("taken_infantry") and "infantry" in cls: sum -= float(T.taken_infantry)
+			if T.has("vs"): sum += float(T.vs.values()[0]) * 0.5   # only some of the enemies
+			if T.has("heal") or T.has("xp"): sum += 0.06
+	return sum
 
 # ---------------------------------------------------------------- losses
 
@@ -528,29 +796,28 @@ func _fall(g: Dictionary, how: String) -> void:
 			w.support.change(enemy, 2.0)
 	if owner == 0:
 		var next := succeed(g)
-		w.hud.notice("%s has been %s. %s takes over the %s in 2 minutes." % [g.name, how, next.name, title(next)])
+		if next.is_empty(): w.hud.notice("%s has been %s." % [g.name, how])
+		else: w.hud.notice("%s has been %s. %s takes over the %s in 2 minutes." % [g.name, how, next.name, title(next)])
 	elif d.at_war(0, owner):
 		w.hud.notice("%s of %s has been %s." % [g.name, d.name_of(owner), how])
 	_rebuild()
 
-## A deputy takes over the group of `g`, who is gone: one of the same traits, and a new start.
+## A deputy takes over the group of `g`, who is gone: one of the same traits, and a new start. Nobody follows one
+## from the reserve ({}).
 func succeed(g: Dictionary) -> Dictionary:
+	var alone: bool = int(g.owner) == 0 and idle(g)
 	g.alive = false
 	_release(g)
+	if alone: return {}
 	var branch: String = g.branch
 	var other := _traits_for(int(g.owner), branch).filter(func(t): return t != g.traits[0])
 	var next := _new(int(g.owner), _name_for(int(g.owner), branch), [g.traits[0], other[0]], branch)
 	next.number = g.number
 	next.wounded_until = w.game_time + WOUNDED
-	for u in w.units:
-		if int(u.get("battle_group", 0)) == int(g.id): u.battle_group = int(next.id)
-		for c in u.get("cargo", []):
-			if int(c.get("battle_group", 0)) == int(g.id): c.battle_group = int(next.id)
-	if w.get("divisions") != null:
-		for d in w.divisions.all:
-			if d.has("lift"):
-				for c in d.lift.aboard:
-					if int(c.get("battle_group", 0)) == int(g.id): c.battle_group = int(next.id)
+	next.division = int(g.division)
+	next.command = str(g.command)
+	g.division = 0
+	_hand_over(g, next)
 	_rebuild()
 	return next
 
@@ -627,10 +894,11 @@ func capture() -> Dictionary:
 		if not g.alive:
 			continue
 		out.append({"id": g.id, "name": g.name, "owner": g.owner, "branch": g.branch, "number": g.number, "traits": g.traits, "kills": g.kills, "level": g.level,
-			"wounded_until": g.wounded_until, "unit": alive.find(g.unit) if g.unit != null else -1})
+			"wounded_until": g.wounded_until, "division": g.division, "command": g.command, "unit": alive.find(g.unit) if g.unit != null else -1})
 	return {"roster": out, "candidates": candidates, "serial": _serial, "next_offer": _next_offer}
 
 func restore(data: Dictionary) -> void:
+	_settled = false
 	for u in w.units: u.erase("general")
 	_tick = 0.0
 	_ai_next = 0.0
@@ -648,7 +916,8 @@ func restore(data: Dictionary) -> void:
 		if branch == "air": unit = null
 		var traits: Array = Array(s.traits).filter(func(t): return TRAITS.has(t))
 		var g := {"id": int(s.id), "name": str(s.name), "owner": int(s.owner), "branch": branch, "number": int(s.get("number", of(int(s.owner), branch).size() + 1)), "traits": traits, "kills": int(s.kills), "level": int(s.level),
-			"unit": unit, "post": null, "wounded_until": float(s.get("wounded_until", 0.0)), "alive": true}
+			"unit": unit, "post": null, "wounded_until": float(s.get("wounded_until", 0.0)), "alive": true, "division": int(s.get("division", 0)), "command": str(s.get("command", ""))}
+		if not s.has("division"): g.old = true
 		if unit != null and not unit.get("cargo", []).any(func(c): return int(c.get("general", -1)) == int(g.id)):
 			unit.general = g.id
 			unit.battle_group = g.id

@@ -1,5 +1,7 @@
 # Battle groups and their commanders (2026-12-28)
 
+The player's side of this was replaced on 2026-12-29: see DIVISIONS-2026-12-29.md. The research and the prices stand.
+
 Amit did not understand what the "Field" generals were for, and asked for something like the commanders of Civilization: groups one can
 buy as many of as one can pay for, each bringing a land, an air or a naval general. Before this, three generals at most stood in one
 list, a general had to be put on a unit by hand, and his skills worked for whatever happened to stand within 50 metres.
@@ -41,8 +43,8 @@ list, a general had to be put on a unit by hand, and his skills worked for whate
 - A reckless general of yours no longer sends half a division forward on his own. Rivals' still do.
 - Older saves: a general becomes the commander of a group that holds the unit he rode with.
 
-The window: Defence (K), tab Battle groups (`scripts/battle_groups_panel.gd`). Also a button in the theatre's order of battle.
+The window: Defence (K), tab Battle groups (now Divisions, `scripts/divisions_panel.gd`). Also a button in the theatre's order of battle.
 
-Check: `tools/battle-groups-check.gd`. Pictures: `tools/battle-groups-views.gd`.
+Check: `tools/divisions-check.gd`. Pictures: `tools/divisions-views.gd`.
 
 All prices, sizes and percentages are first guesses. The balance has not been measured over whole matches yet.
