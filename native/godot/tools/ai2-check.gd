@@ -197,12 +197,12 @@ func run() -> void:
 	b.alloc.economy = 50.0
 	b.update(1.0)
 	var seen := {}
-	for page in ["compute", "doctrine", "operations", "rivals"]:
+	for page in ["overview", "compute", "doctrine", "operations", "rivals"]:
 		b.ui_tab = page
 		w.hud.refresh_side()
 		var texts: Array = w.hud._side_rows.find_children("*", "Label", true, false).map(func(l): return l.text) + w.hud._side_rows.find_children("*", "Button", true, false).map(func(x): return x.text)
 		seen[page] = " | ".join(PackedStringArray(texts))
-	check(seen.compute.contains("Automation") and seen.compute.contains("retraining"), "Compute page: the split and automation")
+	check(seen.compute.contains("Compute allocation") and seen.overview.contains("jobs") and seen.overview.contains("retraining"), "the split, and the jobs AI costs")
 	check(seen.doctrine.contains("Treaty on Autonomous Weapons") and seen.doctrine.contains("Withdraw"), "Doctrine page: the doctrine and the treaties")
 	check(seen.operations.contains("Synthetic influence") and seen.operations.contains("Steal model weights") and seen.operations.contains("Chip export controls"), "Operations page: cyber, influence, theft and chips")
 	check(seen.rivals.contains("Rivals' AI"), "Rivals page")

@@ -83,6 +83,10 @@ func _refresh() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if current and s.phase not in ["concluded", "choosing"]:
 		_button(head, "Back to contact options", func(): _run(service.back_to_channels))
+	if world.diplomacy.at_war(0, nation) and world.hud.openings != null and world.hud.openings.open("missile") and world.world_view.capital(nation) != null:
+		_button(head, "Missile strike on the capital", func():   # (a click on an enemy capital opens this screen, not its card)
+			hide()
+			world.hud.open_strike(world.world_view.capital(nation)))
 	_button(head, "Close", hide)
 	_text(column, "%s  ·  Relations %+d  ·  %s" % [service.leader(nation), world.diplomacy.rel(0, nation), "AT WAR" if world.diplomacy.at_war(0, nation) else "Diplomatic relations"], 14, UI.MUTED)
 	var feedback := preload("res://scripts/contact_feedback.gd")

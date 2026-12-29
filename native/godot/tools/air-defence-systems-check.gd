@@ -60,7 +60,7 @@ func run() -> void:
 	check(str(site.def.name) == "Patriot PAC-3 Battery", "the placed battery carries the name")
 	var chance := M.intercept_chance(w, "samSite", {"type": "ballistic", "owner": 1}, 0)
 	check(absf(chance - 0.50) < 0.08, "it stops about half of ballistic missiles (%.2f)" % chance)
-	check(absf(A.reach(w, 0) - 126.4) < 0.1 and A.reload_time(w, 0) == 2.6 and A.aircraft_damage(w, 0) == 48.0, "its reach, reload and aircraft damage are its own")
+	check(absf(A.reach(w, 0) - preload("res://scripts/real_scale.gd").metres(160.0)) < 0.1 and A.reload_time(w, 0) == 2.6 and A.aircraft_damage(w, 0) == 48.0, "its reach, reload and aircraft damage are its own")
 	check(A.title(w, 0) == "a Patriot PAC-3 battery", "messages name it (%s)" % A.title(w, 0))
 
 	print("AIR_DEFENCE_SYSTEMS %s %d" % ["FAIL" if not errors.is_empty() else "PASS", passed])

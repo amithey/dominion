@@ -265,10 +265,12 @@ func run() -> void:
 	var iris: Dictionary = mk("irisT", near(Vector3.ZERO), 0)
 	var raid: Dictionary = mk("jet", near(Vector3(70, 0, 0)), 1)
 	var shed: Dictionary = building("barracks", field + Vector3(-6, 0, 18), 0)
+	raid.range = 58.0   # (a jet with winged bombs lets them go from beyond its reach: this one comes in with plain guided bombs)
 	w.order_attack([raid], shed)
 	sim(70.0, func(): return raid.dead)   # (a missile hits a turning fighter one time in two or three)
 	if not raid.dead:   # it dropped its load and got away: the next one comes
 		raid = mk("jet", near(Vector3(70, 0, 0)), 1)
+		raid.range = 58.0
 		w.order_attack([raid], shed)
 		sim(70.0, func(): return raid.dead)
 	check(raid.dead, "IRIS-T shoots down a strike jet")
@@ -540,8 +542,8 @@ func run() -> void:
 	var wins := 0
 	var fresh := 0
 	for n in range(21):
-		var r_jet: Dictionary = mk("jet", near(Vector3(60, 0, 0)), 1)
-		var f22: Dictionary = mk("raptor", near(Vector3(-40, 0, 0)), 0)
+		var r_jet: Dictionary = mk("jet", near(Vector3(100, 0, 0)), 1)   # (beyond either's reach: who sees whom first is the point)
+		var f22: Dictionary = mk("raptor", near(Vector3(-75, 0, 0)), 0)
 		r_jet.air_state = "ready"
 		w.order_attack([r_jet], f22)
 		w.order_attack([f22], r_jet)
