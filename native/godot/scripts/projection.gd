@@ -506,7 +506,7 @@ func _answer(b: Dictionary, by: int, on: int) -> void:
 		w.standoffs.just["%d:%d" % [on, by]] = w.game_time + 30.0
 		d.declare_war(on, by, "%s calls your blockade an act of war." % d.name_of(on) if by == 0 else "")
 	elif randf() < 0.4 + 0.5 * float(b.strength) and by == 0:
-		w.hud.choose("THE BLOCKADE OF %s" % d.name_of(on).to_upper(), "%s cannot feed its ports. It offers $600 if your ships go home." % d.name_of(on), [
+		w.hud.choose("THE BLOCKADE OF %s" % d.name_of(on), "%s cannot feed its ports. It offers $600 if your ships go home." % d.name_of(on), [
 			["Take it", "good", func():
 				w.standoffs._pay(on, 0, 600.0)
 				w.standoffs.trust(0, 3.0, "your blockade worked")
@@ -559,7 +559,7 @@ func _rivals() -> void:
 			if friend > 0:
 				open_base(friend, id, at)
 				return
-			w.hud.choose("A REQUEST FROM %s" % d.name_of(id).to_upper(), "%s asks for a base on your land. It pays $%.1f a second. Its enemies will not like you for it." % [d.name_of(id), BASE_RENT], [
+			w.hud.choose("A REQUEST FROM %s" % d.name_of(id), "%s asks for a base on your land. It pays $%.1f a second. Its enemies will not like you for it." % [d.name_of(id), BASE_RENT], [
 				["Agree", "good", func():
 					open_base(0, id, at)
 					w.standoffs.influence[0] = minf(100.0, float(w.standoffs.influence[0]) + 6.0), "Rent, +6 influence, and a friend who is near"],

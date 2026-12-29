@@ -5,6 +5,7 @@ extends RefCounted
 ## (why_card.gd).
 
 const UI := preload("res://scripts/ui_theme.gd")
+const Budget := preload("res://scripts/budget.gd")
 const RESERVED := 413.0       # the speed buttons, the era and the margins
 const FACE := 44.0
 const GAP := 4
@@ -14,8 +15,8 @@ const STORE_W := 84.0
 const STORE_NARROW := 58.0    # without the rate beside the stock
 ## [key, icon, word, width]. The first two always stand; the others by the width of the screen, in this order.
 const NATION := [["army", "army", "Army", 78.0], ["citizens", "citizens", "People", 88.0],
-	["happiness", "happiness", "Happiness", 80.0], ["research", "research", "Research", 88.0], ["support", "support", "War support", 90.0],
-	["defcon", "defcon", "Nuclear alert", 98.0], ["land", "land", "Land", 60.0], ["missiles", "missile", "Missiles", 72.0]]
+	["happiness", "happiness", "Happiness", 88.0], ["research", "research", "Research", 88.0], ["support", "support", "War support", 98.0],
+	["defcon", "defcon", "Nuclear alert", 106.0], ["land", "land", "Land", 60.0], ["missiles", "missile", "Missiles", 72.0]]
 const ALWAYS := 2
 
 var hud: Node
@@ -34,7 +35,7 @@ func build(row: HBoxContainer) -> void:
 		var chip := _chip(row, key, key, STORES[key], STORE_W)
 		var line: HBoxContainer = chip.get_meta("line")
 		var rate: Label = hud._text("", 13, UI.MUTED)
-		rate.add_theme_font_size_override("font_size", 11)
+		rate.add_theme_font_size_override("font_size", 13)
 		rate.size_flags_vertical = Control.SIZE_SHRINK_END
 		line.add_child(rate)
 		hud._chips[key] = [line.get_child(0), rate, chip]
@@ -65,7 +66,7 @@ func _chip(row: Node, key: String, icon: String, word: String, width: float) -> 
 	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chip.add_child(stack)
 	var name_line: Label = hud._text(word, 13, UI.MUTED)
-	name_line.add_theme_font_size_override("font_size", 11)
+	name_line.add_theme_font_size_override("font_size", 13)
 	name_line.name = "Word"
 	stack.add_child(name_line)
 	var line := HBoxContainer.new()
@@ -91,6 +92,7 @@ func fit() -> void:
 	for key in STORES:
 		hud._chips[key][1].visible = rates
 		hud._chips[key][2].custom_minimum_size.x = STORE_W if rates else STORE_NARROW
+		hud._chips[key][2].find_child("Word", true, false).add_theme_font_override("font", UI.font(400) if rates else UI.narrow(500))   # a small screen: the narrow letters, not smaller ones
 	room -= STORES.size() * ((STORE_W if rates else STORE_NARROW) + GAP) + first
 	var rest := 0.0
 	for i in range(ALWAYS, NATION.size()): rest += float(NATION[i][3]) + GAP
@@ -126,7 +128,7 @@ func refresh() -> void:
 	for r in hud.RESOURCES:
 		var key: String = r[0]
 		var parts: Array = hud._chips[key]
-		var rate: float = e.rates.get(key, 0.0)
+		var rate: float = e.rates.get(key, 0.0) if key != "money" else Budget.net(world)   # (what is left after everything is paid)
 		var have: float = e.res.get(key, 0.0)
 		var cap: float = float(e.caps.get(key, INF)) if key != "money" else INF
 		var none := have < 0.5 and absf(rate) < 0.01

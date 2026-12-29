@@ -160,7 +160,7 @@ func _make_chip(e: Dictionary) -> PanelContainer:
 	chip.add_child(icon)
 	var badge := Label.new()
 	badge.name = "Count"
-	badge.add_theme_font_size_override("font_size", 12)
+	badge.add_theme_font_size_override("font_size", 14)
 	badge.add_theme_color_override("font_color", UI.INK)
 	badge.add_theme_stylebox_override("normal", UI.box(UI.GOLD, Color(0, 0, 0, 0), 0, 8, 2.0))
 	badge.size_flags_horizontal = Control.SIZE_SHRINK_END   # in the corner: a container stretches its children, and the count hid the icon
@@ -220,7 +220,6 @@ func _fill_card(e: Dictionary) -> void:
 	var title := Label.new()
 	title.text = str(e.title) if str(e.title) != "" else str(TITLES.get(e.cat, "News"))
 	title.add_theme_font_override("font", UI.serif(600))
-	title.uppercase = true
 	title.add_theme_font_size_override("font_size", 17)
 	title.add_theme_color_override("font_color", UI.GOLD)
 	body.add_child(title)
@@ -237,10 +236,10 @@ func _fill_card(e: Dictionary) -> void:
 
 func _words(text: String, size_px: int, colour: Color) -> Label:
 	var l := Label.new()
-	l.text = text
+	l.text = preload("res://scripts/ui_theme.gd").calm(text)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(276, 0)
-	l.add_theme_font_size_override("font_size", size_px)
+	l.add_theme_font_size_override("font_size", UI.px(size_px))
 	l.add_theme_color_override("font_color", colour)
 	return l
 

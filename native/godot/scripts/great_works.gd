@@ -480,7 +480,7 @@ func update(delta: float) -> void:
 	_fairs(dt)
 	if not told and float(w.economy.res.money) >= 8000.0 and WORKS.keys().any(func(k): return blocked(0, k) == ""):
 		told = true
-		if standing(0).is_empty() and under_way(0).is_empty(): w.hud.notice("The treasury is full. National Works (N): great projects, towns to rebuild, and aid to friends.")
+		if standing(0).is_empty() and under_way(0).is_empty(): w.hud.notice("The treasury is full. Budget (N): great projects, towns to rebuild, and aid to friends.")
 	_slow += dt
 	if _slow >= 10.0:
 		_slow = 0.0
@@ -529,7 +529,7 @@ func _audit(owner: int, key: String, r: Dictionary, b: Dictionary) -> void:
 	if float(r.over) <= 0.0:
 		w.hud.notice("Audit Office: %s is on budget, as one great work in ten is." % name_for(0, key), b.root.position)
 		return
-	w.hud.notice("Audit Office: %s will cost %d%% more than was promised, $%d in all still to pay. Pay on, or cut it back in National Works (N)." % [name_for(0, key), roundi(float(r.over) * 100.0), int(left(0, key))], b.root.position)
+	w.hud.notice("Audit Office: %s will cost %d%% more than was promised, $%d in all still to pay. Pay on, or cut it back in Budget (N)." % [name_for(0, key), roundi(float(r.over) * 100.0), int(left(0, key))], b.root.position)
 
 func _open(b: Dictionary, r: Dictionary) -> void:
 	var owner: int = b.owner

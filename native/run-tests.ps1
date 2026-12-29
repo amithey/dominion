@@ -163,6 +163,7 @@ $tests = @(
     @('a world like the real one: no war without a cause, quarrels that grow and are settled, truces, policies abroad and at home, forbidden weapons, armed groups, saves', @('--script', 'res://tools/world-order-check.gd'), 'PASS world-order-check', 300),
     @('rivals use what you can: army, towns chosen and held, raids, landings, terms, sanctions, promises, ultimatums, blockades, saves', @('--script', 'res://tools/rivals-check.gd'), 'RIVALS PASS', 300),
     @('the interface of each zoom level: what shows where, no overlaps, every button', @('--script', 'res://tools/zoom-interface-check.gd'), 'ZOOM_INTERFACE PASS', 300),
+    @('clear letters, one budget that adds up, a wheel that stays in its list', @('--script', 'res://tools/reading-check.gd'), 'READING_CHECK PASS', 300),
     @('the game explains itself: a frame that never moves, what needs you, six orders, why each figure is what it is, screens that open, first steps', @('--script', 'res://tools/clarity-check.gd'), 'CLARITY PASS', 300),
     @('a new match on another map after the largest one', @('--script', 'res://tools/map-change-check.gd'), 'MAP_CHANGE PASS', 400),
     @('nothing the graphics card first meets in the middle of play', @('--script', 'res://tools/first-sight-check.gd'), 'FIRST_SIGHT PASS', 400),

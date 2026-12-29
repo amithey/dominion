@@ -32,7 +32,6 @@ func setup(hud_node: Node) -> void:
 	add_child(column)
 	_title = hud._text("", 16, UI.CREAM)
 	_title.add_theme_font_override("font", UI.serif())
-	_title.uppercase = true
 	_title.mouse_filter = Control.MOUSE_FILTER_STOP
 	_title.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_title.tooltip_text = "Click to fold or open the list"
@@ -219,9 +218,9 @@ func _economy(out: Array) -> void:
 	if food < -0.05 and e.res.food / -food < 240.0:
 		_need(out, "food", 5 if e.res.food < 1.0 else 15, "food", "People are hungry and leave. Your farms feed fewer than you have." if e.res.food < 1.0 else "Food runs out in %s. Your people and soldiers eat more than your farms give." % clock(e.res.food / -food),
 			"Build a Farm", func(): _build("farm"), "Then click a green hex of your land")
-	var money: float = e.rates.get("money", 0.0)
+	var money: float = preload("res://scripts/budget.gd").net(world)
 	if money < -0.05 and e.res.money / -money < 240.0:
-		_need(out, "money", 14, "money", "The money runs out in %s. You spend more than you earn." % clock(e.res.money / -money), "Why?", func(): hud.why("money", hud._chips.money[2]), "What you earn, and what it goes on")
+		_need(out, "money", 14, "money", "The money runs out in %s. You spend more than you earn." % clock(e.res.money / -money), "Open the budget", func(): hud.open_works("budget"), "What comes in, what goes out, and what you can change")
 	if e.cold: _need(out, "gas", 10, "gas", "Homes are cold. It is winter and you have no gas.", "Buy gas", func(): hud.toggle_panel("market", true), "The world market")
 	for b in world.buildings:
 		if b.owner != 0 or b.dead or not b.built or b.get("supplied", true) or b.def.get("settlement") == null or b.has("holder"): continue

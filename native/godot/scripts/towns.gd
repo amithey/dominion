@@ -50,6 +50,8 @@ const PROVINCE_SUFFIX := {"town": "County", "junction": "Crossing", "port": "Har
 const TOWN_NAMES := ["Alderton", "Belmora", "Caldera", "Dorvale", "Eastwick", "Farrow", "Galen", "Halden", "Istria", "Jorvik", "Kelby", "Lorne", "Marlow", "Norden", "Orsova", "Pellham", "Quell",
 	"Rosdorf", "Selby", "Tarn", "Ulmen", "Varna", "Westhaven", "Yelland", "Zelen", "Ardmore", "Brightwater", "Castel", "Drayton", "Elmira", "Fairmont", "Gravena", "Holm", "Ivrea", "Karst", "Lindow"]
 
+const LOCAL_COSTS := 1.0        # self-rule in an occupied town, a second
+
 var w: Node
 var info := {}              # key_of(hall) -> record
 var hall: RefCounted        # town_hall.gd: mayors, groups, decrees, requests
@@ -462,7 +464,7 @@ func _occupation(b: Dictionary, dt: float) -> void:
 	r.resistance = clampf(float(r.resistance) + pull * dt, 0.0, 100.0)
 	r.compliance = clampf(float(r.compliance) + (float(p.comp) * (0.4 if float(r.resistance) > 50.0 else 1.0)) * dt, 0.0, 100.0)
 	if r.policy == "local":
-		if b.owner == 0: w.economy.res.money = maxf(0.0, w.economy.res.money - dt)
+		if b.owner == 0: w.economy.res.money = maxf(0.0, w.economy.res.money - LOCAL_COSTS * dt)
 	r.quiet = quiet
 	var risk: float = dt * (0.5 if hall.has_decree(r, "curfew") else 1.0) * (1.0 - 0.45 * minf(quiet, 1.0))
 	if float(r.resistance) >= 25.0 and randf() < risk * float(r.resistance) / 100.0 / SABOTAGE_EVERY:

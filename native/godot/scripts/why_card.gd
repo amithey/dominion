@@ -92,7 +92,6 @@ func _head(title: String, value: String) -> void:
 	_rows.add_child(head)
 	var name_line := _label(head, title, 18, UI.GOLD)
 	name_line.add_theme_font_override("font", UI.serif())
-	name_line.uppercase = true
 	name_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_label(head, value, 18, UI.BRIGHT).add_theme_font_override("font", UI.serif())
 	var shut := Button.new()
@@ -120,7 +119,6 @@ func _pair(words: String, value: String, colour: Color, px := 14) -> void:
 
 func _caption(text: String) -> void:
 	var l := _label(_rows, text, 13, UI.MUTED)
-	l.uppercase = true
 	l.add_theme_font_override("font", UI.serif())
 
 func _side(parts: Array, title: String, colour: Color) -> void:

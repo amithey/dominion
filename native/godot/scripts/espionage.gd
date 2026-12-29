@@ -23,6 +23,7 @@ const TEAM_SPEED := 0.12                        # shorter preparation for each e
 const TEAM_YIELD := 0.5                         # more intelligence and network from a team's success, per extra agent
 const MAX_PER_NATION := 3                       # operations against one nation at a time
 
+const SCANDAL := 2.0             # what a political scandal costs a second
 var world: Node
 var cfg: Dictionary
 var agents: Array = []        # {id, name, skill, xp, ops, status, captured_by}
@@ -104,7 +105,7 @@ func ops() -> Dictionary:
 			_catalog[key].minNetwork = PROGRAMS[key][2]
 		_catalog.assassinate.cost = 1400
 		_catalog.assassinate.desc = "Rare leadership strike: long preparation, a fresh dossier and strong access. Exposure risks war and condemnation."
-		_catalog.proxyCell.desc = "Create a local partner for up to 5 minutes. Costs $3/s upkeep, reduces rival income up to 20%; autonomy can cause blowback."
+		_catalog.proxyCell.desc = "Create a local partner for up to 5 minutes. Costs $3 a second upkeep, reduces rival income up to 20%; autonomy can cause blowback."
 		_catalog.armRebels.desc = "Requires an existing proxy. Temporary unrest reduces income; increases the partner's autonomy and exposure."
 		_catalog.falseFlag.desc = "A diplomatic provocation damages relations between rivals. It cannot automatically make them declare war."
 	return _catalog
@@ -381,7 +382,7 @@ func _succeed(op_key: String, nation: int, role: String) -> String:
 			return "Sabotage: %s's %s is burning." % [nat_name, t.def.name]
 		"proxyCell":
 			proxies[nation] = {"strength":70.0, "autonomy":15.0, "until":clock + 300.0}
-			return "Local partner established: $3/s upkeep, up to -20% rival income, 5 minute mandate. Autonomous interests can cause blowback."
+			return "Local partner established: $3 a second upkeep, up to -20% rival income, 5 minute mandate. Autonomous interests can cause blowback."
 		"armRebels":
 			if not proxies.has(nation):
 				return "Partner dissolved during preparation. Support could not be delivered."
@@ -787,7 +788,7 @@ func advance(delta: float) -> void:
 		stability[nation] = move_toward(float(stability[nation]), 75.0, delta * 0.035)
 	# Domestic political scandal has a visible continuing budget cost.
 	if clock < scandal_until:
-		world.economy.res.money = maxf(0.0, world.economy.res.money - delta * 2.0)
+		world.economy.res.money = maxf(0.0, world.economy.res.money - delta * SCANDAL)
 
 func _expose(nation: int, key: String) -> String:
 	var severe := key in ["assassinate", "armRebels", "falseFlag"]
@@ -804,7 +805,7 @@ func _expose(nation: int, key: String) -> String:
 	_set_debuff(nation, "alert", 180.0)
 	if key == "assassinate" and randf() < 0.35:
 		world.ai.declare_war(nation, false)
-	return " Attribution to your state: relations damaged, trade pact revoked, network compromised; scandal costs $2/s."
+	return " Attribution to your state: relations damaged, trade pact revoked, network compromised; scandal costs $2 a second."
 
 func _collect(nation: int, public_only: bool) -> String:
 	var nat = world.market.ai_nation(nation)

@@ -106,7 +106,7 @@ static func draw(panel: RefCounted) -> void:
 	for source: String in dossier.sources:
 		var link := LinkButton.new()
 		link.text = undated(str(Data.source(source)[0]))   # dates stay in the research doc and the link
-		link.add_theme_font_size_override("font_size", 14)
+		link.add_theme_font_size_override("font_size", 15)
 		link.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		var url: String = Data.source(source)[1]
 		link.tooltip_text = url

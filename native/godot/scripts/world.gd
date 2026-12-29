@@ -5207,6 +5207,24 @@ func begin_payload_transfer(source: Dictionary, key: String, count := 1) -> void
 		if hud.side_mode == "ordnance":
 			hud.refresh_side()
 
+## The same for a missile of the shared reserve: the green places can hold it until you fire it from there.
+func begin_reserve_transfer(key: String) -> void:
+	var sites: Array = missiles.reserve_sites()
+	if sites.is_empty() or missiles.pooled_available(key) <= 0:
+		hud.notice("The reserve is empty." if not sites.is_empty() else "Build a Missile Silo or an Ammo Depot first.")
+		return
+	order_mode = ""
+	cancel_missile()
+	cancel_placement()
+	cancel_transport()
+	cancel_landing()
+	cancel_pickup()
+	cancel_land_purchase()
+	payload_pick = {"source": sites[0], "key": key, "count": 1, "reserve": true}
+	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
+	hud.notice("Click a green place to keep the %s there (Shift: another one too). Right click stops." % missiles.def_of(key).name if not missiles.reserve_destinations(key).is_empty() else "No place has room for it now.")
+	hud._mark_side_dirty()
+
 func cancel_payload_transfer() -> void:
 	if payload_pick.is_empty():
 		return
@@ -5240,6 +5258,16 @@ func _pick_payload_target(screen: Vector2, candidates: Array) -> Variant:
 
 func payload_pick_click(screen: Vector2) -> void:
 	if payload_pick.is_empty() or missiles == null:
+		return
+	if payload_pick.get("reserve", false):
+		var kind: String = payload_pick.key
+		var to = _pick_payload_target(screen, missiles.reserve_destinations(kind))
+		if to == null:
+			hud.notice("Click a green place (right click to stop).")
+			return
+		var no: String = missiles.place_from_reserve(kind, to)
+		hud.notice("The %s is kept at the %s." % [missiles.def_of(kind).name, missiles.asset_name(to)] if no == "" else no)
+		if no == "" and (not Input.is_key_pressed(KEY_SHIFT) or missiles.reserve_destinations(kind).is_empty()): cancel_payload_transfer()
 		return
 	var src: Dictionary = payload_pick.get("source", {})
 	var key := str(payload_pick.get("key", ""))
@@ -7429,6 +7457,10 @@ func update_line_preview() -> void:
 	else:
 		construction.preview_line(def_line_start, end, forts._label(line_kind), forts.cost_of(line_kind), forts.spacing_of(line_kind), 3.8 if forts.is_obstacle(line_kind) else 6.6, 20, line_kind)
 
+## Whether the pointer is on a panel, a list or a button, and not on the map.
+func over_interface() -> bool:
+	return get_viewport().gui_get_hovered_control() != null
+
 func _unhandled_input(event: InputEvent) -> void:
 	if hud != null and hud.modal_input_active():
 		return
@@ -7438,6 +7470,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return   # the place for a division's order
 	if world_view != null and world_view.handle(event):
 		return   # an army counter or a nation on the world map
+	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and over_interface():
+		return   # a list that is scrolled to its end hands the wheel on: it must not reach the camera
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
 			# Zoom in toward the point under the cursor, as in most strategy games.
