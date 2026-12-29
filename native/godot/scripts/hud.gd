@@ -1876,7 +1876,7 @@ func _update_selection() -> void:
 			_sel_info.text += "\nIts wingmen: %d of %d loyal wingmen in formation; they strike its target and meet whatever attacks them." % [wing, world.Future.WINGMEN]
 			break
 		_fill_division(own_units)
-		_fit_selection("u:%s:%d:%s:%s:%s:%s:%s:%s" % [_division_button.text if _division_row.visible else "", main, units.size(), str(_roster_scroll.visible), str(_launch_row.visible), str(_cargo_row.visible), str(_wing_row.visible), str(_sel_fuel.visible)])
+		_fit_selection("u:%s:%s:%d:%s:%s:%s:%s:%s" % [_division_button.text if _division_row.visible else "", main, units.size(), str(_roster_scroll.visible), str(_launch_row.visible), str(_cargo_row.visible), str(_wing_row.visible), str(_sel_fuel.visible)])
 		return
 	_sel.visible = false
 	_sel_fit_sig = ""
