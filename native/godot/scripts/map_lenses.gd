@@ -242,7 +242,7 @@ func _draw() -> void:
 			if b.key in ["samSite", "commandCenter", "airfield"]:
 				if int(b.owner) != 0 and fog != null and not fog.shows(b):
 					continue
-				var rad := 95.0 if b.key == "samSite" else (70.0 if b.key == "commandCenter" else 60.0)
+				var rad: float = preload("res://scripts/air_defence_systems.gd").reach(world, int(b.owner)) if b.key == "samSite" else (70.0 if b.key == "commandCenter" else 60.0)
 				if b.get("blackout", false):
 					rad *= 0.70
 				var friendly: bool = int(b.owner) == 0 or (world.diplomacy != null and world.diplomacy.allied(0, int(b.owner)))

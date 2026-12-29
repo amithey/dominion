@@ -161,11 +161,11 @@ static func _ordnance(hud: Node, box: VBoxContainer, accent: Color) -> void:
 	var ms: Node = hud.world.missiles
 	if ms == null:
 		return
-	_figure(box, "%d / %d" % [ms.stored("conventional", true), ms.capacity()], "shared conventional stockpile", accent)
-	_figure(box, str(ms.total_for("tactical")), "tactical missiles in local storage", accent)
-	_figure(box, str(ms.stored("nuclear")), "nuclear warheads stored", accent, UI.BAD if ms.stored("nuclear") > 0 else Color(0, 0, 0, 0))
-	var transit: int = ms.transfers.filter(func(j): return j.owner == 0).size()
-	_figure(box, str(transit), "active payload transfers", accent)
+	_figure(box, "%d / %d" % [ms.stored("conventional", true), ms.capacity()], "missiles in store, and the room for them", accent)
+	if ms.stored("nuclear") > 0: _figure(box, str(ms.stored("nuclear")), "nuclear warheads", accent, UI.BAD)
+	if ms.stored("special") > 0: _figure(box, str(ms.stored("special")), "special weapons", accent, UI.BAD)
+	_figure(box, str(ms.silos().size()), "missile silos", accent)
+	_figure(box, str(ms.strikes.orders.size()), "strikes being loaded", accent)
 
 static func _territory(hud: Node, box: VBoxContainer, accent: Color) -> void:
 	var w: Node = hud.world

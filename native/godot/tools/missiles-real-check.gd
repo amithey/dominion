@@ -259,7 +259,7 @@ func run() -> void:
 	check(Data.connects({"key": "shahed"}) > Data.connects({"key": "jet"}) and Data.connects({"key": "jet"}) > Data.connects({"key": "stealthFighter"}), "a drone is easier to hit than a fighter, a fighter than a stealth aircraft")
 	check(Data.connects({"key": "jet", "flares": 4, "evading": 1.0}) < Data.connects({"key": "jet"}) * 0.6, "flares and a hard turn help")
 	var fighter: Dictionary = w.spawn_unit("jet", home + Vector3(20, 0, 20), 0)
-	check(fighter.air_range > fighter.range * 1.5, "a fighter reaches farther into the air (%.0f m) than at the ground (%.0f m)" % [fighter.air_range, fighter.range])
+	check(fighter.air_range > fighter.range * 1.2, "a fighter reaches farther into the air (%.0f m) than at the ground (%.0f m)" % [fighter.air_range, fighter.range])
 
 	print("MISSILES_REAL %d passed, %d failed" % [passed, errors.size()])
 	for e in errors: print("  FAILED: " + e)

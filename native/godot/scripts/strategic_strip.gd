@@ -1,6 +1,9 @@
 extends PanelContainer
 ## The strip at the top of the field while strategic weapons are in play (nuclear_ops.gd). One line for each of:
-##   aiming     what the armed missile will do where the mouse points, and the choice of an air or a ground burst
+##   aiming     whether the armed missile gets there, what it will do where the mouse points, how many to send, and for a
+##              nuclear one the choice of an air or a ground burst
+##   waiting    a strike whose missile is still on its way to the launcher (strikes.gd), with the button that calls it off
+##   placing    what a silo, a battery or an airfield would reach from where the mouse holds it (site_reach.gd)
 ##   counting   a missile of yours whose crew is counting down, with the button that calls it off
 ##   incoming   a nuclear or special missile on its way to something of yours: whose, onto what, how long
 ## It also draws them on the ground: how far the fireball, the blast and the heat reach, where the fallout will drift,
@@ -8,6 +11,7 @@ extends PanelContainer
 
 const UI := preload("res://scripts/ui_theme.gd")
 const Modern := preload("res://scripts/modern_warfare.gd")
+const Site := preload("res://scripts/site_reach.gd")
 const WIDTH := 560.0
 const FIRE := Color(1.0, 0.36, 0.2, 0.95)
 const BLAST := Color(1.0, 0.68, 0.24, 0.95)
@@ -20,7 +24,14 @@ var w: Node
 var _rows: VBoxContainer
 var _aim: HBoxContainer
 var _aim_title: Label
+var _aim_verdict: Label
 var _aim_text: Label
+var _place: Label
+var _counts := {}             # how many -> its button
+var salvo := 1                # how many leave at one click
+var _mark := {}               # what the armed missile is pointed at: world.missile_mark
+var _plan := {}               # and whether it gets there: strikes.plan
+var _targets: Array = []      # the enemy buildings you see: [building, whether it is in reach]
 var _air: Button
 var _ground: Button
 var _lines := {}              # "own:<id>" or "in:<id>" -> {row, label}
@@ -52,12 +63,28 @@ func setup(hud_node: Node) -> void:
 	_aim.add_child(words)
 	_aim_title = hud._text("", 15, UI.CREAM, true)
 	words.add_child(_aim_title)
+	_aim_verdict = hud._text("", 15, UI.GOOD, true)
+	words.add_child(_aim_verdict)
 	_aim_text = hud._text("", 13, UI.TEXT)
 	_aim_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_aim_text.custom_minimum_size.x = 330.0   # (at no width it would ask for a line per word)
 	words.add_child(_aim_text)
 	_air = _choice("Air burst", "Bursts high up: the blast reaches a quarter farther and little fallout comes down, but bunkers, silos and magazines take a third. B switches.", "air")
 	_ground = _choice("Ground burst", "Bursts on the ground: a crater, hardened targets crushed, and the full fallout downwind. B switches.", "ground")
+	for n in [1, 2, 4]:
+		var b: Button = hud._button(_aim, "×%d" % n, func():
+			salvo = n
+			_refresh()
+			return "")
+		b.toggle_mode = true
+		b.custom_minimum_size.x = 40.0
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.tooltip_text = "One click sends %s" % ("one" if n == 1 else "%d of them: more get past the defences" % n)
+		_counts[n] = b
+	_place = hud._text("", 14, UI.CREAM)
+	_place.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_place.custom_minimum_size.x = 500.0
+	_rows.add_child(_place)
 	visible = false
 
 func _choice(label: String, help: String, how: String) -> Button:
@@ -76,9 +103,14 @@ func _process(delta: float) -> void:
 	_clock += delta
 	_tick += delta
 	if w.missile_aim != "" and get_viewport().gui_get_hovered_control() == null:
-		_point = w.ground_point(get_viewport().get_mouse_position())
+		_mark = w.missile_mark(get_viewport().get_mouse_position())
+		_point = _mark.at
 	elif w.missile_aim == "":
 		_point = null
+		_mark = {}
+		_plan = {}
+		_targets = []
+		salvo = 1
 	if _tick >= 0.15:
 		_tick = 0.0
 		_refresh()
@@ -94,9 +126,31 @@ func _refresh() -> void:
 		_ground.visible = pick
 		_air.set_pressed_no_signal(ops.burst == "air")
 		_ground.set_pressed_no_signal(ops.burst == "ground")
-		_aim_title.text = "%s: choose the target" % w.missiles.def_of(key).name
-		_aim_text.text = forecast(key, _point) if _point != null else "Click a target. Right click puts it away."
+		var nuclear: bool = w.missiles.category(key) == "nuclear"
+		if nuclear: salvo = 1
+		for n in _counts:
+			_counts[n].visible = not nuclear and w.missiles.strikes.stored(key) >= n and w.missiles.strikes.stored(key) > 1
+			_counts[n].set_pressed_no_signal(salvo == n)
+		_plan = w.missiles.strikes.plan(key, _point, w.missile_source)
+		var on = _mark.get("building")
+		_aim_title.text = "%s: %s" % [w.missiles.def_of(key).name, "click a target" if on == null else "%s of %s" % [on.def.name, w.diplomacy.name_of(int(on.owner)).get_slice(" · ", 0)]]
+		_aim_verdict.visible = _point != null
+		if _point != null:
+			var said := verdict(key, _point, _plan)
+			_aim_verdict.text = said[0]
+			_aim_verdict.add_theme_color_override("font_color", said[1])
+		_aim_text.text = forecast(key, _point) if _point != null else "Click a target on the map. Right click puts it away."
+		_find_targets(key)
+	_place.visible = w.placing != "" and w.ghost != null and Site.has(w.placing)
+	if _place.visible: _place.text = Site.words(w, w.placing, w.ghost.position)
 	var live := {}
+	for o in w.missiles.strikes.orders:
+		var id := "wait:%d" % int(o.id)
+		live[id] = true
+		var soon: int = w.missiles.strikes.eta(o)
+		_line(id, "LOADING  ·  %s%s%s  ·  %s" % [w.missiles.def_of(o.key).name, " ×%d" % o.left if o.left > 1 else "", " for " + o.place if o.place != "" else "", "fires in about %d s" % soon if soon > 0 else "fires as soon as its launcher is ready"], UI.CREAM, "Call off", func():
+			hud.notice(w.missiles.strikes.call_off(o))
+			_refresh())
 	for m in ops.counting():
 		var id := "own:%d" % m.node.get_instance_id()
 		live[id] = true
@@ -104,12 +158,12 @@ func _refresh() -> void:
 	for m in ops.inbound():
 		var id := "in:%d" % m.node.get_instance_id()
 		live[id] = true
-		_line(id, "INCOMING  ·  %s from %s  ·  %s  ·  %d s" % [w.missiles.def_of(m.type).name, w.diplomacy.name_of(int(m.owner)), _place(m.to), ceili(ops.seconds_left(m))], UI.BAD, "Show", func(): hud.focus_position(m.to))
+		_line(id, "INCOMING  ·  %s from %s  ·  %s  ·  %d s" % [w.missiles.def_of(m.type).name, w.diplomacy.name_of(int(m.owner)), _whose(m.to), ceili(ops.seconds_left(m))], UI.BAD, "Show", func(): hud.focus_position(m.to))
 	for id in _lines.keys():
 		if not live.has(id):
 			_lines[id].row.queue_free()
 			_lines.erase(id)
-	visible = _aim.visible or not _lines.is_empty()
+	visible = _aim.visible or _place.visible or not _lines.is_empty()
 	if visible:
 		size = Vector2(WIDTH, 0.0)   # (as tall as its lines)
 
@@ -126,7 +180,7 @@ func _line(id: String, text: String, colour: Color, label: String, action: Calla
 		_lines[id] = {"row": row, "label": words}
 	_lines[id].label.text = text
 
-func _place(at: Vector3) -> String:
+func _whose(at: Vector3) -> String:
 	var best := ""
 	var near := 60.0
 	for b in w.buildings:
@@ -137,6 +191,33 @@ func _place(at: Vector3) -> String:
 			near = d
 			best = "your " + str(b.def.name)
 	return best if best != "" else "your troops"
+
+## Whether it gets there, in one line, and the line's colour.
+func verdict(key: String, at: Vector3, plan: Dictionary) -> Array:
+	if int(plan.now) > 0:
+		var secs := _flight(key, plan.from, at)
+		return ["IN REACH  ·  %s" % ("the aircraft takes it there" if secs <= 0.0 else "lands in %d s" % roundi(secs)), UI.GOOD]
+	if int(plan.later) > 0:
+		return ["IN REACH  ·  loads first, leaves by itself in about %d s" % ceili(maxf(plan.wait, 1.0)), UI.GOLD]
+	return ["TOO FAR FROM HERE" if plan.far else "CANNOT FIRE THERE", UI.BAD]
+
+## Seconds in flight, the crew's count included; 0 for an aircraft, which carries it there first.
+func _flight(key: String, from, at: Vector3) -> float:
+	if from == null or from.get("fly", false): return 0.0
+	var def: Dictionary = w.missiles.def_of(key)
+	var far := Vector2(from.node.position.x - at.x, from.node.position.z - at.z).length()
+	var time: float = clampf(far / float(def.speed) * 1.25, 4.5, 12.0) if def.get("arc", false) else far / float(def.speed) + 1.0
+	return time + w.wmd.ops.count_for(key, from, false)
+
+## The buildings of whoever you are fighting that you can see, and which of them it reaches: marked on the ground.
+func _find_targets(key: String) -> void:
+	_targets = []
+	var ms: Node = w.missiles
+	var from: Array = ([w.missile_source] if w.missile_source != null else ms.strikes._all(key)).filter(func(p): return not p.get("fly", false))
+	for b in w.buildings:
+		if b.dead or not w.hostile(0, int(b.owner)) or (w.fog != null and not w.fog.shows(b)): continue
+		_targets.append([b, from.is_empty() or from.any(func(p): return ms.in_reach(key, p, b.node.position))])
+		if _targets.size() >= 60: break
 
 ## What the armed missile would do at `at`, as far as you can see.
 func forecast(key: String, at: Vector3) -> String:
@@ -157,28 +238,22 @@ func forecast(key: String, at: Vector3) -> String:
 		elif w.diplomacy.at_war(0, int(e.owner)): foes[i] += 1
 		else: others[int(e.owner)] = true
 	var out := PackedStringArray()
-	out.append("Reach %d m" % roundi(reach))
+	out.append("Blast %d m" % roundi(reach))
 	out.append("enemy: %d buildings, %d units" % foes)
 	if own[0] + own[1] > 0:
 		out.append("YOUR OWN: %d buildings, %d units" % own)
 	for id in others:
 		out.append("also hits %s" % w.diplomacy.name_of(id))
-	var from = w.missile_source
-	if from == null:
-		for p in ms.ready_platforms(key):
-			if from == null or p.node.position.distance_squared_to(at) < from.node.position.distance_squared_to(at): from = p
+	var plan: Dictionary = _plan if not _plan.is_empty() and _point == at else ms.strikes.plan(key, at, w.missile_source)
+	if int(plan.now) + int(plan.later) <= 0: return plan.why
+	var from = plan.from
 	if from != null and not from.get("fly", false):
-		var def: Dictionary = ms.def_of(key)
 		var far := Vector2(from.node.position.x - at.x, from.node.position.z - at.z).length()
 		var km: float = ms.Data.missile_km(w, 0, key)
-		if not ms.in_reach(key, from, at):
-			return "OUT OF RANGE: the target is %s away and it reaches %s. Bring a launcher closer, use a ship or an aircraft, or a missile that flies farther." % [ms.Data.Scale.text(ms.Data.Scale.km(far)), ms.Data.Scale.text(km)]
-		out.append("%s of %s" % [ms.Data.Scale.text(ms.Data.Scale.km(far)), "any distance" if km >= ms.Data.INTERCONTINENTAL else ms.Data.Scale.text(km)])
-		var time: float = clampf(far / float(def.speed) * 1.25, 4.5, 12.0) if def.get("arc", false) else far / float(def.speed) + 1.0
-		out.append("lands in %d s" % roundi(time + ops.count_for(key, from, false)))
+		out.append("%s away, it reaches %s" % [ms.Data.Scale.text(ms.Data.Scale.km(far)), "anywhere" if km >= ms.Data.INTERCONTINENTAL else ms.Data.Scale.text(km)])
 	var stop := stopped(key, at)
 	if stop > 0.0:
-		out.append("air defence seen: %d%% to stop it" % roundi(stop * 100.0))
+		out.append("air defences you see stop %d%%" % roundi(stop * 100.0))
 	return "  ·  ".join(out)
 
 ## The chance that the air defences you can see round `at` stop missile `key`.
@@ -197,7 +272,7 @@ func stopped(key: String, at: Vector3) -> float:
 
 func _draw_marks() -> void:
 	_mesh.clear_surfaces()
-	if DisplayServer.get_name() == "headless" or not visible:
+	if DisplayServer.get_name() == "headless" or not visible and w.selected_building == null:
 		return
 	if _marks == null:
 		_marks = MeshInstance3D.new()
@@ -221,19 +296,39 @@ func _draw_marks() -> void:
 		spots.append([m.to, m.type, m.get("burst", "ground"), 0.6])
 	for m in ops.inbound():
 		spots.append([m.to, m.type, m.get("burst", "ground"), pulse])
-	if spots.is_empty():
+	for o in w.missiles.strikes.orders:
+		spots.append([o.target, o.key, "ground", 0.6])
+	var site: Array = _sites()
+	if spots.is_empty() and site.is_empty():
 		return
 	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	for s in spots:
 		_spot(s[0], s[1], s[2], s[3])
 	if w.missile_aim != "" and _point != null:
 		_reaches(w.missile_aim, _point)
+		var thick := clampf(w.cam_dist * 0.005, 0.35, 2.4)
+		for t in _targets:
+			if not t[0].dead: _ring(t[0].node.position, float(t[0].footprint) * 0.62 + thick, thick, Color(0.45, 0.95, 0.5, 0.95) if t[1] else Color(0.75, 0.75, 0.75, 0.45))
+	for ring in site:
+		_ring(ring[0], ring[1], clampf(w.cam_dist * 0.005, 0.35, 2.4), ring[2])
 	_mesh.surface_end()
+
+## The circles of the site you are placing, or of yours that is selected: [middle, metres, colour].
+func _sites() -> Array:
+	var key := ""
+	var at := Vector3.ZERO
+	if w.placing != "" and w.ghost != null:
+		key = w.placing
+		at = w.ghost.position
+	elif w.missile_aim == "" and w.selected_building != null and not w.selected_building.dead and int(w.selected_building.owner) == 0:
+		key = w.selected_building.key
+		at = w.selected_building.root.position
+	return Site.rings(w, key).filter(func(r): return is_finite(r.r)).map(func(r): return [at, float(r.r), r.colour]) if Site.has(key) else []
 
 ## How far the armed missile reaches from each launcher that has it ready, and the way from the nearest one to the target.
 func _reaches(key: String, at: Vector3) -> void:
 	var ms: Node = w.missiles
-	var from: Array = ([w.missile_source] if w.missile_source != null else ms.ready_platforms(key)).filter(func(p): return not p.get("fly", false))
+	var from: Array = ([w.missile_source] if w.missile_source != null else ms.strikes._all(key)).filter(func(p): return not p.get("fly", false))
 	if from.is_empty():
 		return
 	from.sort_custom(func(a, b): return a.node.position.distance_squared_to(at) < b.node.position.distance_squared_to(at))

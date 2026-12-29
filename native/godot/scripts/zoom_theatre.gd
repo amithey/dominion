@@ -344,6 +344,7 @@ func _town() -> void:
 			place.button(two, "Local ceasefire", func(): return t.local_ceasefire(b.root.position), "Two quiet minutes around this town, to bring out the wounded")
 			place.button(two, "Swap prisoners", func(): return t.swap_prisoners(int(b.owner)))
 			place.button(two, "Go there", func(): if is_instance_valid(b.root): world.world_view.dive(b.root.position))
+		if hud.openings != null and hud.openings.open("missile"): place.button(rows, "Missile strike...", func(): hud.open_strike(b), "Which of your missiles reach it, and the button that fires")
 		if b.key == "hq": place.button(rows, "Open talks", func(): hud.open_diplomatic_contact(int(b.owner)))
 		return
 	if t.occupied(b):
