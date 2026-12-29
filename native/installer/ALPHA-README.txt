@@ -14,9 +14,14 @@ HOW TO PLAY
 - Testing tools: Esc > Settings > Game > Testing tools adds a Cheats button (and F8, F10) for trying things quickly.
   Please leave them off when you report balance or difficulty, and say if you used them.
 
+UPDATES
+The DOMINION shortcut opens the launcher. It looks for a new version, downloads only what changed, and starts the game.
+Its settings can check and mend the game files. Without a connection you can always play the version you have.
+
 WHERE THINGS ARE
 - Saved games and settings:  %APPDATA%\DOMINION
 - Logs:                      %APPDATA%\DOMINION\logs   (godot.log is the game's own log)
+- The launcher's log:        %LOCALAPPDATA%\DOMINION Launcher\launcher.log
 - A save that cannot be read is kept there as <name>.bad.json; nothing is deleted.
 
 REPORTING A PROBLEM
