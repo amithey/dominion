@@ -1494,6 +1494,54 @@ func _ordnance_thumb(key: String, size_px: int = 44) -> PanelContainer:
 	frame.add_child(pic)
 	return frame
 
+## The shared reserve: conventional missiles that wait nowhere in particular, each with a way to put it in a place you choose.
+func _reserve(w: Node, ms: Node, weapon_copy) -> void:
+	var kinds: Array = ms.types().keys().filter(func(k): return not ms.local_weapon(k) and ms.pooled_available(k) > 0)
+	var card: VBoxContainer = hud._card(hud.UI.GOLD)
+	card.add_child(hud._text("Shared reserve  ·  %d of %d" % [ms.stored("conventional", true), ms.capacity()], 13, hud.UI.CREAM, true))
+	_wrap(card, "Any launcher you have can fire these. To keep one at a silo, depot, port, airfield, ship or aircraft, choose its place." if not kinds.is_empty() else "Empty. New cruise, ballistic and other conventional missiles arrive here.", 12, hud.UI.MUTED)
+	for key in kinds:
+		var row: HBoxContainer = hud._row(card, 8)
+		row.add_child(_ordnance_thumb(key, 36))
+		var name: Label = hud._text("%s  ×%d" % [weapon_copy.display_name(w, key), ms.pooled_available(key)], 12, hud.UI.TEXT)
+		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(name)
+		var room: bool = not ms.reserve_destinations(key).is_empty()
+		var put: Button = hud._button(row, "Choose place", func():
+			w.begin_reserve_transfer(key)
+			hud.refresh_side()
+			return "", room)
+		put.tooltip_text = "The places that can hold it light up green on the map" if room else "No place has room: build an Ammo Depot, or bring a ship to port or an aircraft to its airfield"
+
+func _reserve_banner(w: Node, ms: Node, weapon_copy, key: String) -> void:
+	var banner: VBoxContainer = hud._card(hud.UI.GOOD)
+	var top: HBoxContainer = hud._row(banner)
+	top.add_child(_ordnance_thumb(key, 48))
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(info)
+	info.add_child(hud._text("Where should the %s wait?" % weapon_copy.display_name(w, key), 14, hud.UI.GOOD, true))
+	_wrap(info, "Click a green place on the map, or choose it here. %d left in the reserve." % ms.pooled_available(key), 12, hud.UI.CREAM)
+	hud._button(top, "Done", func():
+		w.cancel_payload_transfer()
+		hud.refresh_side()
+		return "")
+	for to in ms.reserve_destinations(key):
+		var row: HBoxContainer = hud._row(banner, 6)
+		var fires: bool = ms.strikes._all(key).any(func(p): return is_same(p, to))
+		var said: Label = hud._text("%s  ·  %s  ·  room for %d" % [hud._facility_name(to), "can fire it" if fires else "stores it only", ms.free_storage(to)], 12, hud.UI.CREAM)
+		said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		said.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_child(said)
+		hud._button(row, "Show", func():
+			hud.focus_asset(to)
+			return "")
+		hud._button(row, "Keep here", func():
+			var no: String = ms.place_from_reserve(key, to)
+			if ms.reserve_destinations(key).is_empty(): w.cancel_payload_transfer()
+			hud.refresh_side()
+			return no if no != "" else "The %s will be kept at the %s." % [weapon_copy.display_name(w, key), hud._facility_name(to)], true, "good")
+
 func _ordnance_place_banner(w: Node, ms: Node, weapon_copy) -> void:
 	var pick: Dictionary = w.get("payload_pick") if w.get("payload_pick") != null else {}
 	if pick.is_empty():
@@ -1503,6 +1551,9 @@ func _ordnance_place_banner(w: Node, ms: Node, weapon_copy) -> void:
 		w.cancel_payload_transfer()
 		return
 	var key: String = str(pick.get("key", ""))
+	if pick.get("reserve", false):
+		_reserve_banner(w, ms, weapon_copy, key)
+		return
 	var qty: int = maxi(1, int(pick.get("count", 1)))
 	var banner: VBoxContainer = hud._card(hud.UI.GOOD)
 	var top: HBoxContainer = hud._row(banner)
@@ -1768,9 +1819,10 @@ func ordnance() -> void:
 		return
 
 	# "platforms" tab: Strictly whitelisted storage sites & launch platforms (never civilian buildings).
-	_wrap(hud._side_rows, "You need not do any of this by hand: a strike loads what it needs. Move a weapon yourself to put it on a chosen ship or aircraft before a war.", 13, hud.UI.TEXT)
+	_wrap(hud._side_rows, "Choose where a missile waits, and fire it from there when you need it. You need not: a strike finds and loads what it uses.", 13, hud.UI.TEXT)
 	for key in ms.types():
 		if int(ms.unassigned.get(key, 0)) > 0: _wrap(hud._card(hud.UI.GOLD), "%s ×%d in reserve. Select a Strategic Complex, Special Lab or Ammo Depot to put it there." % [weapon_copy.display_name(w, key), int(ms.unassigned[key])], 13, hud.UI.CREAM)
+	_reserve(w, ms, weapon_copy)
 	var assets: Array = []
 	for b in w.buildings:
 		if not b.dead and b.owner == 0 and b.built and b.key in ms.STORAGE_FACILITIES and ms.storage_slots(b) > 0:
@@ -1787,8 +1839,6 @@ func ordnance() -> void:
 		var has_nuke := false
 		var items: Array = []
 		for key in ms.types():
-			if not ms.local_weapon(key):
-				continue
 			var cnt: int = ms.local_count(asset, key)
 			if cnt > 0:
 				items.append([key, cnt])
@@ -1822,23 +1872,29 @@ func ordnance() -> void:
 			var is_ready: bool = ms.ready_platforms(key).any(func(p): return is_same(p, target_asset))
 			var row: HBoxContainer = hud._row(card, 8)
 			row.add_child(_ordnance_thumb(key, 36))
-			var w_lbl: Label = hud._text("%s  ×%d  (%s)" % [weapon_copy.display_name(w, key), cnt, "Ready to Fire" if is_ready else "Stored"], 12, hud.UI.BAD if ms.category(key) == "nuclear" else hud.UI.TEXT)
+			var w_lbl: Label = hud._text("%s  ×%d  (%s)" % [weapon_copy.display_name(w, key), cnt, "ready to fire" if is_ready else "stored"], 12, hud.UI.BAD if ms.category(key) == "nuclear" else hud.UI.TEXT)
 			w_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(w_lbl)
-			hud._button(row, "Place / Move", func():
+			hud._button(row, "Move", func():
 				w.begin_payload_transfer(target_asset, key)
 				hud.refresh_side()
 				return "")
+			if not ms.local_weapon(key):
+				var back: Button = hud._button(row, "To reserve", func():
+					var no: String = ms.return_to_reserve(target_asset, key)
+					hud.refresh_side()
+					return no if no != "" else "The %s is back in the reserve." % weapon_copy.display_name(w, key))
+				back.tooltip_text = "Puts one back in the shared reserve, which any launcher can fire."
 			var lock_why: String = ms.locked(key)
 			if is_ready:
-				var lb: Button = hud._button(row, "Launch", func():
+				var lb: Button = hud._button(row, "Fire from here", func():
 					w.begin_missile(key, target_asset)
 					return "", lock_why == "", "good")
 				lb.tooltip_text = lock_why if lock_why != "" else "Select a target on the map"
 		if free_s > 0 and not target_asset.get("is_building", false) and not ms.service_hub_for(target_asset).is_empty():
 			var load_row: HBoxContainer = null
 			for key in ms.types():
-				if not ms.local_weapon(key) or not ms.storage_accepts(target_asset, key):
+				if not ms.storage_accepts(target_asset, key):
 					continue
 				var can_pull: bool = w.buildings.any(func(b): return not b.dead and b.owner == 0 and b.built and ms.local_count(b, key) > 0 and ms.transfer_blocked(b, target_asset, key) == "")
 				if not can_pull:

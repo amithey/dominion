@@ -5289,6 +5289,24 @@ func begin_payload_transfer(source: Dictionary, key: String, count := 1) -> void
 		if hud.side_mode == "ordnance":
 			hud.refresh_side()
 
+## The same for a missile of the shared reserve: the green places can hold it until you fire it from there.
+func begin_reserve_transfer(key: String) -> void:
+	var sites: Array = missiles.reserve_sites()
+	if sites.is_empty() or missiles.pooled_available(key) <= 0:
+		hud.notice("The reserve is empty." if not sites.is_empty() else "Build a Missile Silo or an Ammo Depot first.")
+		return
+	order_mode = ""
+	cancel_missile()
+	cancel_placement()
+	cancel_transport()
+	cancel_landing()
+	cancel_pickup()
+	cancel_land_purchase()
+	payload_pick = {"source": sites[0], "key": key, "count": 1, "reserve": true}
+	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
+	hud.notice("Click a green place to keep the %s there (Shift: another one too). Right click stops." % missiles.def_of(key).name if not missiles.reserve_destinations(key).is_empty() else "No place has room for it now.")
+	hud._mark_side_dirty()
+
 func cancel_payload_transfer() -> void:
 	if payload_pick.is_empty():
 		return
@@ -5322,6 +5340,16 @@ func _pick_payload_target(screen: Vector2, candidates: Array) -> Variant:
 
 func payload_pick_click(screen: Vector2) -> void:
 	if payload_pick.is_empty() or missiles == null:
+		return
+	if payload_pick.get("reserve", false):
+		var kind: String = payload_pick.key
+		var to = _pick_payload_target(screen, missiles.reserve_destinations(kind))
+		if to == null:
+			hud.notice("Click a green place (right click to stop).")
+			return
+		var no: String = missiles.place_from_reserve(kind, to)
+		hud.notice("The %s is kept at the %s." % [missiles.def_of(kind).name, missiles.asset_name(to)] if no == "" else no)
+		if no == "" and (not Input.is_key_pressed(KEY_SHIFT) or missiles.reserve_destinations(kind).is_empty()): cancel_payload_transfer()
 		return
 	var src: Dictionary = payload_pick.get("source", {})
 	var key := str(payload_pick.get("key", ""))

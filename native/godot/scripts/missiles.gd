@@ -106,9 +106,9 @@ func local_count(entity: Dictionary, key: String) -> int:
 	return int(entity.get("payloads", {}).get(key, 0))
 
 func total_for(key: String, owner := 0) -> int:
-	if not local_weapon(key):
-		return int(stock.get(key, 0)) if owner == 0 else 0
-	var total := int(unassigned.get(key, 0)) if owner == 0 else 0
+	if not local_weapon(key) and owner != 0:
+		return 0
+	var total := int(unassigned.get(key, 0)) + (0 if local_weapon(key) else int(stock.get(key, 0))) if owner == 0 else 0
 	for entity in world.buildings + world.units:
 		if not entity.dead and entity.owner == owner and entity.has("payloads"):
 			total += local_count(entity, key)
@@ -116,6 +116,58 @@ func total_for(key: String, owner := 0) -> int:
 		if job.owner == owner and job.key == key:
 			total += int(job.count)
 	return total
+
+## Conventional missiles lie in the shared reserve, which every launcher draws on, until you put some in a place of your
+## choosing: then they stay there, take up its room and leave from there. How many of `key` are placed so.
+func placed(key: String) -> int:
+	var n := 0
+	for entity in world.buildings + world.units:
+		if not entity.dead and entity.owner == 0 and entity.has("payloads"): n += local_count(entity, key)
+	return n
+
+## Where the reserve is handed out from.
+func reserve_sites() -> Array:
+	return world.buildings.filter(func(b): return b.key in ["missileSilo", "ammoDepot"] and _active(b, 0) and _supplied(b))
+
+## The places that could take one of `key` out of the reserve now.
+func reserve_destinations(key: String) -> Array:
+	var sites := reserve_sites()
+	if pooled_available(key) <= 0 or sites.is_empty(): return []
+	return (world.buildings + world.units).filter(func(e): return e.owner == 0 and has_local_storage(e) and _reserve_road(key, e, sites) != null)
+
+## The site a missile for `to` is taken from: `to` itself when it hands out the reserve, else the nearest; null: no way there.
+func _reserve_road(key: String, to: Dictionary, sites: Array):
+	if not _active(to, 0) or not storage_accepts(to, key) or free_storage(to) <= 0: return null
+	if sites.any(func(s): return is_same(s, to)): return to
+	var best = null
+	for site in sites:
+		_manifest(site)[key] = local_count(site, key) + 1   # (as if it lay there: transfer_blocked asks)
+		var open := transfer_blocked(site, to, key) == ""
+		_manifest(site)[key] = local_count(site, key) - 1
+		if open and (best == null or Air.distance(site.node.position, to.node.position) < Air.distance(best.node.position, to.node.position)): best = site
+	return best
+
+## Puts one missile of the reserve in a place of your choosing; "" when it is there or on its way.
+func place_from_reserve(key: String, to: Dictionary) -> String:
+	if pooled_available(key) <= 0: return "None of them is left in the reserve."
+	var from = _reserve_road(key, to, reserve_sites())
+	if from == null: return "It cannot be put there now."
+	stock[key] -= 1
+	_manifest(from)[key] = local_count(from, key) + 1
+	if is_same(from, to):
+		_changed_logistics()
+		return ""
+	return start_transfer(from, to, key, 1)
+
+## Back into the shared reserve; "" when done.
+func return_to_reserve(entity: Dictionary, key: String) -> String:
+	if local_weapon(key) or local_count(entity, key) <= 0: return "Nothing to return."
+	if not entity.get("is_building", false) and service_hub_for(entity).is_empty(): return "Bring it to a shipyard or an airfield first."
+	if stored("conventional", true) >= capacity(): return "The reserve is full: build an Ammo Depot."
+	_manifest(entity)[key] = local_count(entity, key) - 1
+	stock[key] = int(stock.get(key, 0)) + 1
+	_changed_logistics()
+	return ""
 
 func _can_air_carry(key: String, owner: int) -> bool:
 	var cat := category(key)
@@ -139,7 +191,7 @@ func is_storage_only(entity: Dictionary) -> bool:
 	return bool(entity.get("is_building", false)) and entity.key in ["ammoDepot", "airfield", SHIPYARD]
 
 func storage_accepts(entity: Dictionary, key: String) -> bool:
-	if not local_weapon(key) or storage_slots(entity) <= 0:
+	if storage_slots(entity) <= 0:
 		return false
 	if not entity.get("is_building", false):
 		if entity.key in ["drone", "fpvTeam"]:
@@ -309,7 +361,7 @@ func transfer_duration(source: Dictionary, destination: Dictionary, count: int) 
 ## All friendly entities where `key` can currently be placed/loaded from `source`.
 func valid_destinations(source: Dictionary, key: String, count := 1) -> Array:
 	var out: Array = []
-	if source.is_empty() or not local_weapon(key):
+	if source.is_empty():
 		return out
 	var owner := int(source.get("owner", 0))
 	for entity in world.buildings + world.units:
@@ -322,7 +374,7 @@ func valid_destinations(source: Dictionary, key: String, count := 1) -> Array:
 ## Compatible friendly combat units of `owner` that currently need docking at a Shipyard or Airfield before loading `key`.
 func blocked_candidate_hints(source: Dictionary, key: String, count := 1) -> Array:
 	var out: Array = []
-	if not local_weapon(key) or not source.get("is_building", false):
+	if not source.get("is_building", false):
 		return out
 	var owner := int(source.get("owner", 0))
 	for u in world.units:
@@ -689,7 +741,7 @@ func stored(cat := "conventional", pooled_only := false) -> int:
 	var n := 0
 	for key in keys:
 		if category(key) == cat and (not pooled_only or not local_weapon(key)):
-			n += total_for(key)
+			n += int(stock.get(key, 0)) if pooled_only else total_for(key)
 	return n
 
 func queued(cat := "conventional", pooled_only := false) -> int:
@@ -760,7 +812,7 @@ func platforms_for(key: String, owner := 0) -> Array:
 	return _other_platforms_for(key, owner)
 
 func ready_platforms(key: String, owner := 0) -> Array:
-	var local := local_weapon(key)
+	var local := local_weapon(key) or (owner == 0 and pooled_available(key) <= 0 and placed(key) > 0)
 	return platforms_for(key, owner).filter(func(p):
 		if p.has("payload_order") or (local and local_count(p, key) <= 0):
 			return false
@@ -773,7 +825,7 @@ func pooled_available(key: String) -> int:
 	var count := int(stock.get(key, 0))
 	if count > 0:
 		for unit in world.units:
-			if not unit.dead and unit.owner == 0 and unit.has("payload_order") and unit.payload_order.key == key:
+			if not unit.dead and unit.owner == 0 and unit.has("payload_order") and unit.payload_order.key == key and local_count(unit, key) <= 0:
 				count -= 1
 	return maxi(0, count)
 
@@ -864,7 +916,7 @@ func launchers_text(key: String, owner := 0) -> String:
 func launcher_missing(key: String, owner := 0) -> String:
 	if not ready_platforms(key, owner).is_empty():
 		return ""
-	if local_weapon(key) and not platforms_for(key, owner).is_empty():
+	if (local_weapon(key) or owner == 0 and pooled_available(key) <= 0 and placed(key) > 0) and not platforms_for(key, owner).is_empty():
 		return "No compatible launcher is loaded with %s." % def_of(key).name
 	return "%s is fired from %s. You have none ready." % [def_of(key).get("name", key), launchers_text(key, owner)]
 
@@ -1001,7 +1053,7 @@ func launch_from(key: String, target: Vector3, owner: int, platform = null, auto
 	var reason := _target_blocked(key, target)
 	if reason != "":
 		return {"error": reason}
-	if owner == 0 and not local_weapon(key) and pooled_available(key) <= 0:
+	if owner == 0 and not local_weapon(key) and pooled_available(key) <= 0 and placed(key) <= 0:
 		return {"error": "No unreserved %s in storage." % def_of(key).name}
 	var platforms := ready_platforms(key, owner)
 	if platform != null:
@@ -1054,7 +1106,7 @@ func _launch_ready(key: String, target: Vector3, platform: Dictionary, automated
 
 func _fire_loaded(key: String, target: Vector3, platform: Dictionary, automatic := false) -> Dictionary:
 	var owner: int = platform.owner
-	if local_weapon(key):
+	if local_weapon(key) or (owner == 0 and local_count(platform, key) > 0):   # (its own first, then the reserve)
 		_manifest(platform)[key] = local_count(platform, key) - 1
 	elif owner == 0:
 		stock[key] -= 1
@@ -1080,7 +1132,7 @@ func _update_air_payloads() -> void:
 		if u.air_state != "ready" or world.disabled(u) or Air.distance(u.node.position, target) > release_range(key, u):
 			continue
 		var release: bool = category(key) != "nuclear" or u.owner != 0 or order.automatic or world.get("defcon") == null or world.defcon.release_blocked() == ""
-		var loaded: bool = local_count(u, key) > 0 if local_weapon(key) else u.owner != 0 or int(stock.get(key, 0)) > 0
+		var loaded: bool = local_count(u, key) > 0 if local_weapon(key) else u.owner != 0 or local_count(u, key) > 0 or int(stock.get(key, 0)) > 0
 		if release and loaded and _target_blocked(key, target) == "" and Air.mission_blocked(world, u, target, 0.0, release_range(key, u)) == "":
 			_fire_loaded(key, target, u)
 		elif u.owner == 0 and world.hud != null:
@@ -1314,9 +1366,9 @@ func _update_overlay(delta: float) -> void:
 			var sp: Vector3 = src.node.position
 			var sr: float = float(src.get("footprint", 8.0)) * 0.65 if src.get("is_building", false) else 6.0
 			_ring_verts(sp, sr, sr + 1.1, Color(0.95, 0.78, 0.28, 0.95))
-			_label_at(l_idx, "FROM: %s" % def_of(key).get("name", key), sp + Vector3(0, 7.5, 0), Color("f5d26b"))
+			_label_at(l_idx, ("RESERVE: %s" if pick.get("reserve", false) else "FROM: %s") % def_of(key).get("name", key), sp + Vector3(0, 7.5, 0), Color("f5d26b"))
 			l_idx += 1
-			for dst in valid_destinations(src, key, count):
+			for dst in (reserve_destinations(key) if pick.get("reserve", false) else valid_destinations(src, key, count)):
 				var dp: Vector3 = dst.node.position
 				var r: float = float(dst.get("footprint", 8.0)) * 0.68 if dst.get("is_building", false) else 6.5
 				_ring_verts(dp, 0.3, r, Color(0.18, 0.92, 0.42, 0.22 * pulse), 0.48)
