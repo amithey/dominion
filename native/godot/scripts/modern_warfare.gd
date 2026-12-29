@@ -337,7 +337,9 @@ static func intercept(w: Node, m: Dictionary, at: Vector3, f: float) -> bool:
 			continue
 		m.engaged[id] = true
 		start_reload(w, d)
-		var hit := randf() < chance
+		var roll := randf()
+		var hit := roll < chance
+		if w.get("directorate") != null: w.directorate.effects.rolled(int(d.owner), d.kind, chance, roll)
 		settle(w, m, d, hit)
 		if hit:
 			return true

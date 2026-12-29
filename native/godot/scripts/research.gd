@@ -465,6 +465,11 @@ func _work(dt: float) -> void:
 		var draw := _work_points(need, float(p.work), dt)
 		points -= draw
 		p.work += draw
+		var ai: float = world.directorate.effects.design(0, str(def_of(item).get("branch", ""))) if world.get("directorate") != null else 0.0
+		if ai > 0.0:   # AI designs beside the engineers: weapons need fewer points (ai_effects.gd)
+			var saved := minf(draw * ai, maxf(0.0, need - p.work))
+			p.work += saved
+			world.directorate.effects.count("design", saved)
 		if p.work >= need:
 			p.stage = stage + 1
 			p.work = 0.0

@@ -95,6 +95,7 @@ $tests = @(
     @('UN Council, Assembly, consent, humanitarian access, future members and saves', @('--script', 'res://tools/un-check.gd'), 'UN_CHECK PASS', 240),
     @('national arsenals, future programmes, payload launch platforms and new country metadata', @('--script', 'res://tools/arsenal-check.gd'), 'ARSENAL_CHECK PASS', 240),
     @('the AI industry: chips by nation, AI systems as the end product, the weapons that carry AI in life and those that never do, services and sales, rivals, saves, screens', @('--script', 'res://tools/ai-industry-check.gd'), 'AI_INDUSTRY PASS', 300),
+    @('What AI does for a country', @('--script', 'res://tools/ai-effects-check.gd'), 'AI_EFFECTS PASS', 300),
     @('artificial intelligence: compute, data centres, AI levels, autonomy doctrine and incidents, seekers, fusion cell, AI cyber, rivals, saves', @('--script', 'res://tools/ai-check.gd'), 'AI_CHECK PASS', 600),
     @('artificial intelligence 2: AI economy and retraining, chip controls, smuggling and the shortage, AI analysis, influence, model theft, loyal wingmen, battle management, treaties', @('--script', 'res://tools/ai2-check.gd'), 'AI2_CHECK PASS', 600),
     @('artificial intelligence 3: automated early warning and false alarms, the AGI project, safety, runaway AI, the race, sabotage, the victory', @('--script', 'res://tools/ai3-check.gd'), 'AI3_CHECK PASS', 600),

@@ -6794,7 +6794,9 @@ func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 	if staff != null and source.get("fly", false):
 		amount *= 1.0 + staff.value(int(source.owner), "airDmg")   # who commands the air force (high_command.gd)
 	if directorate != null:
-		amount *= directorate.damage_mult(source, unit)  # AI: autonomy, the fusion cell, targeting and undersea sensing
+		var ai_mult: float = directorate.damage_mult(source, unit)  # AI: autonomy, the fusion cell, targeting and undersea sensing
+		if int(source.get("owner", -1)) == 0 and ai_mult > 1.0: directorate.effects.count("damage", amount * (ai_mult - 1.0))
+		amount *= ai_mult
 	amount *= WarTools.damage_mult(self, source, unit)  # radars, airborne warning, jamming, submarine hunters
 	if unit.get("garrison_building") != null and not source.get("pierce", false):
 		amount *= quarters.wall_cover(unit, source) if quarters != null else UrbanGarrison.COVER_MULT   # fortified in a building

@@ -150,7 +150,7 @@ func approval(id: int) -> float:
 	for b in ws:
 		sum += ws[b] * float(state[id].mood[b])
 		all += ws[b]
-	return sum / maxf(all, 1.0)
+	return clampf(sum / maxf(all, 1.0) + (w.directorate.effects.support(id) if w.get("directorate") != null else 0.0), 0.0, 100.0)   # services that work (ai_effects.gd)
 
 ## What a bloc is moving towards now.
 func want(id: int, bloc: String) -> float:
@@ -254,7 +254,12 @@ func _live(id: int, dt: float) -> void:
 	for b in BLOCS:
 		s.push[b] = move_toward(float(s.push[b]), 0.0, dt * 0.10)
 		s.mood[b] = move_toward(float(s.mood[b]), want(id, b), dt * 0.30)
-	s.capital = clampf(float(s.capital) + dt * 0.05 * approval(id) / 50.0, 0.0, 100.0)
+	var gain := dt * 0.05 * approval(id) / 50.0
+	if w.get("directorate") != null:
+		var more: float = gain * w.directorate.effects.political_power(id)   # AI in the offices of state
+		if id == 0 and float(s.capital) < 100.0: w.directorate.effects.count("power", more)
+		gain += more
+	s.capital = clampf(float(s.capital) + gain, 0.0, 100.0)
 	for role in s.ministers:
 		var m: Dictionary = s.ministers[role]
 		m.loyalty = clampf(move_toward(float(m.loyalty), float(s.mood[m.bloc]), dt * 0.05), 0.0, 100.0)
