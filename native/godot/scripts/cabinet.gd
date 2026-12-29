@@ -6,6 +6,8 @@ extends Control
 ## Intelligence and the National Power. A tile's button opens its ministry.
 ## Figures refresh every half second while the Cabinet is open.
 
+const Budget := preload("res://scripts/budget.gd")
+const BudgetPanel := preload("res://scripts/budget_panel.gd")
 const UI := preload("res://scripts/ui_theme.gd")
 const Gallery := preload("res://scripts/leader_gallery.gd")
 const Factions := preload("res://scripts/factions.gd")
@@ -109,7 +111,7 @@ func _process(delta: float) -> void:
 func _label(parent: Control, text: String, size := 15, colour := UI.TEXT, serif := false) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_font_size_override("font_size", UI.px(size))
 	l.add_theme_color_override("font_color", colour)
 	if serif: l.add_theme_font_override("font", UI.serif(600))
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -172,7 +174,7 @@ func _tile(key: String, title: String, icon: String, action_text: String, action
 		b.name = "Open_" + key
 		b.text = action_text + "  ›"
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", 13)
+		b.add_theme_font_size_override("font_size", 15)
 		b.add_theme_color_override("font_color", accent.lightened(0.45))
 		b.add_theme_stylebox_override("normal", UI.box(Color(accent, 0.16), Color(accent, 0.7), 1, 6, 8.0))
 		b.add_theme_stylebox_override("hover", UI.box(Color(accent, 0.32), accent.lightened(0.3), 1, 6, 8.0))
@@ -288,7 +290,7 @@ func _header() -> void:
 	names.add_theme_constant_override("separation", 2)
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_head.add_child(names)
-	_label(names, "THE CABINET", 14, UI.GOLD, true)
+	_label(names, "The Cabinet", 14, UI.GOLD, true)
 	var n := _label(names, str(me.get("name", "")).split(" · ")[0], 40, colour.lightened(0.35), true)
 	n.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_label(names, leader, 17, UI.CREAM)
@@ -300,7 +302,7 @@ func _header() -> void:
 	chips.add_theme_constant_override("separation", 12)
 	chips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_head.add_child(chips)
-	for c in [["Treasury", "$" + hud.compact_number(eco.res.get("money", 0.0)), "economy"], ["Income", _rate(eco.rates.get("money", 0.0)), "economy"],
+	for c in [["Treasury", "$" + hud.compact_number(eco.res.get("money", 0.0)), "economy"], ["Income", BudgetPanel.dollars(Budget.net(world)), "economy"],
 			["Happiness", "%d%%" % int(eco.happiness), "people"], ["Army", "%d / %d" % [eco.pop_used, eco.pop_cap], "military"]]:
 		var chip := PanelContainer.new()
 		chip.add_theme_stylebox_override("panel", UI.box(Color(UI.ministry(c[2]), 0.14), Color(UI.ministry(c[2]), 0.75), 1, 8, 12.0))
@@ -327,8 +329,8 @@ func _treasury() -> void:
 	var col := _tile("economy", "Treasury", "money", "World market", func(): hud.toggle_panel("market", true))
 	var row := _figures(col)
 	_figure(row, "$" + hud.compact_number(eco.res.get("money", 0.0)), "in the treasury", UI.ministry("economy").lightened(0.4))
-	var rate: float = eco.rates.get("money", 0.0)
-	_figure(row, _rate(rate), "income", UI.GOOD if rate >= 0.0 else UI.BAD)
+	var rate: float = Budget.net(world)
+	_figure(row, BudgetPanel.dollars(rate), "left each second", UI.GOOD if rate >= 0.0 else UI.BAD)
 	_spark(col, "money", UI.ministry("economy"), "Treasury")
 	for r in [["food", "Food", Color("8fd16a")], ["iron", "Iron", Color("a9b8c8")], ["oil", "Oil", Color("4fb3a8")], ["silicon", "Silicon", Color("7fd3f0")], ["gas", "Gas", Color("f0a65a")]]:
 		var cap: float = float(eco.caps.get(r[0], 0.0))
@@ -337,24 +339,27 @@ func _treasury() -> void:
 
 func _civil_policy() -> void:
 	var eco: Node = world.economy
-	var col := _tile("civil_policy", "Domestic policy", "citizens", "", Callable())
-	_label(col, "Household taxes", 16, UI.CREAM, true)
+	var col := _tile("civil_policy", "Taxes and programmes", "citizens", "Budget", func():
+		close()
+		hud.open_works("budget"))
+	_label(col, "Taxes", 16, UI.CREAM, true)
 	var row := HFlowContainer.new()
 	col.add_child(row)
 	for policy: String in eco.TAX_POLICIES:
 		var button := Button.new()
-		button.text = policy
-		button.disabled = eco.tax_policy == policy
+		button.text = Budget.TAXES[policy]
+		button.toggle_mode = true
+		button.button_pressed = eco.tax_policy == policy
 		button.pressed.connect(func():
 			eco.tax_policy = policy
 			refresh())
 		row.add_child(button)
-	_label(col, "Relief reduces tax revenue by 20% and adds 8 happiness. A levy raises tax revenue by 25% and costs 10 happiness.", 13, UI.TEXT)
-	_label(col, "Civil budget", 16, UI.CREAM, true)
+	_label(col, "Low taxes: a fifth less money, happiness +8. High taxes: a quarter more money, happiness -10.", 13, UI.TEXT)
+	_label(col, "Paid once", 16, UI.CREAM, true)
 	if eco.programme_left > 0:
-		_label(col, "%s · %ds remaining. %s" % [eco.civil_programme, eco.programme_left, eco.CIVIL_PROGRAMMES[eco.civil_programme].effect], 14, UI.TEXT)
+		_label(col, "%s: %d seconds left. %s" % [eco.civil_programme, eco.programme_left, eco.CIVIL_PROGRAMMES[eco.civil_programme].effect], 14, UI.TEXT)
 		return
-	_label(col, "Fund one programme for 3 game minutes. The treasury pays once, when it starts.", 13, UI.TEXT)
+	_label(col, "One at a time. You pay when it starts, and it works for three minutes.", 13, UI.TEXT)
 	for programme: String in eco.CIVIL_PROGRAMMES:
 		var plan: Dictionary = eco.CIVIL_PROGRAMMES[programme]
 		var button := Button.new()
@@ -383,7 +388,7 @@ func _choice(parent: Control, title: String, action: Callable) -> void:
 
 func _civil_affairs() -> void:
 	var civil = world.economy.civil
-	var col := _tile("civil_affairs", "Civic affairs", "citizens", "", Callable())
+	var col := _tile("civil_affairs", "Trade deals and towns", "citizens", "", Callable())
 	var tabs := HFlowContainer.new()
 	col.add_child(tabs)
 	for page in ["Trade", "Towns", "Cooperation", "Reserves"]:
@@ -430,7 +435,7 @@ func _civil_affairs() -> void:
 						_choice(col, "%s · $%d + %d iron" % [kind, cost.money, cost.iron], func(): return civil.improve(town, kind))
 		"Cooperation":
 			_label(col, "Requires peace, a trade pact and +20 relations. Both treasuries contribute equally; you supply the iron.", 13)
-			_label(col, "University: +1 research/s for you and faster research for your partner. Power grid: +30 MW each. Both operate while the pact holds.", 13)
+			_label(col, "University: +1 research a second for you and faster research for your partner. Power grid: +30 MW each. Both operate while the pact holds.", 13)
 			for kind: String in civil.JOINT_COST:
 				var cost: Dictionary = civil.JOINT_COST[kind]
 				if kind in civil.projects.get(str(civil_partner), []): _label(col, "%s · commissioned" % kind)
@@ -509,7 +514,7 @@ func _research() -> void:
 	var col := _tile("research", "Research", "research", "Research tree", func(): hud.toggle_research())
 	var row := _figures(col)
 	_figure(row, str(r.completed_count()), "discoveries made", UI.ministry("research").lightened(0.4))
-	_figure(row, "+%.1f/s" % r.rate, "%d points" % int(r.points))
+	_figure(row, "+%.1f" % r.rate, "points a second")
 	_label(col, "Now: " + (r.status_of(r.queue[0]) if not r.queue.is_empty() else "nothing in development"), 13, UI.CREAM)
 	_spark(col, "research", UI.ministry("research"), "Discoveries")
 	if r.era + 1 < r.eras.size():

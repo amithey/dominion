@@ -67,7 +67,7 @@ func _tabs(items: Array, selected: String, on_pick: Callable) -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size.y = 32
-		b.add_theme_font_size_override("font_size", 14)
+		b.add_theme_font_size_override("font_size", 15)
 		var value: String = item[1]
 		b.pressed.connect(func():
 			on_pick.call(value)
@@ -138,7 +138,7 @@ func _nation_card(id: int) -> void:
 	var client: bool = hud.world.espionage.puppets.has(id)
 	if client:
 		var patron: int = int(hud.world.espionage.puppets[id].get("patron", 0))
-		hud._pill(head, "US CLIENT STATE" if patron == 0 else "CLIENT OF %s" % d.name_of(patron).to_upper(), PACT)   # a puppet ruler (regime_change.gd)
+		hud._pill(head, "US CLIENT STATE" if patron == 0 else "CLIENT OF %s" % d.name_of(patron), PACT)   # a puppet ruler (regime_change.gd)
 	if d.at_war(0, id):
 		hud._pill(head, "AT WAR", WAR)
 	if d.allied(0, id) and not client:
@@ -148,7 +148,7 @@ func _nation_card(id: int) -> void:
 	if d.nap[0][id] and not client:
 		hud._pill(head, "NON-AGGRESSION", NAP)
 	if not (client or d.at_war(0, id) or d.allied(0, id) or d.pact[0][id] or d.nap[0][id]):
-		hud._pill(head, "PEACE", Color("9aa7ab"))
+		hud._pill(head, "Peace", Color("9aa7ab"))
 	info.add_child(hud._text(hud.world.espionage.person(id, "president"), 13, hud.UI.MUTED))
 	var score: float = d.rel(0, id)
 	var colour := Color("c0564a").lerp(Color("8a9396"), clampf((score + 100.0) / 100.0, 0.0, 1.0)) if score < 0.0 else Color("8a9396").lerp(Color("5fae63"), clampf(score / 100.0, 0.0, 1.0))
@@ -202,7 +202,7 @@ func _nation_card(id: int) -> void:
 	contact.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	contact.tooltip_text = "Open a channel to this government: proposals, firm language, trade."
 	if not d.at_war(0, id) and hud.world.aid != null and hud.world.aid.enabled():
-		hud._button(actions, "Aid", func(): hud.open_works("aid"), true).tooltip_text = "Money, weapons or rebuilding for this nation: National Works (N)."
+		hud._button(actions, "Aid", func(): hud.open_works("aid"), true).tooltip_text = "Money, weapons or rebuilding for this nation: Budget (N)."
 	if not d.at_war(0, id):
 		hud._button(actions, "Declare war", hud._declare.bind(id), true, "bad")
 	var P := preload("res://scripts/faction_powers.gd")
@@ -349,7 +349,7 @@ func intel() -> void:
 	if e.security_until > e.clock:
 		status.append("security review %ds" % ceili(e.security_until - e.clock))
 	if e.scandal_until > e.clock:
-		status.append("scandal $2/s for %ds" % ceili(e.scandal_until - e.clock))
+		status.append("scandal $2 a second for %ds" % ceili(e.scandal_until - e.clock))
 	hud._side_rows.add_child(hud._text("  ·  ".join(status), 13, hud.UI.MUTED))
 	if not e.has_agency():
 		hud._side_rows.add_child(hud._text("Build an Intelligence Agency (Civic & research) to recruit agents. Rival services already work against you.", 13, hud.UI.BAD))
@@ -468,7 +468,7 @@ func _operations(e: Node, d: Node) -> void:
 		b.button_pressed = id == hud.spy_target
 		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 13)
+		b.add_theme_font_size_override("font_size", 15)
 		b.add_theme_color_override("font_color", hud._nation_colour(id).lightened(0.35))
 		b.add_theme_color_override("font_pressed_color", hud._nation_colour(id).lightened(0.6))
 		for state in ["pressed", "hover_pressed"]:
@@ -519,7 +519,7 @@ func _operations(e: Node, d: Node) -> void:
 	pick_row.add_child(hud._text("Send", 14, hud.UI.MUTED))
 	var chooser := OptionButton.new()
 	chooser.focus_mode = Control.FOCUS_NONE
-	chooser.add_theme_font_size_override("font_size", 13)
+	chooser.add_theme_font_size_override("font_size", 15)
 	chooser.add_item("The best agent ready", 0)
 	var chosen_index := 0
 	for a in e.ready_agents():
@@ -565,7 +565,7 @@ func _operations(e: Node, d: Node) -> void:
 	standing.button_pressed = e.standing.has(hud.spy_target)
 	standing.focus_mode = Control.FOCUS_NONE
 	standing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	standing.add_theme_font_size_override("font_size", 13)
+	standing.add_theme_font_size_override("font_size", 15)
 	var who: int = hud.spy_target
 	standing.toggled.connect(func(on: bool):
 		if on: e.standing[who] = true
@@ -672,7 +672,7 @@ func _agents(e: Node, d: Node) -> void:
 	for nation in e.proxies:
 		var proxy: Dictionary = e.proxies[nation]
 		var card: VBoxContainer = hud._card(hud._nation_colour(int(nation)))
-		card.add_child(hud._text("Local partner in %s: strength %d · autonomy %d · $3/s" % [d.name_of(int(nation)), proxy.strength, proxy.autonomy], 13, hud.GOLD))
+		card.add_child(hud._text("Local partner in %s: strength %d · autonomy %d · $3 a second" % [d.name_of(int(nation)), proxy.strength, proxy.autonomy], 13, hud.GOLD))
 		hud._button(card, "End partner funding", e.end_proxy.bind(int(nation)), true, "bad")
 
 func _dossiers(e: Node, d: Node) -> void:
@@ -1434,7 +1434,7 @@ func _un_org(u) -> void:
 	withhold.text = "Do not pay my dues (the Assembly vote is lost after two missed bills)"
 	withhold.button_pressed = u.withhold
 	withhold.focus_mode = Control.FOCUS_NONE
-	withhold.add_theme_font_size_override("font_size", 12)
+	withhold.add_theme_font_size_override("font_size", 14)
 	withhold.toggled.connect(func(on: bool): u.withhold = on)
 	drow.add_child(withhold)
 	if u.arrears > 0.0:

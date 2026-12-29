@@ -65,6 +65,7 @@ const BUDGET := {
 	"intelligence": ["Intelligence", {"spyPct": 0.03, "counterSpy": 0.03}, {"citizens": -1}, "Operations and counter-intelligence"],
 	"aid": ["Foreign aid", {}, {"citizens": 2, "nationalists": -3}, "Influence abroad"],
 }
+const INTEREST := 0.0004        # of the debt, a second
 const LINE_COST := 0.035        # of gross income, for each step of a budget line
 const MINISTERS := {
 	"defence": ["Defence", "trainPct", 0.02], "treasury": ["Treasury", "incomePct", 0.015], "foreign": ["Foreign Affairs", "", 0.0],
@@ -274,7 +275,7 @@ func _live(id: int, dt: float) -> void:
 	if id > 0 and s.bill.is_empty() and randf() < dt / 120.0: _rival_law(id)
 
 func _treasury(s: Dictionary, dt: float) -> void:
-	var due := budget_cost(0) * dt + float(s.debt) * 0.0004 * dt
+	var due := budget_cost(0) * dt + float(s.debt) * INTEREST * dt
 	if due <= 0.0:
 		w.economy.res.money -= due
 	elif w.economy.res.money >= due:

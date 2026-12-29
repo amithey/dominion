@@ -465,7 +465,7 @@ func _offer_talks(id: int, q: Dictionary) -> void:
 	q.asked = w.game_time
 	var name: String = w.diplomacy.name_of(id)
 	var over := matter(0, id)
-	w.hud.choose("TALKS WITH %s" % name.to_upper(), "%s would rather talk than quarrel about %s. It asks $%d of you to close the matter." % [name, over, int(CONCESSION * 0.5)], [
+	w.hud.choose("TALKS WITH %s" % name, "%s would rather talk than quarrel about %s. It asks $%d of you to close the matter." % [name, over, int(CONCESSION * 0.5)], [
 		["Agree", "good", func():
 			if w.diplomacy.at_war(0, id): return
 			if w.economy.pay({"money": CONCESSION * 0.5}): settle(0, id, "You and %s close the matter: %s." % [name, over])

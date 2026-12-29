@@ -242,7 +242,7 @@ func ask(which := -1, at = null) -> void:
 	if not q[2].is_empty(): answers.append(["Promise", "", func(): promise(b, i), "%s, or your word is worth less" % q[3]])
 	answers.append(["Refuse", "", func(): refuse(b, i), "They will remember"])
 	answers.append(["Send police", "bad", func(): police(b, i), "Quiet now, anger later"])
-	w.hud.choose("TOWN HALL · %s" % str(r.name).to_upper(), q[1] % r.name, answers)
+	w.hud.choose("TOWN HALL · %s" % str(r.name), q[1] % r.name, answers)
 
 ## The minister of the interior answers instead: a gifted one pays or gives way, a poor one refuses.
 func _minister(b: Dictionary, i: int) -> void:

@@ -23,7 +23,7 @@ func setup(w: Node) -> void:
 	_title.theme_type_variation = "HeaderLabel"
 	col.add_child(_title)
 	_about = Label.new()
-	_about.add_theme_font_size_override("font_size", 15)
+	_about.add_theme_font_size_override("font_size", 16)
 	col.add_child(_about)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)

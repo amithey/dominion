@@ -4,6 +4,7 @@ extends RefCounted
 
 const Panel_ := preload("res://scripts/zoom_panel.gd")
 const UI := preload("res://scripts/ui_theme.gd")
+const Budget := preload("res://scripts/budget.gd")
 const PAGES := {"power": "Power", "cabinet": "Cabinet", "laws": "Laws", "budget": "Budget"}
 const DOSSIER := {"talk": "Talk", "force": "Demand", "press": "Pressure", "reach": "Forces", "spy": "Secrets"}
 
@@ -72,6 +73,7 @@ func _figures(p: RefCounted, s: Dictionary) -> void:
 	for f in list:
 		var b: Button = desk.button(g, "%s  %s" % [f[1], f[2]], func(): hud.why(f[0], desk), "What %s is made of" % f[1].to_lower())
 		b.name = "Figure_" + f[0]
+		b.add_theme_font_override("font", UI.narrow())   # the word and its value must both fit half the desk
 		b.icon = UI.icon({"approval": "approval"}.get(f[0], f[0]))
 		b.expand_icon = true
 		b.add_theme_constant_override("icon_max_width", 16)
@@ -156,13 +158,16 @@ func _laws(p: RefCounted, s: Dictionary) -> void:
 
 func _budget(p: RefCounted, s: Dictionary) -> void:
 	var cost: float = p.budget_cost(0)
-	desk.pair("Costs you", "%+.1f a second" % -cost, UI.BAD if cost > 0.0 else UI.GOOD, "Each step is about 3.5% of your income")
+	var left: float = Budget.net(world)
+	desk.pair("Is left each second", preload("res://scripts/budget_panel.gd").dollars(left), UI.GOOD if left >= 0.0 else UI.BAD, "What the treasury really gains, after everything is paid")
+	if absf(cost) > 0.05: desk.pair("These choices cost" if cost > 0.0 else "These choices save", "$%.1f" % absf(cost), UI.BAD if cost > 0.0 else UI.GOOD, "Against everything at normal")
+	desk.button(desk.rows, "Open the full budget", func(): hud.open_works("budget"), "Where it comes from, where it goes, taxes and programmes")
 	if float(s.debt) > 1.0: desk.pair("Debt", "$%d" % roundi(s.debt), UI.BAD, "Interest is paid every second; industrialists lose faith")
 	for l in p.BUDGET:
 		var words: Array = p.BUDGET[l]
 		var step: int = int(s.budget[l])
 		var h: HBoxContainer = desk.line(desk.rows)
-		h.tooltip_text = "%s. Two steps up or down." % words[3]
+		h.tooltip_text = "%s. Now: %s" % [words[3], Budget.effect(l, step).to_lower()]
 		h.mouse_filter = Control.MOUSE_FILTER_PASS
 		desk.label(h, words[0], 13, UI.CREAM).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		for d in [-1, 1]:
@@ -170,17 +175,17 @@ func _budget(p: RefCounted, s: Dictionary) -> void:
 			b.size_flags_horizontal = Control.SIZE_SHRINK_END
 			b.custom_minimum_size = Vector2(28, 24)
 			if d < 0:
-				var v: Label = desk.label(h, ["Slashed", "Low", "Normal", "High", "Lavish"][step + 2], 12, UI.GOOD if step > 0 else (UI.BAD if step < 0 else UI.MUTED))
-				v.custom_minimum_size.x = 50
+				var v: Label = desk.label(h, Budget.STEPS[step + 2], 12, UI.GOOD if step > 0 else (UI.BAD if step < 0 else UI.MUTED))
+				v.custom_minimum_size.x = 74
 				v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var works: RefCounted = world.works
 	if works != null and works.enabled():   # the great works of the nation (great_works.gd)
 		if works.running(0) > 0.0: desk.pair("Running great works", "%.1f a second" % -works.running(0), UI.BAD, "Staff, power and repairs of what stands")
 		if works.owed(0) > 0.0: desk.pair("Owed for great works", "$%d" % roundi(works.owed(0)), UI.BAD, "Paid back from the day each work stands: $%.1f a second now" % works.instalments(0))
 		var h: HBoxContainer = desk.line(desk.rows)
-		h.tooltip_text = "A part of the income goes to the fund for your national projects, until you change it (National Works, N)."
+		h.tooltip_text = "How much of the income is saved for great works, until you change it (Budget, N)."
 		h.mouse_filter = Control.MOUSE_FILTER_PASS
-		desk.label(h, "National projects", 13, UI.CREAM).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		desk.label(h, "Great works", 13, UI.CREAM).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var at: int = maxi(0, works.RATES.find(works.rate))
 		for d in [-1, 1]:
 			var b: Button = desk.button(h, "−" if d < 0 else "+", func(): works.rate = works.RATES[at + d], "", "" if at + d >= 0 and at + d < works.RATES.size() else "That is the limit")
@@ -475,7 +480,7 @@ func sync_matters() -> void:
 		var b: Button = desk.button(_matters_row, m[0], m[2], m[3], "", false, UI.BRIGHT)
 		b.clip_text = false
 		b.custom_minimum_size.y = 46
-		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_font_size_override("font_size", 16)
 		for state in ["normal", "hover"]:
 			var look: StyleBoxFlat = UI.box(UI.KEY_LOW if state == "normal" else UI.KEY_TOP, m[1], 0, 2, 10.0)
 			look.border_width_left = 4   # red for what will not wait

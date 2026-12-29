@@ -189,11 +189,11 @@ static func _compute(sp, a) -> void:
 	var dc: int = a.data_centres(0)
 	var src := "%d data centre%s" % [dc, "" if dc == 1 else "s"]
 	if a.researched(0, "machineLearning"):
-		src += ", national industry +%.1f/s" % (a.AIData.rating(hud.world, 0, "compute") * a.NATIONAL)
-	card.add_child(hud._text("Compute %.1f/s  (%s)" % [float(a.st[0].rate), src], 13, hud.UI.TEXT))
+		src += ", national industry +%.1f a second" % (a.AIData.rating(hud.world, 0, "compute") * a.NATIONAL)
+	card.add_child(hud._text("Compute %.1f a second  (%s)" % [float(a.st[0].rate), src], 13, hud.UI.TEXT))
 	if a.applications.projects.has(0):
 		sp._wrap(card, "Local validation receives half the Training runs allocation; the rest trains models or feeds AGI.", 12, hud.UI.GOLD)
-	sp._wrap(card, "Running applications reserve compute first. Running cost $%.1f/s." % a.applications.upkeep(), 11, hud.UI.MUTED)
+	sp._wrap(card, "Running applications reserve compute first. Running cost $%.1f a second." % a.applications.upkeep(), 11, hud.UI.MUTED)
 	if a.chip_factor(0) < 1.0:
 		sp._wrap(card, "Data centres at %d%%: %s." % [roundi(a.chip_factor(0) * 100.0), "export controls on you" + (" (smuggling)" if a.smuggling.has(0) else "") if a.controlled(0) else "a global chip shortage"], 12, hud.UI.BAD)
 	if float(a.st[0].rate) <= 0.0:
@@ -226,7 +226,7 @@ static func _compute(sp, a) -> void:
 		else:
 			sp._wrap(eco, "People put out of work by AI are unhappy: happiness -%d." % roundi(a.unrest()), 12, hud.UI.BAD)
 		var r: HBoxContainer = hud._row(eco)
-		hud._button(r, "End retraining" if a.retraining else "Start retraining ($%.1f/s)" % a.retraining_cost(), func(): return a.set_retraining(not a.retraining), true, "" if a.retraining else "good")
+		hud._button(r, "End retraining" if a.retraining else "Start retraining ($%.1f a second)" % a.retraining_cost(), func(): return a.set_retraining(not a.retraining), true, "" if a.retraining else "good")
 
 static func _doctrine(sp, a) -> void:
 	var hud = sp.hud

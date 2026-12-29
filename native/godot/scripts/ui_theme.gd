@@ -1,5 +1,5 @@
 extends RefCounted
-## The one look of the whole game: graphite plates, square corners, hairlines, condensed capitals and white silhouettes. The three
+## The one look of the whole game: graphite plates, square corners, hairlines, plain open letters and white silhouettes. The three
 ## zoom levels share every shape and differ in a single thing, the light on them: field green over the battle, map blue over the
 ## theatre, state gold over the world (`set_level`). Whatever is chosen, open or armed is filled with that colour.
 
@@ -12,8 +12,8 @@ const TRIM := Color("56615f")
 const GOLD := Color("dcb158")
 const BRIGHT := Color("f6f4ec")
 const CREAM := Color("eae8df")
-const TEXT := Color("d9dbd5")
-const MUTED := Color("9ea9a6")
+const TEXT := Color("e6e7e1")
+const MUTED := Color("b7c0bd")
 const GOOD := Color("8fcf7e")
 const BAD := Color("f0826a")
 const PANEL_TOP := Color("191f20")
@@ -118,15 +118,15 @@ static func tile(b: Button, icon_name: String, words: String, key := "", px := V
 	b.clip_text = true
 	b.add_theme_constant_override("icon_max_width", glyph)
 	b.add_theme_constant_override("h_separation", 0)
-	b.add_theme_font_override("font", serif(600, 0))
-	b.add_theme_font_size_override("font_size", 14)
+	b.add_theme_font_override("font", narrow())
+	b.add_theme_font_size_override("font_size", 15)
 	tile_look(b)
 	if key != "":
 		var k := Label.new()
 		k.name = "Key"
 		k.text = key
 		k.add_theme_font_override("font", serif(600))
-		k.add_theme_font_size_override("font_size", 12)
+		k.add_theme_font_size_override("font_size", 14)
 		k.add_theme_color_override("font_color", Color(MUTED, 0.9))
 		k.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		k.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -151,7 +151,7 @@ static func tile_look(b: Button, warn := false) -> void:
 		b.add_theme_color_override("icon_%s_color" % state, INK)
 	b.add_theme_color_override("font_color", ink)
 	b.add_theme_color_override("font_hover_color", BRIGHT)
-	b.add_theme_color_override("font_disabled_color", Color("7d8886"))
+	b.add_theme_color_override("font_disabled_color", Color("9aa5a2"))
 	b.add_theme_color_override("icon_normal_color", ink)
 	b.add_theme_color_override("icon_hover_color", BRIGHT)
 	b.add_theme_color_override("icon_disabled_color", Color("69736f"))
@@ -167,7 +167,7 @@ static func ministry_button(b: Button, _key: String) -> void:
 static func ministry_tab(b: Button, _key: String) -> void:
 	tile_look(b)
 	b.add_theme_font_override("font", serif(600))
-	b.add_theme_font_size_override("font_size", 15)
+	b.add_theme_font_size_override("font_size", 16)
 
 ## A window's title band: a bar of the level's colour down its left.
 static func ministry_band(_key: String) -> StyleBoxFlat:
@@ -216,8 +216,16 @@ static func _system_font(weight: int) -> SystemFont:
 	f.hinting = TextServer.HINTING_LIGHT
 	return f
 
-## The heading face: Barlow Condensed (bundled, open licence), for titles, buttons and figures; titles are set in capitals.
-static func serif(weight := 600, spacing := 1) -> Font:
+## The size words are really set in. What the screens ask for as small print comes out large enough to read at a glance.
+static func px(size: int) -> int:
+	return 13 if size <= 11 else (14 if size == 12 else (15 if size <= 14 else (16 if size == 15 else size)))
+
+## The face of titles, tabs and buttons: the same open letters as the text, only heavier (READING-2026-12-29.md).
+static func serif(weight := 600, _spacing := 1) -> Font:
+	return font(600 if weight >= 600 else 500)
+
+## Barlow Condensed (bundled, open licence), only where a word must fit a narrow tile: the rail, the order tiles, the strip's figures.
+static func narrow(weight := 600, spacing := 0) -> Font:
 	var key := "head%d/%d" % [600 if weight >= 600 else 500, spacing]
 	if _font_cache.has(key):
 		return _font_cache[key]
@@ -240,6 +248,37 @@ static func serif(weight := 600, spacing := 1) -> Font:
 ## Keep titles readable as written; letterspaced() is available for short marks.
 static func caps(text: String) -> String:
 	return text
+
+## Shouted words said plainly: "WORLD NEWS: refugees flee" reads "World news: refugees flee", "CRISIS WITH France" reads "Crisis
+## with France". Only a run of capitals at the head of a text; names of weapons and short marks (UN, HIMARS, MIM-104) stay.
+const MARKS := ["UN", "US", "USA", "UK", "AI", "AGI", "EU", "NPT", "IAEA", "DEFCON", "ICBM", "SLBM", "NATO", "II", "III"]
+const PLAIN := ["THE", "NEW", "NOW", "NO", "YOUR", "OUT", "RED", "TOWN"]
+static func calm(text: String) -> String:
+	if text.length() < 5 or text.to_upper().substr(0, 3) != text.substr(0, 3): return text
+	var words := text.split(" ")
+	var run := []
+	var known := false
+	for i in words.size():
+		var bare := ""
+		var letters := true
+		for c in words[i]:
+			if c.to_lower() != c.to_upper():
+				bare += c
+				if c != c.to_upper(): letters = false
+			elif c >= "0" and c <= "9" and bare != "": letters = false
+			elif c == "-" or c == "%": letters = false
+		if not letters: break
+		if bare == "": continue
+		run.append(i)
+		if bare.length() >= 5 and not bare in MARKS or bare in PLAIN: known = true
+		if words[i].ends_with(":"): break
+	if not known or run.size() < (1 if words.size() == 1 and text.length() >= 7 else 2): return text
+	var first := true
+	for i in run:
+		var bare := words[i].rstrip(":,.;'")
+		if not bare in MARKS: words[i] = words[i].to_lower() if not first else words[i].left(1) + words[i].substr(1).to_lower()
+		first = false
+	return " ".join(words).replace("security council", "Security Council").replace("general assembly", "General Assembly")
 
 static func letterspaced(text: String) -> String:
 	var upper := text.to_upper()
@@ -423,7 +462,7 @@ static func _buttons(t: Theme, kind: String, margin: float) -> void:
 		t.set_color("icon_%s_color" % state, kind, INK)
 	t.set_color("font_color", kind, TEXT)
 	t.set_color("font_hover_color", kind, BRIGHT)
-	t.set_color("font_disabled_color", kind, Color("8b9693"))
+	t.set_color("font_disabled_color", kind, Color("9aa5a2"))
 	t.set_color("icon_normal_color", kind, CREAM)
 	t.set_color("icon_hover_color", kind, BRIGHT)
 	t.set_color("icon_disabled_color", kind, Color("69736f"))

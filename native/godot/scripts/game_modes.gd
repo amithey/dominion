@@ -522,7 +522,7 @@ func _build_panel() -> void:
 			pip.custom_minimum_size = Vector2(34, 22)
 			pip.focus_mode = Control.FOCUS_NONE
 			pip.text = str(i + 1)
-			pip.add_theme_font_size_override("font_size", 12)
+			pip.add_theme_font_size_override("font_size", 14)
 			pip.tooltip_text = "Show sector %d" % (i + 1)
 			var at: Vector3 = sectors[i].at
 			pip.pressed.connect(func(): w.hud.focus_position(at))
@@ -530,7 +530,7 @@ func _build_panel() -> void:
 			_pips.append(pip)
 	_line = Label.new()
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_line.add_theme_font_size_override("font_size", 13)
+	_line.add_theme_font_size_override("font_size", 15)
 	_line.add_theme_color_override("font_color", UI.TEXT)
 	col.add_child(_line)
 	if style == "defence":

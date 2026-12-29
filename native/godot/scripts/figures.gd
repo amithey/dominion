@@ -5,6 +5,7 @@ extends RefCounted
 
 const Progression := preload("res://scripts/progression.gd")
 const Variants := preload("res://scripts/national_variants.gd")
+const Budget := preload("res://scripts/budget.gd")
 const FIRST := {"money": "What you spend on everything.", "food": "Your people and soldiers eat it. At zero, people leave.",
 	"iron": "For military buildings, vehicles and railways.", "oil": "For aircraft, warships and some buildings.",
 	"silicon": "For high technology and missiles.", "uranium": "For reactors and the nuclear programme.",
@@ -46,12 +47,12 @@ func _count(key: String) -> int:
 
 func _store(key: String) -> Dictionary:
 	var e: Node = w.economy
-	var rate: float = e.rates.get(key, 0.0)
+	var rate: float = e.rates.get(key, 0.0) if key != "money" else Budget.net(w)
 	var cap: float = float(e.caps.get(key, INF)) if key != "money" else INF
 	var have: float = e.res.get(key, 0.0)
 	var c := _card(hud.STRIP_STORES[key], "%s%s" % ["$" if key == "money" else "", hud.compact_number(have)], FIRST[key])
 	var sum := 0.0
-	for part in e.ledger.get(key, []):
+	for part in e.ledger.get(key, []) if key != "money" else Budget.lines(w):
 		_part(c, part[0], part[1], _signed(part[1], 2))
 		sum += float(part[1])
 	if absf(rate - sum) > 0.02: _part(c, "Everything else", rate - sum, _signed(rate - sum, 2))
@@ -61,13 +62,9 @@ func _store(key: String) -> Dictionary:
 	if cap < INF: c.aside.append(["Room in the store", "%s of %s" % [hud.compact_number(have), hud.compact_number(cap)]])
 	match key:
 		"money":
-			var regions: float = w.regions.rate() if w.get("regions") != null else 0.0
-			if regions > 0.0 and rate > 0.0: c.aside.append(["Of it, for your regions", "%d%%" % roundi(regions * 100.0)])
-			var works: float = w.works.rate if w.get("works") != null else 0.0
-			if works > 0.0 and rate > 0.0: c.aside.append(["Of it, for national projects", "%d%%" % roundi(works * 100.0)])
+			_open(c, "Open the budget", func(): hud.open_works("budget"), "Everything you can spend more or less on (N)")
 			_build(c, "market", "Build a Market")
 			_build(c, "cottage", "Build homes for more taxpayers")
-			_open(c, "Set the taxes", func(): _cabinet(), "The Cabinet: relief, standard or a levy")
 			_open(c, "Sell goods", func(): hud.toggle_panel("market", true), "The world market")
 		"food":
 			_build(c, "farm", "Build a Farm")

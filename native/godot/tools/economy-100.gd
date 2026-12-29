@@ -674,7 +674,7 @@ func check_domestic_policy() -> void:
 	if tile == null: return
 	var regular_tax: float = eco.city_report(hq()).tax
 	for button in tile.find_children("*", "Button", true, false):
-		if button.text == "Relief": button.pressed.emit()
+		if button.text == "Low": button.pressed.emit()
 	check(regular_tax > 0 and is_equal_approx(eco.city_report(hq()).tax, regular_tax * 0.8), "tax relief selected in the Cabinet reduces town taxes")
 	eco.tick()
 	var relief_approval: float = eco.happiness

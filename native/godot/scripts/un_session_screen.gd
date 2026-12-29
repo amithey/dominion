@@ -86,7 +86,7 @@ func setup(owner_hud: Node) -> void:
 	var feed := VBoxContainer.new()
 	feed.add_theme_constant_override("separation", 8)
 	invitation.add_child(feed)
-	label(feed, "UNITED NATIONS", 15, ACCENT)
+	label(feed, "United Nations", 15, ACCENT)
 	invitation_text = label(feed, "", 16)
 	join_button = button(feed, "Attend session", func():
 		if not pending.is_empty(): open_proposal(pending[0].chamber, pending[0].draft))
@@ -101,7 +101,7 @@ func setup(owner_hud: Node) -> void:
 	header.add_theme_constant_override("separation", 16)
 	layout.add_child(header)
 	header.add_child(hud._icon("un", 48))
-	heading = label(header, "UNITED NATIONS", 28, UI.CREAM)
+	heading = label(header, "United Nations", 28, UI.CREAM)
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button(header, "Return to game  ·  Esc", close)
 	var navigation := HBoxContainer.new()
@@ -125,18 +125,18 @@ func setup(owner_hud: Node) -> void:
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation", 14)
 	scroll.add_child(content)
-	var briefing := card(content, "THE VOTE")
+	var briefing := card(content, "The vote")
 	title = label(briefing, "", 24, UI.CREAM)
 	details = label(briefing, "", 15, UI.MUTED)
 	effect = label(briefing, "", 17)
 	rule = label(briefing, "", 15, ACCENT)
-	var delegates := card(content, "WHO VOTES")
+	var delegates := card(content, "Who votes")
 	seats = HFlowContainer.new()
 	seats.add_theme_constant_override("h_separation", 8)
 	seats.add_theme_constant_override("v_separation", 8)
 	delegates.add_child(seats)
 	# The ballot stays visible even when the briefing scrolls on a smaller screen.
-	var ballot := card(layout, "YOUR VOTE")
+	var ballot := card(layout, "Your vote")
 	result_label = label(ballot, "", 18, UI.GOOD)
 	eligibility = label(ballot, "", 15, UI.MUTED)
 	var row := HBoxContainer.new()
@@ -294,7 +294,7 @@ func render() -> void:
 	var consult: bool = not empty and proposal.get("phase", "") == "consult" and not done
 	var deadline: float = 0.0 if empty else (float(proposal.get("opens", 0)) + u.CONSULT_SECONDS if consult else float(proposal.get("closes", 0)))
 	var remaining: int = maxi(0, ceili(deadline - hud.world.game_time))
-	phase.text = "NO VOTE NOW" if empty else ("VOTE ENDED" if done else ("TALKS · VOTE OPENS IN " if consult else "VOTING OPEN · ENDS IN ") + preload("res://scripts/un_plain.gd").span(remaining).to_upper())
+	phase.text = "No vote now" if empty else ("The vote is over" if done else ("Talks · the vote opens in " if consult else "Voting now · ends in ") + preload("res://scripts/un_plain.gd").span(remaining))
 	timer.max_value = u.CONSULT_SECONDS if consult else u.VOTE_SECONDS
 	timer.value = remaining if not done else 0
 	title.text = "No vote right now." if empty else str(proposal.title)

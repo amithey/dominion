@@ -86,7 +86,7 @@ func _build_toolbar(hud_root: Node) -> void:
 	_banner.offset_top = UI.TOP
 	_banner.offset_bottom = UI.TOP + 24.0
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_banner.add_theme_font_size_override("font_size", 13)
+	_banner.add_theme_font_size_override("font_size", 15)
 	_banner.add_theme_color_override("font_color", Color("f4e7bd"))
 	_banner.add_theme_color_override("font_outline_color", Color(0.03, 0.07, 0.08, 0.95))
 	_banner.add_theme_constant_override("outline_size", 4)

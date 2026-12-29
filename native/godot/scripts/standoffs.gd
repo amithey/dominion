@@ -233,7 +233,7 @@ func _crisis(now: float) -> void:
 		crisis.until = now + LOCK
 		if from == 0: w.hud.notice("Positions are locked. %s answers in %d seconds." % [w.diplomacy.name_of(to), int(LOCK)])
 		else:
-			w.hud.choose("CRISIS WITH %s" % w.diplomacy.name_of(from).to_upper(), "%s stands by its demands: %s. What is your answer?" % [w.diplomacy.name_of(from), ", ".join(PackedStringArray(crisis.demands.map(func(k): return str(DEMANDS[k][0]).to_lower())))], [
+			w.hud.choose("CRISIS WITH %s" % w.diplomacy.name_of(from), "%s stands by its demands: %s. What is your answer?" % [w.diplomacy.name_of(from), ", ".join(PackedStringArray(crisis.demands.map(func(k): return str(DEMANDS[k][0]).to_lower())))], [
 				["Give way", "", func(): answer("yield"), "The demands are met; no war"],
 				["Offer half", "", func(): answer("half"), "$450 and no more; they may refuse"],
 				["Refuse", "bad", func(): answer("refuse"), "They go to war or lose face"]])
@@ -249,7 +249,7 @@ func _crisis(now: float) -> void:
 
 func _offer_half() -> void:
 	var name: String = w.diplomacy.name_of(int(crisis.to))
-	w.hud.choose("CRISIS WITH %s" % name.to_upper(), "%s will not give you all of it. It offers $450 and an end to the matter." % name, [
+	w.hud.choose("CRISIS WITH %s" % name, "%s will not give you all of it. It offers $450 and an end to the matter." % name, [
 		["Take it", "good", func(): _settle("half"), "Money and a kept peace"],
 		["Refuse", "bad", func(): _refused(), "All or war"]])
 	crisis.until = w.game_time + 75.0
@@ -282,7 +282,7 @@ func _refused() -> void:
 	var name: String = w.diplomacy.name_of(to)
 	crisis.stage = "decide"
 	crisis.until = w.game_time + 90.0
-	w.hud.choose("CRISIS WITH %s" % name.to_upper(), "%s refuses. Your word is on the table." % name, [
+	w.hud.choose("CRISIS WITH %s" % name, "%s refuses. Your word is on the table." % name, [
 		["Go to war", "bad", func(): go_to_war(), "A just war in the eyes of your friends"],
 		["Back down", "", func(): back_down(), "Credibility -12"]])
 
@@ -516,7 +516,7 @@ func rival_terms(other: int) -> bool:
 	else: return false
 	var name: String = w.diplomacy.name_of(other)
 	var words := "an end to the war, and nothing more" if terms.is_empty() else ", ".join(PackedStringArray(terms.map(func(k): return str(TERMS[k][0]).to_lower())))
-	w.hud.choose("PEACE TERMS FROM %s" % name.to_upper(), "%s offers peace. Its terms: %s." % [name, words], [
+	w.hud.choose("PEACE TERMS FROM %s" % name, "%s offers peace. Its terms: %s." % [name, words], [
 		["Sign", "good", func():
 			if w.diplomacy.at_war(0, other): conclude(other, 0, terms), "The war ends now"],
 		["Fight on", "bad", func(): pass, "Nothing changes"]])

@@ -1,7 +1,7 @@
 # Dominion interface
 
 One look for the whole game (`scripts/ui_theme.gd`): flat graphite plates with a hairline, nearly square corners, titles and buttons in
-Barlow Condensed (titles in capitals), running text in Fira Sans, and one set of white silhouettes (`ui/icons`). Both fonts are under the
+Fira Sans (titles, tabs and buttons semibold, never in capitals), Barlow Condensed only in narrow tiles and the strip, and one set of white silhouettes (`ui/icons`). Both fonts are under the
 SIL Open Font License; the licence texts sit beside the font files.
 
 - The frame never moves: the strip of figures above, the rail of screens down the left (`UI.RAIL`), and the map with the level switch and
@@ -37,3 +37,10 @@ panels. It checks campaign/footer bounds, expanded profile layout and active
 navigation. With a graphical renderer it also writes `build/interface-*.png`.
 The existing `--ui-test`, `tools/map-picker-check.gd` and
 `tools/factions-check.gd` cover interaction and campaign selection behavior.
+
+## Letters, budget, wheel (../READING-2026-12-29.md)
+
+- Sizes go through `UI.px()`: nothing below 13. `UI.serif()` for titles, `UI.narrow()` only where a word must fit a tile.
+- Text shown to the player goes through `hud._text` or `UI.calm()`, which take shouted capitals away.
+- What the treasury gains is `budget.gd net()`, never `economy.rates.money`.
+- With the pointer on a panel the wheel never reaches the camera (`world.over_interface()`).

@@ -41,7 +41,7 @@ static func draw(sp, a) -> void:
 		if commissioned: state = "Suspended"
 		if bool(r.enabled): state = "Operating: %d%% coverage" % roundi(float(apps.coverage.get(0, {}).get(k, 0.0)) * 100.0)
 		if bool(r.enabled) and int(r.get("gen", 1)) >= 2: state += ", second generation"
-		sp._wrap(card, "%s · needs AI level %d · uses %.2f compute/s (%s) and $%.1f/s" % [state, int(p.level), float(p.demand), a.POOL_NAMES[p.pool], float(p.upkeep)], 12, hud.UI.GOLD)
+		sp._wrap(card, "%s · needs AI level %d · uses %.2f compute a second (%s) and $%.1f a second" % [state, int(p.level), float(p.demand), a.POOL_NAMES[p.pool], float(p.upkeep)], 12, hud.UI.GOLD)
 		if not bool(r.validated) and (float(r.work) > 0.0 or apps.projects.get(0, "") == k):
 			sp._wrap(card, "Local validation: %d / %d compute" % [int(r.work), int(p.work)], 11, hud.UI.CREAM)
 			var progress := ProgressBar.new()

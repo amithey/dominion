@@ -104,7 +104,7 @@ func ops() -> Dictionary:
 			_catalog[key].minNetwork = PROGRAMS[key][2]
 		_catalog.assassinate.cost = 1400
 		_catalog.assassinate.desc = "Rare leadership strike: long preparation, a fresh dossier and strong access. Exposure risks war and condemnation."
-		_catalog.proxyCell.desc = "Create a local partner for up to 5 minutes. Costs $3/s upkeep, reduces rival income up to 20%; autonomy can cause blowback."
+		_catalog.proxyCell.desc = "Create a local partner for up to 5 minutes. Costs $3 a second upkeep, reduces rival income up to 20%; autonomy can cause blowback."
 		_catalog.armRebels.desc = "Requires an existing proxy. Temporary unrest reduces income; increases the partner's autonomy and exposure."
 		_catalog.falseFlag.desc = "A diplomatic provocation damages relations between rivals. It cannot automatically make them declare war."
 	return _catalog
@@ -381,7 +381,7 @@ func _succeed(op_key: String, nation: int, role: String) -> String:
 			return "Sabotage: %s's %s is burning." % [nat_name, t.def.name]
 		"proxyCell":
 			proxies[nation] = {"strength":70.0, "autonomy":15.0, "until":clock + 300.0}
-			return "Local partner established: $3/s upkeep, up to -20% rival income, 5 minute mandate. Autonomous interests can cause blowback."
+			return "Local partner established: $3 a second upkeep, up to -20% rival income, 5 minute mandate. Autonomous interests can cause blowback."
 		"armRebels":
 			if not proxies.has(nation):
 				return "Partner dissolved during preparation. Support could not be delivered."
@@ -804,7 +804,7 @@ func _expose(nation: int, key: String) -> String:
 	_set_debuff(nation, "alert", 180.0)
 	if key == "assassinate" and randf() < 0.35:
 		world.ai.declare_war(nation, false)
-	return " Attribution to your state: relations damaged, trade pact revoked, network compromised; scandal costs $2/s."
+	return " Attribution to your state: relations damaged, trade pact revoked, network compromised; scandal costs $2 a second."
 
 func _collect(nation: int, public_only: bool) -> String:
 	var nat = world.market.ai_nation(nation)

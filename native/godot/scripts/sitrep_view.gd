@@ -122,12 +122,12 @@ func _make_card(e: Dictionary) -> PanelContainer:
 	label.text = _card_text(e)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_font_size_override("font_size", 15)
 	label.add_theme_color_override("font_color", UI.TEXT)
 	row.add_child(label)
 	var look := Label.new()
 	look.text = "click: look"
-	look.add_theme_font_size_override("font_size", 11)
+	look.add_theme_font_size_override("font_size", 13)
 	look.add_theme_color_override("font_color", UI.MUTED)
 	row.add_child(look)
 	card.set_meta("label", label)
@@ -202,7 +202,7 @@ func _entry_row(e: Dictionary) -> Control:
 		b.flat = true
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", 13)
+		b.add_theme_font_size_override("font_size", 15)
 		b.add_theme_color_override("font_color", Color("ff9a84") if live else UI.TEXT)
 		b.tooltip_text = "Click to look at the place"
 		b.custom_minimum_size.x = 500
