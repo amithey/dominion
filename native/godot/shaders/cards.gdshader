@@ -25,6 +25,7 @@ varying float distance_to_camera;
 #include "res://shaders/fog.gdshaderinc"
 varying vec2 fog_xz;
 
+#include "res://shaders/blast_wind.gdshaderinc"
 global uniform vec4 weather_state;
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
@@ -37,6 +38,8 @@ void vertex() {
 	float gust = (1.+weather_state.w*.85)*(sin(TIME * 1.4 + phase) * 0.65 + sin(TIME * 3.1 + phase * 2.0) * 0.25);
 	float bend = height01 * height01;
 	vec3 world_offset = vec3(gust * sway * bend, 0.0, sin(TIME * 1.1 + phase * 1.3) * sway * 0.6 * bend);
+	vec2 push = blast_wind(origin.xz);
+	world_offset += vec3(push.x, -0.3 * min(length(push), 1.3), push.y) * 0.5 * bend;
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * world_offset;
 	distance_to_camera = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 }

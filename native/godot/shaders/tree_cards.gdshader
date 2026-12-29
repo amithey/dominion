@@ -7,6 +7,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 
+#include "res://shaders/blast_wind.gdshaderinc"
 global uniform vec4 weather_state;
 #include "res://shaders/fog.gdshaderinc"
 
@@ -28,6 +29,7 @@ void vertex() {
 	float gust = force * (sin(TIME * 0.9 + phase) * 0.6 + sin(TIME * 2.1 + phase * 1.7) * 0.25);
 	float height = max(VERTEX.y, 0.0);
 	vec3 offset = vec3(gust * 0.0045, 0.0, gust * 0.0025) * height * height;
+	offset.xz += blast_wind(origin.xz) * 0.03 * height * height;
 	float loose = 1.0 - fract(UV.y * 2.0);                       // the outer end of a branch moves most
 	offset += vec3(sin(TIME * 2.7 + VERTEX.x * 2.1 + phase), sin(TIME * 3.3 + VERTEX.z * 1.7), cos(TIME * 2.3 + VERTEX.y * 1.9)) * 0.028 * loose * force;
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * offset;

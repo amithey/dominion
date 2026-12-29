@@ -260,6 +260,75 @@ const BOOKS := {
 	"splash": {"file": "fx_water_splash_8x8", "grid": Vector2(8, 8), "frames": 64, "add": false, "yaw": true},
 	"fire": {"file": "fx_fire_loop_8x4", "grid": Vector2(8, 4), "frames": 32, "add": true, "yaw": true},
 }
+## The same bursts as bodies in the world (tools/fx/make_blast_volumes.py, shaders/fx_volume.gdshader), for Low and above:
+## [its simulation, how fast its time runs down (as `ease`), the colour of its soot, the colour of its earth]. span: how many
+## widths of the film one width of the simulation is.
+const VOLUMES := {
+	"ground": ["he", 1.9, Color(0.3, 0.285, 0.27), Color(0.6, 0.52, 0.42)],
+	"ground2": ["he2", 1.9, Color(0.3, 0.285, 0.27), Color(0.6, 0.52, 0.42)],
+	"fuel": ["fuel", 1.9, Color(0.34, 0.325, 0.31), Color(0.55, 0.48, 0.4)],
+	"air": ["air", 1.9, Color(0.3, 0.29, 0.28), Color(0.5, 0.46, 0.4)],
+	"dust": ["dust", 1.9, Color(0.5, 0.45, 0.38), Color(0.68, 0.58, 0.45)],
+	"smoke": ["column", 1.25, Color(0.26, 0.25, 0.24), Color(0.5, 0.46, 0.4)],
+}
+const VOLUME_FRAMES := 32
+var _standing := 0        # bodies in the world now: a barrage beyond what the card can bear goes on in films
+var _bodies := {}         # kind -> {mesh, material}
+var _boxes := {}
+
+## Bodies of smoke are marched through by the graphics card: too much for Minimum, and the OpenGL renderer has no packed 3D textures.
+func volumes_on() -> bool:
+	return books_on() and world_ref != null and str(world_ref.get("quality")) != "minimum" and RenderingServer.get_current_rendering_method() == "forward_plus"
+
+func _body(kind: String) -> Mesh:
+	if not _bodies.has(kind):
+		var def: Array = VOLUMES[kind]
+		if _boxes.is_empty():
+			_boxes = JSON.parse_string(FileAccess.get_file_as_string("res://assets/art/fx/fx_vol_boxes.json"))
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/fx_volume.gdshader")
+		m.render_priority = 1
+		m.set_shader_parameter("body", load("res://assets/art/fx/fx_vol_%s.png" % def[0]))
+		m.set_shader_parameter("noise", preload("res://scripts/nuclear_fx.gd").noise())
+		var boxes := PackedVector4Array()
+		var flat: Array = _boxes[def[0]]
+		for i in range(VOLUME_FRAMES):
+			boxes.append(Vector4(flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2], 0.0))
+		if kind == "air":      # (a burst in the air: its middle is the point of burst)
+			for i in range(VOLUME_FRAMES): boxes[i] = Vector4(boxes[i].x, boxes[i].y - 0.5, boxes[i].z - 0.5, 0.0)
+		m.set_shader_parameter("boxes", boxes)
+		m.set_shader_parameter("grounded", kind != "air")
+		m.set_shader_parameter("soot", def[2])
+		m.set_shader_parameter("earth", def[3])
+		m.set_shader_parameter("daylight", _daylight)
+		m.set_shader_parameter("sun", _sun_way)
+		var box := BoxMesh.new()
+		box.size = Vector3.ONE
+		box.custom_aabb = AABB(Vector3(-0.52, -0.6, -0.52), Vector3(1.04, 1.7, 1.04))
+		box.material = m
+		_bodies[kind] = {"mesh": box, "material": m}
+	var level: String = str(world_ref.get("quality"))
+	_bodies[kind].material.set_shader_parameter("steps", {"low": 12, "balanced": 18}.get(level, 28))
+	_bodies[kind].material.set_shader_parameter("shade_steps", 2 if level in ["low", "balanced"] else 3)
+	return _bodies[kind].mesh
+
+func _burst_body(kind: String, at: Vector3, width: float, seconds: float, delay: float, aspect: float) -> void:
+	var node := MeshInstance3D.new()
+	node.mesh = _body(kind)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	node.visible = delay <= 0.0
+	var wide := width * 1.2 * randf_range(0.93, 1.08)
+	node.transform = Transform3D(Basis(Vector3.UP, randf() * TAU) * Basis.from_scale(Vector3(wide, wide * aspect * randf_range(0.92, 1.1), wide)), at)
+	node.set_instance_shader_parameter("frame", 0.0)
+	node.set_instance_shader_parameter("mirror", randf())
+	add_child(node)
+	_live.append({"node": node, "age": -delay, "life": seconds, "kind": "book", "frames": VOLUME_FRAMES, "loop": false, "ease": VOLUMES[kind][1]})
+	if at.y > -300.0:      # (not those of the warm-up under the map)
+		_live[-1].body = true
+		_standing += 1
+
 var _books := {}
 var force_books := false   # tests switch the films on in a headless run
 
@@ -274,6 +343,9 @@ func warm() -> void:
 	if books_on():
 		for kind in BOOKS:
 			_book(kind)
+		if volumes_on():
+			for kind in VOLUMES:
+				_body(kind)
 		blasts.warm()   # every explosion look drawn once, out of sight
 
 func _book(kind: String) -> Dictionary:
@@ -330,6 +402,8 @@ func _follow_sun() -> void:
 	if way.distance_squared_to(_sun_way) > 0.002:
 		_sun_way = way
 		shots.air.set_sun(way)
+		for kind in _bodies:
+			_bodies[kind].material.set_shader_parameter("sun", way)
 		for kind in _books:
 			if BOOKS[kind].get("sim", false):
 				(_books[kind].mesh.material as ShaderMaterial).set_shader_parameter("sun", way)
@@ -339,6 +413,8 @@ func _follow_sun() -> void:
 	if now.distance_to(_daylight) > 0.03:
 		_daylight = now
 		shots.air.set_daylight(now)
+		for kind in _bodies:
+			_bodies[kind].material.set_shader_parameter("daylight", now)
 		for kind in _books:
 			(_books[kind].mesh.material as ShaderMaterial).set_shader_parameter("daylight", now)
 
@@ -403,7 +479,10 @@ func collapse_dust(at: Vector3, reach: float, dust: Color, k: float) -> void:
 ## after `delay`. A tint on a simulated film (BOOKS: `sim`) colours its smoke; its alpha thins it.
 func flipbook(kind: String, at: Vector3, width: float, seconds: float, delay := 0.0, tint := Color.WHITE, loop := false, aspect := 1.0) -> void:
 	if kind == "ground" and randf() < 0.5:
-		kind = "ground2"   # (the commonest burst was filmed twice)
+		kind = "ground2"   # (the commonest burst was simulated twice)
+	if VOLUMES.has(kind) and not loop and volumes_on() and _standing < int({"low": 4, "balanced": 7}.get(str(world_ref.get("quality")), 14)):
+		_burst_body(kind, at, width, seconds, delay, aspect)
+		return
 	var book := _book(kind)
 	var node := MeshInstance3D.new()
 	node.mesh = book.mesh
@@ -915,6 +994,8 @@ func _physics_process(delta: float) -> void:
 		if e.age >= e.life:
 			if e.node:
 				e.node.queue_free()
+			if e.has("body"):
+				_standing -= 1
 			_live.remove_at(i)
 	if world_ref != null:
 		world_ref.spent("effects", clock)

@@ -1,6 +1,7 @@
 // Explosions simulated and filmed for the game (godot/assets/art/fx/fx_sim_*.png): a small fluid solver (hot gas, soot and
 // earth in a box of air) with a volume renderer. See make_blast_films.py, which builds and runs it.
-//   blast_sim <kind> <grid> <cell pixels> <out.rgba> [seed]
+//   blast_sim <kind> <grid> <cell pixels> <out.rgba> [seed] [volume]
+// (with `volume`: 32 moments as bodies of cells^3, see body(), and their boxes on the standard output)
 // Writes 64 frames of size^2 RGBA8, one after another:
 //   R  how bright the smoke is with the sun on the left     B  the same with the sun on the right (both square-rooted)
 //   G  how brightly it burns (square-rooted)                A  how much it hides
@@ -197,6 +198,64 @@ Kind make(const string& name) {
 
 struct Shot { int size; vector<unsigned char> px; };
 
+// The same burst as a body and not a picture: R^3 cells of the box that just holds it at this moment, RGBA8, x then y then z (up):
+//   R  how thick it is (square root of its extinction / SOLID)    G  fire and the glow it throws into the smoke around it (square root of half)
+//   B  the share of earth in it                                   A  how much of the sky's light comes down to it
+// `boxes` gets half the box's width, its floor and its ceiling, in widths of the whole simulation.
+const float SOLID = 160;
+void body(const Kind& K, int R, float fade, vector<unsigned char>& out, vector<float>& boxes) {
+	static Grid thick, down, glow, soft; thick.resize(M); down.assign(M, 0); glow.resize(M); soft.resize(M);
+	#pragma omp parallel for collapse(2)
+	for (int k = 0; k < N; k++) for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) {
+		int c = at(i, j, k); float x = (i + .5f) * H, y = (j + .5f) * H, z = (k + .5f) * H;
+		float edge = min(1.f, min(min(x, 1 - x), min(min(y, 1 - y), K.ground ? 1 - z : min(z, 1 - z))) * 14.f);
+		thick[c] = (soot[c] + earth[c] * .8f) * edge * fade; glow[c] = max(heat[c] - .22f, 0.f) * edge * fade;
+	}
+	soft = glow;
+	for (int pass = 0; pass < 3; pass++) for (int d : {1, N, N * N}) {   // a wide soft glow
+		static Grid tmp; tmp.resize(M);
+		#pragma omp parallel for
+		for (int c = 0; c < M; c++) { float s = 0; for (int o = -3; o <= 3; o++) { int q = c + o * d; if (q >= 0 && q < M) s += soft[q]; } tmp[c] = s / 7; }
+		soft.swap(tmp);
+	}
+	#pragma omp parallel for collapse(2)
+	for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) for (int k = N - 2; k >= 0; k--) down[at(i, j, k)] = down[at(i, j, k + 1)] + thick[at(i, j, k + 1)] * K.dense * H;
+	for (int pass = 0; pass < 2; pass++) for (int d : {1, N}) {          // (the sky is wide: its light comes in from the sides too)
+		static Grid tmp; tmp.resize(M);
+		#pragma omp parallel for
+		for (int c = 0; c < M; c++) { float s = 0; for (int o = -2; o <= 2; o++) { int q = min(max(c + o * d, 0), M - 1); s += down[q]; } tmp[c] = s / 5; }
+		down.swap(tmp);
+	}
+	float half = .02f, lo = 1, hi = .02f;
+	for (int k = 0; k < N; k++) for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) {
+		int c = at(i, j, k);
+		if (thick[c] * K.dense < 1.2f && glow[c] < .05f) continue;
+		half = max(half, max(fabsf((i + .5f) * H - .5f), fabsf((j + .5f) * H - .5f)) + H); lo = min(lo, k * H - H); hi = max(hi, (k + 2) * H);
+	}
+	if (K.ground) lo = 0; else if (lo > hi) lo = 0;
+	boxes.insert(boxes.end(), {half, lo, hi});
+	size_t base = out.size(); out.resize(base + R * R * R * 4);
+	int S = 2;
+	#pragma omp parallel for collapse(2)
+	for (int k = 0; k < R; k++) for (int j = 0; j < R; j++) for (int i = 0; i < R; i++) {
+		float d = 0, f = 0, e = 0, a = 0, w = 0;
+		for (int q = 0; q < S * S * S; q++) {
+			float x = (i + (q % S + .5f) / S) / R * 2 * half + .5f - half, y = (j + (q / S % S + .5f) / S) / R * 2 * half + .5f - half, z = lo + (k + (q / S / S + .5f) / S) / R * (hi - lo);
+			x = x / H - .5f; y = y / H - .5f; z = z / H - .5f;
+			float th = tri(thick, x, y, z);
+			d += th; f += tri(glow, x, y, z) + .22f * tri(soft, x, y, z); a += tri(down, x, y, z);
+			e += min(tri(earth, x, y, z) * .8f * fade, th); w += th;
+		}
+		float n = S * S * S; d = d / n * K.dense; f /= n; a /= n;
+		unsigned char* px = &out[base + 4 * (i + R * (j + R * size_t(k)))];
+		auto b8 = [](float v) { return (unsigned char)(min(max(v, 0.f), 1.f) * 255 + .5f); };
+		bool rim = i == 0 || j == 0 || i == R - 1 || j == R - 1 || k == R - 1 || (k == 0 && !K.ground);
+		if (d < .25f || rim) d = 0;
+		px[0] = b8(sqrtf(d / SOLID)); px[1] = rim ? 0 : b8(sqrtf(f * .5f * min(K.glow, 1.f))); px[2] = b8(w > 1e-4f ? e / w : .5f); px[3] = b8(expf(-.45f * a));
+		if (d == 0 && px[1] < 3) { px[1] = 0; px[2] = 128; px[3] = 255; }
+	}
+}
+
 void film(const Kind& K, int size, float fade, vector<unsigned char>& out) {
 	// Light: how much of the sun (from the left, from the right) and of the sky reaches each place.
 	int L = N / 2;
@@ -274,7 +333,16 @@ void film(const Kind& K, int size, float fade, vector<unsigned char>& out) {
 int main(int argc, char** argv) {
 	string name = argv[1]; N = atoi(argv[2]); int size = atoi(argv[3]); M = N * N * N; H = 1.f / N;
 	int seed = argc > 5 ? atoi(argv[5]) : 5; rng.seed(seed);
+	bool volume = argc > 6 && string(argv[6]) == "volume"; vector<float> boxes;
 	Kind K = make(name);
+	if (volume && name == "he") {   // seen from every side: fewer and heavier fingers, no two alike, and a broad skirt of dust
+		K.jets.clear(); V3 o{.5f, .5f, .012f}; K.coreSoot = 1.4f; K.coreHeat = 2.3f; K.cool = 3.2f; K.swellFor = .08f; K.lift = 1.0f;
+		jets(K, 15, 50, 88, .7f, 4.2f, 6.f, .026f, .32f, .9f, .6f, .6f, o);
+		jets(K, 16, 18, 60, .5f, 3.0f, 6.5f, .024f, .26f, .4f, .9f, .2f, o);
+		jets(K, 30, 1, 9, .7f, 2.1f, 5.f, .026f, .38f, 0, .55f, 0, o);
+	} else if (volume && name == "air") {
+		K.jets.clear(); jets(K, 26, -80, 80, .6f, 3.0f, 6.5f, .028f, .27f, 1.0f, 0, 1.0f, V3{.5f, .5f, .5f});
+	}
 	for (Grid* g : {&U, &V, &W, &P, &D, &soot, &earth, &heat, &T1, &T2, &T3}) g->assign(M, 0.f);
 	vector<unsigned char> out;
 	V3 c{.5f, .5f, K.ground ? .0f : .5f};
@@ -287,7 +355,7 @@ int main(int argc, char** argv) {
 			int q = at(i, j, k); float patch = fbm(p * 60.f + V3{7, float(seed), 3}, 3); heat[q] = m * K.coreHeat * (1 + .9f * patch); soot[q] = m * K.coreSoot * min(max(1 - 1.6f * patch, .15f), 2.f); earth[q] = m * K.coreEarth;
 		}
 	}
-	const int FRAMES = 64;
+	const int FRAMES = volume ? 32 : 64;
 	float t = 0; int f = 0, steps = 0;
 	auto when = [&](int f) { return .012f + K.seconds * powf(f / (FRAMES - 1.f), K.ease); };
 	while (f < FRAMES) {
@@ -354,9 +422,11 @@ int main(int argc, char** argv) {
 		t += dt; steps++;
 		if (t >= when(f) - 1e-4f) {
 			float u = f / (FRAMES - 1.f), fade = u < .8f ? 1 : 1 - (u - .8f) / .2f;
-			film(K, size, fade, out); f++;
+			if (volume) body(K, size, fade, out, boxes); else film(K, size, fade, out);
+			f++;
 		}
 	}
 	FILE* o = fopen(argv[4], "wb"); fwrite(out.data(), 1, out.size(), o); fclose(o);
+	for (float b : boxes) printf("%.4f ", b);
 	fprintf(stderr, "%s: %d steps\n", name.c_str(), steps);
 }

@@ -988166,5 +988166,101 @@
     "frames": null,
     "notes": "Made by native/tools/fx/make_trail_noise.py for shaders/fx_ribbon.gdshader.",
     "sha256": "5b863bc7c72b1114ed14fbed2726525c5a44c1c1df6f441dedc932eb8f0c19ba"
+  },
+  {
+    "file": "fx/fx_vol_he.png",
+    "kind": "volume",
+    "size": [
+      4096,
+      2048
+    ],
+    "grid": [
+      8,
+      8
+    ],
+    "tileable": false,
+    "frames": 32,
+    "notes": "The simulated burst in three dimensions, by native/tools/fx/make_blast_volumes.py (blast_sim.cpp). Channels: thickness, fire, share of earth, light from the sky; drawn by shaders/fx_volume.gdshader.",
+    "sha256": "244734d8a7bfbfe08a46f81654348aa6a9a8616bf84bb94e762d969479e70dba"
+  },
+  {
+    "file": "fx/fx_vol_he2.png",
+    "kind": "volume",
+    "size": [
+      4096,
+      2048
+    ],
+    "grid": [
+      8,
+      8
+    ],
+    "tileable": false,
+    "frames": 32,
+    "notes": "The simulated burst in three dimensions, by native/tools/fx/make_blast_volumes.py (blast_sim.cpp). Channels: thickness, fire, share of earth, light from the sky; drawn by shaders/fx_volume.gdshader.",
+    "sha256": "11b7aa31810059c4e0f12c95811845eabfd14100e9baa1e1830d7fd6a58f5645"
+  },
+  {
+    "file": "fx/fx_vol_fuel.png",
+    "kind": "volume",
+    "size": [
+      4096,
+      2048
+    ],
+    "grid": [
+      8,
+      8
+    ],
+    "tileable": false,
+    "frames": 32,
+    "notes": "The simulated burst in three dimensions, by native/tools/fx/make_blast_volumes.py (blast_sim.cpp). Channels: thickness, fire, share of earth, light from the sky; drawn by shaders/fx_volume.gdshader.",
+    "sha256": "b50199caddbeabacdf249d65e07e4bbe72d7532c1324d693b7d49d28fea78437"
+  },
+  {
+    "file": "fx/fx_vol_air.png",
+    "kind": "volume",
+    "size": [
+      4096,
+      2048
+    ],
+    "grid": [
+      8,
+      8
+    ],
+    "tileable": false,
+    "frames": 32,
+    "notes": "The simulated burst in three dimensions, by native/tools/fx/make_blast_volumes.py (blast_sim.cpp). Channels: thickness, fire, share of earth, light from the sky; drawn by shaders/fx_volume.gdshader.",
+    "sha256": "29a964c5cd827411013655040a213f30d6820966eed72f77b2ee27cf05bd3a59"
+  },
+  {
+    "file": "fx/fx_vol_dust.png",
+    "kind": "volume",
+    "size": [
+      4096,
+      2048
+    ],
+    "grid": [
+      8,
+      8
+    ],
+    "tileable": false,
+    "frames": 32,
+    "notes": "The simulated burst in three dimensions, by native/tools/fx/make_blast_volumes.py (blast_sim.cpp). Channels: thickness, fire, share of earth, light from the sky; drawn by shaders/fx_volume.gdshader.",
+    "sha256": "f18a56179cdc84ef0e4fe2df2d8e452d1b0d5ac06aeb429e83ed01911143b9b7"
+  },
+  {
+    "file": "fx/fx_vol_column.png",
+    "kind": "volume",
+    "size": [
+      4096,
+      2048
+    ],
+    "grid": [
+      8,
+      8
+    ],
+    "tileable": false,
+    "frames": 32,
+    "notes": "The simulated burst in three dimensions, by native/tools/fx/make_blast_volumes.py (blast_sim.cpp). Channels: thickness, fire, share of earth, light from the sky; drawn by shaders/fx_volume.gdshader.",
+    "sha256": "e8c43dd79e5312ef60fd91e4bc926fecc09a57c3fe16b53f877a7c4be7bd11c6"
   }
 ]

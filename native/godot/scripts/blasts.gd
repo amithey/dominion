@@ -330,7 +330,7 @@ func play(look: String, at: Vector3, size: float, opts := {}) -> void:
 		played[look] = int(played.get(look, 0)) + 1
 	var ctx := {"size": size, "g": pow(maxf(size, 0.2), 0.85), "c": clampf(size, 0.4, 4.0), "ground": bool(opts.get("on_ground", true)), "sea": false,
 		"crater": bool(opts.get("crater", true)), "dir": Vector3(opts.get("dir", Vector3.ZERO)), "radius": float(opts.get("radius", size * 4.5)),
-		"air": bool(opts.get("air", false)), "low": _low(), "books": fx.books_on(), "warmup": warmup}
+		"air": bool(opts.get("air", false)), "low": _low(), "body": fx.volumes_on(), "books": fx.books_on(), "warmup": warmup}
 	if fx.world_ref != null and not warmup:
 		var floor_y: float = fx.world_ref.height_at(at.x, at.z)
 		var sea_y: float = fx.world_ref.map.seaLevel
@@ -353,9 +353,9 @@ func play(look: String, at: Vector3, size: float, opts := {}) -> void:
 			burning = 0.9
 		if ctx.low and layer in ["streaks", "ring", "dome"]:
 			continue
-		if ctx.low and layer == "book" and float(p.get("delay", 0.0)) <= 0.0:
+		if (ctx.low or ctx.body) and layer == "book" and float(p.get("delay", 0.0)) <= 0.0 and str(p.kind) != "splash":
 			if filmed:
-				continue   # one film a burst
+				continue   # one film, or one body of fire and smoke, a burst
 			filmed = true
 		if layer in GROUND and not ctx.ground:
 			continue
@@ -368,6 +368,8 @@ func play(look: String, at: Vector3, size: float, opts := {}) -> void:
 			_wait.append({"t": delay, "call": _layer.bind(layer, at, p, ctx)})
 		else:
 			_layer(layer, at, p, ctx)
+	if not warmup and not ctx.sea and not look in ["nuclear", "pulse", "aerosol", "torpedo"]:
+		_reach_out(at, ctx)
 	# The crater is the munition's: a burst on the ground that leaves one gets one, whatever it looks like.
 	if ctx.ground and ctx.crater and not look in OWN_CRATER and fx.world_ref != null and fx.world_ref.get("battle_scars") != null:
 		fx.world_ref.battle_scars.add_crater(at, size)
@@ -404,10 +406,10 @@ func _layer(layer: String, at: Vector3, p: Dictionary, ctx: Dictionary) -> void:
 				# (the ground burst is filmed standing on the ground: on a wall or a roof the burst in the air takes its place)
 				var kind := str(p.kind)
 				var width: float = float(p.get("w", 5.0)) * g * 1.2
-				var life: float = float(p.get("life", 1.7)) * (1.0 + 0.05 * minf(size, 12.0))
+				var life: float = float(p.get("life", 1.7)) * (1.0 + 0.05 * minf(size, 12.0)) * (1.35 if ctx.body else 1.0)   # (its smoke hangs)
 				if kind in ["ground", "dust"] and not ctx.ground:
 					kind = "air"
-				if kind == "air" and not ctx.sea and size >= 0.5 and not ctx.low:
+				if kind == "air" and not ctx.sea and size >= 0.5 and not ctx.low and not ctx.body:
 					# In the air or on a vehicle there is no earth to throw: a ball of fire that turns to smoke, and the shot-out smoke smaller behind it.
 					fx.flipbook("fuel", at - Vector3.UP * 0.2 * width, width * 0.72, life * 0.95)
 					width *= 0.72
@@ -557,6 +559,135 @@ func _layer(layer: String, at: Vector3, p: Dictionary, ctx: Dictionary) -> void:
 
 ## The tint that turns a smoke film into a palette's smoke: the films are photographs of grey smoke, so the tint is the
 ## palette's colour against the film's own grey.
+# ---------------------------------------------------------------- what a burst does to what is around it
+
+const Clearing := preload("res://scripts/site_clearing.gd")
+const WAVE_SPEED := 62.0
+var _waves: Array[Dictionary] = []     # pressure waves running through grass and trees (shaders/blast_wind.gdshaderinc)
+var _shade: GradientTexture2D
+
+## The burst acts on its surroundings: the pressure wave bends grass, crops and trees and rocks vehicles, shakes the dust
+## out of walls, the fire lights the ground and the smoke darkens it. All of it is seen only: harm is firepower.gd's.
+func _reach_out(at: Vector3, ctx: Dictionary) -> void:
+	var size: float = ctx.size
+	var g: float = ctx.g
+	if size < 0.4:
+		return
+	_waves.append({"at": at, "age": 0.0, "k": clampf(0.75 * g, 0.3, 3.0)})
+	if _waves.size() > 4:
+		_waves.pop_front()
+	var w: Node = fx.world_ref
+	if w == null:
+		return
+	var reach := 9.0 + 7.0 * g
+	for u in w.get("units") if w.get("units") != null else []:
+		if u.get("vehicle", false) and not u.dead and u.node != null:
+			var d: float = u.node.position.distance_to(at)
+			if d < reach:
+				preload("res://scripts/motion.gd").shove(u, at, 0.45 * minf(g, 2.0) * (1.0 - d / reach))
+	if size < 0.8:
+		return
+	if ctx.ground and size >= 1.0:
+		_topple(w, at, 2.2 + 2.2 * g)
+	if ctx.body:
+		_cast_shade(at, size, g)
+		# The fire goes on lighting the ground after the flash.
+		fx._light(at + Vector3.UP * 1.6 * g, 3.4 * size, 7.0 + 6.0 * g, 1.1 + 0.25 * size)
+	if ctx.low:
+		return
+	var shaken := 0
+	for b in w.get("buildings") if w.get("buildings") != null else []:
+		if shaken >= 3 or b.get("root") == null or b.get("dead", false):
+			continue
+		var to: Vector3 = at - b.root.position
+		to.y = 0.0
+		var half: float = float(b.get("footprint", 6.0)) * 0.5
+		var gap := to.length() - half
+		if gap < 0.0 or gap > reach:
+			continue
+		shaken += 1
+		var out := to.normalized()
+		var side := Vector3(-out.z, 0, out.x)
+		for i in range(int(4 + 3 * g)):
+			fx.shots.air.puff(b.root.position + out * half * 0.92 + side * randf_range(-half, half) * 0.8 + Vector3.UP * randf_range(0.6, 5.0), out * randf_range(0.6, 2.2) + Vector3.DOWN * 0.3,
+				Color(0.72, 0.68, 0.6), {"life": randf_range(1.6, 3.0), "s0": 0.4, "s1": randf_range(1.8, 3.2), "drag": 2.4, "density": 0.32, "rise": -0.25, "delay": maxf(gap, 0.0) / WAVE_SPEED + randf() * 0.15})
+
+## The shadow of the smoke: a soft dark patch, off to the side the sun does not stand on.
+func _cast_shade(at: Vector3, size: float, g: float) -> void:
+	if _shade == null:
+		var ramp := Gradient.new()
+		ramp.set_color(0, Color(0, 0, 0, 1))
+		ramp.set_color(1, Color(0, 0, 0, 0))
+		ramp.add_point(0.45, Color(0, 0, 0, 0.7))
+		_shade = GradientTexture2D.new()
+		_shade.gradient = ramp
+		_shade.fill = GradientTexture2D.FILL_RADIAL
+		_shade.fill_from = Vector2(0.5, 0.5)
+		_shade.fill_to = Vector2(0.5, 0.0)
+	var count := 0
+	for e in _live:
+		if e.has("shade"): count += 1
+	if count >= 12:
+		return
+	var mark := Decal.new()
+	mark.texture_albedo = _shade
+	mark.size = Vector3(1, 14.0, 1)
+	mark.modulate.a = 0.0
+	add_child(mark)
+	mark.global_position = at
+	_live.append({"node": mark, "age": 0.0, "life": 4.5 + 1.6 * minf(size, 4.0), "shade": 7.0 * g, "at": at})
+
+## Trees close to a big burst are blown over and lie where they fall. Only their picture: what counts as wood stays wood,
+## and a building put there later still clears them.
+var _falling: Array[Dictionary] = []
+var _down := {}          # tree -> true
+func _topple(w: Node, at: Vector3, reach: float) -> void:
+	if w.get("tree_parts") == null:
+		return
+	var grid: Dictionary = Clearing._tree_grid(w)
+	var c := Clearing.TREE_CELL
+	for cx in range(floori((at.x - reach) / c), floori((at.x + reach) / c) + 1):
+		for cz in range(floori((at.z - reach) / c), floori((at.z + reach) / c) + 1):
+			for k: Vector2 in grid.get(Vector2i(cx, cz), []):
+				var d := k.distance_to(Vector2(at.x, at.z))
+				if d > reach or _falling.size() >= 16 or _down.has(k) or w.tree_parts[k].is_empty():
+					continue
+				_down[k] = true
+				var out := Vector3(k.x - at.x, 0, k.y - at.z)
+				out = out.normalized() if d > 0.1 else Vector3.RIGHT
+				var was := []
+				for part in w.tree_parts[k]:
+					was.append((part[0] as MultiMesh).get_instance_transform(part[1]))
+				_falling.append({"parts": w.tree_parts[k], "was": was, "axis": Vector3.UP.cross(out).normalized(), "t": -d / WAVE_SPEED, "end": randf_range(1.36, 1.5), "slow": randf_range(0.8, 1.2)})
+
+func _fall(delta: float) -> void:
+	for i in range(_falling.size() - 1, -1, -1):
+		var e: Dictionary = _falling[i]
+		e.t += delta
+		if e.t < 0.0:
+			continue
+		var k: float = minf(e.t / e.slow, 1.0)
+		var turn := Basis(e.axis, e.end * (0.25 * k + 0.75 * k * k * k))
+		for j in range(e.parts.size()):
+			var xf: Transform3D = e.was[j]
+			(e.parts[j][0] as MultiMesh).set_instance_transform(e.parts[j][1], Transform3D(turn * xf.basis, xf.origin))
+		if k >= 1.0:
+			_falling.remove_at(i)
+
+func _run_waves(delta: float) -> void:
+	_fall(delta)
+	if not _waves.is_empty():
+		for i in range(_waves.size() - 1, -1, -1):
+			_waves[i].age += delta
+			if _waves[i].age > 2.6:
+				_waves.remove_at(i)
+		for i in range(4):
+			var v := Vector4.ZERO
+			if i < _waves.size():
+				var e: Dictionary = _waves[i]
+				v = Vector4(e.at.x, e.at.z, e.age * WAVE_SPEED, e.k * clampf((2.6 - e.age) / 0.8, 0.0, 1.0))
+			RenderingServer.global_shader_parameter_set(["blast_a", "blast_b", "blast_c", "blast_d"][i], v)
+
 func _film_tint(pal: Array, film: String) -> Color:
 	var own: float = {"puff": 0.62}.get(film, 0.5)
 	var soot: Color = pal[0]
@@ -577,6 +708,7 @@ func _smoke_for(palette: String, rise: float, density: float) -> ParticleProcess
 
 ## Advances the pressure waves and the delayed layers (effects._physics_process calls it).
 func step(delta: float) -> void:
+	_run_waves(delta)
 	for i in range(_wait.size() - 1, -1, -1):
 		var w: Dictionary = _wait[i]
 		w.t -= delta
@@ -586,6 +718,18 @@ func step(delta: float) -> void:
 	for i in range(_live.size() - 1, -1, -1):
 		var e: Dictionary = _live[i]
 		e.age += delta
+		if e.has("shade"):
+			var part: float = minf(e.age / e.life, 1.0)
+			var grown := pow(part, 0.5)
+			var wide: float = e.shade * lerpf(0.5, 2.3, grown)
+			var sun: Vector3 = fx._sun_way
+			e.node.size = Vector3(wide, 14.0, wide)
+			e.node.global_position = Vector3(e.at) - Vector3(sun.x, 0, sun.z) / maxf(sun.y, 0.35) * wide * 0.3
+			e.node.modulate.a = 0.5 * smoothstep(0.02, 0.2, part) * (1.0 - smoothstep(0.55, 1.0, part)) * clampf(sun.y * 3.0, 0.0, 1.0)
+			if part >= 1.0:
+				e.node.queue_free()
+				_live.remove_at(i)
+			continue
 		var node: MeshInstance3D = e.node
 		var k: float = minf(e.age / e.life, 1.0)
 		var eased := 1.0 - (1.0 - k) * (1.0 - k)

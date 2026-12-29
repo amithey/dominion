@@ -50,6 +50,22 @@ environment/defaults/default_clear_color=Color(0.09,0.13,0.17,1)
 
 [shader_globals]
 
+blast_a={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+blast_b={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+blast_c={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+blast_d={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 weather_state={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
