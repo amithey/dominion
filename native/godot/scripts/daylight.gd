@@ -1,8 +1,16 @@
 extends RefCounted
 ## The sun, the moon and the turn of the year. Everything here is worked out from campaign seconds alone, so a save, a pause or a
-## change of speed always shows the same light. A year (720 s, economy.gd) holds four days of 180 s, one to a season, so every season
-## is seen in the morning, at noon, in the evening and by moonlight. weather.gd drives the light from it.
-const YEAR := 720.0
+## change of speed always shows the same light. A year holds four long days, one to a season, so every season is seen in the morning,
+## at noon, in the evening and by moonlight. weather.gd drives the light from it.
+##
+## This is the calendar of the whole game: SEASON_LENGTH is the one number that says how long a day and a season last, in campaign
+## seconds. The land, the weather and the snow are written on a dial of 720 marks to a year, 180 to a day (`dial`), whatever its length.
+## What a government does by the calendar (budget day, the General Assembly, a truce, a year of debt) goes by the season, not the year:
+## a match seldom sees two years.
+const SEASON_LENGTH := 720.0
+const YEAR_LENGTH := SEASON_LENGTH*4.0
+const SEASONS := ["Spring","Summer","Autumn","Winter"]
+const YEAR := 720.0            # marks on the dial
 const DAY := 180.0
 const MIDNIGHT := 142.0        # the middle of the first night; the match opens on a clear morning
 const LOWEST := 9.0            # the light never lies flatter than this (degrees): shadows would run across the whole map
@@ -17,11 +25,35 @@ const DUSK_HORIZON := Color(.50,.36,.44)
 const NIGHT_ZENITH := Color(.010,.022,.070)
 const NIGHT_HORIZON := Color(.075,.115,.215)
 
+## Campaign seconds as marks on the dial: 720 to a year, counted on from the first spring.
+static func dial(seconds: float) -> float:
+	return seconds*YEAR/YEAR_LENGTH
+
+## The campaign second of a mark on the dial (for tools and checks: 100 is spring, 270 midsummer, 328 a summer night, 630 midwinter).
+static func seconds(mark: float) -> float:
+	return mark*YEAR_LENGTH/YEAR
+
+## 0 spring, 1 summer, 2 autumn, 3 winter.
+static func season_index(seconds: float) -> int:
+	return int(seconds/SEASON_LENGTH)%4
+
+static func season_name(seconds: float) -> String:
+	return SEASONS[season_index(seconds)]
+
+## The first year is 1.
+static func year(seconds: float) -> int:
+	return 1+int(seconds/YEAR_LENGTH)
+
+static func season_left(seconds: float) -> float:
+	return SEASON_LENGTH-fposmod(seconds,SEASON_LENGTH)
+
+# Below, `t` is a mark on the dial.
+
 ## -1 in the depth of winter, 1 at midsummer.
 static func warmth(t: float) -> float:
 	return cos((fposmod(t,YEAR)-270.0)*TAU/YEAR)
 
-## Seconds from sunrise to sunset: summer days are long, except near the equator.
+## Marks from sunrise to sunset: summer days are long, except near the equator.
 static func day_length(t: float, climate: Vector3) -> float:
 	return 141.0+13.0*warmth(t)*(1.0-climate.z*.8)
 

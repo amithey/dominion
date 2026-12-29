@@ -152,7 +152,7 @@ func _run() -> void:
 	ok(w.research.bonus("researchPct") >= 0.2 and Powers.bonus(w, 0, "prodPct") >= 0.15, "research and production gain")
 	w.homefront._update_power_and_casualties(1.0)
 	ok(float(w.homefront.power_supply[0]) >= 600.0, "fusion feeds the grid")
-	w.game_time = 720.0 * 4 + 600.0   # winter
+	w.game_time = preload("res://scripts/daylight.gd").seconds(720 + 600)   # winter
 	eco.res.gas = 0.0
 	eco.tick()
 	ok(not eco.cold, "and the homes, in a winter without gas")

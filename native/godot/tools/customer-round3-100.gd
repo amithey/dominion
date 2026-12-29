@@ -341,15 +341,15 @@ func run() -> void:
 	h._refresh = 0.3
 	h._process(0.3)
 	check(h._era.text.contains("SPRING"), "The cartouche shows the season (%s)" % h._era.text, "Top bar")
-	w.game_time = 200.0
+	w.game_time = preload("res://scripts/daylight.gd").seconds(200)
 	h._refresh = 0.3
 	h._process(0.3)
 	check(h._era.text.contains("SUMMER"), "Summer follows", "Top bar")
-	w.game_time = 560.0
+	w.game_time = preload("res://scripts/daylight.gd").seconds(560)
 	h._refresh = 0.3
 	h._process(0.3)
 	check(h._era.text.contains("WINTER"), "Winter, when homes burn gas", "Top bar")
-	w.game_time = 800.0
+	w.game_time = preload("res://scripts/daylight.gd").seconds(800)
 	h._refresh = 0.3
 	h._process(0.3)
 	check(h._era.text.contains("YEAR 2"), "A year is four seasons", "Top bar")

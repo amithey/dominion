@@ -1,12 +1,12 @@
 extends RefCounted
-## Governing the country: two to five regions, a share of the nation's income for them, and a budget day once a year.
+## Governing the country: two to five regions, a share of the nation's income for them, and a budget day once a season.
 ##
 ## A region is a city with the villages nearest to it; the capital leads one too. The government decides how much of its
 ## income goes to the regions (`share`), how much of that each gets (`weight`) and what for (`aim`); the mayors do the
 ## rest: they save up, choose the town, the building and the plot, and hire the contractors. You may still build
 ## anything anywhere yourself.
 ##
-## Budget day closes each year: one letter with what the regions did and what they ask for. No answer leaves the
+## Budget day closes each season: one letter with what the regions did and what they ask for. No answer leaves the
 ## budget as it is. A region that got what it asked for is happier for it, one that did not less. With regions to speak for
 ## them, the towns send no requests in between (town_hall.gd).
 ##
@@ -14,7 +14,8 @@ extends RefCounted
 ## (`capital_fell`); it falls with its last city. The capital it lost becomes a city like any other.
 
 const CityPlanner := preload("res://scripts/city_planner.gd")
-const YEAR := 720.0
+const Daylight := preload("res://scripts/daylight.gd")
+const TERM := Daylight.SEASON_LENGTH   # from one budget day to the next
 const MOST := 5
 const SHARES := [0.0, 0.1, 0.2, 0.3]
 const WEIGHTS := {"None": 0.0, "Less": 0.5, "Normal": 1.0, "More": 2.0}
@@ -37,7 +38,7 @@ const TRADE := ["market", "bank", "techPark", "railwayStation"]
 var w: Node
 var share := -1.0            # not chosen yet: a fifth in a country with regions
 var plans := {}              # key of the leading city -> {weight, aim, fund, built: [keys], spent, ask, people_was}
-var year := 0
+var year := 0                # budgets closed so far
 var income := 0.0            # paid to the regions a second, for the panel
 var last := {}               # the report of the last budget day
 var seats: Array = []        # halls that became capitals (their key is restored with the buildings, their homes here)
@@ -107,11 +108,11 @@ func update(delta: float) -> void:
 	_turn += 1
 	if _turn % int(EVERY) == 0: _build(all[(_turn / int(EVERY)) % all.size()])
 	_day += dt
-	if _day >= YEAR:
+	if _day >= TERM:
 		_day = 0.0
 		budget_day()
 	elif year == 0 and plan(all[0].key).ask == "" and w.game_time > 10.0:
-		for r in all: _open_year(r)
+		for r in all: _open_term(r)
 
 func _pay(all: Array, dt: float) -> void:
 	# What a lost city had saved goes back to the capital's region.
@@ -224,7 +225,7 @@ func _plot(key: String, hall: Dictionary):
 
 # ---------------------------------------------------------------- budget day
 
-func _open_year(r: Dictionary) -> void:
+func _open_term(r: Dictionary) -> void:
 	var p := plan(r.key)
 	p.ask = lacks(r)
 	p.people_was = float(r.people)
@@ -232,7 +233,7 @@ func _open_year(r: Dictionary) -> void:
 	p.spent = 0.0
 
 func left() -> float:
-	return YEAR - _day
+	return TERM - _day
 
 func budget_day() -> void:
 	year += 1
@@ -255,20 +256,20 @@ func budget_day() -> void:
 		built += p.built.size()
 		rows.append({"name": r.name, "people": int(r.people), "was": int(p.people_was), "built": p.built.duplicate(), "asked": p.ask, "got": got})
 	last = {"year": year, "people": int(people), "was": int(was), "spent": int(spent), "built": built, "rows": rows}
-	for r in all: _open_year(r)
+	for r in all: _open_term(r)
 	for b in w.towns.halls():
 		var t: Dictionary = w.towns.of(b)
 		t.people_was = float(t.get("people", 0.0))
 	if w.get("politics") != null and w.politics.delegated("interior"):
 		w.hud.notice("Budget day: the minister of the interior keeps the regions' budget as it is.")
 		return
-	w.hud.choose("BUDGET DAY · YEAR %d" % year, letter(all), [
-		["As last year", "good", func(): pass, "%d%% of the income goes to the regions" % roundi(rate() * 100.0)],
+	w.hud.choose("BUDGET DAY · %s, YEAR %d" % [Daylight.season_name(w.game_time).to_upper(), Daylight.year(w.game_time)], letter(all), [
+		["As last season", "good", func(): pass, "%d%% of the income goes to the regions" % roundi(rate() * 100.0)],
 		["Open the budget", "", func(): w.hud.open_works("regions"), "Shares and aims, region by region"]])
 
 func letter(all: Array) -> String:
 	var change: int = int(last.people) - int(last.was)
-	var words := "%d people live in your towns, %s than a year ago. " % [last.people, "%d more" % change if change >= 0 else "%d fewer" % -change]
+	var words := "%d people live in your towns, %s than a season ago. " % [last.people, "%d more" % change if change >= 0 else "%d fewer" % -change]
 	words += "The mayors put up %d building%s for $%d." % [last.built, "" if last.built == 1 else "s", last.spent] if int(last.built) > 0 else "The regions built nothing."
 	var asks := PackedStringArray()
 	for r in all: asks.append("%s asks for %s" % [w.towns.name_of(r.centre), ASKS[plan(r.key).ask]])

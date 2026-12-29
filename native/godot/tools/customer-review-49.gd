@@ -107,7 +107,7 @@ func run() -> void:
 	check(w.cam_focus.is_equal_approx(focus), "Typing W in search does not pan the camera", "Input")
 	await keyboard(KEY_ESCAPE); await keyboard(KEY_ESCAPE, false)
 	check(root.gui_get_focus_owner() == null and not hud.prod_open, "Escape exits a focused building search", "Input")
-	w.game_time = 600
+	w.game_time = preload("res://scripts/daylight.gd").seconds(600)
 	hud.start_guide()
 	check(not is_instance_valid(hud._guide), "An old campaign does not reopen the guide automatically", "Guidance")
 	hud.start_guide(true)
