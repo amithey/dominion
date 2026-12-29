@@ -66,6 +66,7 @@ func path_of(slot: String) -> String:
 	return "user://saves/%s.json" % slot
 
 func _process(delta: float) -> void:
+	if _writing >= 0 and WorkerThreadPool.is_task_completed(_writing): _finish_write()
 	if world == null or world.match_stopped() or world.bench_phase >= 0:
 		return
 	if autosave_every <= 0.0:
@@ -257,18 +258,38 @@ func _deep() -> Dictionary:
 	return out
 
 func save(slot: String) -> bool:
+	_finish_write()
 	var snapshot := capture()
 	var problem := problem_with(snapshot)
 	if problem != "":
 		world.hud.notice("Could not save: %s" % problem)
 		return false
+	if slot == "autosave":
+		# Turned into text and written on another thread: that is most of the work, and on a slow or guarded disk it stopped
+		# the game for a good part of a second every three minutes. The copy is the thread's own.
+		var copy: Dictionary = snapshot.duplicate(true)
+		_writing = WorkerThreadPool.add_task(func(): _written = write_slot(path_of("autosave"), JSON.stringify(copy).to_utf8_buffer()), false, "autosave")
+		return true
 	var err := write_slot(path_of(slot), JSON.stringify(snapshot).to_utf8_buffer())
 	if err != OK:
 		world.hud.notice("Could not save: %s" % error_string(err))
 		return false
-	if slot != "autosave":
-		world.hud.notice("Game saved")
+	world.hud.notice("Game saved")
 	return true
+
+var _writing := -1        # the autosave being written on another thread
+var _written := OK
+
+## Waits for an autosave that is still being written (before another save, a load, and when the match is left).
+func _finish_write() -> void:
+	if _writing < 0: return
+	WorkerThreadPool.wait_for_task_completion(_writing)
+	_writing = -1
+	if _written != OK and world != null and world.hud != null:
+		world.hud.notice("Could not save: %s" % error_string(_written))
+
+func _exit_tree() -> void:
+	_finish_write()
 
 ## Stage the complete save beside the slot. On Windows replacing an existing
 ## destination can remove it first, so retain the old file until publication.
@@ -309,6 +330,7 @@ static func recover_interrupted_saves(folder: String) -> void:
 # ---------------------------------------------------------------- load
 
 func load_slot(slot: String) -> bool:
+	_finish_write()
 	if not FileAccess.file_exists(path_of(slot)):
 		world.hud.notice("No saved game yet")
 		return false

@@ -604,16 +604,35 @@ func _crane(parent: Node3D, at: Vector3, top: float, kit: Dictionary) -> Node3D:
 	parent.add_child(foot)
 	return foot
 
+## One material for the dust of every site and one for the sparks, kept for good: made and freed with each site, the graphics
+## card built their programs anew every time a building was begun, and the game stood still for it.
+static var _puff_look: StandardMaterial3D
+static func puff_material() -> StandardMaterial3D:
+	if _puff_look == null:
+		_puff_look = StandardMaterial3D.new()
+		_puff_look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_puff_look.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		_puff_look.vertex_color_use_as_albedo = true
+		_puff_look.albedo_texture = preload("res://scripts/effects.gd").cloud_texture()
+	return _puff_look
+
+static var _spark_look: StandardMaterial3D
+static func spark_material() -> StandardMaterial3D:
+	if _spark_look == null:
+		_spark_look = StandardMaterial3D.new()
+		_spark_look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_spark_look.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		_spark_look.albedo_color = Color(1.0, 0.72, 0.3)
+		_spark_look.emission_enabled = true
+		_spark_look.emission = Color(1.0, 0.6, 0.2)
+		_spark_look.emission_energy_multiplier = 3.0
+	return _spark_look
+
 func _puffs(parent: Node3D, colour: Color, size: float, amount: int, life: float) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE * size
-	var m := StandardMaterial3D.new()
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.vertex_color_use_as_albedo = true
-	m.albedo_texture = preload("res://scripts/effects.gd").cloud_texture()
-	quad.material = m
+	quad.material = puff_material()
 	p.mesh = quad
 	p.amount = amount
 	p.lifetime = life
@@ -642,14 +661,7 @@ func _sparks(parent: Node3D) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.07, 0.07)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.albedo_color = Color(1.0, 0.72, 0.3)
-	m.emission_enabled = true
-	m.emission = Color(1.0, 0.6, 0.2)
-	m.emission_energy_multiplier = 3.0
-	quad.material = m
+	quad.material = spark_material()
 	p.mesh = quad
 	p.amount = 16
 	p.lifetime = 0.55

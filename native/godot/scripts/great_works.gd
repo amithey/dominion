@@ -113,6 +113,7 @@ var opened: Array = []   # [game time, nation, key]: the record of the match
 var _sum := {}       # nation -> {stat: value} of what stands and works
 var _t := 0.0
 var _slow := 0.0
+var _asking: Array = []
 var told := false    # the hint about a full treasury was given
 
 func _init(world: Node) -> void:
@@ -483,8 +484,8 @@ func update(delta: float) -> void:
 	_slow += dt
 	if _slow >= 10.0:
 		_slow = 0.0
-		for n in w.ai.nations:
-			if not n.defeated: _rival(n)
+		_asking = w.ai.nations.filter(func(n): return not n.defeated)
+	elif not _asking.is_empty(): _rival(_asking.pop_back())   # (one nation a second)
 
 func _skill(owner: int) -> float:
 	if owner == 0: return 1.0 + w.research.bonus("prodPct") + w.research.bonus("buildPct") + w.economy.plant_bonus()
@@ -696,7 +697,7 @@ func _begin(n: Dictionary, key: String) -> void:
 	if not spend(n.id, bill): return
 	var b: Dictionary = w.place_building(key, at, n.id, false)
 	w.close_navigation(b.root.position, w.DISTRICT_NAV_SIZE)
-	w.refresh_streets()
+	w.streets_changed()
 	begun(b, bill)
 
 # ---------------------------------------------------------------- saves

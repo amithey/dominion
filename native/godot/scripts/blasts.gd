@@ -367,7 +367,7 @@ func play(look: String, at: Vector3, size: float, opts := {}) -> void:
 		var delay: float = p.get("delay", 0.0)
 		if layer == "smoke" and not ctx.ground and ctx.books:
 			delay = maxf(delay, burning)   # off the ground its smoke starts inside the ball of fire: it waits until that has burnt out
-		if delay > 0.0:
+		if delay > 0.0 and not warmup:
 			_wait.append({"t": delay, "call": _layer.bind(layer, at, p, ctx)})
 		else:
 			_layer(layer, at, p, ctx)

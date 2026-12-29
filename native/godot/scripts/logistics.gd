@@ -146,7 +146,7 @@ func passable(a: Vector2i, b: Vector2i, kind: String, rivals: Array, blocked := 
 # Terrain never changes, so each link's slope and water check is cached.
 var _terrain_cache := {}
 func terrain_ok(a: Vector2i, b: Vector2i, kind: String) -> bool:
-	var key := "%d,%d|%d,%d|%s" % [a.x, a.y, b.x, b.y, kind]
+	var key := Vector4i(a.x, a.y, b.x * 2 + int(kind == "rail"), b.y)
 	if _terrain_cache.has(key):
 		return _terrain_cache[key]
 	var p := hex_center(a)
@@ -173,14 +173,28 @@ func rival_districts(owner: int) -> Array:
 			out.append(Vector3(s.root.position.x, float(s.def.buildRadius), s.root.position.z))
 	return out
 
+const BIN := 40.0
+## Circles (x, reach, z) by the squares in which a link that they could touch has its middle.
+func _binned(circles: Array) -> Dictionary:
+	var out := {}
+	for c: Vector3 in circles:
+		var reach := c.y + radius * 0.9
+		for x in range(floori((c.x - reach) / BIN), floori((c.x + reach) / BIN) + 1):
+			for z in range(floori((c.z - reach) / BIN), floori((c.z + reach) / BIN) + 1):
+				var at := Vector2i(x, z)
+				if out.has(at): out[at].append(c)
+				else: out[at] = [c]
+	return out
+
 ## Bounded A* over hexes (planning runs on clicks and hex changes only).
 func plan(start: Vector2i, goal: Vector2i, owner: int, kind: String) -> Array:
-	if hex_distance(start, goal) > 70:
+	var span := hex_distance(start, goal)
+	if span > 70:
 		return []
 	# A link may run into another nation's town hall (overland trade) but not
 	# through its other towns.
 	var goal_at := hex_center(goal)
-	var rivals := rival_districts(owner).filter(func(r): return Vector2(r.x - goal_at.x, r.z - goal_at.z).length() > radius)
+	var circles := rival_districts(owner).filter(func(r): return Vector2(r.x - goal_at.x, r.z - goal_at.z).length() > radius)
 	var blocked := {}
 	for h in world.district_hex:
 		var db = world.district_hex[h]
@@ -191,36 +205,49 @@ func plan(start: Vector2i, goal: Vector2i, owner: int, kind: String) -> Array:
 		if h == goal:
 			return []
 		blocked[h] = true
-	var solids := []
 	for b in world.buildings:
 		if b.dead or world.is_district(b.key):
 			continue
-		solids.append(Vector3(b.root.position.x, float(b.footprint) * 0.5 + BUILDING_CLEARANCE + TRAFFIC_LANE, b.root.position.z))
-	var open := [{"h": start, "g": 0, "f": hex_distance(start, goal)}]
+		circles.append(Vector3(b.root.position.x, float(b.footprint) * 0.5 + BUILDING_CLEARANCE + TRAFFIC_LANE, b.root.position.z))
+	var solid := _binned(circles)
+	# What is still to look at, by its estimated length: whole numbers, so the shortest is found without sorting. (Sorting the
+	# list at every step cost half a second for a town that no road can reach, every 20 seconds.)
+	var open := {span: [start]}
+	var f := span
+	var longest := span
 	var best := {start: 0}
 	var parent := {}
+	var seen := {}
 	var count := 0
-	while not open.is_empty() and count < 4500:
-		count += 1
-		open.sort_custom(func(x, y): return x.f > y.f)
-		var cur: Dictionary = open.pop_back()
-		if cur.g != best.get(cur.h, -1):
+	while f <= longest and count < 4500:
+		if not open.has(f) or open[f].is_empty():
+			f += 1
 			continue
-		if cur.h == goal:
+		var cur: Vector2i = open[f].pop_back()
+		if seen.has(cur): continue
+		seen[cur] = true
+		count += 1
+		if cur == goal:
 			var route := [goal]
 			while parent.has(route[0]):
 				route.push_front(parent[route[0]])
 			return route
-		for d in DIRECTIONS:
-			var next: Vector2i = cur.h + d
-			if not passable(cur.h, next, kind, rivals, blocked, solids):
+		var g: int = best[cur] + 1
+		var from := hex_center(cur)
+		for d: Vector2i in DIRECTIONS:
+			var next: Vector2i = cur + d
+			if blocked.has(next) or g >= best.get(next, 1 << 30) or not terrain_ok(cur, next, kind):
 				continue
-			var g: int = cur.g + 1
-			if g >= best.get(next, 1 << 30):
+			var to := hex_center(next)
+			var near = solid.get(Vector2i(floori((from.x + to.x) * 0.5 / BIN), floori((from.z + to.z) * 0.5 / BIN)))
+			if near != null and _hits_circles(from, to, near):
 				continue
 			best[next] = g
-			parent[next] = cur.h
-			open.append({"h": next, "g": g, "f": g + hex_distance(next, goal)})
+			parent[next] = cur
+			var length := g + hex_distance(next, goal)
+			longest = maxi(longest, length)
+			if open.has(length): open[length].append(next)
+			else: open[length] = [next]
 	return []
 
 ## New links at full price; damaged ones of the same kind at a repair rate.
@@ -262,7 +289,7 @@ func build(route: Array, kind: String, owner: int) -> bool:
 		edges[key] = {"a": route[i - 1], "b": route[i], "owner": owner, "kind": kind, "hp": hp, "max_hp": hp, "half": [hp, hp]}
 	dirty = true
 	world._notify_traffic()
-	world.refresh_streets()
+	world.streets_changed()
 	update_supply()
 	return true
 
@@ -372,7 +399,7 @@ func _physics_process(delta: float) -> void:
 		for n in world.ai.nations:
 			if n.defeated:
 				continue
-			_ai_timer[n.id] = _ai_timer.get(n.id, 20.0) - delta * n.speed
+			_ai_timer[n.id] = _ai_timer.get(n.id, 20.0 + 1.3 * (n.id % 12)) - delta * n.speed
 			if _ai_timer[n.id] <= 0.0:
 				_ai_timer[n.id] = 20.0
 				connect_isolated(n.id)
@@ -386,10 +413,12 @@ func connect_isolated(owner: int) -> void:
 	if capital == null:
 		return
 	for b in world.buildings:
-		if b.owner == owner and not b.dead and b.built and b.def.get("settlement") != null and b != capital and not b.get("supplied", true):
+		if b.owner == owner and not b.dead and b.built and b.def.get("settlement") != null and b != capital and not b.get("supplied", true) and world.game_time >= float(b.get("road_search", -1.0)):
+			b.road_search = world.game_time + 60.0   # (one search at a time, and not the same town again at once: most often the sea lies between)
+			_ai_timer[owner] = 5.0
 			var route := plan(world_hex(capital.root.position), world_hex(b.root.position), owner, "road")
-			if build(route, "road", owner):
-				return
+			if not route.is_empty() and not build(route, "road", owner): b.road_search = world.game_time + 20.0   # (it could not pay)
+			return
 
 ## Explosions wear down every half-link within `reach` of the blast.
 func damage_at(at: Vector3, reach: float, amount: float, area := false) -> int:
@@ -413,7 +442,7 @@ func damage_at(at: Vector3, reach: float, amount: float, area := false) -> int:
 	if hit > 0:
 		dirty = true
 		world._notify_traffic()
-		rebuild_mesh()
+		world.streets_changed()
 	return hit
 
 # ---------------------------------------------------------------- drawing
@@ -423,7 +452,9 @@ func damage_at(at: Vector3, reach: float, amount: float, area := false) -> int:
 const PIECE := 160.0     # the roads are drawn in squares of this size: a new one draws only its own square again
 var _pieces := {}        # square -> {"node", "stamp": what it was last made from}
 
-func rebuild_mesh() -> void:
+## `spread`: the squares that changed are drawn one a frame (draw_waiting), not all now.
+func rebuild_mesh(spread := false) -> void:
+	_waiting.clear()
 	# (world.refresh_streets asks after every new building; only one on a road, or a road, changes the picture)
 	var lanes := {}       # hex -> whether only lanes meet there
 	var junctions := {}   # hex -> kind of the links meeting there (outside districts)
@@ -468,7 +499,15 @@ func rebuild_mesh() -> void:
 			_mesh.add_child(node)
 			_pieces[at] = {"node": node}
 		_pieces[at].stamp = stamp
-		_pieces[at].node.mesh = _draw(squares[at].links, squares[at].patches)
+		if spread: _waiting.append([at, squares[at].links, squares[at].patches])
+		else: _pieces[at].node.mesh = _draw(squares[at].links, squares[at].patches)
+
+var _waiting: Array = []
+
+func draw_waiting() -> void:
+	if _waiting.is_empty(): return
+	var next: Array = _waiting.pop_back()
+	if _pieces.has(next[0]): _pieces[next[0]].node.mesh = _draw(next[1], next[2])
 
 func _square(squares: Dictionary, at: Vector3) -> Dictionary:
 	return squares.get_or_add(Vector2i(floori(at.x / PIECE), floori(at.z / PIECE)), {"links": [], "patches": [], "made_of": []})

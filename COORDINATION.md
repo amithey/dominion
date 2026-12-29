@@ -1,5 +1,10 @@
 # Working in parallel: Claude and Codex
 
+2026-12-29 Claude (freezes): the walk map is now a grid (land_navigation.gd, w.land_nav), not a navigation mesh: ask world.path_between.
+After placing or removing a building call world.streets_changed() (one part a frame); refresh_streets() does all at once, for loading and
+tests. A new shader or kind of material first seen during play needs a row in first_sight.gd, and materials are made once, not per object.
+Read native/FREEZES-2026-12-29.md. Check: tools/first-sight-check.gd; to look for freezes: tools/stall-hunt.gd.
+
 2026-12-28 Claude (a hundred varied matches): tools/hundred_matches.py plays whole matches in ten different ways and reports what does not
 come true, stands still, overlaps or is badly worded. Read native/HUNDRED-MATCHES-2026-12-28.md. What stands at the top centre of the
 screen goes through hud._top_centre(), or it lies over the rest. Workers never go to a great work (GreatWorks.is_work).

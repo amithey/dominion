@@ -162,6 +162,7 @@ $tests = @(
     @('the interface of each zoom level: what shows where, no overlaps, every button', @('--script', 'res://tools/zoom-interface-check.gd'), 'ZOOM_INTERFACE PASS', 300),
     @('the game explains itself: a frame that never moves, what needs you, six orders, why each figure is what it is, screens that open, first steps', @('--script', 'res://tools/clarity-check.gd'), 'CLARITY PASS', 300),
     @('a new match on another map after the largest one', @('--script', 'res://tools/map-change-check.gd'), 'MAP_CHANGE PASS', 400),
+    @('nothing the graphics card first meets in the middle of play', @('--script', 'res://tools/first-sight-check.gd'), 'FIRST_SIGHT PASS', 400),
     @('map picker: previews, capacities and campaign selection', @('--script', 'res://tools/map-picker-check.gd'), 'MAP_PICKER_TEST PASS', 180),
     @('5-10 map regions: space, resources, passages and reproducible seeds', @('--script', 'res://tools/map-capacity-check.gd'), 'MAP_CAPACITY_TEST PASS', 600),
     @('matches of two to nine nations, each rival at its own difficulty; the New Game picker', @('--script', 'res://tools/nations-setup-check.gd'), 'NATIONS_SETUP PASS', 2400),

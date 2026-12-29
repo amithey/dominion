@@ -267,8 +267,10 @@ func books_on() -> bool:
 func warm() -> void:
 	if books_on():
 		for kind in BOOKS:
-			_book(kind)
+			flipbook(kind, Vector3(0, -400, 0), 1.0, 1.0)
+	if DisplayServer.get_name() != "headless" or force_books:
 		blasts.warm()   # every explosion look drawn once, out of sight
+		preload("res://scripts/first_sight.gd").learn(world_ref)   # and everything else that only turns up during play
 
 func _book(kind: String) -> Dictionary:
 	if _books.has(kind):

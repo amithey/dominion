@@ -203,7 +203,7 @@ func _build(r: Dictionary) -> void:
 		b.contract = true   # (contractors: world.update_construction)
 		b.mayor = true
 		w.close_navigation(b.root.position, w.DISTRICT_NAV_SIZE if w.is_district(b.key) else b.footprint)
-		w.refresh_streets()
+		w.streets_changed()
 		p.fund = float(p.fund) - price(want[0])
 		p.spent = float(p.spent) + price(want[0])
 		p.built.append(want[0])

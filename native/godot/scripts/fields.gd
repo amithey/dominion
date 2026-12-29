@@ -18,17 +18,21 @@ func _init(world: Node) -> void:
 	w = world
 
 ## After any change to the districts or the roads (world.refresh_streets).
-func refresh() -> void:
+## With `most`, at most that many villages are sown at a time; true when more are waiting.
+func refresh(most := 1000000) -> bool:
 	for b in w.buildings:
 		if b.key != "villageCenter" or b.dead or not b.built or not is_instance_valid(b.root): continue
 		var near := _taken(b.root.position)
 		if b.get("_fields", null) == near: continue
+		if most <= 0: return true
+		most -= 1
 		b._fields = near
 		var old: Node = b.root.get_node_or_null("Fields")
 		if old != null:
 			b.root.remove_child(old)
 			old.queue_free()
 		_sow(b, near)
+	return false
 
 ## The hexes about a village that hold a building or a road: {hex: true}
 func _taken(at: Vector3) -> Dictionary:
