@@ -218,22 +218,21 @@ func run() -> void:
 	a.ui_tab = "applications"
 	w.hud.toggle_panel("defence", true)
 	w.hud._panels.defence_tab = "ai"
-	for group in ["doomsday", "state", "security", "civil"]:
+	for group in ["doomsday", "army", "foreign", "home", "science", "arms"]:
 		apps.category = group
 		w.hud.refresh_side()
 		await process_frame
 		var texts: Array = w.hud._side_rows.find_children("*", "Label", true, false).map(func(x): return x.text)
 		var keys: Array = preload("res://scripts/ai_applications_panel.gd").GROUPS[group]
 		check(keys.all(func(k): return texts.any(func(t): return str(Data.PROGRAMS[k].name) in t)), "%s: every application on screen" % group)
-		if group == "doomsday":
-			check(texts.any(func(t): return "Your nation: Fielded" in t), "the doomsday tab shows Russia's own record")
 	apps.category = "world"
 	w.hud.refresh_side()
 	await process_frame
 	var world_texts: Array = w.hud._side_rows.find_children("*", "Label", true, false).map(func(x): return x.text)
+	check(world_texts.any(func(t): return t.begins_with("Fielded: ") and "Automated retaliation" in t), "Russia's own record")
 	check(world_texts.any(func(t): return "Who uses AI for what" in t) and world_texts.any(func(t): return "Automated retaliation" in t) and world_texts.any(func(t): return d.name_of(1) in t), "who uses what: every nation and its record")
 	var buttons: Array = w.hud._side_rows.find_children("*", "Button", true, false).map(func(b): return b.text)
-	apps.category = "state"
+	apps.category = "foreign"
 	w.hud.refresh_side()
 	await process_frame
 	buttons = w.hud._side_rows.find_children("*", "Button", true, false).map(func(b): return b.text)

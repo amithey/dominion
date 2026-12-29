@@ -164,21 +164,26 @@ func run() -> void:
 	check(is_equal_approx(guarded - plain, 0.1), "spying on a rival United States is 10 points harder than on Brazil (%.2f / %.2f)" % [guarded, plain])
 
 	# 4: duels between two rivals (the same difficulty on both sides), four tanks a
-	# side, 22 m apart, five rounds each; a mirror match as the control. That one is as good as tossing a coin, and no two runs
-	# fall the same, so it takes twelve rounds: in five, one side took them all once in a while.
-	var duels := [["israel", "ukraine", "Merkava 4 against T-64BV", 4], ["ukraine", "afghanistan", "T-64BV against captured T-62", 4], ["saudi", "saudi", "M1A2S against M1A2S (equal)", -1]]
+	# side, 22 m apart, with a mirror match as the control. No two runs fall the same,
+	# and the weaker side takes about one round in eleven (measured 2026-12-29): five
+	# rounds with four to win failed now and then for nothing. Twenty rounds with fifteen
+	# to win fail far less often, and two equal tanks pass less often too (2% against 19%).
+	# They use the same five plots of ground: further on the ground favours one end.
+	# The mirror match is as good as tossing a coin, so it takes twelve rounds: in five,
+	# one side took them all once in a while.
+	var duels := [["israel", "ukraine", "Merkava 4 against T-64BV", 15], ["ukraine", "afghanistan", "T-64BV against captured T-62", 15], ["saudi", "saudi", "M1A2S against M1A2S (equal)", -1]]
 	for duel in duels:
 		var wins := 0
 		var losses := 0
 		var left := []
-		for round in range(5 if int(duel[3]) > 0 else 12):
+		for round in range(20 if int(duel[3]) > 0 else 12):
 			seed(round * 7919 + duel[2].length())
 			# (the stronger side is rival 2, which shoots second: the weaker gets the edge of the turn order)
 			w.map.nations[1].id = duel[1]
 			w.map.nations[2].id = duel[0]
 			var a := []
 			var b := []
-			var base: Vector3 = spot + Vector3(0, 0, -20 + round * 8)
+			var base: Vector3 = spot + Vector3(0, 0, -20 + round % 5 * 8 if int(duel[3]) > 0 else -20 + round * 8)
 			w.game_time = 0.0   # (the rivals keep their national powers for later: a duel of tanks alone)
 			if not w.diplomacy.at_war(1, 2): w.diplomacy.declare_war(1, 2)
 			for n in w.ai.nations: n.money = 50000.0   # (fuel and shells cost money: war_costs.gd)
@@ -201,7 +206,7 @@ func run() -> void:
 			for u in a + b: if not u.dead: w.kill(u)
 			sim(2.0)
 		if int(duel[3]) > 0:
-			check(wins >= int(duel[3]), "%s: %d of 5 won (tanks left %s)" % [duel[2], wins, ", ".join(PackedStringArray(left))])
+			check(wins >= int(duel[3]), "%s: %d of 20 won (tanks left %s)" % [duel[2], wins, ", ".join(PackedStringArray(left))])
 		else:
 			check(wins >= 2 and losses >= 2, "%s: each side wins some (%d won, %d lost: %s)" % [duel[2], wins, losses, ", ".join(PackedStringArray(left))])
 	print("\nUNIT_QUALITY: %d passed, %d failed" % [passed, errors.size()])
