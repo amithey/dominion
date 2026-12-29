@@ -121,7 +121,9 @@ func consider(m: Dictionary, at: Vector3, f: float) -> bool:
 		m.engaged[id] = true
 		Modern.start_reload(w, d)
 		var from: Vector3 = d.node.position + Vector3.UP * (5.0 if d.kind == "samSite" else 3.0)
-		var hit := randf() < chance
+		var roll := randf()
+		var hit := roll < chance
+		if w.get("directorate") != null: w.directorate.effects.rolled(int(d.owner), d.kind, chance, roll)
 		if instant:
 			if d.kind == "laserAD": w.effects.beam(from, at)
 			else:

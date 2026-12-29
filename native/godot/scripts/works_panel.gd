@@ -1,5 +1,5 @@
 extends RefCounted
-## The National Works window (hud.gd, key N): the great works, towns to rebuild, help to other nations.
+## The Budget window (hud.gd, key N): the nation's money (budget_panel.gd), its regions, the great works, towns to rebuild, help to other nations.
 ## Widgets come from hud.gd, as in side_panels.gd; the rules are in great_works.gd, recovery.gd and foreign_aid.gd.
 
 const Works := preload("res://scripts/great_works.gd")
@@ -8,17 +8,22 @@ var hud: Node
 var w: Node
 var UI: GDScript
 var panels: RefCounted
-var tab := "regions"
+var tab := "budget"
+var budget: RefCounted
 
 func _init(owner: Node, side: RefCounted) -> void:
 	hud = owner
 	w = owner.world
 	UI = owner.UI
 	panels = side
+	budget = preload("res://scripts/budget_panel.gd").new(self)
 
 func draw() -> void:
-	panels._tabs(hud.openings.tabs([["Regions", "regions"], ["Great works", "works"], ["Rebuilding", "rebuild"], ["Aid abroad", "aid"]], {"works": "great"}, tab), tab, func(v): tab = v)
+	panels._tabs(hud.openings.tabs([["Budget", "budget"], ["Regions", "regions"], ["Great works", "works"], ["Rebuilding", "rebuild"], ["Aid abroad", "aid"]], {"works": "great"}, tab), tab, func(v): tab = v)
 	panels._opens_later({"works": "great"})
+	if tab == "budget":
+		budget.draw()
+		return
 	if w.works == null or not w.works.enabled():
 		_line(hud._side_rows, "In this kind of match there is no time for any of it.", UI.MUTED)
 		return
@@ -80,11 +85,11 @@ func _regions() -> void:
 		return
 	var all: Array = g.list()
 	var card: VBoxContainer = hud._card(UI.ministry("works"))
-	_title(card, "The regions' budget", UI.CREAM)
+	_title(card, "Money for your regions", UI.CREAM)
 	var row: HBoxContainer = hud._row(card, 8)
-	_line(row, "Part of the income that goes to the regions", UI.TEXT)
+	_line(row, "How much of the income they get", UI.TEXT)
 	hud._segments(row, g.SHARES.map(func(v): return ["None" if v == 0.0 else "%d%%" % roundi(v * 100.0), v]), g.rate(), func(v): g.share = v)
-	_line(card, "$%.1f a second. The mayors spend it: they pick the plot and hire the builders. Budget day is in %d:%02d." % [g.income, int(g.left()) / 60, int(g.left()) % 60], UI.MUTED)
+	_line(card, "$%.1f a second. The mayors choose what to build with it, and where. Once a year, on budget day, they tell you what they need: next in %d:%02d." % [g.income, int(g.left()) / 60, int(g.left()) % 60], UI.MUTED)
 	if not g.last.is_empty():
 		var change: int = int(g.last.people) - int(g.last.was)
 		_line(card, "Last season: %s%d people, %d building%s for %s." % ["+" if change >= 0 else "", change, g.last.built, "" if int(g.last.built) == 1 else "s", _money(g.last.spent)], UI.MUTED)
@@ -107,7 +112,7 @@ func _region_card(r: Dictionary) -> void:
 		towns.append("%s %d%s" % [t.name, int(t.get("people", 0.0)), "" if change == 0 else " (%+d)" % change])
 	_line(card, ", ".join(towns), UI.MUTED)
 	var money: HBoxContainer = hud._row(card, 8)
-	_line(money, "Share of the budget", UI.TEXT)
+	_line(money, "This region gets", UI.TEXT)
 	hud._segments(money, g.WEIGHTS.keys().map(func(k): return [k, g.WEIGHTS[k]]), float(p.weight), func(v): p.weight = v)
 	var aims: HBoxContainer = hud._row(card, 8)
 	hud._segments(aims, g.AIMS.keys().map(func(k): return [g.AIMS[k][0], k]), p.aim, func(v): p.aim = v)
@@ -142,20 +147,20 @@ func _budget_card() -> void:
 	var works: RefCounted = w.works
 	var card: VBoxContainer = hud._card(UI.ministry("works"))
 	var head: HBoxContainer = hud._row(card, 6)
-	_title(head, "Public investment budget", UI.CREAM)
+	_title(head, "Money for great works", UI.CREAM)
 	if works.idle.get(0, false): hud._pill(head, "WORKS STAND IDLE", UI.BAD)
 	var row: HBoxContainer = hud._row(card, 8)
-	_line(row, "Part of the income set aside for great works, until you change it", UI.TEXT)
+	_line(row, "How much of the income to save for them", UI.TEXT)
 	hud._segments(row, Works.RATES.map(func(v): return ["None" if v == 0.0 else "%d%%" % roundi(v * 100.0), v]), works.rate, func(v): works.rate = v)
 	var saved: float = float(works.fund.get(0, 0.0))
 	var fund: HBoxContainer = hud._row(card, 8)
-	_line(fund, "Investment fund %s%s. It pays the stages before the treasury does." % [_money(saved), "" if works.month["in"] <= 0.0 else ", and $%.1f a second more" % works.month["in"]], UI.TEXT)
-	if saved >= 1.0: hud._button(fund, "Back to the treasury", works.withdraw)
+	_line(fund, "Saved so far: %s%s. It is used before the treasury." % [_money(saved), "" if works.month["in"] <= 0.0 else ", and $%.1f a second more" % works.month["in"]], UI.TEXT)
+	if saved >= 1.0: hud._button(fund, "Take it back", works.withdraw)
 	var words := PackedStringArray()
-	if works.running(0) > 0.0: words.append("Running what stands costs $%.1f a second" % works.running(0))
+	if works.running(0) > 0.0: words.append("Keeping them running costs $%.1f a second" % works.running(0))
 	var owed: float = works.owed(0)
 	if owed > 0.0: words.append("You owe %s on loans%s" % [_money(owed), "" if works.instalments(0) <= 0.0 else " and pay back $%.1f a second" % works.instalments(0)])
-	_line(card, "Income $%.1f a second. %s" % [float(w.economy.rates.get("money", 0.0)), "%s." % ". ".join(words) if not words.is_empty() else "Nothing is owed, and nothing has to be run."], UI.MUTED)
+	_line(card, "%s." % ". ".join(words) if not words.is_empty() else "You owe nothing, and have none to keep running yet.", UI.MUTED)
 
 ## Who lends for a work, and what it will cost.
 func _loan_line(card: Control, key: String) -> void:
@@ -343,9 +348,11 @@ func _offer(row: Control, text: String, action: Callable, why: String, cost: flo
 
 static func brief(world: Node, box: VBoxContainer, accent: Color, figure: Callable) -> void:
 	if world.works == null: return
+	var left: float = preload("res://scripts/budget.gd").net(world)
+	figure.call(box, preload("res://scripts/budget_panel.gd").dollars(left), "left each second", accent, UI_BAD if left < 0.0 else Color(0, 0, 0, 0))
 	var spent: float = world.works.invested(0)
 	figure.call(box, "%d / %d" % [world.works.standing(0).size(), world.works.list(0).size()], "great works stand", accent)
-	figure.call(box, _money(spent), "put into them", accent)
+	figure.call(box, _money(spent), "spent on them", accent)
 	if world.works.owed(0) > 0.0: figure.call(box, _money(world.works.owed(0)), "owed on loans", accent, UI_BAD)
 	var ruins: int = 0
 	for s in world.recovery.needs(0): ruins += s.lots.size()

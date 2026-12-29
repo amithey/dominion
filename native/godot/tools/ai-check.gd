@@ -105,7 +105,7 @@ func run() -> void:
 	seconds(a, 1)
 	check(a.military(0) > 0.99, "full military compute")
 	var drone_src := {"owner": 0, "key": "loiterer"}
-	check(a.damage_mult(drone_src) < 1.05 and is_equal_approx(a.jam_factor(0, "loiterer"), 1.0), "a drone without AI inside gains nothing from the rules (ai_industry.gd)")
+	check(a.damage_mult(drone_src) < 1.05 + a.effects.damage(0) and is_equal_approx(a.jam_factor(0, "loiterer"), 1.0), "a drone without AI inside gains nothing from the rules (ai_industry.gd)")
 	w.economy.res.money = 50000.0
 	a.industry.stock[0] = 10.0
 	check(a.industry.fit(0, "loiterer").begins_with("AI fitted"), "AI systems are fitted into the loitering munitions")

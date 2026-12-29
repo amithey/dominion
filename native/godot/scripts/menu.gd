@@ -123,7 +123,7 @@ func setup(world_node: Node) -> void:
 	_subtitle = Label.new()
 	_subtitle.text = UI.caps("A world to shape. A nation to lead.")
 	_subtitle.add_theme_color_override("font_color", UI.GOLD)
-	_subtitle.add_theme_font_size_override("font_size", 14)
+	_subtitle.add_theme_font_size_override("font_size", 15)
 	_brand.add_child(_subtitle)
 	var rule := ColorRect.new()
 	rule.color = Color(UI.GOLD, 0.6)
@@ -170,7 +170,7 @@ func setup(world_node: Node) -> void:
 	credit.tooltip_text = "What an alpha is, the version, and how to report a problem."
 	credit.focus_mode = Control.FOCUS_NONE
 	credit.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	credit.add_theme_font_size_override("font_size", 15)
+	credit.add_theme_font_size_override("font_size", 16)
 	credit.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
 	credit.add_theme_color_override("font_hover_color", UI.GOLD)
 	credit.pressed.connect(func(): open_about())
@@ -273,14 +273,14 @@ func _show_dispatch() -> void:
 	var title := Label.new()
 	title.text = UI.caps("Dispatch from the front")
 	title.theme_type_variation = "HeaderLabel"
-	title.add_theme_font_size_override("font_size", 14)
+	title.add_theme_font_size_override("font_size", 15)
 	title.add_theme_color_override("font_color", UI.GOLD)
 	head.add_child(title)
 	var tip := Label.new()
 	tip.text = TIPS[randi() % TIPS.size()]
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tip.custom_minimum_size.x = 380
-	tip.add_theme_font_size_override("font_size", 15)
+	tip.add_theme_font_size_override("font_size", 16)
 	tip.add_theme_color_override("font_color", UI.CREAM)
 	col.add_child(tip)
 	_dispatch.visible = true
@@ -291,7 +291,7 @@ func open_pause() -> void:
 	_layout(true)
 	_clear()
 	_wide(false)
-	_heading("PAUSED")
+	_heading("Paused")
 	_campaign_line()
 	_button("Resume", close)
 	var save_button := _button("Save Game", save_campaign)
@@ -325,7 +325,7 @@ func open_cheats() -> void:
 	_layout(true)
 	_clear()
 	_wide(false)
-	_heading("TESTING TOOLS")
+	_heading("Testing tools")
 	var C := preload("res://scripts/cheats.gd")
 	for row in [["Everything: every era, all research, $1,000,000 (F10)", C.everything], ["Money and stores: +$100,000, every store full (F8)", C.resources],
 			["Next era", C.next_era], ["Finish all construction and training", C.finish_all], ["Lift or restore the fog of war", C.toggle_fog], ["Peace with every nation", C.peace]]:
@@ -392,13 +392,13 @@ func open_new_game() -> void:
 	national.text = "%s\n%s" % [factions.SIGNATURES[int(setup_options.nation)], power.name]
 	national.tooltip_text = "Signature weapon & national power\n" + str(power.desc)
 	national.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	national.add_theme_font_size_override("font_size", 15)
+	national.add_theme_font_size_override("font_size", 16)
 	national.add_theme_color_override("font_color", UI.GOLD)
 	nation.add_child(national)
 	var doctrine := Label.new()
 	doctrine.text = factions.DOCTRINES[int(setup_options.nation)]
 	doctrine.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	doctrine.add_theme_font_size_override("font_size", 14)
+	doctrine.add_theme_font_size_override("font_size", 15)
 	doctrine.add_theme_color_override("font_color", UI.TEXT)
 	nation.add_child(doctrine)
 	preload("res://scripts/nation_profile_view.gd").append_to(nation, factions.IDS[int(setup_options.nation)])
@@ -428,7 +428,7 @@ func open_new_game() -> void:
 	_rival_pickers(campaign)
 	var explanation := Label.new()
 	explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	explanation.add_theme_font_size_override("font_size", 13)
+	explanation.add_theme_font_size_override("font_size", 15)
 	explanation.add_theme_color_override("font_color", UI.MUTED)
 	explanation.text = STYLE_NOTES.get(setup_options.style, DIFFICULTIES[["easy", "normal", "hard"].find(setup_difficulty)][2])
 	campaign.add_child(explanation)
@@ -440,7 +440,7 @@ func open_new_game() -> void:
 	_briefing = Label.new()
 	_briefing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_briefing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_briefing.add_theme_font_size_override("font_size", 13)
+	_briefing.add_theme_font_size_override("font_size", 15)
 	_briefing.add_theme_color_override("font_color", UI.MUTED)
 	foot.add_child(_briefing)
 	var back := _button("Back", open_main)
@@ -501,7 +501,7 @@ func _rival_pickers(parent: Control = null) -> void:
 	you.add_child(_start_picker(0))
 	var you_label := Label.new()
 	you_label.text = "You: %s" % factions.NAMES[chosen[0]]
-	you_label.add_theme_font_size_override("font_size", 14)
+	you_label.add_theme_font_size_override("font_size", 15)
 	you_label.add_theme_color_override("font_color", UI.GOLD)
 	you.add_child(you_label)
 	var grid := GridContainer.new()
@@ -642,7 +642,7 @@ func _section(title: String, parent: Control = null) -> void:
 	var l := Label.new()
 	l.text = UI.caps(title)
 	l.theme_type_variation = "HeaderLabel"
-	l.add_theme_font_size_override("font_size", 14)
+	l.add_theme_font_size_override("font_size", 15)
 	l.add_theme_color_override("font_color", UI.GOLD)
 	(parent if parent != null else _panel).add_child(l)
 
@@ -695,7 +695,7 @@ func _nation_card(i: int) -> Button:
 	var leader := Label.new()
 	leader.text = ("\u2713  " if chosen else "") + (parts[1] if parts.size() > 1 else "")
 	leader.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	leader.add_theme_font_size_override("font_size", 13)
+	leader.add_theme_font_size_override("font_size", 15)
 	leader.add_theme_color_override("font_color", UI.GOLD if chosen else UI.MUTED)
 	leader.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(leader)
@@ -734,13 +734,13 @@ func _map_picker(parent: Control = null) -> void:
 	var note := Label.new()
 	note.name = "MapDescription"
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.add_theme_font_size_override("font_size", 14)
+	note.add_theme_font_size_override("font_size", 15)
 	note.add_theme_color_override("font_color", UI.CREAM)
 	detail.add_child(note)
 	var legend := Label.new()
 	legend.text = "Gold dots: capital regions, numbered as in Start below (coloured: taken). North is up."
 	legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	legend.add_theme_font_size_override("font_size", 12)
+	legend.add_theme_font_size_override("font_size", 14)
 	legend.add_theme_color_override("font_color", UI.MUTED)
 	detail.add_child(legend)
 	var update := func(index: int):
@@ -774,7 +774,7 @@ func _description(text: String) -> Label:
 	label.text = text
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.custom_minimum_size.x = 340
-	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_font_size_override("font_size", 15)
 	label.add_theme_color_override("font_color", UI.MUTED)
 	_panel.add_child(label)
 	return label
@@ -796,7 +796,7 @@ func _update_briefing() -> void:
 
 func open_load() -> void:
 	_clear()
-	_heading("LOAD GAME")
+	_heading("Load game")
 	var slots := list_saves()
 	if slots.is_empty():
 		var none := Label.new()
@@ -858,7 +858,7 @@ func open_about() -> void:
 	_clear()
 	_wide(true)
 	_dispatch.visible = false
-	_heading("ABOUT DOMINION")
+	_heading("About Dominion")
 	var version := _description("Version %s" % BuildInfo.full())
 	version.add_theme_font_size_override("font_size", 20)
 	version.add_theme_color_override("font_color", UI.GOLD)
@@ -885,7 +885,7 @@ func open_settings() -> void:
 	_clear()
 	_wide(true)
 	_dispatch.visible = false
-	_heading("SETTINGS")
+	_heading("Settings")
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 4)
 	_panel.add_child(tabs)
@@ -956,7 +956,7 @@ func _setting(title: String, detail: String, control: Control) -> void:
 	d.text = detail
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d.custom_minimum_size.x = 380
-	d.add_theme_font_size_override("font_size", 13)
+	d.add_theme_font_size_override("font_size", 15)
 	d.add_theme_color_override("font_color", UI.MUTED)
 	col.add_child(d)
 	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1126,11 +1126,11 @@ func _settings_controls() -> void:
 		var k := Label.new()
 		k.text = pair[0]
 		k.add_theme_color_override("font_color", UI.GOLD)
-		k.add_theme_font_size_override("font_size", 15)
+		k.add_theme_font_size_override("font_size", 16)
 		keys.add_child(k)
 		var d := Label.new()
 		d.text = pair[1]
-		d.add_theme_font_size_override("font_size", 15)
+		d.add_theme_font_size_override("font_size", 16)
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		d.custom_minimum_size.x = 360
 		d.add_theme_color_override("font_color", UI.CREAM)
@@ -1156,7 +1156,7 @@ func _settings_game() -> void:
 		world.road_traffic = v))
 	_setting("Messages", "What reaches the screen during a match. Every message is in the Log (L) either way.", _segmented([["What matters", false], ["Everything", true]], world.all_messages, func(v):
 		world.all_messages = v))
-	_setting("Screens", "As you grow: Intelligence, Space, Great works, Nuclear and AI join when your country can use them. All at once: every screen from the first minute.", _segmented([["As you grow", false], ["All at once", true]], world.all_screens, func(v):
+	_setting("Screens", "As you grow: Intelligence, Missiles, Space, Great works, Nuclear and AI join when your country can use them. All at once: every screen from the first minute.", _segmented([["As you grow", false], ["All at once", true]], world.all_screens, func(v):
 		world.all_screens = v))
 	var guide := Button.new()
 	guide.name = "ReplayGuide"
@@ -1399,7 +1399,6 @@ func _heading(text: String) -> void:
 	_band.visible = text != ""
 	if text != "":
 		_band_title.text = text
-		_band_title.uppercase = true
 
 func _accent(_width: int) -> Array:
 	var normal := UI.plate(Color(UI.PANEL_TOP, 0.86), Color(UI.PANEL_LOW, 0.80), UI.TRIM, 14.0)
@@ -1471,7 +1470,6 @@ func _entry(text: String, detail: String, icon_name: String, action: Callable, p
 	row.add_child(col)
 	var t := Label.new()
 	t.text = text
-	t.uppercase = true
 	t.add_theme_font_override("font", UI.serif())
 	t.add_theme_font_size_override("font_size", 22)
 	t.add_theme_color_override("font_color", UI.BRIGHT)
@@ -1481,7 +1479,7 @@ func _entry(text: String, detail: String, icon_name: String, action: Callable, p
 	d.text = detail
 	d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	d.clip_text = true
-	d.add_theme_font_size_override("font_size", 14)
+	d.add_theme_font_size_override("font_size", 15)
 	d.add_theme_color_override("font_color", UI.MUTED)
 	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(d)
@@ -1518,7 +1516,7 @@ func _option_card(title: String, detail: String, action: Callable) -> void:
 	var dl := Label.new()
 	dl.text = detail
 	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	dl.add_theme_font_size_override("font_size", 13)
+	dl.add_theme_font_size_override("font_size", 15)
 	dl.add_theme_color_override("font_color", UI.MUTED)
 	dl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(dl)

@@ -2,48 +2,47 @@ extends RefCounted
 const Data := preload("res://scripts/ai_applications_data.gd")
 const UseData := preload("res://scripts/ai_use_data.gd")
 const Factions := preload("res://scripts/factions.gd")
-const GROUPS := {"civil": ["administration", "agriculture", "industry", "health", "revenue"],
-	"security": ["logistics", "sensors", "autonomy", "cyber", "targeting", "counterDrone", "undersea"],
-	"state": ["diplomacy", "assurance", "science", "surveillance", "infoShield", "export"],
-	"doomsday": ["strategic", "deadHand", "biosecurity"]}
+## The services by the field they help (ai_effects.gd), and the nuclear chain.
+const GROUPS := {"army": ["logistics", "sensors", "targeting", "counterDrone", "undersea", "cyber"],
+	"foreign": ["diplomacy", "export", "infoShield"],
+	"home": ["administration", "revenue", "industry", "agriculture", "health", "surveillance"],
+	"science": ["science", "assurance", "biosecurity"],
+	"arms": ["autonomy"],
+	"doomsday": ["strategic", "deadHand"]}
+const TABS := [["Army", "army"], ["Foreign policy", "foreign"], ["Politics, economy", "home"], ["Science", "science"], ["Drones", "arms"], ["Nuclear", "doomsday"], ["Who uses what", "world"]]
 
 static func draw(sp, a) -> void:
 	var hud = sp.hud
 	var apps = a.applications
 	var info: Array = apps.country(0)
+	if not GROUPS.has(apps.category) and apps.category != "world": apps.category = "home"
 	var intro: VBoxContainer = hud._card(hud.UI.GOLD)
-	intro.add_child(hud._text("AI programmes", 17, hud.UI.CREAM, true))
-	sp._wrap(intro, "Your nation today: %s. %s" % [info[0], info[1]], 12)
-	sp._wrap(intro, "Research it, test it, then start it. Testing uses half of the Training compute. While it runs it needs working sites, money and compute.", 12, hud.UI.MUTED)
-	sp._tabs([["Civil economy", "civil"], ["Military", "security"], ["Politics & state", "state"], ["Doomsday", "doomsday"], ["Who uses what", "world"]], apps.category, func(v): apps.category = v)
+	intro.add_child(hud._text("AI services", 17, hud.UI.CREAM, true))
+	sp._wrap(intro, "Research a service, then press Start. It is tested first and opens by itself. While it runs it costs money and computing power.", 13)
+	sp._tabs(TABS, apps.category, func(v): apps.category = v)
 	if apps.category == "world":
 		_world(sp, a)
 		return
-	if apps.category == "doomsday":
-		sp._wrap(intro, "AI in the nuclear chain: a check on false alarms, a dead hand that answers when no one can, and screening against pathogens. Each trades trust for safety.", 12, hud.UI.MUTED)
 	var me: String = Factions.identity(hud.world, 0)
-	for key in GROUPS.get(apps.category, GROUPS.civil):
+	for key in GROUPS[apps.category]:
 		var k: String = key
 		var p: Dictionary = Data.PROGRAMS[k]
 		var r: Dictionary = apps.row(0, k)
 		var card: VBoxContainer = hud._card()
-		card.add_child(hud._text(str(p.name) + ("  / national priority" if k in info[2] else ""), 15, hud.UI.CREAM, true))
+		card.add_child(hud._text(str(p.name) + ("  · suits your country" if k in info[2] else ""), 15, hud.UI.CREAM, true))
 		sp._wrap(card, p.desc, 12)
 		var record: Array = UseData.of(me, k)
-		if str(record[0]) != "":
-			sp._wrap(card, "Your nation: %s. %s" % [UseData.label(str(record[0])), str(record[1])], 11, hud.UI.CREAM if str(record[0]) == "fielded" else hud.UI.MUTED)
-		var commissioned := bool(r.get("commissioned", false))
-		var state := "Needs research"
-		if a.researched(0, p.research): state = "Ready for local validation"
-		if float(r.work) > 0.0: state = "Local trials paused"
-		if apps.projects.get(0, "") == k: state = "Engineering" if float(r.work) < float(p.work) * 0.5 else "Field trials"
-		if bool(r.validated): state = "Validated; ready to commission"
-		if commissioned: state = "Suspended"
-		if bool(r.enabled): state = "Operating: %d%% coverage" % roundi(float(apps.coverage.get(0, {}).get(k, 0.0)) * 100.0)
+		var testing: bool = apps.projects.get(0, "") == k
+		var state := "Not researched yet"
+		if a.researched(0, p.research): state = "Ready to start"
+		if float(r.work) > 0.0: state = "Tests paused"
+		if testing: state = "Being tested: %d%%" % int(100.0 * float(r.work) / float(p.work))
+		if bool(r.validated): state = "Tested, not open yet"
+		if bool(r.get("commissioned", false)): state = "Stopped"
+		if bool(r.enabled): state = "At work: %d%%" % roundi(float(apps.coverage.get(0, {}).get(k, 0.0)) * 100.0)
 		if bool(r.enabled) and int(r.get("gen", 1)) >= 2: state += ", second generation"
-		sp._wrap(card, "%s · needs AI level %d · uses %.2f compute/s (%s) and $%.1f/s" % [state, int(p.level), float(p.demand), a.POOL_NAMES[p.pool], float(p.upkeep)], 12, hud.UI.GOLD)
-		if not bool(r.validated) and (float(r.work) > 0.0 or apps.projects.get(0, "") == k):
-			sp._wrap(card, "Local validation: %d / %d compute" % [int(r.work), int(p.work)], 11, hud.UI.CREAM)
+		sp._wrap(card, "%s · costs $%.1f a second while it runs" % [state, float(p.upkeep)], 13, hud.UI.GOLD)
+		if testing:
 			var progress := ProgressBar.new()
 			progress.show_percentage = false
 			progress.max_value = float(p.work)
@@ -54,18 +53,19 @@ static func draw(sp, a) -> void:
 		var why: String = ""
 		if bool(r.enabled):
 			why = apps.eligible(0, k)
-			hud._button(buttons, "Suspend", func(): return apps.suspend(0, k), true)
-		elif bool(r.validated):
-			why = apps.commission_blocked(0, k)
-			hud._button(buttons, "Resume" if commissioned else "Commission $%d and %d AI systems" % [roundi(apps.price(k, true)), apps.systems_needed(k)], func(): return apps.commission(0, k), why == "", "good")
-		elif apps.projects.get(0, "") == k:
+			hud._button(buttons, "Stop it", func(): return apps.suspend(0, k), true)
+		elif testing:
 			why = apps.eligible(0, k)
-			hud._button(buttons, "Pause trials", func(): return apps.pause(0), true)
+			hud._button(buttons, "Pause the tests", func(): return apps.pause(0), true)
+		elif not a.researched(0, p.research):
+			why = apps.eligible(0, k)
+			if why.begins_with("Complete research"): why = ""
+			if a.AIData.ceiling(hud.world, 0) >= int(p.level) and str(record[0]) != "barred": hud._button(buttons, "Open research", func(): return open_research(hud, str(p.research)), true)
 		else:
-			why = apps.start_blocked(0, k)
-			hud._button(buttons, "Resume trials" if bool(r.get("paid", false)) else "Validate $%d" % roundi(apps.price(k, false)), func(): return apps.start(0, k), why == "", "good")
-			if not a.researched(0, p.research):
-				hud._button(buttons, "Open research", func(): return open_research(hud, str(p.research)), true)
+			why = apps.launch_blocked(k)
+			var left: float = 0.0 if bool(r.get("commissioned", false)) else apps.price(k, true) + (0.0 if bool(r.get("paid", false)) else apps.price(k, false))
+			var b: Button = hud._button(buttons, "Start it" if left <= 0.0 else "Start: $%d and %d AI systems" % [roundi(left), apps.systems_needed(k)], func(): return apps.launch(k), why == "", "good")
+			b.tooltip_text = why if why != "" else "Part is paid now, the rest and the AI systems when it opens."
 		# The next stage: field experience, then the second generation.
 		if bool(r.enabled) and int(r.get("gen", 1)) < 2:
 			var need: float = apps.experience_needed(k)
@@ -80,8 +80,8 @@ static func draw(sp, a) -> void:
 			hud._button(buttons, "Second generation $%d" % roundi(apps.upgrade_price(k)), func(): return apps.upgrade(0, k), up == "", "good").tooltip_text = up
 		if why != "": sp._wrap(card, why, 11, hud.UI.MUTED)
 		elif bool(r.enabled) and apps.factor(0, k) < 0.99:
-			sp._wrap(card, "Coverage is limited by shared compute or running funds. Increase this pool's allocation, restore facilities or add compute.", 11, hud.UI.MUTED)
-	if apps.category == "state":
+			sp._wrap(card, "It runs below full strength: it lacks computing power or money.", 11, hud.UI.MUTED)
+	if apps.category == "foreign":
 		var sales: VBoxContainer = hud._card()
 		sales.add_child(hud._text("AI exports", 15, hud.UI.CREAM, true))
 		sp._wrap(sales, "Sell a package of 5 AI systems to a nation at peace: $900 (more for second generation), relations +10, their models train faster, you see part of their networks. Once per 240 s.", 12)
@@ -90,7 +90,7 @@ static func draw(sp, a) -> void:
 			var why: String = apps.export_blocked(0, t)
 			hud._button(sales, "Sell to " + hud.world.diplomacy.name_of(t), func(): return apps.export_to(0, t), why == "").tooltip_text = why
 		var talks: VBoxContainer = hud._card()
-		talks.add_child(hud._text("Diplomatic consultation", 15, hud.UI.CREAM, true))
+		talks.add_child(hud._text("Talks prepared by AI", 15, hud.UI.CREAM, true))
 		sp._wrap(talks, "$250 and 40 intelligence: relations +8 at peace, +4 at war. Once per 180 s. Governments still decide treaties and ceasefires.", 12)
 		for target in sp._targets(hud.world.diplomacy):
 			var t: int = target

@@ -13,6 +13,10 @@ func check(ok: bool, label: String) -> void:
 func frames(n: int) -> void:
 	for i in range(n): await process_frame
 func wheel(down: bool, at := Vector2(800, 450)) -> void:
+	var move := InputEventMouseMotion.new()   # over a panel the wheel belongs to the panel, so the pointer must really be there
+	move.position = at
+	move.global_position = at
+	root.push_input(move, true)
 	var e := InputEventMouseButton.new()
 	e.button_index = MOUSE_BUTTON_WHEEL_DOWN if down else MOUSE_BUTTON_WHEEL_UP
 	e.pressed = true
@@ -45,6 +49,7 @@ func run() -> void:
 	w = current_scene
 	w.edge_scroll = false
 	w.start_match("normal")
+	if w.menu != null and w.menu.get("_root") != null: w.menu._root.hide()   # its picture lay over the map, and took the wheel
 	w.hud.show()
 	w.set_physics_process(false)   # the world stands still: only the view is under test
 	v = w.world_view

@@ -45,7 +45,6 @@ func setup(hud_node: Node, title: String, ministry := "diplomacy") -> void:
 			fold(not folded)
 			accept_event())
 	_title.add_theme_font_override("font", UI.serif())
-	_title.uppercase = true
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -100,7 +99,7 @@ func fit(top: float, bottom: float) -> void:
 func label(parent: Node, text: String, px := 13, colour := UI.TEXT, wrap := false) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", px)
+	l.add_theme_font_size_override("font_size", UI.px(px))
 	l.add_theme_color_override("font_color", colour)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if wrap:
@@ -112,7 +111,6 @@ func label(parent: Node, text: String, px := 13, colour := UI.TEXT, wrap := fals
 func caption(text: String) -> void:
 	var l := label(rows, text, 14, UI.ACCENTS[tier])
 	l.add_theme_font_override("font", UI.serif())
-	l.uppercase = true
 
 ## A row of tabs, a silhouette and a word each: [[icon, word, chosen, what a click does], ...]
 func tabs(parent: Node, list: Array) -> void:
@@ -190,7 +188,7 @@ func button(parent: Node, text: String, action: Callable, tip := "", reason := "
 	b.custom_minimum_size = Vector2(0, 28)
 	b.clip_text = true
 	b.add_theme_font_override("font", UI.serif())
-	b.add_theme_font_size_override("font_size", 14)
+	b.add_theme_font_size_override("font_size", 15)
 	b.add_theme_color_override("font_color", UI.BRIGHT if lit else colour)
 	if lit:
 		var on := UI.lit("border", 1.0, 2, 4.0, UI.KEY_TOP)

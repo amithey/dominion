@@ -32,7 +32,6 @@ func setup(hud_node: Node) -> void:
 	add_child(column)
 	_title = hud._text("", 16, UI.CREAM)
 	_title.add_theme_font_override("font", UI.serif())
-	_title.uppercase = true
 	_title.mouse_filter = Control.MOUSE_FILTER_STOP
 	_title.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_title.tooltip_text = "Click to fold or open the list"
@@ -159,6 +158,7 @@ func wants() -> Array:
 	_quarrels(out)
 	_economy(out)
 	_people(out)
+	_ai(out)
 	return out
 
 func _dangers(out: Array) -> void:
@@ -218,9 +218,9 @@ func _economy(out: Array) -> void:
 	if food < -0.05 and e.res.food / -food < 240.0:
 		_need(out, "food", 5 if e.res.food < 1.0 else 15, "food", "People are hungry and leave. Your farms feed fewer than you have." if e.res.food < 1.0 else "Food runs out in %s. Your people and soldiers eat more than your farms give." % clock(e.res.food / -food),
 			"Build a Farm", func(): _build("farm"), "Then click a green hex of your land")
-	var money: float = e.rates.get("money", 0.0)
+	var money: float = preload("res://scripts/budget.gd").net(world)
 	if money < -0.05 and e.res.money / -money < 240.0:
-		_need(out, "money", 14, "money", "The money runs out in %s. You spend more than you earn." % clock(e.res.money / -money), "Why?", func(): hud.why("money", hud._chips.money[2]), "What you earn, and what it goes on")
+		_need(out, "money", 14, "money", "The money runs out in %s. You spend more than you earn." % clock(e.res.money / -money), "Open the budget", func(): hud.open_works("budget"), "What comes in, what goes out, and what you can change")
 	if e.cold: _need(out, "gas", 10, "gas", "Homes are cold. It is winter and you have no gas.", "Buy gas", func(): hud.toggle_panel("market", true), "The world market")
 	for b in world.buildings:
 		if b.owner != 0 or b.dead or not b.built or b.get("supplied", true) or b.def.get("settlement") == null or b.has("holder"): continue
@@ -237,3 +237,23 @@ func _people(out: Array) -> void:
 	elif e.civilians >= e.civ_cap - 1.0: _need(out, "homes", 55, "citizens", "Every home is full, so your people cannot grow in number.", "Build homes", func(): _build("cottage"), "More people pay more taxes")
 	if r != null and r.queue.is_empty() and r.discoveries.keys().any(func(k): return r.available(k)):
 		_need(out, "research", 35, "research", "No research is running." + (" %d points wait." % int(r.points) if r.points >= 2.0 else " Your schools work for nothing."), "Pick a discovery", func(): hud._why.figures.open_research(), "Research (Y)")
+
+## Artificial intelligence (ai_effects.gd): the first step, the main effort, and a weapon that can have it.
+func _ai(out: Array) -> void:
+	var a = world.directorate
+	if a == null or world.research == null or not hud.openings.open("ai") or a.AIData.ceiling(world, 0) <= 0: return
+	var step: Dictionary = a.effects.next_step()
+	if a.level(0) >= 1 and not a.effects.focus.has(0):
+		_need(out, "ai_focus", 52, "research", "Your AI works. Choose what it should help most: army, foreign policy, politics, science or weapons.", "Choose", open_ai, "The AI page of Defence")
+	elif step.has("key"):
+		_need(out, "ai_weapon", 53, "research", "You have enough AI systems. %s" % step.text, step.button, func(): hud._say(step.do.call()), "It works in the ones you have and the ones you will train")
+	elif a.level(0) < 1 and step.has("button") and (not step.has("research") or world.research.available(step.research)):
+		_need(out, "ai_start", 54, "research", "AI can help your army, diplomacy, politics and science. %s" % step.text, step.button, func():
+			var said = step.do.call()
+			if said != "": hud._say(said), "The first step to artificial intelligence")
+
+func open_ai() -> void:
+	hud.toggle_panel("defence", true)
+	hud._panels.defence_tab = "ai"
+	world.directorate.ui_tab = "overview"
+	hud.refresh_side()

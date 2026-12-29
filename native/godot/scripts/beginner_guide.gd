@@ -63,11 +63,11 @@ func setup(w: Node, h: Node) -> void:
 	var tag := Label.new()
 	tag.text = UI.caps("First steps")
 	tag.add_theme_color_override("font_color", UI.GOLD)
-	tag.add_theme_font_size_override("font_size", 13)
+	tag.add_theme_font_size_override("font_size", 15)
 	tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(tag)
 	_count = Label.new()
-	_count.add_theme_font_size_override("font_size", 13)
+	_count.add_theme_font_size_override("font_size", 15)
 	_count.add_theme_color_override("font_color", UI.MUTED)
 	head.add_child(_count)
 	_title = Label.new()
@@ -77,7 +77,7 @@ func setup(w: Node, h: Node) -> void:
 	_detail = Label.new()
 	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail.custom_minimum_size.x = 300
-	_detail.add_theme_font_size_override("font_size", 14)
+	_detail.add_theme_font_size_override("font_size", 15)
 	_detail.add_theme_color_override("font_color", UI.TEXT)
 	col.add_child(_detail)
 	_action = Button.new()

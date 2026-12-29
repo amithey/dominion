@@ -116,7 +116,7 @@ func run() -> void:
 	var rel: float = w.diplomacy.rel(0, 1)
 	cash = w.economy.res.money
 	apps.consult(0, 1)
-	check(is_equal_approx(w.diplomacy.rel(0, 1), rel + 8.0) and is_equal_approx(cash - w.economy.res.money, 250.0), "consultation changes real relations and pays cash")
+	check(is_equal_approx(w.diplomacy.rel(0, 1), rel + 8.0 * (1.0 + a.effects.warmth(0, 1))) and is_equal_approx(cash - w.economy.res.money, 250.0), "consultation changes real relations and pays cash")
 	check(is_equal_approx(a.reserve(0), 160.0) and apps.consultation_blocked(0, 2) != "", "consultation spends reserve and cooldown spans all targets")
 	var alarm: float = a.alarm_rate(0)
 	apps.suspend(0, "strategic")
@@ -165,7 +165,7 @@ func run() -> void:
 	a.ui_tab = "applications"
 	w.hud.toggle_panel("defence", true)
 	w.hud._panels.defence_tab = "ai"
-	for group in ["civil", "security", "state"]:
+	for group in ["army", "foreign", "home", "science", "arms"]:
 		apps.category = group
 		w.hud.refresh_side()
 		await process_frame

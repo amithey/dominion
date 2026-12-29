@@ -143,6 +143,7 @@ var campaign := {}      # the player's AI cyber campaign under way: {targets, en
 var cyber_ready := 0.0  # when the player may launch the next
 var cyber_target := -1  # the rival chosen in the AI tab
 var ui_tab := "overview" # the AI tab's page
+var ui_area := ""        # the field that is open on its first page
 var retraining := false # the player's retraining programme
 var controls := {}      # nation -> {by, until}: chip export controls on it
 var smuggling := {}     # nation -> true: it smuggles chips past the controls
@@ -170,11 +171,13 @@ var _t := 0.0
 var _doctrine_t := 0.0
 var applications: RefCounted
 var industry: RefCounted   # ai_industry.gd: chips, AI systems and the weapons that carry them
+var effects: RefCounted    # ai_effects.gd: what it does for the army, foreign policy, politics, science and new weapons
 
 func _init(world: Node) -> void:
 	w = world
 	applications = preload("res://scripts/ai_applications.gd").new(self, w)
 	industry = preload("res://scripts/ai_industry.gd").new(self, w)
+	effects = preload("res://scripts/ai_effects.gd").new(self, w)
 	for owner in range(w.map.nations.size()):
 		st[owner] = {"level": 0, "train": 0.0, "reserve": 0.0, "doctrine": "in", "rate": 0.0}
 		_auto[owner] = AIData.rating(w, owner, "autonomy")
@@ -322,6 +325,7 @@ func damage_mult(source: Dictionary, target := {}) -> float:
 		f += 0.2 * sonar
 	var unit_key := str(source.key)
 	var submarine: bool = str(target.get("key", "")) in SUBMARINES or preload("res://scripts/war_tools.gd").is_submarine(target)
+	f += effects.damage(o)   # every weapon: targets are found sooner
 	f += industry.damage_bonus(o, unit_key, target, submarine)   # the AI inside this weapon
 	if m <= 0.0 and applications.factor(o, "autonomy") <= 0.0:
 		return f
@@ -383,12 +387,13 @@ func bonuses() -> Dictionary:
 	var lvl := level(0)
 	var e := power(0, "economy")
 	if e > 0.0:
-		out = {"researchPct": 0.04 * lvl * e, "incomePct": 0.02 * lvl * e, "prodPct": 0.03 * lvl * e}
+		var home: float = effects.value(0, "home")
+		out = {"researchPct": effects.RESEARCH * effects.value(0, "science"), "incomePct": effects.INCOME * home, "prodPct": effects.PRODUCTION * home}
 		if not retraining:
 			out.happiness = -unrest()
 	var m := power(0, "military")
 	if lvl >= 2 and m > 0.0:
-		out.interceptPct = 0.03 * lvl * m   # air-defence battle management
+		out.interceptPct = effects.intercept(0)   # air-defence battle management
 	if early_warning.has(0):
 		out.interceptPct = float(out.get("interceptPct", 0.0)) + 0.05
 	var stage := agi_stage(0)
@@ -420,11 +425,11 @@ func set_retraining(on: bool) -> String:
 
 ## A rival's income from its AI economy.
 func ai_income_mult(owner: int) -> float:
-	return 1.0 + 0.03 * level(owner) * power(owner, "economy") + float(applications.bonuses(owner).get("incomePct", 0.0))
+	return 1.0 + 0.03 * effects.value(owner, "home") + float(applications.bonuses(owner).get("incomePct", 0.0))
 
 ## Interception odds a rival's batteries gain from AI battle management.
 func intercept_bonus(owner: int) -> float:
-	return (0.03 * level(owner) * military(owner) if level(owner) >= 2 else 0.0) + 0.06 * applications.factor(owner, "counterDrone")
+	return effects.intercept(owner) + 0.06 * applications.factor(owner, "counterDrone")
 
 ## Whether `owner`'s batteries share targets (air_defence.gd).
 func coordinated(owner: int) -> bool:
@@ -591,6 +596,7 @@ func update(delta: float) -> void:
 	_agi_second()
 	applications.update()
 	industry.rivals()
+	effects.second()
 	_reputation_t += 1.0
 	if _reputation_t >= 300.0:
 		_reputation_t = 0.0
@@ -628,8 +634,11 @@ func _second(owner: int) -> void:
 func _level_up(owner: int, lvl: int) -> void:
 	_refresh(owner)
 	if owner == 0:
-		var what := {1: "the first useful models", 2: "models trained at national scale", 3: "military AI: autonomous seekers can choose their targets", 4: "frontier models: every AI effect is stronger"}
-		var text := "AI: your models reach level %d, %s." % [lvl, what.get(lvl, LEVEL_NAMES[lvl].to_lower())]
+		var gains := PackedStringArray()
+		for area in ["army", "science", "home"]:
+			var gain: String = effects.now(area)
+			if gain != "": gains.append(gain.get_slice(", political", 0).to_lower())
+		var text := "AI level %d reached: %s." % [lvl, "; ".join(gains) if not gains.is_empty() else "it needs computing power to work"]
 		_note(text)
 		w.hud.notice(text)
 		if w.research != null:
@@ -801,7 +810,7 @@ func capture() -> Dictionary:
 	for k in _rival_ops: ops[str(k)] = _rival_ops[k].duplicate()
 	return {"st": rows, "alloc": alloc.duplicate(), "campaign": campaign.duplicate(true), "cyber_ready": cyber_ready, "incidents": inc, "log": log.duplicate(true), "rival_cyber": rc,
 		"retraining": retraining, "controls": ctl, "smuggling": smg, "signed": sig, "influence_ready": influence_ready, "theft_ready": theft_ready, "rival_ops": ops,
-		"early_warning": early_warning.keys().map(func(o): return int(o)), "agi": _keyed(agi), "safety": safety, "sabotage_ready": sabotage_ready, "runaways": _keyed(runaways), "applications": applications.capture(), "industry": industry.capture()}
+		"early_warning": early_warning.keys().map(func(o): return int(o)), "agi": _keyed(agi), "safety": safety, "sabotage_ready": sabotage_ready, "runaways": _keyed(runaways), "applications": applications.capture(), "industry": industry.capture(), "effects": effects.capture()}
 
 static func _keyed(src: Dictionary) -> Dictionary:
 	var out := {}
@@ -865,6 +874,7 @@ func restore(data: Dictionary) -> void:
 	_doctrine_t = 0.0
 	applications.restore(data.get("applications", {}))
 	industry.restore(data.get("industry", {}))
+	effects.restore(data.get("effects", {}))
 	for owner in st.keys():
 		_refresh(owner)
 	applications.refresh()

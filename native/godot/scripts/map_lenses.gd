@@ -86,7 +86,7 @@ func _build_toolbar(hud_root: Node) -> void:
 	_banner.offset_top = UI.TOP
 	_banner.offset_bottom = UI.TOP + 24.0
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_banner.add_theme_font_size_override("font_size", 13)
+	_banner.add_theme_font_size_override("font_size", 15)
 	_banner.add_theme_color_override("font_color", Color("f4e7bd"))
 	_banner.add_theme_color_override("font_outline_color", Color(0.03, 0.07, 0.08, 0.95))
 	_banner.add_theme_constant_override("outline_size", 4)
@@ -242,7 +242,7 @@ func _draw() -> void:
 			if b.key in ["samSite", "commandCenter", "airfield"]:
 				if int(b.owner) != 0 and fog != null and not fog.shows(b):
 					continue
-				var rad := 95.0 if b.key == "samSite" else (70.0 if b.key == "commandCenter" else 60.0)
+				var rad: float = preload("res://scripts/air_defence_systems.gd").reach(world, int(b.owner)) if b.key == "samSite" else (70.0 if b.key == "commandCenter" else 60.0)
 				if b.get("blackout", false):
 					rad *= 0.70
 				var friendly: bool = int(b.owner) == 0 or (world.diplomacy != null and world.diplomacy.allied(0, int(b.owner)))

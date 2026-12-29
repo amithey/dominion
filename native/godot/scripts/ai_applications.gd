@@ -12,7 +12,7 @@ var rows := {} # owner -> programme -> {work, validated, enabled}
 var projects := {} # one validation at a time per nation
 var coverage := {} # rebuilt each simulation second; never persisted
 var consultation_ready := {} # global per initiating nation, not per target
-var category := "civil"
+var category := "home"
 var _rival_at := 0.0
 var export_ready := {} # owner -> when it may sell its next AI package
 var _strategic_at := 0.0
@@ -90,6 +90,23 @@ func start(owner: int, key: String) -> String:
 	projects[owner] = key
 	return "Validation started: %s. Half your Training runs compute now feeds local trials." % str(Data.PROGRAMS[key].name)
 
+## One press for the player: the trials now, and the service opens by itself when they end and the money and systems are there.
+func launch(key: String) -> String:
+	var why := start(0, key) if not bool(row(0, key).validated) else commission(0, key)
+	if bool(row(0, key).enabled) or projects.get(0, "") == key: row(0, key).auto = true
+	return "%s: trials have begun. It opens by itself when they end." % str(Data.PROGRAMS[key].name) if projects.get(0, "") == key else why
+
+func launch_blocked(key: String) -> String:
+	return commission_blocked(0, key) if bool(row(0, key).validated) else start_blocked(0, key)
+
+func _open_waiting() -> void:
+	for key in rows.get(0, {}):
+		var r: Dictionary = rows[0][key]
+		if bool(r.get("auto", false)) and bool(r.validated) and not bool(r.get("commissioned", false)) and commission_blocked(0, key) == "":
+			var text := commission(0, key)
+			a._note(text)
+			w.hud.notice(text)
+
 func pause(owner: int) -> String:
 	projects.erase(owner)
 	return "Validation paused; paid work retained."
@@ -115,7 +132,7 @@ func commission(owner: int, key: String) -> String:
 	r.enabled = true
 	refresh()
 	if w.research != null: w.research._recompute()
-	return "%s commissioned; running costs and compute demand apply." % str(Data.PROGRAMS[key].name)
+	return "%s is at work." % str(Data.PROGRAMS[key].name)
 
 ## Democracies think less of a government that turns face recognition on its people.
 func _surveillance_reaction(owner: int) -> void:
@@ -129,7 +146,7 @@ func suspend(owner: int, key: String) -> String:
 	row(owner, key).enabled = false
 	refresh()
 	if w.research != null: w.research._recompute()
-	return "Application suspended; no running cost or compute demand."
+	return "Service stopped. It costs nothing while it stands still."
 
 func training_flow(owner: int) -> float:
 	return a.flow(owner, "frontier") * (0.5 if projects.has(owner) else 1.0)
@@ -228,9 +245,10 @@ func update() -> void:
 			r.validated = true
 			projects.erase(owner)
 			if owner == 0:
-				var text := "AI trials complete: %s. Ready for commissioning." % str(Data.PROGRAMS[key].name)
+				var text := "AI trials complete: %s. %s" % [str(Data.PROGRAMS[key].name), "It opens as soon as you have the money and the AI systems." if bool(r.get("auto", false)) else "Ready to open."]
 				a._note(text)
 				w.hud.notice(text)
+	_open_waiting()
 	refresh()
 	for owner in coverage:
 		for key in coverage[owner]:
@@ -283,8 +301,9 @@ func consult(owner: int, target: int) -> String:
 	a.st[owner].reserve -= 40.0
 	consultation_ready[owner] = w.game_time + 180.0
 	var gain := 4.0 if w.diplomacy.at_war(owner, target) else 8.0
+	var before: float = w.diplomacy.rel(owner, target)
 	w.diplomacy.change(owner, target, gain)
-	var text := "AI-assisted consultation with %s: relations +%d. Governments retain control of treaties and ceasefires." % [w.diplomacy.name_of(target), int(gain)]
+	var text := "Talks prepared by AI with %s: relations +%d." % [w.diplomacy.name_of(target), roundi(w.diplomacy.rel(owner, target) - before)]
 	if owner == 0: a._note(text)
 	return text
 
@@ -312,6 +331,7 @@ func restore(data: Dictionary) -> void:
 			r.enabled = bool(saved.get("enabled", false)) and bool(r.validated)
 			r.paid = bool(saved.get("paid", false))
 			r.commissioned = bool(saved.get("commissioned", false))
+			r.auto = bool(saved.get("auto", false))
 			r.exp = clampf(float(saved.get("exp", 0.0)), 0.0, experience_needed(key))
 			r.gen = clampi(int(saved.get("gen", 1)), 1, 2)
 	for k in data.get("projects", {}):

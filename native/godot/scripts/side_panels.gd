@@ -45,6 +45,7 @@ var intel_tab := "operations"
 var defence_tab := "command"
 var division_change := ""      # the division whose next commander is being chosen (divisions_panel.gd)
 var ordnance_tab := "warheads"
+var strike_target = null      # the enemy building the Missiles window is choosing a weapon for
 var arsenal_country := ""
 var arsenal_domain := "land"
 var un_tab := "council"
@@ -66,7 +67,7 @@ func _tabs(items: Array, selected: String, on_pick: Callable) -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size.y = 32
-		b.add_theme_font_size_override("font_size", 14)
+		b.add_theme_font_size_override("font_size", 15)
 		var value: String = item[1]
 		b.pressed.connect(func():
 			on_pick.call(value)
@@ -137,7 +138,7 @@ func _nation_card(id: int) -> void:
 	var client: bool = hud.world.espionage.puppets.has(id)
 	if client:
 		var patron: int = int(hud.world.espionage.puppets[id].get("patron", 0))
-		hud._pill(head, "US CLIENT STATE" if patron == 0 else "CLIENT OF %s" % d.name_of(patron).to_upper(), PACT)   # a puppet ruler (regime_change.gd)
+		hud._pill(head, "US CLIENT STATE" if patron == 0 else "CLIENT OF %s" % d.name_of(patron), PACT)   # a puppet ruler (regime_change.gd)
 	if d.at_war(0, id):
 		hud._pill(head, "AT WAR", WAR)
 	if d.allied(0, id) and not client:
@@ -147,7 +148,7 @@ func _nation_card(id: int) -> void:
 	if d.nap[0][id] and not client:
 		hud._pill(head, "NON-AGGRESSION", NAP)
 	if not (client or d.at_war(0, id) or d.allied(0, id) or d.pact[0][id] or d.nap[0][id]):
-		hud._pill(head, "PEACE", Color("9aa7ab"))
+		hud._pill(head, "Peace", Color("9aa7ab"))
 	info.add_child(hud._text(hud.world.espionage.person(id, "president"), 13, hud.UI.MUTED))
 	var score: float = d.rel(0, id)
 	var colour := Color("c0564a").lerp(Color("8a9396"), clampf((score + 100.0) / 100.0, 0.0, 1.0)) if score < 0.0 else Color("8a9396").lerp(Color("5fae63"), clampf(score / 100.0, 0.0, 1.0))
@@ -201,7 +202,7 @@ func _nation_card(id: int) -> void:
 	contact.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	contact.tooltip_text = "Open a channel to this government: proposals, firm language, trade."
 	if not d.at_war(0, id) and hud.world.aid != null and hud.world.aid.enabled():
-		hud._button(actions, "Aid", func(): hud.open_works("aid"), true).tooltip_text = "Money, weapons or rebuilding for this nation: National Works (N)."
+		hud._button(actions, "Aid", func(): hud.open_works("aid"), true).tooltip_text = "Money, weapons or rebuilding for this nation: Budget (N)."
 	if not d.at_war(0, id):
 		hud._button(actions, "Declare war", hud._declare.bind(id), true, "bad")
 	var P := preload("res://scripts/faction_powers.gd")
@@ -348,7 +349,7 @@ func intel() -> void:
 	if e.security_until > e.clock:
 		status.append("security review %ds" % ceili(e.security_until - e.clock))
 	if e.scandal_until > e.clock:
-		status.append("scandal $2/s for %ds" % ceili(e.scandal_until - e.clock))
+		status.append("scandal $2 a second for %ds" % ceili(e.scandal_until - e.clock))
 	hud._side_rows.add_child(hud._text("  ·  ".join(status), 13, hud.UI.MUTED))
 	if not e.has_agency():
 		hud._side_rows.add_child(hud._text("Build an Intelligence Agency (Civic & research) to recruit agents. Rival services already work against you.", 13, hud.UI.BAD))
@@ -467,7 +468,7 @@ func _operations(e: Node, d: Node) -> void:
 		b.button_pressed = id == hud.spy_target
 		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 13)
+		b.add_theme_font_size_override("font_size", 15)
 		b.add_theme_color_override("font_color", hud._nation_colour(id).lightened(0.35))
 		b.add_theme_color_override("font_pressed_color", hud._nation_colour(id).lightened(0.6))
 		for state in ["pressed", "hover_pressed"]:
@@ -518,7 +519,7 @@ func _operations(e: Node, d: Node) -> void:
 	pick_row.add_child(hud._text("Send", 14, hud.UI.MUTED))
 	var chooser := OptionButton.new()
 	chooser.focus_mode = Control.FOCUS_NONE
-	chooser.add_theme_font_size_override("font_size", 13)
+	chooser.add_theme_font_size_override("font_size", 15)
 	chooser.add_item("The best agent ready", 0)
 	var chosen_index := 0
 	for a in e.ready_agents():
@@ -564,7 +565,7 @@ func _operations(e: Node, d: Node) -> void:
 	standing.button_pressed = e.standing.has(hud.spy_target)
 	standing.focus_mode = Control.FOCUS_NONE
 	standing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	standing.add_theme_font_size_override("font_size", 13)
+	standing.add_theme_font_size_override("font_size", 15)
 	var who: int = hud.spy_target
 	standing.toggled.connect(func(on: bool):
 		if on: e.standing[who] = true
@@ -671,7 +672,7 @@ func _agents(e: Node, d: Node) -> void:
 	for nation in e.proxies:
 		var proxy: Dictionary = e.proxies[nation]
 		var card: VBoxContainer = hud._card(hud._nation_colour(int(nation)))
-		card.add_child(hud._text("Local partner in %s: strength %d · autonomy %d · $3/s" % [d.name_of(int(nation)), proxy.strength, proxy.autonomy], 13, hud.GOLD))
+		card.add_child(hud._text("Local partner in %s: strength %d · autonomy %d · $3 a second" % [d.name_of(int(nation)), proxy.strength, proxy.autonomy], 13, hud.GOLD))
 		hud._button(card, "End partner funding", e.end_proxy.bind(int(nation)), true, "bad")
 
 func _dossiers(e: Node, d: Node) -> void:
@@ -1433,7 +1434,7 @@ func _un_org(u) -> void:
 	withhold.text = "Do not pay my dues (the Assembly vote is lost after two missed bills)"
 	withhold.button_pressed = u.withhold
 	withhold.focus_mode = Control.FOCUS_NONE
-	withhold.add_theme_font_size_override("font_size", 12)
+	withhold.add_theme_font_size_override("font_size", 14)
 	withhold.toggled.connect(func(on: bool): u.withhold = on)
 	drow.add_child(withhold)
 	if u.arrears > 0.0:
@@ -1493,6 +1494,54 @@ func _ordnance_thumb(key: String, size_px: int = 44) -> PanelContainer:
 	frame.add_child(pic)
 	return frame
 
+## The shared reserve: conventional missiles that wait nowhere in particular, each with a way to put it in a place you choose.
+func _reserve(w: Node, ms: Node, weapon_copy) -> void:
+	var kinds: Array = ms.types().keys().filter(func(k): return not ms.local_weapon(k) and ms.pooled_available(k) > 0)
+	var card: VBoxContainer = hud._card(hud.UI.GOLD)
+	card.add_child(hud._text("Shared reserve  ·  %d of %d" % [ms.stored("conventional", true), ms.capacity()], 13, hud.UI.CREAM, true))
+	_wrap(card, "Any launcher you have can fire these. To keep one at a silo, depot, port, airfield, ship or aircraft, choose its place." if not kinds.is_empty() else "Empty. New cruise, ballistic and other conventional missiles arrive here.", 12, hud.UI.MUTED)
+	for key in kinds:
+		var row: HBoxContainer = hud._row(card, 8)
+		row.add_child(_ordnance_thumb(key, 36))
+		var name: Label = hud._text("%s  ×%d" % [weapon_copy.display_name(w, key), ms.pooled_available(key)], 12, hud.UI.TEXT)
+		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(name)
+		var room: bool = not ms.reserve_destinations(key).is_empty()
+		var put: Button = hud._button(row, "Choose place", func():
+			w.begin_reserve_transfer(key)
+			hud.refresh_side()
+			return "", room)
+		put.tooltip_text = "The places that can hold it light up green on the map" if room else "No place has room: build an Ammo Depot, or bring a ship to port or an aircraft to its airfield"
+
+func _reserve_banner(w: Node, ms: Node, weapon_copy, key: String) -> void:
+	var banner: VBoxContainer = hud._card(hud.UI.GOOD)
+	var top: HBoxContainer = hud._row(banner)
+	top.add_child(_ordnance_thumb(key, 48))
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(info)
+	info.add_child(hud._text("Where should the %s wait?" % weapon_copy.display_name(w, key), 14, hud.UI.GOOD, true))
+	_wrap(info, "Click a green place on the map, or choose it here. %d left in the reserve." % ms.pooled_available(key), 12, hud.UI.CREAM)
+	hud._button(top, "Done", func():
+		w.cancel_payload_transfer()
+		hud.refresh_side()
+		return "")
+	for to in ms.reserve_destinations(key):
+		var row: HBoxContainer = hud._row(banner, 6)
+		var fires: bool = ms.strikes._all(key).any(func(p): return is_same(p, to))
+		var said: Label = hud._text("%s  ·  %s  ·  room for %d" % [hud._facility_name(to), "can fire it" if fires else "stores it only", ms.free_storage(to)], 12, hud.UI.CREAM)
+		said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		said.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_child(said)
+		hud._button(row, "Show", func():
+			hud.focus_asset(to)
+			return "")
+		hud._button(row, "Keep here", func():
+			var no: String = ms.place_from_reserve(key, to)
+			if ms.reserve_destinations(key).is_empty(): w.cancel_payload_transfer()
+			hud.refresh_side()
+			return no if no != "" else "The %s will be kept at the %s." % [weapon_copy.display_name(w, key), hud._facility_name(to)], true, "good")
+
 func _ordnance_place_banner(w: Node, ms: Node, weapon_copy) -> void:
 	var pick: Dictionary = w.get("payload_pick") if w.get("payload_pick") != null else {}
 	if pick.is_empty():
@@ -1502,6 +1551,9 @@ func _ordnance_place_banner(w: Node, ms: Node, weapon_copy) -> void:
 		w.cancel_payload_transfer()
 		return
 	var key: String = str(pick.get("key", ""))
+	if pick.get("reserve", false):
+		_reserve_banner(w, ms, weapon_copy, key)
+		return
 	var qty: int = maxi(1, int(pick.get("count", 1)))
 	var banner: VBoxContainer = hud._card(hud.UI.GOOD)
 	var top: HBoxContainer = hud._row(banner)
@@ -1549,6 +1601,175 @@ func _ordnance_place_banner(w: Node, ms: Node, weapon_copy) -> void:
 			hud.focus_asset(h_entity)
 			return "")
 
+func _nuclear_status(w: Node) -> void:
+	var dc = w.get("defcon")
+	if dc == null: return
+	var no: String = dc.release_blocked()
+	var card: VBoxContainer = hud._card(hud.UI.GOOD if no == "" else hud.UI.GOLD)
+	var row: HBoxContainer = hud._row(card)
+	var said: Label = hud._text("Nuclear weapons: %s" % ("released, they fire on your word" if no == "" else "locked until you release them (DEFCON 2)"), 13, hud.UI.CREAM, true)
+	said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(said)
+	if no != "":
+		hud._button(row, "Release", func():
+			var msg: String = dc.authorise_release()
+			hud.refresh_side()
+			return msg, true, "bad").tooltip_text = "Raise posture to DEFCON 2 so nuclear warheads can launch."
+
+## Every weapon you have, one row each: how many, how far, whether it is ready, and one button. With a target chosen from the
+## map the rows say what each would do to it, the best first.
+func _missiles_fire(w: Node, ms: Node, weapon_copy) -> void:
+	var goal = strike_target
+	if goal != null and (goal.dead or not is_instance_valid(goal.root) or int(goal.owner) == 0):
+		goal = null
+		strike_target = null
+	if goal != null:
+		var head: VBoxContainer = hud._card(hud.UI.BAD)
+		var top: HBoxContainer = hud._row(head)
+		var name: Label = hud._text("Target: %s of %s" % [goal.def.name, w.diplomacy.name_of(int(goal.owner)).get_slice(" · ", 0)], 16, hud.UI.CREAM, true)
+		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(name)
+		hud._button(top, "Show", func():
+			hud.focus_position(goal.root.position)
+			return "")
+		hud._button(top, "Other target", func():
+			strike_target = null
+			hud.refresh_side()
+			return "")
+		_wrap(head, "Choose what to fire. Whatever is still in store is loaded and leaves by itself.", 13, hud.UI.TEXT)
+	else:
+		_wrap(hud._side_rows, "Pick a weapon, then click its target on the map. Or click an enemy building and press Missile strike.", 13, hud.UI.TEXT)
+	for o in ms.strikes.orders:
+		var wait: VBoxContainer = hud._card(hud.UI.GOLD)
+		var line: HBoxContainer = hud._row(wait)
+		var soon: int = ms.strikes.eta(o)
+		var said: Label = hud._text("Loading: %s%s%s. %s" % [ms.def_of(o.key).name, " ×%d" % o.left if o.left > 1 else "", " for " + o.place if o.place != "" else "", "Fires in about %d s." % soon if soon > 0 else "Fires as soon as its launcher is ready."], 13, hud.UI.CREAM)
+		said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(said)
+		hud._button(line, "Call off", func():
+			var msg: String = ms.strikes.call_off(o)
+			hud.refresh_side()
+			return msg)
+	var rows: Array = ms.strikes.options(goal)
+	if rows.any(func(r): return ms.category(r.key) == "nuclear"): _nuclear_status(w)
+	var best := ""
+	for r in rows:
+		if goal != null and best == "" and r.worth >= 1000.0: best = r.key
+		_weapon_row(w, ms, weapon_copy, r, goal, r.key == best and best != "")
+	if rows.is_empty(): _no_missiles(w, ms)
+
+func _weapon_row(w: Node, ms: Node, weapon_copy, r: Dictionary, goal, best: bool) -> void:
+	var key: String = r.key
+	var plan: Dictionary = r.plan
+	var can: int = int(plan.now) + int(plan.later)
+	var nuclear: bool = ms.category(key) == "nuclear"
+	var card: VBoxContainer = hud._card(hud.UI.GOOD if best else (hud.UI.BAD if nuclear else Color(0.24, 0.30, 0.36, 0.9)))
+	card.set_meta("weapon", key)
+	var row: HBoxContainer = hud._row(card, 10)
+	row.add_child(_ordnance_thumb(key, 52))
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	var km: float = ms.Data.missile_km(w, 0, key)
+	var title: Label = hud._text("%s  ×%d%s" % [weapon_copy.display_name(w, key), int(r.count), "   BEST CHOICE" if best else ""], 15, hud.UI.CREAM, true)
+	title.tooltip_text = weapon_copy.summary(w, key)
+	title.mouse_filter = Control.MOUSE_FILTER_PASS
+	col.add_child(title)
+	var state := "Ready to fire."
+	var tone: Color = hud.UI.GOOD
+	if can <= 0:
+		state = plan.why
+		tone = hud.UI.BAD if plan.far else hud.UI.MUTED
+	elif int(plan.now) <= 0:
+		state = "In store: loads by itself, about %d s." % ceili(maxf(plan.wait, 1.0))
+		tone = hud.UI.GOLD
+	var facts := "Reaches anywhere." if km >= ms.Data.INTERCONTINENTAL else ("Dropped over the target." if km <= 0.0 else "Reaches %s." % ms.Data.Scale.text(km))
+	if goal == null: facts += " " + weapon_copy.role(ms.def_of(key), key)
+	if goal != null and can > 0:
+		facts = "One does no lasting damage to it." if r.need <= 0 else ("One is enough to destroy it." if r.need == 1 else "About %d to destroy it." % r.need)
+		if r.stop > 0.005: facts += " Its air defences stop %d%%." % roundi(r.stop * 100.0)
+	_wrap(col, facts, 13, hud.UI.TEXT)
+	_wrap(col, state, 13, tone)
+	if goal == null:
+		var aim: Button = hud._button(row, "Choose target", func():
+			w.begin_missile(key)
+			if w.missile_aim == key: w.look_for_targets(key)
+			return "", can > 0, "bad" if nuclear else "good")
+		aim.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		aim.set_meta("action_help", "Then click the target on the map." if can > 0 else str(plan.why))
+		aim.tooltip_text = aim.get_meta("action_help")
+		return
+	var fire: HBoxContainer = hud._row(row, 4)
+	fire.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for n in ([1] if nuclear else [1, 2, 4]):
+		if n > 1 and n > can: continue
+		var b: Button = hud._button(fire, "Fire" if n == 1 else "×%d" % n, func():
+			w.strike(key, goal.root.position, n, null, str(goal.def.name))
+			hud._mark_side_dirty()
+			return "", can > 0, "bad" if nuclear else "good")
+		b.set_meta("action_help", ("Fire %d at the %s." % [n, goal.def.name]) if can > 0 else str(plan.why))
+		b.tooltip_text = b.get_meta("action_help")
+
+## Nothing in store: what to do about it, in order.
+func _no_missiles(w: Node, ms: Node) -> void:
+	var card: VBoxContainer = hud._card(hud.UI.GOLD)
+	card.add_child(hud._text("You have no missiles yet", 16, hud.UI.CREAM, true))
+	var silo: bool = w.buildings.any(func(b): return not b.dead and b.owner == 0 and b.key == "missileSilo")
+	var built: bool = w.buildings.any(func(b): return not b.dead and b.owner == 0 and b.key == "missileSilo" and b.built)
+	_wrap(card, "1. Build a Missile Silo. While you place it, a ring shows how far its missiles will reach.%s" % ("  Done." if built else ("  Being built." if silo else "")), 13, hud.UI.GOOD if built else hud.UI.TEXT)
+	_wrap(card, "2. Produce a missile. It goes into store by itself.", 13, hud.UI.TEXT)
+	_wrap(card, "3. Come back here, press Choose target and click the enemy.", 13, hud.UI.TEXT)
+	var row: HBoxContainer = hud._row(card)
+	if not silo:
+		var why: String = hud.build_blocked("missileSilo")
+		var b: Button = hud._button(row, "Build a Missile Silo", func():
+			hud._show_side("")
+			w.begin_placement("missileSilo")
+			return "", why == "", "good")
+		b.tooltip_text = why
+		if why != "": _wrap(card, why, 13, hud.UI.GOLD)
+	elif built:
+		hud._button(row, "Produce missiles", func():
+			ordnance_tab = "produce"
+			hud.refresh_side()
+			return "", true, "good")
+
+func _missiles_produce(w: Node, ms: Node, weapon_copy) -> void:
+	var sites: Array = w.buildings.filter(func(b): return not b.dead and b.owner == 0 and b.built and b.key in ["strategicComplex", "missileSilo", "specialLab"])
+	if sites.is_empty():
+		_no_missiles(w, ms)
+		return
+	var seen := {}
+	for site in sites:
+		# One list for each kind of site; the work goes to the one with the shortest queue.
+		if seen.has(site.key): continue
+		seen[site.key] = true
+		var same: Array = sites.filter(func(b): return b.key == site.key)
+		same.sort_custom(func(a, b): return a.queue.size() < b.queue.size())
+		var at: Dictionary = same[0]
+		var waiting := 0
+		for b in same: waiting += b.queue.size()
+		hud._side_rows.add_child(hud._text("%s%s  ·  %d being made" % [str(site.def.name), " ×%d" % same.size() if same.size() > 1 else "", waiting], 15, hud.UI.GOLD, true))
+		for m_key in ms.listed_at(site.key):
+			var key: String = m_key
+			var why: String = ms.locked(key)
+			var card: VBoxContainer = hud._card()
+			var row: HBoxContainer = hud._row(card, 10)
+			row.add_child(_ordnance_thumb(key, 44))
+			var col := VBoxContainer.new()
+			col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(col)
+			var km: float = ms.Data.missile_km(w, 0, key)
+			col.add_child(hud._text(weapon_copy.display_name(w, key), 14, hud.UI.CREAM, true))
+			_wrap(col, "%s %s  You have %d." % ["Reaches anywhere." if km >= ms.Data.INTERCONTINENTAL else ("Dropped over the target." if km <= 0.0 else "Reaches %s." % ms.Data.Scale.text(km)), why + "." if why != "" else "Costs %s." % hud.cost_text(ms.production_cost(key)), ms.strikes.stored(key)], 13, hud.UI.MUTED if why != "" else hud.UI.TEXT)
+			var b: Button = hud._button(row, "Produce", func():
+				var err: String = ms.produce(at, key)
+				hud.refresh_side()
+				return ("%s is being made." % weapon_copy.display_name(w, key)) if err == "" else err, why == "", "good")
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			b.tooltip_text = why if why != "" else weapon_copy.summary(w, key)
+
+## The Missiles window: which weapon at which target. Storage and moving by hand have tabs of their own, for whoever wants them.
 func ordnance() -> void:
 	var w: Node = hud.world
 	var ms: Node = w.missiles
@@ -1556,166 +1777,13 @@ func ordnance() -> void:
 		return
 	var weapon_copy := preload("res://scripts/weapon_copy.gd")
 	var own_jobs: Array = ms.transfers.filter(func(j): return j.owner == 0)
-	var dc = w.get("defcon")
-	if dc != null:
-		var rel_err: String = dc.release_blocked()
-		var p_lvl: int = int(dc.posture[0])
-		var status_card: VBoxContainer = hud._card(hud.UI.GOOD if rel_err == "" else hud.UI.GOLD)
-		var s_row: HBoxContainer = hud._row(status_card)
-		var s_lbl: Label = hud._text("Nuclear Release: %s  ·  Posture: DEFCON %d" % ["AUTHORISED (Weapons Free)" if rel_err == "" else "LOCKED (Requires DEFCON 2)", p_lvl], 13, hud.UI.GOOD if rel_err == "" else hud.UI.CREAM, true)
-		s_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		s_row.add_child(s_lbl)
-		if rel_err != "":
-			var auth_b: Button = hud._button(s_row, "Authorise (DEFCON 2)", func():
-				var msg: String = dc.authorise_release()
-				hud.refresh_side()
-				return msg, true, "bad")
-			auth_b.tooltip_text = "Raise posture to DEFCON 2 so nuclear warheads can launch."
 	_ordnance_place_banner(w, ms, weapon_copy)
-	_tabs([["Weapons", "warheads"], ["Sites & Platforms", "platforms"], ["Transfers (%d)" % own_jobs.size(), "transfers"]], ordnance_tab, func(v): ordnance_tab = v)
+	_tabs([["Fire", "warheads"], ["Produce", "produce"], ["Storage", "platforms"], ["On the road (%d)" % own_jobs.size(), "transfers"]], ordnance_tab, func(v): ordnance_tab = v)
 	if ordnance_tab == "warheads":
-		var inv_card: VBoxContainer = hud._card(hud.UI.GOLD)
-		inv_card.add_child(hud._text("Strategic Arsenal  ·  Nuclear: %d  ·  Special: %d  ·  Tactical: %d  ·  Conventional: %d/%d" % [
-			ms.stored("nuclear", false), ms.stored("special", false), ms.total_for("tactical", 0), ms.stored("conventional", true), ms.capacity("conventional")], 14, hud.UI.CREAM, true))
-		_wrap(inv_card, "Click Place / Move on any weapon to highlight all valid green launch platforms & storage sites (Ammo Depots, Silos, Shipyards, Airfields, docked Submarines/Warships, parked Bombers). Ship transfers require stopping near a friendly Shipyard.", 12, hud.UI.MUTED)
-
-		# 1) Unconventional & local tactical weapons listed per exact storage/carrier location (with portrait, title, location, Show button)
-		hud._side_rows.add_child(hud._text("UNCONVENTIONAL & TACTICAL WEAPONS", 13, hud.UI.GOLD, true))
-		var any_local := false
-		for m in ms.types():
-			if not ms.local_weapon(m):
-				continue
-			var m_key: String = m
-			var cat: String = ms.category(m_key)
-			var is_nuke: bool = cat == "nuclear"
-			var is_spec: bool = cat == "special"
-			var tag: String = "[NUCLEAR]" if is_nuke else ("[SPECIAL]" if is_spec else "[TACTICAL]")
-			var tag_col: Color = hud.UI.BAD if is_nuke else (hud.UI.GOLD if is_spec else hud.UI.CREAM)
-			var title_txt: String = weapon_copy.display_name(w, m_key)
-
-			for loc in ms.where_is(m_key, 0):
-				any_local = true
-				var ent: Dictionary = loc.entity
-				var cnt: int = int(loc.count)
-				var is_picked: bool = w.payload_pick.get("key", "") == m_key and is_same(w.payload_pick.get("source"), ent)
-				var card: VBoxContainer = hud._card(hud.UI.GOOD if is_picked else (hud.UI.BAD if is_nuke else Color(0.24, 0.30, 0.36, 0.9)))
-				var row: HBoxContainer = hud._row(card, 10)
-				row.add_child(_ordnance_thumb(m_key, 48))
-				var meta := VBoxContainer.new()
-				meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				row.add_child(meta)
-				meta.add_child(hud._text("%s %s  ×%d" % [tag, title_txt, cnt], 14, tag_col, true))
-				var where_status: String = "Ready to Launch" if loc.can_launch else ("Loaded (Needs ready status)" if not ent.get("is_building", false) else "Stored in Facility")
-				_wrap(meta, "Location: %s  ·  %s" % [hud._facility_name(ent), where_status], 12, hud.UI.CREAM)
-				var btns := HFlowContainer.new()
-				btns.add_theme_constant_override("separation", 6)
-				meta.add_child(btns)
-				hud._button(btns, "Show", func():
-					hud.focus_asset(ent)
-					return "")
-				hud._button(btns, "Cancel Pick" if is_picked else "Place / Move", func():
-					if is_picked:
-						w.cancel_payload_transfer()
-					else:
-						w.begin_payload_transfer(ent, m_key)
-					hud.refresh_side()
-					return "", true, "good" if not is_picked else "")
-				if loc.can_launch:
-					var lock_why: String = ms.locked(m_key)
-					var lb: Button = hud._button(btns, "Launch", func():
-						w.begin_missile(m_key, ent)
-						return "", lock_why == "", "bad" if is_nuke else "good")
-					lb.tooltip_text = lock_why if lock_why != "" else "Select a target on the map (fires 1 warhead)"
-
-			for job in own_jobs:
-				if job.key != m_key:
-					continue
-				any_local = true
-				var card_t: VBoxContainer = hud._card(Color("3b93cc"))
-				var row_t: HBoxContainer = hud._row(card_t, 10)
-				row_t.add_child(_ordnance_thumb(m_key, 44))
-				var meta_t := VBoxContainer.new()
-				meta_t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				row_t.add_child(meta_t)
-				meta_t.add_child(hud._text("%s %s  ×%d  (IN TRANSIT)" % [tag, title_txt, int(job.count)], 13, hud.UI.CREAM, true))
-				var src_lbl: String = ms.asset_name(job.source) if job.source != null and not job.source.dead else "Lost source"
-				var dst_lbl: String = ms.asset_name(job.destination) if job.destination != null and not job.destination.dead else "Lost destination"
-				_wrap(meta_t, "%s -> %s  ·  %s (~%.0fs)" % [src_lbl, dst_lbl, str(job.status), maxf(0.0, float(job.remaining))], 12, hud.UI.MUTED)
-				var btns_t := HFlowContainer.new()
-				btns_t.add_theme_constant_override("separation", 6)
-				meta_t.add_child(btns_t)
-				var jref: Dictionary = job
-				hud._button(btns_t, "Show", func():
-					hud.focus_position(jref.position)
-					return "")
-				hud._button(btns_t, "Cancel", func():
-					var err: String = ms.cancel_transfer(jref)
-					hud.refresh_side()
-					return "Transfer cancelled." if err == "" else err)
-
-			var un_cnt: int = int(ms.unassigned.get(m_key, 0))
-			if un_cnt > 0:
-				any_local = true
-				var card_u: VBoxContainer = hud._card(hud.UI.GOLD)
-				var row_u: HBoxContainer = hud._row(card_u, 10)
-				row_u.add_child(_ordnance_thumb(m_key, 44))
-				var meta_u := VBoxContainer.new()
-				meta_u.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				row_u.add_child(meta_u)
-				meta_u.add_child(hud._text("%s %s  ×%d  (UNASSIGNED RESERVE)" % [tag, title_txt, un_cnt], 13, hud.UI.GOLD, true))
-				_wrap(meta_u, "Select a Strategic Complex, Special Lab, or Ammo Depot and assign to physical storage.", 12, hud.UI.MUTED)
-
-		if not any_local:
-			hud._side_rows.add_child(hud._text("No nuclear, special, or local tactical weapons stored yet. Produce them at a Strategic Complex, Special Lab, or Missile Silo.", 12, hud.UI.MUTED))
-
-		# 2) Shared Conventional Missile Stock
-		var conv_cards := false
-		for m in ms.types():
-			if ms.local_weapon(m):
-				continue
-			var cnt_pool: int = int(ms.stock.get(m, 0))
-			if cnt_pool <= 0:
-				continue
-			if not conv_cards:
-				conv_cards = true
-				hud._side_rows.add_child(hud._text("CONVENTIONAL SHARED STOCK", 13, hud.UI.GOLD, true))
-			var mk_pool: String = m
-			var ready_p: Array = ms.ready_platforms(mk_pool, 0)
-			var lock_p: String = ms.locked(mk_pool)
-			if lock_p == "" and ready_p.is_empty():
-				lock_p = "Requires " + ms.launchers_text(mk_pool)
-			var ccard: VBoxContainer = hud._card()
-			var crow: HBoxContainer = hud._row(ccard, 10)
-			crow.add_child(_ordnance_thumb(mk_pool, 42))
-			var cmeta := VBoxContainer.new()
-			cmeta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			crow.add_child(cmeta)
-			cmeta.add_child(hud._text("%s  ×%d" % [weapon_copy.display_name(w, mk_pool), cnt_pool], 13, hud.UI.CREAM, true))
-			_wrap(cmeta, "Location: Shared Missile Silos & Ships  ·  %d ready launcher(s)" % ready_p.size(), 12, hud.UI.MUTED)
-			var lb_p: Button = hud._button(crow, "Launch", func():
-				w.begin_missile(mk_pool)
-				return "", lock_p == "", "good")
-			lb_p.tooltip_text = lock_p if lock_p != "" else "Select a target on the map"
-
-		# 3) Production Sites
-		var prod_sites: Array = w.buildings.filter(func(b): return not b.dead and b.owner == 0 and b.built and b.key in ["strategicComplex", "missileSilo", "specialLab"])
-		if not prod_sites.is_empty():
-			var prod_card: VBoxContainer = hud._card()
-			prod_card.add_child(hud._text("PRODUCE WEAPONS", 13, hud.UI.GOLD, true))
-			for site in prod_sites:
-				var s_ref: Dictionary = site
-				prod_card.add_child(hud._text("%s  ·  %d/%d free slots  ·  Queue %d/5" % [hud._facility_name(s_ref), ms.free_storage(s_ref), ms.storage_slots(s_ref), s_ref.queue.size()], 12, hud.UI.CREAM, true))
-				var btn_row := HFlowContainer.new()
-				btn_row.add_theme_constant_override("separation", 4)
-				prod_card.add_child(btn_row)
-				for m_key in ms.listed_at(s_ref.key):
-					var mk: String = m_key
-					var lock_reason: String = ms.locked(mk)
-					var pb: Button = hud._button(btn_row, "Build %s (%s)" % [weapon_copy.display_name(w, mk), hud.cost_text(ms.production_cost(mk))], func():
-						var err: String = ms.produce(s_ref, mk)
-						hud.refresh_side()
-						return ("Queued %s at %s." % [weapon_copy.display_name(w, mk), hud._facility_name(s_ref)]) if err == "" else err, lock_reason == "")
-					pb.tooltip_text = lock_reason if lock_reason != "" else weapon_copy.summary(w, mk)
+		_missiles_fire(w, ms, weapon_copy)
+		return
+	if ordnance_tab == "produce":
+		_missiles_produce(w, ms, weapon_copy)
 		return
 
 	if ordnance_tab == "transfers":
@@ -1751,7 +1819,10 @@ func ordnance() -> void:
 		return
 
 	# "platforms" tab: Strictly whitelisted storage sites & launch platforms (never civilian buildings).
-	hud._side_rows.add_child(hud._text("STORAGE SITES & LAUNCH PLATFORMS", 13, hud.UI.GOLD, true))
+	_wrap(hud._side_rows, "Choose where a missile waits, and fire it from there when you need it. You need not: a strike finds and loads what it uses.", 13, hud.UI.TEXT)
+	for key in ms.types():
+		if int(ms.unassigned.get(key, 0)) > 0: _wrap(hud._card(hud.UI.GOLD), "%s ×%d in reserve. Select a Strategic Complex, Special Lab or Ammo Depot to put it there." % [weapon_copy.display_name(w, key), int(ms.unassigned[key])], 13, hud.UI.CREAM)
+	_reserve(w, ms, weapon_copy)
 	var assets: Array = []
 	for b in w.buildings:
 		if not b.dead and b.owner == 0 and b.built and b.key in ms.STORAGE_FACILITIES and ms.storage_slots(b) > 0:
@@ -1768,8 +1839,6 @@ func ordnance() -> void:
 		var has_nuke := false
 		var items: Array = []
 		for key in ms.types():
-			if not ms.local_weapon(key):
-				continue
 			var cnt: int = ms.local_count(asset, key)
 			if cnt > 0:
 				items.append([key, cnt])
@@ -1803,23 +1872,29 @@ func ordnance() -> void:
 			var is_ready: bool = ms.ready_platforms(key).any(func(p): return is_same(p, target_asset))
 			var row: HBoxContainer = hud._row(card, 8)
 			row.add_child(_ordnance_thumb(key, 36))
-			var w_lbl: Label = hud._text("%s  ×%d  (%s)" % [weapon_copy.display_name(w, key), cnt, "Ready to Fire" if is_ready else "Stored"], 12, hud.UI.BAD if ms.category(key) == "nuclear" else hud.UI.TEXT)
+			var w_lbl: Label = hud._text("%s  ×%d  (%s)" % [weapon_copy.display_name(w, key), cnt, "ready to fire" if is_ready else "stored"], 12, hud.UI.BAD if ms.category(key) == "nuclear" else hud.UI.TEXT)
 			w_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(w_lbl)
-			hud._button(row, "Place / Move", func():
+			hud._button(row, "Move", func():
 				w.begin_payload_transfer(target_asset, key)
 				hud.refresh_side()
 				return "")
+			if not ms.local_weapon(key):
+				var back: Button = hud._button(row, "To reserve", func():
+					var no: String = ms.return_to_reserve(target_asset, key)
+					hud.refresh_side()
+					return no if no != "" else "The %s is back in the reserve." % weapon_copy.display_name(w, key))
+				back.tooltip_text = "Puts one back in the shared reserve, which any launcher can fire."
 			var lock_why: String = ms.locked(key)
 			if is_ready:
-				var lb: Button = hud._button(row, "Launch", func():
+				var lb: Button = hud._button(row, "Fire from here", func():
 					w.begin_missile(key, target_asset)
 					return "", lock_why == "", "good")
 				lb.tooltip_text = lock_why if lock_why != "" else "Select a target on the map"
 		if free_s > 0 and not target_asset.get("is_building", false) and not ms.service_hub_for(target_asset).is_empty():
 			var load_row: HBoxContainer = null
 			for key in ms.types():
-				if not ms.local_weapon(key) or not ms.storage_accepts(target_asset, key):
+				if not ms.storage_accepts(target_asset, key):
 					continue
 				var can_pull: bool = w.buildings.any(func(b): return not b.dead and b.owner == 0 and b.built and ms.local_count(b, key) > 0 and ms.transfer_blocked(b, target_asset, key) == "")
 				if not can_pull:

@@ -45,8 +45,8 @@ func open(target: int) -> void:
 
 func _text(parent: Node, text: String, size := 16, colour := UI.TEXT) -> Label:
 	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", size)
+	label.text = UI.calm(text)
+	label.add_theme_font_size_override("font_size", UI.px(size))
 	label.add_theme_color_override("font_color", colour)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(label)
@@ -78,11 +78,15 @@ func _refresh() -> void:
 	var current := not s.is_empty() and int(s.nation) == nation
 	var head := HBoxContainer.new()
 	column.add_child(head)
-	var title := _text(head, "FOREIGN OFFICE  /  " + world.diplomacy.name_of(nation), 24, UI.BRIGHT)
+	var title := _text(head, "Talks with " + world.diplomacy.name_of(nation), 24, UI.BRIGHT)
 	title.add_theme_font_override("font", UI.serif())
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if current and s.phase not in ["concluded", "choosing"]:
 		_button(head, "Back to contact options", func(): _run(service.back_to_channels))
+	if world.diplomacy.at_war(0, nation) and world.hud.openings != null and world.hud.openings.open("missile") and world.world_view.capital(nation) != null:
+		_button(head, "Missile strike on the capital", func():   # (a click on an enemy capital opens this screen, not its card)
+			hide()
+			world.hud.open_strike(world.world_view.capital(nation)))
 	_button(head, "Close", hide)
 	_text(column, "%s  ·  Relations %+d  ·  %s" % [service.leader(nation), world.diplomacy.rel(0, nation), "AT WAR" if world.diplomacy.at_war(0, nation) else "Diplomatic relations"], 14, UI.MUTED)
 	var feedback := preload("res://scripts/contact_feedback.gd")

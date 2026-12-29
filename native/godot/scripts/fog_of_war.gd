@@ -28,6 +28,7 @@ const SIGHT := {"soldier": 32, "rocketSoldier": 32, "commando": 40, "sniper": 48
 	"destroyer": 65, "submarine": 35, "nuclearSub": 35}
 const SPOTTED := ["artillery", "mlrs", "himars", "df17", "tos1a", "brahmos", "k9", "shahedLauncher", "heavyRocket"]
 const SPOTTER_SIGHT := 32.0
+const AIR_WATCH := 72.0
 const BUILDING_SIGHT := {"hq": 85, "samSite": 90, "airfield": 60, "cityCenter": 60, "villageCenter": 50, "bunker": 45, "commandCenter": 70, "port": 50}
 const Forces := preload("res://scripts/force_catalog.gd")
 const TacticsTerrain := preload("res://scripts/tactics_terrain.gd")
@@ -169,7 +170,8 @@ func sight_of(u: Dictionary) -> float:
 		elif u.key in SPOTTED:
 			base_s = SPOTTER_SIGHT
 		else:
-			base_s = maxf(float(SIGHT.get(u.key, 34)), float(u.get("aggro", 0.0)) * (1.0 if u.get("fly", false) else 1.1))
+			# (a winged bomb flies much farther than its aircraft sees the ground: beyond AIR_WATCH someone must spot the target)
+			base_s = maxf(float(SIGHT.get(u.key, 34)), minf(float(u.get("aggro", 0.0)), AIR_WATCH) if u.get("fly", false) else float(u.get("aggro", 0.0)) * 1.1)
 		u._sight_base = base_s
 	return base_s * TacticsTerrain.sight_mult(w, u)
 

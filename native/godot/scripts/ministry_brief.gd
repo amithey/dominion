@@ -12,7 +12,7 @@ const OFFICES := {
 	"market": ["Treasury · World Market", "president"],
 	"intel": ["Intelligence Directorate", "spymaster"],
 	"territory": ["Ministry of the Interior", "president"],
-	"works": ["Ministry of Public Works and Development", "president"],
+	"works": ["The treasury, your regions and public works", "president"],
 	"defence": ["Ministry of Defence · General Staff", "general"],
 	"ordnance": ["Strategic Rocket & Ordnance Command", "general"],
 	"un": ["Permanent Mission to the United Nations", "president"],
@@ -29,7 +29,7 @@ static func fill(hud: Node, box: VBoxContainer, mode: String) -> void:
 	var w: Node = hud.world
 	var accent: Color = UI.ministry(mode)
 	var title := _label(box, UI.caps("Briefing"), 13, accent.lightened(0.35), true)
-	title.add_theme_font_size_override("font_size", 13)
+	title.add_theme_font_size_override("font_size", 15)
 	var me: Dictionary = w.map.nations[0]
 	var office: String = OFFICES.get(mode, ["", "president"])[1]
 	var who: String = str(me.get("people", {}).get(office, ""))
@@ -48,7 +48,7 @@ static func fill(hud: Node, box: VBoxContainer, mode: String) -> void:
 static func _label(parent: Control, text: String, size := 14, colour := UI.TEXT, serif := false) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_font_size_override("font_size", UI.px(size))
 	l.add_theme_color_override("font_color", colour)
 	if serif: l.add_theme_font_override("font", UI.serif(600))
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -103,18 +103,18 @@ static func _diplomacy(hud: Node, box: VBoxContainer, accent: Color) -> void:
 		if r < coldest[1]: coldest = [name, r]
 	_figure(box, str(wars), "at war" if wars != 1 else "war", accent, UI.BAD if wars > 0 else Color(0, 0, 0, 0))
 	_figure(box, "%d · %d" % [allies, pacts], "allies · trade pacts", accent)
-	_figure(box, "%+d" % roundi(sum / maxf(count, 1)), "average standing, %d nations" % count, accent)
+	_figure(box, "%+d" % roundi(sum / maxf(count, 1)), "what the world thinks of you, from -100 to 100", accent)
 	if count > 0:
-		_figure(box, warmest[0], "the warmest (%+d)" % int(warmest[1]), accent, UI.GOOD)
-		_figure(box, coldest[0], "the coldest (%+d)" % int(coldest[1]), accent, UI.BAD if coldest[1] < -25.0 else Color(0, 0, 0, 0))
+		_figure(box, warmest[0], "likes you most (%+d)" % int(warmest[1]), accent, UI.GOOD)
+		_figure(box, coldest[0], "likes you least (%+d)" % int(coldest[1]), accent, UI.BAD if coldest[1] < -25.0 else Color(0, 0, 0, 0))
 
 static func _market(hud: Node, box: VBoxContainer, accent: Color) -> void:
 	var w: Node = hud.world
 	var eco: Node = w.economy
 	var m: Node = w.market
 	_figure(box, "$" + hud.compact_number(eco.res.get("money", 0.0)), "in the treasury", accent)
-	var rate: float = eco.rates.get("money", 0.0)
-	_figure(box, "%s%.1f/s" % ["+" if rate >= 0.0 else "", rate], "income", accent, UI.GOOD if rate >= 0.0 else UI.BAD)
+	var rate: float = preload("res://scripts/budget.gd").net(w)
+	_figure(box, preload("res://scripts/budget_panel.gd").dollars(rate), "left each second", accent, UI.GOOD if rate >= 0.0 else UI.BAD)
 	_figure(box, "%d / %d" % [m.routes.size(), m.route_cap()], "trade routes", accent)
 	# The dearest goods on the exchange: what is worth selling.
 	var best := ["", -INF]
@@ -122,7 +122,7 @@ static func _market(hud: Node, box: VBoxContainer, accent: Color) -> void:
 		var p: float = m.price(r)
 		if p > best[1]: best = [r, p]
 	if best[0] != "":
-		_figure(box, "%s $%.2f" % [str(best[0]).capitalize(), best[1]], "the dearest on the exchange", accent)
+		_figure(box, "%s $%.2f" % [str(best[0]).capitalize(), best[1]], "the highest price now", accent)
 
 static func _intel(hud: Node, box: VBoxContainer, accent: Color) -> void:
 	var e: Node = hud.world.espionage
@@ -161,11 +161,11 @@ static func _ordnance(hud: Node, box: VBoxContainer, accent: Color) -> void:
 	var ms: Node = hud.world.missiles
 	if ms == null:
 		return
-	_figure(box, "%d / %d" % [ms.stored("conventional", true), ms.capacity()], "shared conventional stockpile", accent)
-	_figure(box, str(ms.total_for("tactical")), "tactical missiles in local storage", accent)
-	_figure(box, str(ms.stored("nuclear")), "nuclear warheads stored", accent, UI.BAD if ms.stored("nuclear") > 0 else Color(0, 0, 0, 0))
-	var transit: int = ms.transfers.filter(func(j): return j.owner == 0).size()
-	_figure(box, str(transit), "active payload transfers", accent)
+	_figure(box, "%d / %d" % [ms.stored("conventional", true), ms.capacity()], "missiles in store, and the room for them", accent)
+	if ms.stored("nuclear") > 0: _figure(box, str(ms.stored("nuclear")), "nuclear warheads", accent, UI.BAD)
+	if ms.stored("special") > 0: _figure(box, str(ms.stored("special")), "special weapons", accent, UI.BAD)
+	_figure(box, str(ms.silos().size()), "missile silos", accent)
+	_figure(box, str(ms.strikes.orders.size()), "strikes being loaded", accent)
 
 static func _territory(hud: Node, box: VBoxContainer, accent: Color) -> void:
 	var w: Node = hud.world

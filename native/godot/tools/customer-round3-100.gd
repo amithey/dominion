@@ -340,19 +340,19 @@ func run() -> void:
 	w.game_time = 10.0
 	h._refresh = 0.3
 	h._process(0.3)
-	check(h._era.text.contains("SPRING"), "The cartouche shows the season (%s)" % h._era.text, "Top bar")
+	check(h._era.text.contains("Spring"), "The cartouche shows the season (%s)" % h._era.text, "Top bar")
 	w.game_time = preload("res://scripts/daylight.gd").seconds(200)
 	h._refresh = 0.3
 	h._process(0.3)
-	check(h._era.text.contains("SUMMER"), "Summer follows", "Top bar")
+	check(h._era.text.contains("Summer"), "Summer follows", "Top bar")
 	w.game_time = preload("res://scripts/daylight.gd").seconds(560)
 	h._refresh = 0.3
 	h._process(0.3)
-	check(h._era.text.contains("WINTER"), "Winter, when homes burn gas", "Top bar")
+	check(h._era.text.contains("Winter"), "Winter, when homes burn gas", "Top bar")
 	w.game_time = preload("res://scripts/daylight.gd").seconds(800)
 	h._refresh = 0.3
 	h._process(0.3)
-	check(h._era.text.contains("YEAR 2"), "A year is four seasons", "Top bar")
+	check(h._era.text.contains("Year 2"), "A year is four seasons", "Top bar")
 
 	# ---- 89-92: the end dialog
 	h.show_end("VICTORY", "A test victory.")

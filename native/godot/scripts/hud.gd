@@ -220,12 +220,11 @@ func _icon(name: String, px := 22) -> TextureRect:
 
 func _text(text: String, size := 15, colour := UI.TEXT, header := false) -> Label:
 	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", maxi(size, 13))
+	l.text = UI.calm(text)
+	l.add_theme_font_size_override("font_size", UI.px(size))
 	l.add_theme_color_override("font_color", colour)
 	if header:
 		l.theme_type_variation = "HeaderLabel"
-		l.uppercase = true
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
@@ -268,7 +267,7 @@ func _divider(height := 24) -> Control:
 ## A figure in the condensed face of the headings.
 func _figure(text: String, size := 16, colour := UI.CREAM) -> Label:
 	var l := _text(text, size, colour)
-	l.add_theme_font_override("font", UI.serif(600))
+	l.add_theme_font_override("font", UI.narrow())
 	return l
 
 func _build_top_bar() -> void:
@@ -294,7 +293,8 @@ func _build_top_bar() -> void:
 	cartouche.add_theme_stylebox_override("panel", UI.box(UI.KEY_LOW, UI.EDGE, 1, 2, 6.0))
 	cartouche.tooltip_text = "The era your nation has reached. Press Y for the research tree."
 	_era = _text("", 15, UI.BRIGHT, true)
-	_era.add_theme_font_size_override("font_size", 15)
+	_era.add_theme_font_override("font", UI.narrow())   # the longest era must fit beside the figures (top_strip.gd RESERVED)
+	_era.add_theme_font_size_override("font_size", 17)
 	cartouche.add_child(_era)
 	var right_end := HBoxContainer.new()
 	right_end.name = "TimeControls"
@@ -337,8 +337,9 @@ func _build_top_bar() -> void:
 			["diplomacy", "Diplomacy", "G", "Diplomacy (G): friends, enemies, treaties", func(): toggle_diplomacy()],
 			["defence", "Defence", "K", "Defence (K): high command, divisions, veterans and your weapons", func(): toggle_panel("defence")],
 			["un", "UN", "U", "United Nations (U): the Security Council and the General Assembly", func(): toggle_panel("un")],
-			["capital", "Works", "N", "National Works (N): regions and their budget, great works, rebuilding towns, aid abroad", func(): toggle_panel("works")],
+			["capital", "Budget", "N", "Budget (N): what comes in, what goes out and what you decide; regions, great works, rebuilding, aid abroad", func(): toggle_panel("works")],
 			["intel", "Intel", "I", "Intelligence (I): your spies and theirs", func(): toggle_panel("intel")],
+			["missile", "Missiles", "P", "Missiles (P): choose a weapon and a target; the rest is done for you", func(): toggle_panel("ordnance")],
 			["log", "Log", "L", "Situation report (L): what is happening to you, grouped, and every message of the match", func(): toggle_log()],
 			["menu", "Menu", "", "Menu (Esc)", func(): world.menu.open_pause() if world.menu and world.menu._root != null else null]]:
 		if b[0] == "log":
@@ -407,10 +408,10 @@ func _speed_controls() -> Control:
 		b.text = entry[1]
 		b.toggle_mode = true
 		b.custom_minimum_size = Vector2(34, 32)
-		b.add_theme_font_override("font", UI.serif(600))
+		b.add_theme_font_override("font", UI.narrow())
 		b.focus_mode = Control.FOCUS_NONE
 		b.tooltip_text = entry[2]
-		b.add_theme_font_size_override("font_size", 14)
+		b.add_theme_font_size_override("font_size", 15)
 		var speed: float = entry[0]
 		b.pressed.connect(func(): world.set_speed(speed))
 		row.add_child(b)
@@ -423,7 +424,7 @@ func _speed_controls() -> Control:
 	_paused_banner.offset_right = 150
 	_paused_banner.offset_top = UI.TOP + 28.0
 	_paused_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var label := _text("PAUSED  ·  Space to resume", 18, UI.CREAM, true)
+	var label := _text("Paused  ·  Space to go on", 18, UI.CREAM, true)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_paused_banner.add_child(label)
 	_paused_banner.visible = false
@@ -584,7 +585,7 @@ func _build_production() -> void:
 		t.button_pressed = tab == build_tab
 		t.focus_mode = Control.FOCUS_NONE
 		t.custom_minimum_size = Vector2(0, 30)
-		t.add_theme_font_size_override("font_size", 13)
+		t.add_theme_font_size_override("font_size", 15)
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		t.pressed.connect(func():
 			build_tab = tab
@@ -1262,7 +1263,7 @@ func _process(delta: float) -> void:
 	_stack_top()
 	_command_row.get_node("BuildDock").set_pressed_no_signal(prod_open and _prod.visible)
 	for screen in _screen_buttons:
-		var active: bool = (_rs != null and _rs.visible) if screen == "research" else ((_cabinet != null and _cabinet.visible) if screen == "cabinet" else side_mode == {"land": "territory", "capital": "works"}.get(screen, screen))
+		var active: bool = (_rs != null and _rs.visible) if screen == "research" else ((_cabinet != null and _cabinet.visible) if screen == "cabinet" else side_mode == {"land": "territory", "capital": "works", "missile": "ordnance"}.get(screen, screen))
 		_screen_buttons[screen].set_pressed_no_signal(active)
 	# Fit notices into the free lane between both docks, including when the
 	# construction list and a diplomatic window are open at the same time.
@@ -1312,14 +1313,14 @@ func _process(delta: float) -> void:
 	if world.game_time - _history_at >= 5.0:
 		_history_at = world.game_time
 		var army: int = world.units.filter(func(u): return u.owner == 0 and not u.dead and u.key != "worker").size()
-		for pair in [["money", economy.res.get("money", 0.0)], ["income", economy.rates.get("money", 0.0)], ["citizens", economy.civilians], ["army", float(army)], ["research", float(world.research.completed_count()) if world.research else 0.0]]:
+		for pair in [["money", economy.res.get("money", 0.0)], ["income", preload("res://scripts/budget.gd").net(world)], ["citizens", economy.civilians], ["army", float(army)], ["research", float(world.research.completed_count()) if world.research else 0.0]]:
 			history[pair[0]].append(float(pair[1]))
 			if history[pair[0]].size() > 144:
 				history[pair[0]].pop_front()   # the last 12 minutes
 	strip.refresh()
 	openings.update(real_delta + 0.25)
 	if world.research:
-		_era.text = "%s  ·  YEAR %d  ·  %s" % [world.research.eras[world.research.era].name.to_upper(), Daylight.year(world.game_time), Daylight.season_name(world.game_time).to_upper()]
+		_era.text = "%s  ·  Year %d  ·  %s" % [world.research.eras[world.research.era].name, Daylight.year(world.game_time), Daylight.season_name(world.game_time)]
 		_era.tooltip_text = "%s. %s comes in %d min. In winter, homes burn natural gas." % [Daylight.season_name(world.game_time), Daylight.season_name(world.game_time + Daylight.SEASON_LENGTH), ceili(Daylight.season_left(world.game_time) / 60.0)]
 	_fps.visible = world.show_fps
 	_fps.text = "%d FPS" % Engine.get_frames_per_second()
@@ -1486,7 +1487,8 @@ func _building_bars() -> void:
 			_bar("villageCenter", "Road" if kind == "road" else "Railway", "Per hex. Click a start hex, then a destination: links towns to the capital so they are supplied." + ("" if kind == "road" else " Railways add 25% production."),
 				cost, 0.0, "", func(): world.begin_transport(kind))
 
-func _build_row(b: String) -> void:
+## Why you cannot build `b` ("": you can, money apart).
+func build_blocked(b: String) -> String:
 	var def: Dictionary = world.building_defs[b]
 	var why := ""
 	if def.get("unique", false) and world.buildings.any(func(x): return x.owner == 0 and x.key == b and not x.dead):
@@ -1495,6 +1497,11 @@ func _build_row(b: String) -> void:
 		why = preload("res://scripts/progression.gd").building_blocked(world, 0, b)
 	elif def.get("reqDiscovery") != null and world.research != null and not world.research.done(str(def.reqDiscovery)):
 		why = "Needs %s" % world.research.def_of(str(def.reqDiscovery)).get("name", def.reqDiscovery)
+	return why
+
+func _build_row(b: String) -> void:
+	var def: Dictionary = world.building_defs[b]
+	var why := build_blocked(b)
 	var desc := str(def.desc)
 	var first := desc.split(". ")[0].strip_edges()
 	var row_desc := first if first.ends_with(".") else first + "."
@@ -1511,7 +1518,7 @@ func _action_bars(b: Dictionary) -> void:
 					recalled += 1
 			notice("%d assigned aircraft returning to base." % recalled if recalled > 0 else "No aircraft are assigned to this base."))
 	if world.missiles.has_local_storage(b) or b.key in ["missileSilo", "strategicComplex", "specialLab"]:
-		_bar(b.key, "Strategic Arsenal & Payloads", "Open the Strategic Arsenal screen to locate warheads, highlight green destinations on the map, and load or move payloads.", {}, 0.0, "", func(): toggle_panel("ordnance", true), "Open Arsenal")
+		_bar(b.key, "Your missiles", "Every weapon you have, how far it reaches, and a button that lets you choose its target.", {}, 0.0, "", func(): toggle_panel("ordnance", true), "Open Arsenal")
 	if world.missiles.has_local_storage(b) and not b.key in ["missileSilo", "strategicComplex", "specialLab"]:
 		_payload_storage(b)
 	if b.key in ["missileSilo", "strategicComplex", "specialLab"]:
@@ -1536,7 +1543,7 @@ func _action_bars(b: Dictionary) -> void:
 			for m in ms.types():
 				if b.key != "missileSilo" and ms.category(m) != cat:
 					continue
-				if ms.local_weapon(m):
+				if ms.local_weapon(m) or ms.local_count(b, m) > 0:
 					var local_here: int = ms.local_count(b, m)
 					if local_here <= 0:
 						continue
@@ -1548,13 +1555,13 @@ func _action_bars(b: Dictionary) -> void:
 						_list.get_child(_list.get_child_count() - 1).tooltip_text = preload("res://scripts/weapon_copy.gd").tooltip(world, m, false)
 					_bar("missile:" + m, "Transfer %s · %d stored" % [preload("res://scripts/weapon_copy.gd").display_name(world, m), local_here], "Highlight valid green launch platforms & storage sites on the 3D map.", {}, 0.0, "", func(): world.begin_payload_transfer(b, m), "Transfer")
 					_list.get_child(_list.get_child_count() - 1).tooltip_text = preload("res://scripts/weapon_copy.gd").tooltip(world, m, false)
-					continue
+					if ms.local_weapon(m): continue
 				if int(ms.stock.get(m, 0)) <= 0:
 					continue
 				count += 1
 				var why: String = ms.locked(m)
 				if why == "" and ms.platforms_for(m).is_empty(): why = "Fired from " + ms.launchers_text(m)
-				_bar("missile:" + m, "%s · %d available" % [preload("res://scripts/weapon_copy.gd").display_name(world, m), ms.stock[m]], preload("res://scripts/weapon_copy.gd").summary(world, m), {}, 0.0, why, func(): world.begin_missile(m), "Choose target · uses 1 stored weapon on launch")
+				_bar("missile:" + m, "%s · %d in the reserve" % [preload("res://scripts/weapon_copy.gd").display_name(world, m), ms.stock[m]], preload("res://scripts/weapon_copy.gd").summary(world, m), {}, 0.0, why, func(): world.begin_missile(m), "Choose target · uses 1 stored weapon on launch")
 				_list.get_child(_list.get_child_count() - 1).tooltip_text = preload("res://scripts/weapon_copy.gd").tooltip(world, m, false) + ("\nUnavailable: " + why if why != "" else "")
 			if count == 0 and b.key in ["specialLab", "strategicComplex"]:
 				var empty := _text("No weapons in storage. Open Produce weapons to add an item to the production queue.", 14, UI.MUTED)
@@ -1747,6 +1754,7 @@ func _update_selection() -> void:
 		if b.get("repairing",false):
 			_sel_info.text += "\nRepairing · pauses for 6 s after a hit."
 		_fill_garrison(b)
+		_fill_strike(b)
 		_fill_queue(b.queue, b.queue_prog)
 		_fit_selection("b:%s:%s:%s:%s" % [str(b.key), str(b.built), str(_city_tiles.visible), str(_garrison_row.visible)])
 		return
@@ -2108,8 +2116,6 @@ func _payload_storage(b: Dictionary) -> void:
 	var ms: Node = world.missiles
 	_section("Stored Warheads & Payloads · %d/%d slots free" % [ms.free_storage(b), ms.storage_slots(b)])
 	for key in ms.types():
-		if not ms.local_weapon(key):
-			continue
 		var count: int = ms.local_count(b, key)
 		if count > 0:
 			var label: String = ms.def_of(key).name
@@ -2146,10 +2152,24 @@ func _payload_button(label: String, action: Callable) -> void:
 	var button := Button.new()
 	button.text = label
 	button.tooltip_text = "Choose a point to patrol with enough fuel left to return." if label == "Patrol" else label
-	button.add_theme_font_size_override("font_size", 13)
+	button.add_theme_font_size_override("font_size", 15)
 	button.focus_mode = Control.FOCUS_NONE
 	button.pressed.connect(action)
 	_launch_row.add_child(button)
+
+## A rival's building: the way to the Missiles window with it as the target.
+func _fill_strike(b: Dictionary) -> void:
+	var on: bool = int(b.owner) > 0 and not b.dead and openings != null and openings.open("missile")
+	_launch_row.visible = on
+	if not on: return
+	var signature := "strike:%s" % b.node.get_instance_id()
+	if signature == _launch_sig: return
+	_launch_sig = signature
+	for child in _launch_row.get_children():
+		_launch_row.remove_child(child)
+		child.queue_free()
+	_payload_button("Missile strike...", func(): open_strike(b))
+	_launch_row.get_child(0).tooltip_text = "Which of your missiles reach it, how many it takes, and the button that fires"
 
 func _fill_launch(chosen: Array) -> void:
 	var ms: Node = world.missiles
@@ -2165,18 +2185,18 @@ func _fill_launch(chosen: Array) -> void:
 			notice("Click an area to patrol. Right click to cancel.")])
 		signature = "patrol;"
 	for key in ms.types():
-		var local: bool = ms.local_weapon(key)
-		if not local and ms.pooled_available(key) <= 0:
+		var local: bool = ms.local_weapon(key) or chosen.any(func(u): return ms.local_count(u, key) > 0)
+		if not local and ms.pooled_available(key) <= 0 and ms.placed(key) <= 0:
 			continue
 		var loaded: bool = not local or chosen.any(func(u): return u.has("payloads") and ms.local_count(u, key) > 0)
 		var ready: Array = ms.ready_platforms(key) if loaded else []
 		for u in chosen:
-			if ready.any(func(p): return is_same(p, u)):
+			if ready.any(func(p): return is_same(p, u)) and (not local or ms.local_count(u, key) > 0):
 				var count: int = ms.local_count(u, key) if local else ms.pooled_available(key)
 				actions.append(["Target %s (%d)" % [ms.def_of(key).name, count], func(): world.begin_missile(key, u)])
 				signature += "%s:%s:%d;" % [u.node.get_instance_id(), key, count]
 				break
-		if not local or chosen.size() != 1 or not ms.available_to(0, key):
+		if not local and ms.placed(key) <= 0 or chosen.size() != 1 or not ms.available_to(0, key):
 			continue
 		var unit: Dictionary = chosen[0]
 		if ms.local_count(unit, key) > 0:
@@ -2508,7 +2528,7 @@ func _fill_queue(queue: Array, progress := 0.0) -> void:
 # icon and a close button, then cards. It is only as tall as its content.
 
 const SCREENS := {"diplomacy": ["diplomacy", "Diplomacy"], "market": ["market", "World market"],
-	"intel": ["intel", "Intelligence"], "territory": ["land", "Territory"], "works": ["capital", "National Works"], "defence": ["defence", "Defence"], "ordnance": ["missile", "Strategic Arsenal"], "un": ["un", "United Nations"]}
+	"intel": ["intel", "Intelligence"], "territory": ["land", "Territory"], "works": ["capital", "Budget"], "defence": ["defence", "Defence"], "ordnance": ["missile", "Missiles"], "un": ["un", "United Nations"]}
 
 var _win: PanelContainer
 var _win_icon: TextureRect
@@ -2535,7 +2555,7 @@ var trade_qty := 25
 var route_nation := -1
 var route_res := "oil"
 var route_dir := "export"
-var _works_panel: RefCounted  # works_panel.gd: the National Works window
+var _works_panel: RefCounted  # works_panel.gd: the Budget window
 var _panels: RefCounted       # side_panels.gd: the Diplomacy and Intelligence windows
 var spy_target := 1
 var spy_op := "buildNetwork"
@@ -2627,11 +2647,23 @@ func _say(message: String) -> void:
 ## The rail shows the screens that have opened (openings.gd).
 func show_screens() -> void:
 	_screen_buttons.intel.visible = openings.open("intel")
+	_screen_buttons.missile.visible = openings.open("missile")
+
+## The Missiles window with `building` of a rival as the target: which of your weapons reach it, and the button that fires.
+func open_strike(building) -> void:
+	_panels_ready().strike_target = building
+	_panels.ordnance_tab = "warheads"
+	toggle_panel("ordnance", true)
 
 func toggle_panel(mode: String, force_open := false) -> void:
 	if mode == "intel" and openings != null and not openings.open("intel"):
 		notice(openings.reason("intel"))
 		return
+	if mode == "ordnance" and not force_open:
+		if openings != null and not openings.open("missile"):
+			notice(openings.reason("missile"))
+			return
+		_panels_ready().strike_target = null
 	if mode == "un" and not force_open and _un_sessions != null and not _un_sessions.pending.is_empty():
 		var message: Dictionary = _un_sessions.pending[0]
 		_un_sessions.open_proposal(message.chamber, message.draft)
@@ -2644,7 +2676,7 @@ func open_divisions() -> void:
 	_panels.defence_tab = "generals"
 	refresh_side()
 
-## The National Works window at one of its tabs: works, rebuild or aid (works_panel.gd).
+## The Budget window at one of its tabs: budget, regions, works, rebuild or aid (works_panel.gd).
 func open_works(which: String) -> void:
 	toggle_panel("works", true)
 	_works_panel.tab = which
@@ -2743,7 +2775,7 @@ func _dress_window() -> void:
 	# (Afghanistan's power, one long line, stretched the window past the right of the screen)
 	for l in _side_rows.find_children("*", "Label", true, false):
 		if l.get_theme_font_size("font_size") < 13:
-			l.add_theme_font_size_override("font_size", 13)
+			l.add_theme_font_size_override("font_size", 15)
 		if l.autowrap_mode == TextServer.AUTOWRAP_OFF and not l.clip_text and l.text.length() > 40:
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		if l.autowrap_mode != TextServer.AUTOWRAP_OFF:
@@ -2822,7 +2854,7 @@ func _label(parent: Control, text: String, colour := UI.TEXT, size := 14) -> Lab
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(500, 0)
 	l.add_theme_color_override("font_color", colour)
-	l.add_theme_font_size_override("font_size", maxi(size, 13))
+	l.add_theme_font_size_override("font_size", UI.px(size))
 	parent.add_child(l)
 	return l
 
@@ -2833,7 +2865,7 @@ func _heading(text: String) -> void:
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var accent: Color = UI.ministry(side_mode) if side_mode != "" else GOLD
 	var l := _text(UI.caps(text), 15, accent.lightened(0.3) if side_mode != "" else GOLD, true)
-	l.add_theme_font_size_override("font_size", 15)
+	l.add_theme_font_size_override("font_size", 16)
 	holder.add_child(l)
 	var rule := ColorRect.new()
 	rule.color = Color(accent, 0.6) if side_mode != "" else Color(UI.TRIM, 0.7)
@@ -2864,7 +2896,9 @@ func _card(stripe := Color(0, 0, 0, 0)) -> VBoxContainer:
 func _pill(parent: Control, text: String, colour: Color) -> void:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", UI.box(Color(colour, 0.22), Color(colour, 0.9), 1, 3, 4.0))
-	var l := _text(text, 12, colour.lightened(0.3))
+	var said: String = UI.calm(text)
+	if said == said.to_upper() and said.length() > 3: said = said.left(1) + said.substr(1).to_lower()   # "AT WAR" reads "At war"
+	var l := _text(said, 12, colour.lightened(0.3))
 	p.add_child(l)
 	parent.add_child(p)
 
@@ -2924,7 +2958,7 @@ func _segments(parent: Control, items: Array, selected, on_pick: Callable) -> vo
 		b.toggle_mode = true
 		b.button_pressed = item[1] == selected
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", 13)
+		b.add_theme_font_size_override("font_size", 15)
 		var value = item[1]
 		b.pressed.connect(func():
 			on_pick.call(value)
@@ -3269,7 +3303,7 @@ func notice(text: String, at := Vector3.INF, urgent := "") -> void:
 	label.text = text + ("  (click to look)" if at != Vector3.INF else "")
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.max_lines_visible = 3
-	label.add_theme_font_size_override("font_size", 13)
+	label.add_theme_font_size_override("font_size", 15)
 	label.add_theme_color_override("font_color", UI.TEXT)
 	card.add_child(label)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3479,7 +3513,7 @@ func _rs_label(parent: Control, text: String, colour := Color("b9c4c8"), size :=
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(300, 0)
 	l.add_theme_color_override("font_color", colour)
-	l.add_theme_font_size_override("font_size", maxi(size, 13))
+	l.add_theme_font_size_override("font_size", UI.px(size))
 	parent.add_child(l)
 	return l
 
@@ -3536,7 +3570,7 @@ func _refresh_research() -> void:
 		_rs_stats.remove_child(child)
 		child.queue_free()
 	_rs_stat("%d" % int(r.points), "points stored", UI.CREAM)
-	_rs_stat("+%.2f/s" % r.rate, "research rate", Color("8fd18a") if r.rate > 0.5 else UI.GOLD)
+	_rs_stat("+%.2f a second" % r.rate, "research rate", Color("8fd18a") if r.rate > 0.5 else UI.GOLD)
 	_rs_stat("%d / %d" % [r.completed_count(), r.discoveries.size()], "discoveries", UI.CREAM)
 	_rs_stat("%d" % r.labs(), "schools and labs", UI.CREAM)
 	_research_eras()
