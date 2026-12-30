@@ -6,13 +6,13 @@ DOMINION is a real-time strategy game of nations for Windows: cities, supply, re
 It is built with Godot 4.7 in `native/godot`. Steam is the intended distribution target; this repository does not claim a
 published Steam release.
 
-**Current version: 1.4.0 ALPHA.** Playable start to finish, but little tested: expect rough edges.
+**Current version: 1.5.0 ALPHA.** Playable start to finish, but little tested: expect rough edges.
 
 ## Play
 
 Download `DOMINION-Launcher-Setup.exe` (2 MB) from the [latest release](https://github.com/amithey/dominion/releases) and
 run it once. The launcher downloads the game, and from then on only what changed in each new version. `DOMINION-Setup.exe`
-holds the launcher and the whole game, for a computer without a good connection. (Releases before 1.4.0 have no launcher:
+holds the launcher and the whole game, for a computer without a good connection. (Releases before 1.5.0 have no launcher:
 there, take `DOMINION-Setup.exe`.) How it works: [native/launcher/README.md](native/launcher/README.md).
 Windows may warn about an unrecognised publisher, because the installer is not code-signed yet. Releases are alpha
 pre-releases on GitHub, and the download link on the portfolio points at the latest one.
@@ -23,16 +23,16 @@ victory or defeat. If something goes wrong, use **Report a problem** (About, Esc
 
 From a source checkout on Windows, double-click `Start-Game.bat`, or run `dist/DOMINION.exe` after a release build.
 
-## What is new in 1.4.0 ALPHA
+## What is new in 1.5.0 ALPHA
 
-- **What needs you:** up to three things at a time, each with its reason and a button that does it.
-- **A steady screen:** the figures at the top no longer jump, and a click on one shows what raises and lowers it.
-- **Six main orders:** the rest wait in three trays. Squads stand behind a button, and screens open with the eras.
-- **Battle groups:** as many land, air and naval groups as you can afford, each with a commander you choose.
-- **Artificial intelligence, nation by nation:** from chips to finished systems and weapons, as each country has it in
-  life.
-- **Trenches and bunkers:** soldiers go inside, and "Take down" removes what you built.
-- **Fixes** from 100 test matches, each played differently.
+- **Freezes fixed** when building on a big map, in large wars, with ships or during the automatic save.
+- **Battle sounds from real recordings:** explosions, cannon, artillery, gunfire and engines.
+- **Missiles in one step:** choose the target and the weapon; loading happens by itself. Missiles and aircraft reach much
+  farther, and you choose where each missile waits.
+- **Divisions and commanders together:** select units, form a division and choose who commands it.
+- **Artificial intelligence that says what it does** for the army, foreign policy, politics, science and weapons.
+- **One Budget window** with the true income, clearer letters, and a mouse wheel that stays in its list.
+- **Days and seasons four times longer.**
 
 Earlier versions are described in [native/README.md](native/README.md) and on the
 [releases page](https://github.com/amithey/dominion/releases).
