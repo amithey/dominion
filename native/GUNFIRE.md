@@ -56,6 +56,8 @@ and `kick`. Anything that flies: a row in `FLIGHTS`, passed as `opts.flight` to 
 - They **flow**: `fx_way_*.png` holds how far everything has come since the moment before, and the shader carries both moments,
   and the billows, along it instead of fading one into the other. The billows also push the smoke about (`ragged`), or the puffs
   are as round as balloons.
+- Tuned on 2026-12-30 beside Defilade's own Steam pictures and clips: a glare first (`fx_glare.gdshader`), then a crown of thin
+  earth spikes lit from its foot (`ember`), golden fire, and a hard difference between the sunny and the shaded side.
 - One body a burst, at most 14 / 7 / 3 at a time (High / Balanced / Low); past that, and on Minimum, the films play. Balanced and
   Low look at one moment instead of two (`quick`).
 - What a burst does to its surroundings (`blasts._reach_out`, seen only, harm stays in `firepower.gd`): a wave bends grass, crops

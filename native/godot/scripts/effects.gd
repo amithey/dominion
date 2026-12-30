@@ -57,9 +57,8 @@ func _ready() -> void:
 	crumb.vertex_color_use_as_albedo = true
 	crumb.roughness = 1.0
 	_dirt_mesh.material = crumb
-	var flash_mat := _billboard(soft, true, false)
-	flash_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED  # a plain mesh, not a particle
-	flash_mat.albedo_color = Color(1.0, 0.78, 0.4)
+	var flash_mat := ShaderMaterial.new()
+	flash_mat.shader = preload("res://shaders/fx_glare.gdshader")
 	flash_mat.render_priority = 2
 	_flash_mesh = _quad(1.6, flash_mat)
 
@@ -264,16 +263,16 @@ const BOOKS := {
 ## [its simulation, how fast its time runs down (as `ease`), the colour of its soot, the colour of its earth]. span: how many
 ## widths of the film one width of the simulation is.
 const VOLUMES := {
-	"ground": ["he", 1.9, Color(0.3, 0.285, 0.27), Color(0.6, 0.52, 0.42)],
-	"ground2": ["he2", 1.9, Color(0.3, 0.285, 0.27), Color(0.6, 0.52, 0.42)],
+	"ground": ["he", 1.7, Color(0.24, 0.215, 0.19), Color(0.5, 0.415, 0.315)],
+	"ground2": ["he2", 1.7, Color(0.24, 0.215, 0.19), Color(0.5, 0.415, 0.315)],
 	"fuel": ["fuel", 1.9, Color(0.34, 0.325, 0.31), Color(0.55, 0.48, 0.4)],
 	"air": ["air", 1.9, Color(0.3, 0.29, 0.28), Color(0.5, 0.46, 0.4)],
 	"dust": ["dust", 1.9, Color(0.5, 0.45, 0.38), Color(0.68, 0.58, 0.45)],
 	"smoke": ["column", 1.25, Color(0.26, 0.25, 0.24), Color(0.5, 0.46, 0.4)],
 	# By munition: a tank's shell, a missile's warhead with its fuel, a heavy bomb, a hand grenade.
-	"shell": ["shell", 1.9, Color(0.3, 0.28, 0.26), Color(0.62, 0.54, 0.43)],
+	"shell": ["shell", 1.9, Color(0.23, 0.21, 0.19), Color(0.49, 0.41, 0.32)],
 	"missile": ["missile", 1.9, Color(0.215, 0.195, 0.175), Color(0.58, 0.5, 0.41)],
-	"bomb": ["bomb", 1.9, Color(0.25, 0.235, 0.22), Color(0.52, 0.44, 0.35)],
+	"bomb": ["bomb", 1.9, Color(0.215, 0.195, 0.172), Color(0.47, 0.385, 0.285)],
 	"grenade": ["grenade", 1.9, Color(0.5, 0.48, 0.45), Color(0.66, 0.6, 0.51)],
 }
 ## The film that stands in for a body that has none of its own.

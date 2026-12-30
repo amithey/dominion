@@ -17,8 +17,9 @@ uniform vec4 earth : source_color = vec4(0.6, 0.52, 0.42, 1.0);
 uniform vec3 daylight = vec3(1.0);
 uniform vec3 sun = vec3(-0.6, 0.6, 0.5);         // the way to the sun
 uniform float thick = 1.0;
+uniform float ember = 1.0;                       // the light of the fire at its foot on the smoke and earth round it
 uniform float blaze = 1.0;                       // how brightly it burns
-uniform float ragged = 0.085;                     // how far its folds are pushed about, in widths
+uniform float ragged = 0.06;                      // how far its folds are pushed about, in widths
 uniform bool quick = false;                       // looks at the nearer moment only, carried to now: half the work, for weak cards
 uniform bool fine = true;                        // two grains of billows, or one
 uniform int steps = 28;
@@ -43,7 +44,7 @@ void vertex() {
 	float half_ = max(now.x, next.x);
 	float deep = grounded ? 0.1 : 0.0;           // (on a slope the ground falls away under it: its foot reaches down)
 	// (the torn edges reach out of the simulation's box, and a small burst is torn less than a big cloud)
-	tear = ragged * smoothstep(0.0, 4.0, frame) * clamp(half_ * 3.0, 0.25, 1.0);
+	tear = ragged * smoothstep(3.0, 13.0, frame) * clamp(half_ * 3.0, 0.25, 1.0);
 	float rim = tear * 0.6;
 	lo = vec3(-half_ - rim, min(now.y, next.y) - (grounded ? deep : rim), -half_ - rim);
 	hi = vec3(half_ + rim, max(now.z, next.z) + rim, half_ + rim);
@@ -77,11 +78,11 @@ vec2 billows(vec3 p) {       // wide folds and fine ones
 
 vec3 torn(vec2 n, float far) {          // the folds push the smoke about: without it the simulation's puffs are as round as balloons
 	n -= 0.5;
-	return vec3(n.x + n.y * 0.7, n.y - n.x * 0.5, n.y * 0.6 - n.x) * far;
+	return vec3(n.y + n.x * 0.6, n.y * 0.8 - n.x * 0.6, n.x * 0.7 - n.y) * far;
 }
 
 vec3 burning(float t) {      // soot by its heat: dull red, orange, yellow, and white only at the heart
-	return vec3(1.25, 0.13, 0.0) * smoothstep(0.03, 0.5, t) + vec3(1.7, 0.72, 0.0) * smoothstep(0.35, 1.1, t) + vec3(3.0, 3.0, 0.9) * smoothstep(1.0, 2.0, t);
+	return vec3(1.4, 0.2, 0.0) * smoothstep(0.03, 0.4, t) + vec3(2.2, 1.35, 0.06) * smoothstep(0.25, 0.9, t) + vec3(4.5, 4.2, 1.6) * smoothstep(0.9, 1.9, t);
 }
 
 void fragment() {
@@ -140,24 +141,25 @@ void fragment() {
 		float n = dot(folds2, vec2(0.5));
 		n = quick ? n : 0.5 + (n - 0.5) * even;
 		// The billows eat into its edges, not its heart.
-		float eaten = smoothstep(0.3, 0.72, n + d * 0.014);
-		d *= mix(0.04, 1.6, eaten);
+		float eaten = smoothstep(0.36, 0.62, n + d * 0.016);
+		d *= mix(0.03, 2.1, eaten);
 		float go = stride * (d + flame * 28.0 > 14.0 ? 0.5 : 1.0);      // short steps where it is thick, or the picture grows a grain
 		float ahead = min(go, far - t);
 		float hide = 1.0 - exp(-(d + flame * 28.0) * ahead);
 		float shade = 0.0;
-		float reach = 0.02;
+		float reach = 0.013;
 		for (int j = 0; j < shade_steps; j++) {
 			vec4 behind = moment(p + sun_in * reach * 1.4, part < 0.5 ? now : next, part < 0.5 ? f : f + 1.0);
-			shade += behind.r * behind.r * 160.0 * thick * reach;
+			shade += behind.r * behind.r * 270.0 * thick * reach;
 			reach *= 2.2;
 		}
-		float lit = 0.66 * exp(-shade) + 0.28 * exp(-0.28 * shade) + 0.06;
+		float lit = 0.78 * exp(-shade) + 0.18 * exp(-0.3 * shade) + 0.02;
 		float folds = mix(0.5, 1.22, smoothstep(0.25, 0.72, n));
 		vec3 own = mix(soot.rgb, earth.rgb, smoothstep(0.1, 0.9, s.b));
-		vec3 col = own * (vec3(2.75, 2.5, 2.2) * lit + vec3(0.54, 0.57, 0.61) * (0.25 + 0.75 * s.a)) * folds * daylight;
+		vec3 col = own * (vec3(4.0, 3.55, 2.9) * lit + vec3(0.42, 0.45, 0.5) * (0.15 + 0.85 * s.a)) * folds * daylight;
+		col += own * vec3(16.0, 5.6, 1.2) * ember * exp(-dot(p, p) * 26.0) * exp(-frame * 0.26);
 		col *= 1.0 - 0.75 * smoothstep(0.1, 0.7, hot);      // (what burns is not smoke yet)
-		col += burning(hot * mix(0.1, 1.9, smoothstep(0.25, 0.75, n))) * blaze;
+		col += burning(hot * mix(0.12, 1.9, smoothstep(0.28, 0.66, n))) * blaze;
 		light += clear * hide * col;
 		clear *= 1.0 - hide;
 		t += go;

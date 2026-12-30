@@ -40,5 +40,6 @@ for kind in kinds:
     a = np.fromfile(raw + ".way", np.uint8).reshape(4, 8, F, F, F, 4).transpose(2, 0, 3, 1, 4, 5).reshape(F, 4 * F, 8 * F, 4)
     a = a.reshape(4, 8, 4 * F, 8 * F, 4).transpose(0, 2, 1, 3, 4).reshape(16 * F, 64 * F, 4)[..., :3]
     Image.fromarray(a).save(os.path.join(OUT, "fx_way_%s.png" % kind), optimize=True)
+    boxes = {**(json.load(open(path)) if os.path.exists(path) else {}), kind: boxes[kind]}      # (another run may have written meanwhile)
     json.dump(boxes, open(path, "w"))
     print("made", kind, flush=True)

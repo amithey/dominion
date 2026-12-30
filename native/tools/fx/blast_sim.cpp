@@ -371,24 +371,24 @@ int main(int argc, char** argv) {
 	Kind K = make(name);
 	V3 foot{.5f, .5f, .012f};
 	if (volume && name == "he") {   // an artillery shell in the ground: a blink of fire, then earth and dark smoke thrown up in tall fingers that fall back
-		K.jets.clear(); K.coreSoot = 1.3f; K.coreHeat = 2.4f; K.cool = 5.2f; K.swellFor = .07f; K.lift = .8f; K.weight = .13f; K.coreEarth = .8f; K.eps = 24;
-		jets(K, 14, 58, 89, 1.6f, 5.2f, 5.6f, .021f, .36f, .8f, .9f, .5f, foot);
-		jets(K, 20, 22, 62, .7f, 3.6f, 6.2f, .019f, .28f, .5f, 1.0f, .25f, foot);
-		jets(K, 34, 1, 8, .8f, 2.5f, 5.f, .024f, .40f, 0, .5f, 0, foot);
+		K.jets.clear(); K.coreSoot = 1.2f; K.coreHeat = 2.6f; K.cool = 5.f; K.swellFor = .07f; K.lift = 1.1f; K.weight = .09f; K.coreEarth = 1.0f; K.eps = 30; K.dense = 125;
+		jets(K, 30, 48, 89, 2.4f, 5.6f, 6.4f, .0135f, .30f, .25f, 1.3f, .35f, foot);
+		jets(K, 34, 14, 56, 1.8f, 4.6f, 7.f, .0125f, .26f, .2f, 1.3f, .3f, foot);
+		jets(K, 30, 1, 8, .8f, 2.4f, 5.f, .022f, .38f, 0, .5f, 0, foot);
 	} else if (volume && name == "shell") {   // a tank's shell: a hard flash low over the ground, a torn dark puff, dust driven flat
-		K = make("he"); K.jets.clear(); K.seconds = 3.6f; K.core = .055f; K.coreSoot = 1.1f; K.coreEarth = .3f; K.coreHeat = 2.8f; K.cool = 4.2f; K.swell = 34; K.lift = 1.0f; K.weight = .1f; K.thin = .26f; K.eps = 26;
-		jets(K, 22, 14, 70, 1.0f, 4.2f, 7.f, .018f, .22f, .8f, .25f, 1.5f, foot);
-		jets(K, 12, 50, 88, .8f, 3.0f, 6.f, .018f, .3f, .3f, .9f, .1f, foot);
-		jets(K, 40, 1, 6, 1.0f, 3.2f, 5.5f, .02f, .34f, 0, .45f, 0, foot);
+		K = make("he"); K.jets.clear(); K.seconds = 3.6f; K.core = .055f; K.coreSoot = 1.1f; K.coreEarth = .6f; K.coreHeat = 3.0f; K.cool = 3.8f; K.swell = 34; K.lift = 1.1f; K.weight = .08f; K.thin = .24f; K.eps = 30; K.dense = 120;
+		jets(K, 26, 12, 80, 1.6f, 4.6f, 7.4f, .0135f, .22f, .5f, .8f, 1.6f, foot);
+		jets(K, 22, 20, 88, 1.4f, 4.2f, 6.6f, .0125f, .26f, .2f, 1.2f, .2f, foot);
+		jets(K, 36, 1, 6, 1.0f, 3.2f, 5.5f, .019f, .34f, 0, .45f, 0, foot);
 	} else if (volume && name == "missile") { // a shaped charge and what is left of its fuel: a round ball of fire that rolls into black smoke
 		K = make("fuel"); K.jets.clear(); K.seconds = 4.4f; K.core = .062f; K.coreHeat = 2.7f; K.coreSoot = .8f; K.cool = 1.9f; K.lift = 1.5f; K.burnSoot = 1.3f; K.eps = 26; K.swell = 34; K.swellFor = .08f;
 		jets(K, 20, 10, 88, .8f, 3.4f, 5.6f, .022f, .28f, .7f, 0, 1.9f, foot);
 		jets(K, 30, 1, 7, .8f, 2.4f, 5.f, .02f, .36f, .05f, .5f, .1f, foot);
 	} else if (volume && name == "bomb") {    // a heavy bomb: fire that swallows itself, a wall of earth, a column that goes on climbing
-		K.jets.clear(); K.seconds = 7; K.core = .068f; K.coreHeat = 3.0f; K.coreSoot = 1.4f; K.coreEarth = .8f; K.cool = 2.1f; K.swell = 34; K.swellFor = .1f; K.lift = 1.5f; K.weight = .1f; K.burnSoot = 1.2f; K.thin = .11f; K.eps = 26;
-		jets(K, 18, 55, 89, 1.4f, 5.4f, 5.2f, .026f, .42f, .9f, .9f, .9f, foot);
-		jets(K, 22, 18, 58, .8f, 3.8f, 5.8f, .024f, .34f, .5f, 1.0f, .5f, foot);
-		jets(K, 44, 1, 7, 1.1f, 3.3f, 4.6f, .028f, .5f, 0, .6f, 0, foot);
+		K.jets.clear(); K.seconds = 7; K.core = .07f; K.coreHeat = 3.2f; K.coreSoot = 1.3f; K.coreEarth = .8f; K.cool = 1.9f; K.swell = 36; K.swellFor = .1f; K.lift = 1.6f; K.weight = .08f; K.burnSoot = 1.1f; K.thin = .11f; K.eps = 30; K.dense = 125;
+		jets(K, 30, 45, 89, 2.2f, 5.8f, 5.6f, .017f, .38f, .4f, 1.3f, .7f, foot);
+		jets(K, 30, 10, 52, 1.6f, 4.8f, 6.2f, .016f, .32f, .5f, .7f, 1.9f, foot);
+		jets(K, 40, 1, 7, 1.1f, 3.3f, 4.6f, .026f, .5f, 0, .6f, 0, foot);
 	} else if (volume && name == "grenade") { // a hand grenade: a spark of fire, a pale grey ball with fine spokes, gone in two seconds
 		K = make("dust"); K.jets.clear(); K.seconds = 2.6f; K.core = .042f; K.coreHeat = 2.0f; K.cool = 11; K.coreSoot = .8f; K.coreEarth = .25f; K.swell = 30; K.swellFor = .05f; K.weight = .05f; K.lift = .5f; K.thin = .5f; K.dense = 60; K.eps = 24;
 		jets(K, 34, 5, 85, 1.4f, 4.4f, 8.f, .012f, .2f, .7f, .2f, .5f, foot);

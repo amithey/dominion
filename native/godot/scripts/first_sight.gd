@@ -26,7 +26,7 @@ const SHADERS := [
 	["building_wound", MODEL], ["building_wound", WELDED], ["building", WELDED],
 	["battle_scar", RELIEF], ["contamination", GROUND],
 	["vehicle", MODEL], ["vehicle", CARVED], ["hidden", MODEL],
-	["fx_volume", PRIMITIVE], ["fx_blast", PRIMITIVE], ["fx_plume", PRIMITIVE], ["fx_jet", PRIMITIVE], ["fx_sheath", PRIMITIVE], ["fx_shockdome", PRIMITIVE], ["nuclear_cloud", PRIMITIVE], ["nuclear_front", FRONT],
+	["fx_volume", PRIMITIVE], ["fx_glare", PRIMITIVE], ["fx_blast", PRIMITIVE], ["fx_plume", PRIMITIVE], ["fx_jet", PRIMITIVE], ["fx_sheath", PRIMITIVE], ["fx_shockdome", PRIMITIVE], ["nuclear_cloud", PRIMITIVE], ["nuclear_front", FRONT],
 ]
 ## Kinds of StandardMaterial3D, as the features that set them apart from a new one. A texture is given as true.
 const FEATURES := [

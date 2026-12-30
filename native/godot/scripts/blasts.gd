@@ -391,11 +391,9 @@ func _layer(layer: String, at: Vector3, p: Dictionary, ctx: Dictionary) -> void:
 			var flash := MeshInstance3D.new()
 			flash.mesh = fx._flash_mesh
 			flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			flash.scale = Vector3.ONE * float(p.get("s", 2.0)) * g
+			flash.scale = Vector3.ONE * float(p.get("s", 2.0)) * g * (3.2 if ctx.body and size >= 0.5 else 1.0)      # (blinding, wider than the burst itself, and gone at once)
 			if p.has("col"):
-				var m: StandardMaterial3D = fx._flash_mesh.material.duplicate()
-				m.albedo_color = p.col
-				flash.material_override = m
+				flash.set_instance_shader_parameter("tint", Vector3(p.col.r, p.col.g * 0.85, p.col.b * 0.65))
 			fx.add_child(flash)
 			flash.global_position = at + Vector3.UP * 0.4 * g
 			fx._live.append({"node": flash, "age": 0.0, "life": float(p.get("life", 0.1)), "kind": "flash"})
@@ -403,6 +401,8 @@ func _layer(layer: String, at: Vector3, p: Dictionary, ctx: Dictionary) -> void:
 			var light := OmniLight3D.new()
 			light.light_color = p.get("col", Color(1.0, 0.62, 0.3))
 			var energy: float = float(p.get("e", 9.0)) * size * 0.55
+			if ctx.body:
+				energy *= 2.4
 			light.light_energy = energy
 			light.omni_range = 8.0 + 4.5 * size
 			light.shadow_enabled = false
@@ -763,7 +763,7 @@ func step(delta: float) -> void:
 			var sun: Vector3 = fx._sun_way
 			e.node.size = Vector3(wide, 14.0, wide)
 			e.node.global_position = Vector3(e.at) - Vector3(sun.x, 0, sun.z) / maxf(sun.y, 0.35) * wide * 0.3
-			e.node.modulate.a = 0.5 * smoothstep(0.02, 0.2, part) * (1.0 - smoothstep(0.55, 1.0, part)) * clampf(sun.y * 3.0, 0.0, 1.0)
+			e.node.modulate.a = 0.78 * smoothstep(0.01, 0.1, part) * (1.0 - smoothstep(0.55, 1.0, part)) * clampf(sun.y * 3.0, 0.0, 1.0)
 			if part >= 1.0:
 				e.node.queue_free()
 				_live.remove_at(i)

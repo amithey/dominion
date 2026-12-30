@@ -988181,7 +988181,7 @@
     "tileable": false,
     "frames": 32,
     "notes": "How far the smoke of fx_vol_ of the same name has come since the moment before (blast_sim.cpp, flow()).",
-    "sha256": "bf6bf98cc327b9d496373292b533ff507aa5e563fe61891ce094771773b32608"
+    "sha256": "fbbe9d76a5e54087e481669156d45ba774cd5bce054755f403a89d8381e4544a"
   },
   {
     "file": "fx/fx_vol_he.png",
@@ -988197,7 +988197,7 @@
     "tileable": false,
     "frames": 32,
     "notes": "The simulated burst in three dimensions, by native/tools/fx/make_blast_volumes.py (blast_sim.cpp). Channels: thickness, fire, share of earth, light from the sky; drawn by shaders/fx_volume.gdshader.",
-    "sha256": "d65d4a8c7907bb94e330f7c0eabadeac8bc0fc6a5b60f56720edc48245a1df08"
+    "sha256": "f556e31bb948bb9ae22ef605d78b5568661c502dd8d0eb223a5e1987c90a8fda"
   },
   {
     "file": "fx/fx_way_he2.png",
@@ -988213,7 +988213,7 @@
     "tileable": false,
     "frames": 32,
     "notes": "How far the smoke of fx_vol_ of the same name has come since the moment before (blast_sim.cpp, flow()).",
-    "sha256": "ee1316ae60180334437cf1607c577c48e0bbafa3126e2448c668fa277eb83b8c"
+    "sha256": "4b40eba412e6d9478b1a681cbbbb508d7914ef433a43f320c6f40d5ba7820f67"
   },
   {
     "file": "fx/fx_vol_he2.png",
@@ -988229,7 +988229,7 @@
     "tileable": false,
     "frames": 32,
     "notes": "The simulated burst in three dimensions, by native/tools/fx/make_blast_volumes.py (blast_sim.cpp). Channels: thickness, fire, share of earth, light from the sky; drawn by shaders/fx_volume.gdshader.",
-    "sha256": "2cd1f565ea5a291936d2d29b485a6d8371b0fafa7fee5a4c11b1527a176b3629"
+    "sha256": "5cd34391cf1d614f6a7f3d55356a60408cfcca590995a9ed356f6268c4bad29f"
   },
   {
     "file": "fx/fx_way_shell.png",
@@ -988245,7 +988245,7 @@
     "tileable": false,
     "frames": 32,
     "notes": "How far the smoke of fx_vol_ of the same name has come since the moment before (blast_sim.cpp, flow()).",
-    "sha256": "bf1f38de9f9713a46966c4d0f3862b98812d71be20125bd231236d103028e3a8"
+    "sha256": "57e17c2ceaf316ffbb857c1dd49d32af6a77039f180a3c321803df31bc4d068c"
   },
   {
     "file": "fx/fx_vol_shell.png",
@@ -988261,7 +988261,7 @@
     "tileable": false,
     "frames": 32,
     "notes": "The simulated burst in three dimensions, by native/tools/fx/make_blast_volumes.py (blast_sim.cpp). Channels: thickness, fire, share of earth, light from the sky; drawn by shaders/fx_volume.gdshader.",
-    "sha256": "c56ba905e7fb98b2240d906281deddba983a66f3afeb47f1ad7eb0cfac8c58b6"
+    "sha256": "a6865003c3b1fbbbad75e42111caac4009942d2df24b6d4015939e59b87c2a9e"
   },
   {
     "file": "fx/fx_way_missile.png",
@@ -988309,7 +988309,7 @@
     "tileable": false,
     "frames": 32,
     "notes": "How far the smoke of fx_vol_ of the same name has come since the moment before (blast_sim.cpp, flow()).",
-    "sha256": "1e26f9b2c24eee8b7fec4196502c9ddb2d8f7445f3763595aa672db51ecf11bc"
+    "sha256": "b0c2e09d9c2b291b64abb59163cb06bf975cea652ca03dc1bda5b75d8d133054"
   },
   {
     "file": "fx/fx_vol_bomb.png",
@@ -988325,7 +988325,7 @@
     "tileable": false,
     "frames": 32,
     "notes": "The simulated burst in three dimensions, by native/tools/fx/make_blast_volumes.py (blast_sim.cpp). Channels: thickness, fire, share of earth, light from the sky; drawn by shaders/fx_volume.gdshader.",
-    "sha256": "a7efe6f484d16e8fa14403661ad1679d2254faf3c84579de405f77a5430fc8a5"
+    "sha256": "cb3ed51c84b6f5099d5b8fd7de376208651369eb56deeae011de9f06afae85f9"
   },
   {
     "file": "fx/fx_way_grenade.png",
