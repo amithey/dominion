@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c7gqkbj2fhod2"
-path.s3tc="res://.godot/imported/fx_explosion_ground_8x8.png-c88937eae42ca578ed9df7cef9cd5693.s3tc.ctex"
+uid="uid://b1ha0l63uh4er"
+path.bptc="res://.godot/imported/fx_sim_fuel_8x8.png-fcae5882e2a2202516fcceae236d3b86.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,14 +11,14 @@ metadata={
 
 [deps]
 
-source_file="res://assets/art/fx/fx_explosion_ground_8x8.png"
-dest_files=["res://.godot/imported/fx_explosion_ground_8x8.png-c88937eae42ca578ed9df7cef9cd5693.s3tc.ctex"]
+source_file="res://assets/art/fx/fx_sim_fuel_8x8.png"
+dest_files=["res://.godot/imported/fx_sim_fuel_8x8.png-fcae5882e2a2202516fcceae236d3b86.bptc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
-compress/lossy_quality=0.8
+compress/high_quality=true
+compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

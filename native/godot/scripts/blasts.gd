@@ -5,8 +5,8 @@ extends Node3D
 ##
 ##   flash     a white-hot flash at the point of burst            light     the light it throws on the ground around
 ##   book      a filmed sheet (effects.BOOKS: the ground burst, the air burst, the fireball, the smoke column, a puff,
-##             the dust of an impact, a splash), any size, shape and tint
-##   fire      tongues of fire: filmed fireballs round the point of burst (glowing particles on Low)
+##             the dust of an impact, a splash), any size, shape and tint; from Low up the simulated ones are bodies (effects.VOLUMES)
+##   fire      tongues of fire: filmed fireballs round the point of burst (fewer on Low)
 ##   smoke     what is left: soft smoke, dust or vapour that rises, spreads and thins, tinted by its palette, with a film
 ##   sparks    a shower of sparks                                 streaks   fragments flying out, drawn as streaks
 ##   dirt      a fountain of earth and clods thrown from the hole dust      a low ring of dust rolling out along the ground
@@ -35,14 +35,14 @@ const NOT_IN_WARMUP := ["light", "scorch", "fires", "pops", "sound", "shake", "m
 ## Looks that make their own crater (they are the old explosion).
 const OWN_CRATER := ["classic", "pulse"]
 
-## What smoke and fire are made of: [soot (the smoke's own colour), the film it is shown with, the tint of the fire's
-## film]. The films are photographs of grey smoke and orange fire; the tint colours them.
+## What smoke and fire are made of: [soot (the smoke's own colour), the film it is shown with ("": the soft smoke alone),
+## the tint of the fire's film]. The films are photographs of grey smoke and orange fire; the tint colours them.
 const PALETTES := {
-	"he": [Color(0.2, 0.19, 0.18), "smoke", Color(1.0, 1.0, 1.0)],          # high explosive: a quick yellow fire, grey-black smoke
-	"fuel": [Color(0.11, 0.1, 0.095), "smoke", Color(1.0, 0.78, 0.55)],     # burning fuel: deep orange, thick black smoke
-	"smoke": [Color(0.2, 0.19, 0.18), "smoke", Color(1.0, 1.0, 1.0)],         # dark grey smoke
+	"he": [Color(0.2, 0.19, 0.18), "", Color(1.0, 1.0, 1.0)],          # high explosive: a quick yellow fire, grey-black smoke
+	"fuel": [Color(0.11, 0.1, 0.095), "", Color(1.0, 0.78, 0.55)],     # burning fuel: deep orange, thick black smoke
+	"smoke": [Color(0.2, 0.19, 0.18), "", Color(1.0, 1.0, 1.0)],         # dark grey smoke
 	"grey": [Color(0.46, 0.45, 0.43), "puff", Color(1.0, 1.0, 1.0)],          # light grey smoke
-	"dust": [Color(0.42, 0.35, 0.26), "dust", Color(1.0, 1.0, 1.0)],          # earth thrown up
+	"dust": [Color(0.42, 0.35, 0.26), "", Color(1.0, 1.0, 1.0)],          # earth thrown up
 	"mist": [Color(0.78, 0.79, 0.77), "puff", Color(1.0, 1.0, 1.0)],          # an aerosol cloud, water vapour
 	"blue": [Color(0.4, 0.42, 0.46), "puff", Color(0.72, 0.86, 1.15)],        # a hypervelocity strike: white-blue plasma
 }
@@ -55,7 +55,7 @@ const LOOKS := {
 		["fire", {"n": 1, "w": 2.8, "life": 0.45, "pal": "blue"}],
 		["streaks", {"n": 26, "speed": 1.6, "life": 0.7, "col": Color(0.75, 0.88, 1.0)}],
 		["sparks", {"n": 36}],
-		["book", {"kind": "dust", "w": 5.2, "life": 1.3}],
+		["book", {"kind": "ground", "w": 7.0, "life": 3.2}],
 		["dirt", {"n": 12, "debris": 8}],
 		["smoke", {"pal": "grey", "w": 3.5, "life": 2.4, "n": 5, "delay": 0.15}],
 		["ring", {}], ["scorch", {"s": 2.4}],
@@ -65,11 +65,9 @@ const LOOKS := {
 	"grenade": [
 		["flash", {"s": 1.6}],
 		["light", {"e": 6.0, "life": 0.18}],
-		["book", {"kind": "dust", "w": 2.8, "life": 0.9}],
-		["fire", {"n": 1, "w": 1.3, "life": 0.3}],
-		["streaks", {"n": 22, "speed": 1.1, "life": 0.45, "spread": 85.0}],
-		["smoke", {"pal": "grey", "w": 3.2, "life": 2.2, "n": 5, "delay": 0.08}],
-		["dust", {"n": 10, "reach": 2.2}],
+		["book", {"kind": "grenade", "w": 8.0, "life": 2.0}],
+		["streaks", {"n": 10, "speed": 1.1, "life": 0.3, "spread": 85.0}],
+		["dirt", {"n": 6, "debris": 3}],
 		["scorch", {"s": 2.2}],
 		["sound", {"vol": -5.0}], ["shake", {"k": 0.18}],
 	],
@@ -77,21 +75,19 @@ const LOOKS := {
 	"shell": [
 		["flash", {"s": 2.2}],
 		["light", {}],
-		["book", {"kind": "ground", "w": 5.0, "life": 1.7}],
-		["fire", {"n": 1, "w": 2.4, "life": 0.5, "up": 0.5}],
-		["sparks", {"n": 18}],
-		["dirt", {"n": 12, "debris": 8}],
-		["smoke", {"pal": "smoke", "w": 4.2, "life": 3.6, "n": 6, "delay": 0.3}],
+		["book", {"kind": "shell", "w": 7.8, "life": 3.2}],
+		["book", {"kind": "fuel", "w": 4.4, "life": 2.6, "up": 0.1, "tint": Color(1.7, 1.7, 1.7)}],
+		["sparks", {"n": 14}],
+		["dirt", {"n": 14, "debris": 9}],
+		["dust", {"n": 12, "reach": 3.0}],
 		["ring", {}], ["scorch", {}],
 		["sound", {}], ["shake", {}],
 	],
 	# One small shell of an automatic gun: a snap of fire, a spurt of dust, splinters. Five of them walk along a wall.
 	"autocannon": [
 		["flash", {"s": 2.2, "life": 0.07}],
-		["book", {"kind": "dust", "w": 3.4, "life": 0.8}],
-		["fire", {"n": 1, "w": 1.7, "life": 0.24}],
+		["book", {"kind": "dust", "w": 4.4, "life": 1.7}],
 		["sparks", {"n": 10}],
-		["smoke", {"pal": "grey", "w": 2.6, "life": 1.6, "n": 3, "delay": 0.06}],
 		["scorch", {"s": 2.0}],
 		["sound", {"vol": -9.0}],
 	],
@@ -110,11 +106,10 @@ const LOOKS := {
 	"heat": [
 		["flash", {"s": 2.6, "col": Color(1.0, 0.97, 0.9), "life": 0.08}],
 		["light", {"e": 12.0, "life": 0.22}],
-		["fire", {"n": 1, "w": 2.3, "life": 0.35, "up": 0.4}],
-		["book", {"kind": "dust", "w": 2.6, "life": 0.8}],
-		["streaks", {"n": 34, "speed": 1.6, "life": 0.4, "spread": 24.0, "dir": "back"}],
+		["book", {"kind": "missile", "w": 5.8, "life": 2.8}],
+		["streaks", {"n": 22, "speed": 1.6, "life": 0.32, "spread": 24.0, "dir": "back"}],
 		["sparks", {"n": 26}],
-		["smoke", {"pal": "grey", "w": 3.2, "life": 2.4, "n": 5, "up": 0.5, "delay": 0.1}],
+		["dust", {"n": 8, "reach": 2.2}],
 		["scorch", {"s": 2.4}],
 		["sound", {}], ["shake", {"k": 0.2}],
 	],
@@ -122,12 +117,10 @@ const LOOKS := {
 	"mortar": [
 		["flash", {"s": 1.8}],
 		["light", {"e": 7.0}],
-		["book", {"kind": "dust", "w": 3.6, "life": 1.4, "aspect": 1.7}],
-		["book", {"kind": "ground", "w": 3.8, "life": 1.4}],
+		["book", {"kind": "ground", "w": 7.0, "life": 3.8, "aspect": 1.25}],
 		["dirt", {"n": 20, "h": 1.5, "debris": 10}],
-		["streaks", {"n": 24, "speed": 1.2, "life": 0.5, "spread": 88.0}],
-		["dust", {"n": 14, "reach": 3.0}],
-		["smoke", {"pal": "dust", "w": 4.2, "life": 3.2, "n": 6, "delay": 0.25}],
+		["streaks", {"n": 10, "speed": 1.2, "life": 0.3, "spread": 88.0}],
+		["dust", {"n": 16, "reach": 3.4}],
 		["ring", {}], ["scorch", {}],
 		["sound", {}], ["shake", {}],
 	],
@@ -135,12 +128,11 @@ const LOOKS := {
 	"artillery": [
 		["flash", {"s": 3.0}],
 		["light", {}],
-		["book", {"kind": "ground", "w": 6.6, "life": 2.0}],
-		["fire", {"n": 2, "w": 2.4, "life": 0.6, "spread": 0.6, "up": 0.6}],
+		["book", {"kind": "ground", "w": 9.6, "life": 5.2, "aspect": 1.12}],
+		["book", {"kind": "fuel", "w": 6.0, "life": 3.2, "up": 0.1, "tint": Color(1.7, 1.7, 1.7)}],
 		["dirt", {"n": 26, "h": 1.7, "debris": 14}],
-		["streaks", {"n": 30, "speed": 1.4, "life": 0.6, "spread": 82.0}],
-		["dust", {"n": 22, "reach": 4.5}],
-		["smoke", {"pal": "smoke", "w": 6.0, "life": 5.0, "n": 10, "delay": 0.35}],
+		["streaks", {"n": 12, "speed": 1.4, "life": 0.36, "spread": 82.0}],
+		["dust", {"n": 26, "reach": 4.8}],
 		["ring", {}], ["scorch", {}],
 		["sound", {}], ["shake", {}],
 	],
@@ -148,12 +140,11 @@ const LOOKS := {
 	"rocket": [
 		["flash", {"s": 2.0}],
 		["light", {}],
-		["book", {"kind": "ground", "w": 4.6, "life": 1.6}],
-		["fire", {"n": 2, "w": 2.2, "life": 0.6, "spread": 0.5, "up": 0.5, "pal": "fuel"}],
+		["book", {"kind": "shell", "w": 8.4, "life": 3.6, "aspect": 1.2}],
+		["book", {"kind": "dust", "w": 6.0, "life": 2.6}],
 		["sparks", {"n": 22}],
-		["streaks", {"n": 12, "speed": 1.0, "life": 0.5}],
-		["dust", {"n": 12, "reach": 3.0}],
-		["smoke", {"pal": "fuel", "w": 4.8, "life": 4.0, "n": 7, "delay": 0.25}],
+		["streaks", {"n": 8, "speed": 1.0, "life": 0.35}],
+		["dust", {"n": 14, "reach": 3.2}],
 		["ring", {}], ["scorch", {}],
 		["sound", {}], ["shake", {}],
 	],
@@ -161,12 +152,12 @@ const LOOKS := {
 	"missile": [
 		["flash", {"s": 2.8}],
 		["light", {}],
-		["book", {"kind": "ground", "w": 5.6, "life": 1.9}],
-		["fire", {"n": 3, "w": 2.4, "life": 0.7, "spread": 0.6, "up": 0.6}],
-		["streaks", {"n": 20, "speed": 1.3, "life": 0.65}],
+		["book", {"kind": "missile", "w": 9.0, "life": 4.4}],
+		["book", {"kind": "fuel", "w": 6.0, "life": 4.4, "up": 0.3}],
+		["streaks", {"n": 10, "speed": 1.3, "life": 0.4}],
 		["sparks", {"n": 24}],
-		["dirt", {"n": 10, "debris": 8}],
-		["smoke", {"pal": "he", "w": 6.0, "life": 4.6, "n": 9, "delay": 0.3}],
+		["dirt", {"n": 12, "debris": 9}],
+		["dust", {"n": 14, "reach": 3.6}],
 		["ring", {}], ["scorch", {}],
 		["sound", {}], ["shake", {}],
 	],
@@ -174,13 +165,13 @@ const LOOKS := {
 	"bomb": [
 		["flash", {"s": 4.0}],
 		["light", {"e": 12.0}],
-		["dome", {"reach": 11.0, "life": 0.34, "strength": 0.25}],
-		["book", {"kind": "ground", "w": 8.0, "life": 2.3}],
-		["fire", {"n": 4, "w": 3.0, "life": 0.9, "spread": 0.8, "up": 0.8, "stagger": 0.04}],
+		["dome", {"reach": 11.0, "life": 0.3, "strength": 0.04}],
+		["book", {"kind": "bomb", "w": 13.0, "life": 7.0}],
+		["book", {"kind": "fuel", "w": 8.0, "life": 5.6, "up": 0.6}],
 		["dirt", {"n": 34, "h": 1.9, "debris": 22}],
-		["streaks", {"n": 34, "speed": 1.6, "life": 0.75, "spread": 80.0}],
-		["dust", {"n": 30, "reach": 6.0}],
-		["smoke", {"pal": "he", "w": 9.0, "life": 6.5, "n": 14, "delay": 0.35, "aspect": 1.3}],
+		["streaks", {"n": 14, "speed": 1.6, "life": 0.4, "spread": 80.0}],
+		["dust", {"n": 38, "reach": 7.0}],
+		["book", {"kind": "smoke", "w": 9.0, "life": 11.0, "delay": 1.0}],
 		["ring", {}], ["scorch", {}],
 		["sound", {}], ["shake", {}],
 	],
@@ -190,13 +181,13 @@ const LOOKS := {
 		["smoke", {"pal": "mist", "w": 7.0, "life": 0.7, "n": 8, "aspect": 0.45, "rise": 0.1, "density": 0.6}],
 		["flash", {"s": 4.5, "delay": 0.25, "col": Color(1.0, 0.86, 0.55)}],
 		["light", {"e": 14.0, "life": 0.9, "delay": 0.25}],
-		["dome", {"reach": 12.0, "life": 0.4, "strength": 0.3, "delay": 0.27}],
-		["book", {"kind": "ground", "w": 9.0, "life": 2.4, "aspect": 0.8, "delay": 0.25}],
-		["fire", {"n": 6, "w": 3.0, "life": 1.4, "spread": 1.4, "up": 0.5, "aspect": 0.6, "pal": "fuel", "delay": 0.25, "stagger": 0.025}],
-		["dust", {"n": 30, "reach": 6.5, "delay": 0.3}],
+		["dome", {"reach": 12.0, "life": 0.36, "strength": 0.045, "delay": 0.27}],
+		["book", {"kind": "fuel", "w": 13.0, "life": 7.5, "aspect": 0.9, "delay": 0.25}],
+		["book", {"kind": "fuel", "w": 8.5, "life": 6.5, "up": 0.7, "delay": 0.4}],
+		["dust", {"n": 34, "reach": 7.0, "delay": 0.3}],
 		["embers", {"n": 40, "reach": 2.2, "delay": 0.5}],
 		["fires", {"n": 4, "reach": 1.8, "life": 9.0, "delay": 0.7}],
-		["smoke", {"pal": "fuel", "w": 9.0, "life": 7.0, "n": 14, "delay": 0.8, "aspect": 1.2}],
+		["book", {"kind": "smoke", "w": 9.0, "life": 11.0, "delay": 1.4}],
 		["ring", {"delay": 0.27}], ["scorch", {"s": 5.0}],
 		["sound", {"delay": 0.25}], ["shake", {"delay": 0.25}],
 	],
@@ -204,11 +195,9 @@ const LOOKS := {
 	"flak": [
 		["flash", {"s": 2.4}],
 		["light", {"e": 7.0, "life": 0.25}],
-		["book", {"kind": "air", "w": 3.4, "life": 1.4}],
-		["fire", {"n": 1, "w": 1.5, "life": 0.3}],
-		["streaks", {"n": 30, "speed": 1.3, "life": 0.5, "dir": "all"}],
+		["book", {"kind": "air", "w": 6.6, "life": 4.6}],
+		["streaks", {"n": 12, "speed": 1.3, "life": 0.3, "dir": "all"}],
 		["sparks", {"n": 16}],
-		["smoke", {"pal": "smoke", "w": 3.2, "life": 4.0, "n": 6, "rise": 0.15, "delay": 0.05, "film": "puff", "tint": Color(0.2, 0.19, 0.19)}],
 		["sound", {"vol": -2.0}], ["shake", {"k": 0.1}],
 	],
 	# A torpedo under a hull: the sea is thrown up in a tall column, with a dull flash inside it, and spray drifts off.
@@ -223,8 +212,7 @@ const LOOKS := {
 	# One bomblet of a cluster warhead (the pops of "cluster").
 	"bomblet": [
 		["flash", {"s": 1.8}],
-		["book", {"kind": "dust", "w": 3.4, "life": 1.0}],
-		["fire", {"n": 1, "w": 1.9, "life": 0.3}],
+		["book", {"kind": "grenade", "w": 7.5, "life": 2.0}],
 		["sparks", {"n": 8}],
 		["scorch", {"s": 2.0}],
 	],
@@ -239,7 +227,7 @@ const LOOKS := {
 	"penetrator": [
 		["flash", {"s": 1.2}],
 		["streaks", {"n": 12, "speed": 0.9, "life": 0.35, "spread": 30.0}],
-		["book", {"kind": "dust", "w": 6.5, "life": 2.0, "aspect": 1.3, "delay": 0.35}],
+		["book", {"kind": "dust", "w": 9.5, "life": 4.4, "aspect": 1.25, "delay": 0.35}],
 		["dirt", {"n": 40, "h": 1.3, "debris": 26, "delay": 0.35}],
 		["dust", {"n": 34, "reach": 5.5, "delay": 0.35}],
 		["fire", {"n": 1, "w": 1.6, "life": 0.5, "up": 0.5, "delay": 0.4}],
@@ -298,14 +286,16 @@ func setup(effects: Node) -> void:
 	_streak_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_streak_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_streak_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	for wave in ["blast_a", "blast_b", "blast_c", "blast_d"]:
+		RenderingServer.global_shader_parameter_set(wave, Vector4.ZERO)   # (nothing left of the last match's)
 	_streak_mat.vertex_color_use_as_albedo = true
 	_streak_mesh = BoxMesh.new()
-	_streak_mesh.size = Vector3(0.07, 1.1, 0.07)
+	_streak_mesh.size = Vector3(0.035, 0.75, 0.035)
 	_streak_mesh.material = _streak_mat
 	# Dust rolling out along the ground: thrown flat in every direction, slowing fast, hanging.
-	_dust = fx._particle_material(Vector3.RIGHT, 180.0, 5.0, 9.0, Vector3(0, 0.25, 0), 3.2,
-		[Color(0.45, 0.39, 0.31, 0.0), Color(0.45, 0.39, 0.31, 0.32), Color(0.52, 0.47, 0.4, 0.18), Color(0.56, 0.52, 0.46, 0.0)],
-		[0.0, 0.12, 0.55, 1.0], 1.6, 2.8, [0.6, 1.6, 2.8])
+	_dust = fx._particle_material(Vector3.RIGHT, 180.0, 1.5, 9.0, Vector3(0, 0.25, 0), 3.2,
+		[Color(0.45, 0.39, 0.31, 0.0), Color(0.45, 0.39, 0.31, 0.2), Color(0.52, 0.47, 0.4, 0.11), Color(0.56, 0.52, 0.46, 0.0)],
+		[0.0, 0.12, 0.55, 1.0], 1.5, 3.4, [0.6, 1.8, 3.2])
 	_dust.flatness = 1.0
 	_dust_mesh = fx._quad(2.2, fx.puffs(fx._billboard(fx.PUFFS, false, true)))
 	_embers = fx._particle_material(Vector3.UP, 60.0, 2.0, 6.0, Vector3(0, -1.6, 0), 1.4,
@@ -342,7 +332,7 @@ func play(look: String, at: Vector3, size: float, opts := {}) -> void:
 		played[look] = int(played.get(look, 0)) + 1
 	var ctx := {"size": size, "g": pow(maxf(size, 0.2), 0.85), "c": clampf(size, 0.4, 4.0), "ground": bool(opts.get("on_ground", true)), "sea": false,
 		"crater": bool(opts.get("crater", true)), "dir": Vector3(opts.get("dir", Vector3.ZERO)), "radius": float(opts.get("radius", size * 4.5)),
-		"air": bool(opts.get("air", false)), "low": _low(), "books": fx.books_on(), "warmup": warmup}
+		"air": bool(opts.get("air", false)), "low": _low(), "body": fx.volumes_on(), "books": fx.books_on(), "warmup": warmup}
 	if fx.world_ref != null and not warmup:
 		var floor_y: float = fx.world_ref.height_at(at.x, at.z)
 		var sea_y: float = fx.world_ref.map.seaLevel
@@ -355,11 +345,20 @@ func play(look: String, at: Vector3, size: float, opts := {}) -> void:
 	if ctx.sea and not look in ["torpedo", "pulse", "classic", "nuclear"]:
 		_layer("water", Vector3(at.x, float(fx.world_ref.map.seaLevel), at.z), {"n": 26, "h": 1.0}, ctx)
 	var burning := 0.0
+	var filmed := false
 	for entry in LOOKS[look]:
 		var layer: String = entry[0]
 		var p: Dictionary = entry[1]
+		if layer == "book" and float(p.get("delay", 0.0)) > 0.0 and not ctx.ground and str(p.kind) == "smoke":
+			continue   # the column stands on the ground
 		if layer == "book":
-			burning = float(p.get("life", 1.7)) * 0.4
+			burning = 0.9
+		if ctx.low and layer in ["streaks", "ring", "dome"]:
+			continue
+		if (ctx.low or ctx.body) and layer == "book" and float(p.get("delay", 0.0)) <= 0.0 and str(p.kind) != "splash":
+			if filmed:
+				continue   # one film, or one body of fire and smoke, a burst
+			filmed = true
 		if layer in GROUND and not ctx.ground:
 			continue
 		if warmup and layer in NOT_IN_WARMUP:
@@ -371,6 +370,14 @@ func play(look: String, at: Vector3, size: float, opts := {}) -> void:
 			_wait.append({"t": delay, "call": _layer.bind(layer, at, p, ctx)})
 		else:
 			_layer(layer, at, p, ctx)
+	if not warmup and not ctx.sea and not look in ["nuclear", "pulse", "aerosol", "torpedo"]:
+		var late := 0.0      # (a cloud that is lit a moment later, a bomb that goes off underground)
+		for entry in LOOKS[look]:
+			if entry[0] in ["ring", "light"]: late = maxf(late, float(entry[1].get("delay", 0.0)))
+		if late > 0.0:
+			_wait.append({"t": late, "call": _reach_out.bind(at, ctx)})
+		else:
+			_reach_out(at, ctx)
 	# The crater is the munition's: a burst on the ground that leaves one gets one, whatever it looks like.
 	if ctx.ground and ctx.crater and not look in OWN_CRATER and fx.world_ref != null and fx.world_ref.get("battle_scars") != null:
 		fx.world_ref.battle_scars.add_crater(at, size)
@@ -384,11 +391,9 @@ func _layer(layer: String, at: Vector3, p: Dictionary, ctx: Dictionary) -> void:
 			var flash := MeshInstance3D.new()
 			flash.mesh = fx._flash_mesh
 			flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			flash.scale = Vector3.ONE * float(p.get("s", 2.0)) * g
+			flash.scale = Vector3.ONE * float(p.get("s", 2.0)) * g * (3.2 if ctx.body and size >= 0.5 else 1.0)      # (blinding, wider than the burst itself, and gone at once)
 			if p.has("col"):
-				var m: StandardMaterial3D = fx._flash_mesh.material.duplicate()
-				m.albedo_color = p.col
-				flash.material_override = m
+				flash.set_instance_shader_parameter("tint", Vector3(p.col.r, p.col.g * 0.85, p.col.b * 0.65))
 			fx.add_child(flash)
 			flash.global_position = at + Vector3.UP * 0.4 * g
 			fx._live.append({"node": flash, "age": 0.0, "life": float(p.get("life", 0.1)), "kind": "flash"})
@@ -396,6 +401,8 @@ func _layer(layer: String, at: Vector3, p: Dictionary, ctx: Dictionary) -> void:
 			var light := OmniLight3D.new()
 			light.light_color = p.get("col", Color(1.0, 0.62, 0.3))
 			var energy: float = float(p.get("e", 9.0)) * size * 0.55
+			if ctx.body:
+				energy *= 2.4
 			light.light_energy = energy
 			light.omni_range = 8.0 + 4.5 * size
 			light.shadow_enabled = false
@@ -405,8 +412,16 @@ func _layer(layer: String, at: Vector3, p: Dictionary, ctx: Dictionary) -> void:
 		"book":
 			if ctx.books:
 				# (the ground burst is filmed standing on the ground: on a wall or a roof the burst in the air takes its place)
-				fx.flipbook("air" if str(p.kind) == "ground" and not ctx.ground else str(p.kind), at + Vector3.UP * float(p.get("up", 0.0)) * g, float(p.get("w", 5.0)) * g,
-					float(p.get("life", 1.7)) * (1.0 + 0.05 * minf(size, 12.0)), 0.0, p.get("tint", Color.WHITE), false, float(p.get("aspect", 1.0)))
+				var kind := str(p.kind)
+				var width: float = float(p.get("w", 5.0)) * g * 1.2
+				var life: float = float(p.get("life", 1.7)) * (1.0 + 0.05 * minf(size, 12.0)) * (1.35 if ctx.body else 1.0)   # (its smoke hangs)
+				if kind in ["ground", "dust"] and not ctx.ground:
+					kind = "air"
+				if kind == "air" and not ctx.sea and size >= 0.5 and not ctx.low and not ctx.body:
+					# In the air or on a vehicle there is no earth to throw: a ball of fire that turns to smoke, and the shot-out smoke smaller behind it.
+					fx.flipbook("fuel", at - Vector3.UP * 0.2 * width, width * 0.72, life * 0.95)
+					width *= 0.72
+				fx.flipbook(kind, at + Vector3.UP * float(p.get("up", 0.0)) * g, width, life, 0.0, p.get("tint", Color.WHITE), false, float(p.get("aspect", 1.0)))
 		"fire":
 			var n: int = int(p.get("n", 1))
 			if ctx.low:
@@ -438,8 +453,6 @@ func _layer(layer: String, at: Vector3, p: Dictionary, ctx: Dictionary) -> void:
 			# Soft smoke that rises and thins (the particles carry the motion); the film gives it its folds.
 			fx._burst(mat, fx._smoke_mesh, at + Vector3.UP * float(p.get("up", 0.5)) * g, count, life, width * 0.22)
 			var film: String = p.get("film", pal[1])
-			if not ctx.ground and film == "smoke":
-				film = ""   # (the column is filmed standing on the ground: over a roof its foot would show)
 			if ctx.books and film != "":
 				var tint: Color = p.get("tint", _film_tint(pal, film))
 				tint.a = float(p.get("density", 1.0)) * tint.a
@@ -554,8 +567,167 @@ func _layer(layer: String, at: Vector3, p: Dictionary, ctx: Dictionary) -> void:
 
 ## The tint that turns a smoke film into a palette's smoke: the films are photographs of grey smoke, so the tint is the
 ## palette's colour against the film's own grey.
+# ---------------------------------------------------------------- what a burst does to what is around it
+
+const Clearing := preload("res://scripts/site_clearing.gd")
+const WAVE_SPEED := 62.0
+var _waves: Array[Dictionary] = []     # pressure waves running through grass and trees (shaders/blast_wind.gdshaderinc)
+var _shade: GradientTexture2D
+
+## The burst acts on its surroundings: the pressure wave bends grass, crops and trees and rocks vehicles, shakes the dust
+## out of walls, the fire lights the ground and the smoke darkens it. All of it is seen only: harm is firepower.gd's.
+func _reach_out(at: Vector3, ctx: Dictionary) -> void:
+	var size: float = ctx.size
+	var g: float = ctx.g
+	if size < 0.4:
+		return
+	_waves.append({"at": at, "age": 0.0, "k": clampf(0.75 * g, 0.3, 3.0)})
+	if _waves.size() > 4:
+		_waves.pop_front()
+	var w: Node = fx.world_ref
+	if w == null:
+		return
+	var reach := 9.0 + 7.0 * g
+	for u in w.get("units") if w.get("units") != null else []:
+		if u.get("vehicle", false) and not u.dead and u.node != null:
+			var d: float = u.node.position.distance_to(at)
+			if d < reach:
+				preload("res://scripts/motion.gd").shove(u, at, 0.45 * minf(g, 2.0) * (1.0 - d / reach))
+	if size < 0.8:
+		return
+	if ctx.ground and size >= 1.0:
+		_topple(w, at, 2.2 + 2.2 * g)
+	if ctx.body:
+		_cast_shade(at, size, g)
+		# The fire goes on lighting the ground after the flash.
+		fx._light(at + Vector3.UP * 1.6 * g, 3.4 * size, 7.0 + 6.0 * g, 1.1 + 0.25 * size)
+	if ctx.low:
+		return
+	var shaken := 0
+	for b in w.get("buildings") if w.get("buildings") != null else []:
+		if shaken >= 3 or b.get("root") == null or b.get("dead", false):
+			continue
+		var to: Vector3 = at - b.root.position
+		to.y = 0.0
+		var half: float = float(b.get("footprint", 6.0)) * 0.5
+		var gap := to.length() - half
+		if gap < 0.0 or gap > reach:
+			continue
+		shaken += 1
+		var out := to.normalized()
+		var side := Vector3(-out.z, 0, out.x)
+		for i in range(int(4 + 3 * g)):
+			fx.shots.air.puff(b.root.position + out * half * 0.92 + side * randf_range(-half, half) * 0.8 + Vector3.UP * randf_range(0.6, 5.0), out * randf_range(0.6, 2.2) + Vector3.DOWN * 0.3,
+				Color(0.72, 0.68, 0.6), {"life": randf_range(1.6, 3.0), "s0": 0.4, "s1": randf_range(1.8, 3.2), "drag": 2.4, "density": 0.32, "rise": -0.25, "delay": maxf(gap, 0.0) / WAVE_SPEED + randf() * 0.15})
+
+## The shadow of the smoke: a soft dark patch, off to the side the sun does not stand on.
+func _cast_shade(at: Vector3, size: float, g: float) -> void:
+	if _shade == null:
+		var ramp := Gradient.new()
+		ramp.set_color(0, Color(0, 0, 0, 1))
+		ramp.set_color(1, Color(0, 0, 0, 0))
+		ramp.add_point(0.45, Color(0, 0, 0, 0.7))
+		_shade = GradientTexture2D.new()
+		_shade.gradient = ramp
+		_shade.fill = GradientTexture2D.FILL_RADIAL
+		_shade.fill_from = Vector2(0.5, 0.5)
+		_shade.fill_to = Vector2(0.5, 0.0)
+	var count := 0
+	for e in _live:
+		if e.has("shade"): count += 1
+	if count >= 12:
+		return
+	var mark := Decal.new()
+	mark.texture_albedo = _shade
+	mark.size = Vector3(1, 14.0, 1)
+	mark.modulate.a = 0.0
+	add_child(mark)
+	mark.global_position = at
+	_live.append({"node": mark, "age": 0.0, "life": 4.5 + 1.6 * minf(size, 4.0), "shade": 7.0 * g, "at": at})
+
+## Trees close to a big burst are blown over and lie where they fall. Only their picture: what counts as wood stays wood,
+## and a building put there later still clears them.
+var _falling: Array[Dictionary] = []
+var _down := {}          # tree -> true
+func _topple(w: Node, at: Vector3, reach: float) -> void:
+	if w.get("tree_parts") == null:
+		return
+	var grid: Dictionary = Clearing._tree_grid(w)
+	var c := Clearing.TREE_CELL
+	for cx in range(floori((at.x - reach) / c), floori((at.x + reach) / c) + 1):
+		for cz in range(floori((at.z - reach) / c), floori((at.z + reach) / c) + 1):
+			for k: Vector2 in grid.get(Vector2i(cx, cz), []):
+				var d := k.distance_to(Vector2(at.x, at.z))
+				if d > reach or _falling.size() >= 16 or _down.has(k) or w.tree_parts[k].is_empty():
+					continue
+				_down[k] = true
+				var out := Vector3(k.x - at.x, 0, k.y - at.z)
+				out = _free_way(w, Vector3(k.x, at.y, k.y), out.normalized() if d > 0.1 else Vector3.RIGHT)
+				if out == Vector3.ZERO:
+					continue      # (hemmed in: it stands, scorched and swaying)
+				var was := []
+				for part in w.tree_parts[k]:
+					was.append((part[0] as MultiMesh).get_instance_transform(part[1]))
+				_falling.append({"key": k, "parts": w.tree_parts[k], "was": was, "axis": Vector3.UP.cross(out).normalized(), "t": -d / WAVE_SPEED, "end": randf_range(1.36, 1.5), "slow": randf_range(0.8, 1.2)})
+
+## The way a tree at `foot` can fall, as near to `out` as may be, without lying across a vehicle or a building; ZERO: none.
+const TREE_LIES := 11.0
+func _free_way(w: Node, foot: Vector3, out: Vector3) -> Vector3:
+	var things := []       # [middle, half its width]
+	for u in w.get("units") if w.get("units") != null else []:
+		if u.get("vehicle", false) and not u.dead and u.node != null and u.node.position.distance_to(foot) < TREE_LIES + 5.0:
+			things.append([u.node.position, 3.4])
+	for b in w.get("buildings") if w.get("buildings") != null else []:
+		if b.get("root") != null and not b.get("dead", false):
+			var half: float = float(b.get("footprint", 6.0)) * 0.6
+			if b.root.position.distance_to(foot) < TREE_LIES + half + 2.0:
+				things.append([b.root.position, half + 1.0])
+	for turn in [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.1, -2.1]:
+		var way := out.rotated(Vector3.UP, turn)
+		var free := true
+		for t in things:
+			var to: Vector3 = t[0] - foot
+			to.y = 0.0
+			if (to - way * clampf(to.dot(way), 0.0, TREE_LIES)).length() < t[1] + 1.2:
+				free = false
+				break
+		if free:
+			return way
+	return Vector3.ZERO
+
+func _fall(delta: float) -> void:
+	for i in range(_falling.size() - 1, -1, -1):
+		var e: Dictionary = _falling[i]
+		if fx.world_ref.tree_parts[e.key].is_empty():      # (cleared for a building while it fell)
+			_falling.remove_at(i)
+			continue
+		e.t += delta
+		if e.t < 0.0:
+			continue
+		var k: float = minf(e.t / e.slow, 1.0)
+		var turn := Basis(e.axis, e.end * (0.25 * k + 0.75 * k * k * k))
+		for j in range(e.parts.size()):
+			var xf: Transform3D = e.was[j]
+			(e.parts[j][0] as MultiMesh).set_instance_transform(e.parts[j][1], Transform3D(turn * xf.basis, xf.origin))
+		if k >= 1.0:
+			_falling.remove_at(i)
+
+func _run_waves(delta: float) -> void:
+	_fall(delta)
+	if not _waves.is_empty():
+		for i in range(_waves.size() - 1, -1, -1):
+			_waves[i].age += delta
+			if _waves[i].age > 2.6:
+				_waves.remove_at(i)
+		for i in range(4):
+			var v := Vector4.ZERO
+			if i < _waves.size():
+				var e: Dictionary = _waves[i]
+				v = Vector4(e.at.x, e.at.z, e.age * WAVE_SPEED, e.k * clampf((2.6 - e.age) / 0.8, 0.0, 1.0))
+			RenderingServer.global_shader_parameter_set(["blast_a", "blast_b", "blast_c", "blast_d"][i], v)
+
 func _film_tint(pal: Array, film: String) -> Color:
-	var own: float = {"smoke": 0.22, "puff": 0.62, "dust": 0.5}.get(film, 0.5)
+	var own: float = {"puff": 0.62}.get(film, 0.5)
 	var soot: Color = pal[0]
 	return Color(soot.r / own, soot.g / own, soot.b / own, 1.0)
 
@@ -574,6 +746,7 @@ func _smoke_for(palette: String, rise: float, density: float) -> ParticleProcess
 
 ## Advances the pressure waves and the delayed layers (effects._physics_process calls it).
 func step(delta: float) -> void:
+	_run_waves(delta)
 	for i in range(_wait.size() - 1, -1, -1):
 		var w: Dictionary = _wait[i]
 		w.t -= delta
@@ -583,6 +756,18 @@ func step(delta: float) -> void:
 	for i in range(_live.size() - 1, -1, -1):
 		var e: Dictionary = _live[i]
 		e.age += delta
+		if e.has("shade"):
+			var part: float = minf(e.age / e.life, 1.0)
+			var grown := pow(part, 0.5)
+			var wide: float = e.shade * lerpf(0.5, 2.3, grown)
+			var sun: Vector3 = fx._sun_way
+			e.node.size = Vector3(wide, 14.0, wide)
+			e.node.global_position = Vector3(e.at) - Vector3(sun.x, 0, sun.z) / maxf(sun.y, 0.35) * wide * 0.3
+			e.node.modulate.a = 0.78 * smoothstep(0.01, 0.1, part) * (1.0 - smoothstep(0.55, 1.0, part)) * clampf(sun.y * 3.0, 0.0, 1.0)
+			if part >= 1.0:
+				e.node.queue_free()
+				_live.remove_at(i)
+			continue
 		var node: MeshInstance3D = e.node
 		var k: float = minf(e.age / e.life, 1.0)
 		var eased := 1.0 - (1.0 - k) * (1.0 - k)

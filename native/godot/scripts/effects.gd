@@ -57,9 +57,9 @@ func _ready() -> void:
 	crumb.vertex_color_use_as_albedo = true
 	crumb.roughness = 1.0
 	_dirt_mesh.material = crumb
-	var flash_mat := _billboard(soft, true, false)
-	flash_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED  # a plain mesh, not a particle
-	flash_mat.albedo_color = Color(1.0, 0.78, 0.4)
+	var flash_mat := ShaderMaterial.new()
+	flash_mat.shader = preload("res://shaders/fx_glare.gdshader")
+	flash_mat.render_priority = 2
 	_flash_mesh = _quad(1.6, flash_mat)
 
 	_fire = _particle_material(Vector3.UP, 180.0, 2.5, 7.0, Vector3(0, 2.0, 0), 5.0,
@@ -244,30 +244,117 @@ func _light(at: Vector3, energy: float, reach: float, life: float) -> void:
 # ---------------------------------------------------------------- flipbooks
 
 ## Filmed-looking effects (assets/art/fx/*.png: sheets of 64 or 32 frames), drawn on camera-facing quads
-## (shaders/fx_flipbook.gdshader). Used on Balanced and High; Low keeps the cheap particle bursts.
+## (shaders/fx_flipbook.gdshader; the simulated ones fx_blast.gdshader).
 const BOOKS := {
-	"ground": {"file": "fx_explosion_ground_8x8", "grid": Vector2(8, 8), "frames": 64, "add": false, "yaw": true},
-	"air": {"file": "fx_explosion_air_8x8", "grid": Vector2(8, 8), "frames": 64, "add": false, "yaw": false},
+	# Simulated (tools/fx/make_blast_films.py, shaders/fx_blast.gdshader). anchor: where the burst is, from the foot of the
+	# frame; ease: the film runs fast at first (frame = share of its time ^ 1/ease); smoke: its own colour.
+	"ground": {"file": "fx_sim_he_8x8", "grid": Vector2(8, 8), "frames": 64, "sim": true, "anchor": 0.2, "ease": 1.9, "ground": true, "smoke": Color(0.52, 0.47, 0.41)},
+	"ground2": {"file": "fx_sim_he2_8x8", "grid": Vector2(8, 8), "frames": 64, "sim": true, "anchor": 0.2, "ease": 1.9, "ground": true, "smoke": Color(0.52, 0.47, 0.41)},
+	"fuel": {"file": "fx_sim_fuel_8x8", "grid": Vector2(8, 8), "frames": 64, "sim": true, "anchor": 0.16, "ease": 1.9, "ground": true, "smoke": Color(0.26, 0.245, 0.23)},
+	"air": {"file": "fx_sim_air_8x8", "grid": Vector2(8, 8), "frames": 64, "sim": true, "anchor": 0.5, "ease": 1.9, "ground": false, "smoke": Color(0.36, 0.35, 0.34)},
+	"smoke": {"file": "fx_sim_column_8x8", "grid": Vector2(8, 8), "frames": 64, "sim": true, "anchor": 0.1, "ease": 1.25, "ground": true, "smoke": Color(0.3, 0.29, 0.28)},
+	"dust": {"file": "fx_sim_dust_8x8", "grid": Vector2(8, 8), "frames": 64, "sim": true, "anchor": 0.2, "ease": 1.9, "ground": true, "smoke": Color(0.62, 0.53, 0.41)},
 	"fireball": {"file": "fx_fireball_additive_8x8", "grid": Vector2(8, 8), "frames": 64, "add": true, "yaw": false},
-	"smoke": {"file": "fx_smoke_column_8x8", "grid": Vector2(8, 8), "frames": 64, "add": false, "yaw": true},
 	"puff": {"file": "fx_smoke_light_8x8", "grid": Vector2(8, 8), "frames": 64, "add": false, "yaw": true},
-	"dust": {"file": "fx_dust_impact_8x8", "grid": Vector2(8, 8), "frames": 64, "add": false, "yaw": true},
 	"splash": {"file": "fx_water_splash_8x8", "grid": Vector2(8, 8), "frames": 64, "add": false, "yaw": true},
 	"fire": {"file": "fx_fire_loop_8x4", "grid": Vector2(8, 4), "frames": 32, "add": true, "yaw": true},
 }
+## The same bursts as bodies in the world (tools/fx/make_blast_volumes.py, shaders/fx_volume.gdshader), for Low and above:
+## [its simulation, how fast its time runs down (as `ease`), the colour of its soot, the colour of its earth]. span: how many
+## widths of the film one width of the simulation is.
+const VOLUMES := {
+	"ground": ["he", 1.7, Color(0.24, 0.215, 0.19), Color(0.5, 0.415, 0.315)],
+	"ground2": ["he2", 1.7, Color(0.24, 0.215, 0.19), Color(0.5, 0.415, 0.315)],
+	"fuel": ["fuel", 1.9, Color(0.34, 0.325, 0.31), Color(0.55, 0.48, 0.4)],
+	"air": ["air", 1.9, Color(0.3, 0.29, 0.28), Color(0.5, 0.46, 0.4)],
+	"dust": ["dust", 1.9, Color(0.5, 0.45, 0.38), Color(0.68, 0.58, 0.45)],
+	"smoke": ["column", 1.25, Color(0.26, 0.25, 0.24), Color(0.5, 0.46, 0.4)],
+	# By munition: a tank's shell, a missile's warhead with its fuel, a heavy bomb, a hand grenade.
+	"shell": ["shell", 1.9, Color(0.23, 0.21, 0.19), Color(0.49, 0.41, 0.32)],
+	"missile": ["missile", 1.9, Color(0.215, 0.195, 0.175), Color(0.58, 0.5, 0.41)],
+	"bomb": ["bomb", 1.9, Color(0.215, 0.195, 0.172), Color(0.47, 0.385, 0.285)],
+	"grenade": ["grenade", 1.9, Color(0.5, 0.48, 0.45), Color(0.66, 0.6, 0.51)],
+}
+## The film that stands in for a body that has none of its own.
+const FILM_OF := {"shell": "ground", "missile": "fuel", "bomb": "ground", "grenade": "dust"}
+const VOLUME_FRAMES := 32
+var _standing := 0        # bodies in the world now: a barrage beyond what the card can bear goes on in films
+var _bodies := {}         # kind -> {mesh, material}
+var _boxes := {}
+
+## Bodies of smoke are marched through by the graphics card: too much for Minimum, and the OpenGL renderer has no packed 3D textures.
+func volumes_on() -> bool:
+	return books_on() and world_ref != null and str(world_ref.get("quality")) != "minimum" and RenderingServer.get_current_rendering_method() == "forward_plus"
+
+func _body(kind: String) -> Mesh:
+	if not _bodies.has(kind):
+		var def: Array = VOLUMES[kind]
+		if _boxes.is_empty():
+			_boxes = JSON.parse_string(FileAccess.get_file_as_string("res://assets/art/fx/fx_vol_boxes.json"))
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/fx_volume.gdshader")
+		m.render_priority = 1
+		m.set_shader_parameter("body", load("res://assets/art/fx/fx_vol_%s.png" % def[0]))
+		m.set_shader_parameter("ways", load("res://assets/art/fx/fx_way_%s.png" % def[0]))
+		m.set_shader_parameter("noise", preload("res://scripts/nuclear_fx.gd").noise())
+		var boxes := PackedVector4Array()
+		var flat: Array = _boxes[def[0]]
+		for i in range(VOLUME_FRAMES):
+			boxes.append(Vector4(flat[i * 4], flat[i * 4 + 1], flat[i * 4 + 2], flat[i * 4 + 3]))
+		if kind == "air":      # (a burst in the air: its middle is the point of burst)
+			for i in range(VOLUME_FRAMES): boxes[i] = Vector4(boxes[i].x, boxes[i].y - 0.5, boxes[i].z - 0.5, boxes[i].w)
+		m.set_shader_parameter("boxes", boxes)
+		m.set_shader_parameter("grounded", kind != "air")
+		m.set_shader_parameter("soot", def[2])
+		m.set_shader_parameter("earth", def[3])
+		m.set_shader_parameter("daylight", _daylight)
+		m.set_shader_parameter("sun", _sun_way)
+		var box := BoxMesh.new()
+		box.size = Vector3.ONE
+		box.custom_aabb = AABB(Vector3(-0.58, -0.64, -0.58), Vector3(1.16, 1.76, 1.16))
+		box.material = m
+		_bodies[kind] = {"mesh": box, "material": m}
+	var level: String = str(world_ref.get("quality"))
+	_bodies[kind].material.set_shader_parameter("steps", {"low": 10, "balanced": 16}.get(level, 28))
+	_bodies[kind].material.set_shader_parameter("fine", level != "low")
+	_bodies[kind].material.set_shader_parameter("quick", level in ["low", "balanced"])
+	_bodies[kind].material.set_shader_parameter("shade_steps", {"low": 1, "balanced": 2}.get(level, 3))
+	return _bodies[kind].mesh
+
+func _burst_body(kind: String, at: Vector3, width: float, seconds: float, delay: float, aspect: float) -> void:
+	var node := MeshInstance3D.new()
+	node.mesh = _body(kind)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	node.visible = delay <= 0.0
+	var wide := width * 1.2 * randf_range(0.93, 1.08)
+	node.transform = Transform3D(Basis(Vector3.UP, randf() * TAU) * Basis.from_scale(Vector3(wide, wide * aspect * randf_range(0.92, 1.1), wide)), at)
+	node.set_instance_shader_parameter("frame", 0.0)
+	node.set_instance_shader_parameter("mirror", randf())
+	add_child(node)
+	_live.append({"node": node, "age": -delay, "life": seconds, "kind": "book", "frames": VOLUME_FRAMES, "loop": false, "ease": VOLUMES[kind][1]})
+	if at.y > -300.0:      # (not those of the warm-up under the map)
+		_live[-1].body = true
+		_standing += 1
+
 var _books := {}
 var force_books := false   # tests switch the films on in a headless run
 
 func books_on() -> bool:
 	if force_books:
 		return true   # (tests: the filmed effects in a headless run)
-	return world_ref != null and not preload("res://scripts/graphics_levels.gd").sparse(world_ref) and DisplayServer.get_name() != "headless"
+	# (at every graphics level: one picture costs a weak computer less than the forty particles it stands for)
+	return world_ref != null and DisplayServer.get_name() != "headless"
 
 ## Loads every sheet now, so the first blast of a battle does not stall the game while its film is read.
 func warm() -> void:
 	if books_on():
 		for kind in BOOKS:
 			flipbook(kind, Vector3(0, -400, 0), 1.0, 1.0)
+		if volumes_on():
+			for kind in VOLUMES:
+				_body(kind)
 	if DisplayServer.get_name() != "headless" or force_books:
 		blasts.warm()   # every explosion look drawn once, out of sight
 		preload("res://scripts/first_sight.gd").learn(world_ref)   # and everything else that only turns up during play
@@ -276,6 +363,24 @@ func _book(kind: String) -> Dictionary:
 	if _books.has(kind):
 		return _books[kind]
 	var def: Dictionary = BOOKS[kind]
+	if def.get("sim", false):
+		var sm := ShaderMaterial.new()
+		sm.shader = preload("res://shaders/fx_blast.gdshader")
+		sm.render_priority = 1   # over the crater and the scorched ground, which are see-through too
+		sm.set_shader_parameter("sheet", load("res://assets/art/fx/%s.png" % def.file))
+		sm.set_shader_parameter("grid", def.grid)
+		sm.set_shader_parameter("anchor", def.anchor)
+		sm.set_shader_parameter("grounded", def.ground)
+		sm.set_shader_parameter("tint", def.smoke)
+		sm.set_shader_parameter("daylight", _daylight)
+		sm.set_shader_parameter("sun", _sun_way)
+		var face := QuadMesh.new()
+		face.size = Vector2.ONE
+		face.material = sm
+		# (the shader stands the quad up before the camera round its anchor)
+		face.custom_aabb = AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
+		_books[kind] = {"mesh": face, "frames": def.frames, "ease": def.ease}
+		return _books[kind]
 	var shader := Shader.new()
 	var code: String = FileAccess.get_file_as_string("res://shaders/fx_flipbook.gdshader")
 	if def.add:
@@ -293,21 +398,34 @@ func _book(kind: String) -> Dictionary:
 		q.center_offset = Vector3(0, 0.5 if kind == "fire" else 0.38, 0)
 	q.material = m
 	m.set_shader_parameter("daylight", _daylight)
-	_books[kind] = {"mesh": q, "frames": def.frames}
+	_books[kind] = {"mesh": q, "frames": def.frames, "ease": 1.0}
 	return _books[kind]
 
 ## The light of the day on smoke and dust that is filmed, not lit: full at noon, dim at night and under a storm.
 var _daylight := Vector3.ONE
+var _tinted := {}         # [film, tint] -> its material
+var _sun_way := Vector3(-0.6, 0.6, 0.5)
 func _follow_sun() -> void:
 	var sun = world_ref.get("sun") if world_ref != null else null
 	if sun == null:
 		return
+	var way: Vector3 = (sun as Node3D).global_basis.z.normalized()
+	if way.distance_squared_to(_sun_way) > 0.002:
+		_sun_way = way
+		shots.air.set_sun(way)
+		for kind in _bodies:
+			_bodies[kind].material.set_shader_parameter("sun", way)
+		for kind in _books:
+			if BOOKS[kind].get("sim", false):
+				(_books[kind].mesh.material as ShaderMaterial).set_shader_parameter("sun", way)
 	var k := clampf(float(sun.light_energy) / 1.85, 0.12, 1.1)
 	var c: Color = Color.WHITE.lerp(sun.light_color, 0.5)
 	var now := Vector3(c.r, c.g, c.b) * (0.12 + 0.88 * k) if k < 0.97 else Vector3.ONE
 	if now.distance_to(_daylight) > 0.03:
 		_daylight = now
 		shots.air.set_daylight(now)
+		for kind in _bodies:
+			_bodies[kind].material.set_shader_parameter("daylight", now)
 		for kind in _books:
 			(_books[kind].mesh.material as ShaderMaterial).set_shader_parameter("daylight", now)
 
@@ -369,8 +487,14 @@ func collapse_dust(at: Vector3, reach: float, dust: Color, k: float) -> void:
 	shake.emit(0.35, at)
 
 ## Plays a flipbook: `width` metres wide (and `aspect` times that tall), over `seconds` (looping for that long when `loop`),
-## after `delay`.
+## after `delay`. A tint on a simulated film (BOOKS: `sim`) colours its smoke; its alpha thins it.
 func flipbook(kind: String, at: Vector3, width: float, seconds: float, delay := 0.0, tint := Color.WHITE, loop := false, aspect := 1.0) -> void:
+	if kind == "ground" and randf() < 0.5:
+		kind = "ground2"   # (the commonest burst was simulated twice)
+	if VOLUMES.has(kind) and not loop and volumes_on() and _standing < int({"low": 3, "balanced": 7}.get(str(world_ref.get("quality")), 14)):
+		_burst_body(kind, at, width, seconds, delay, aspect)
+		return
+	kind = FILM_OF.get(kind, kind)
 	var book := _book(kind)
 	var node := MeshInstance3D.new()
 	node.mesh = book.mesh
@@ -378,15 +502,23 @@ func flipbook(kind: String, at: Vector3, width: float, seconds: float, delay := 
 	node.scale = Vector3(width, width * aspect, 1.0)
 	node.visible = delay <= 0.0
 	node.set_instance_shader_parameter("frame", 0.0)
-	node.set_instance_shader_parameter("mirror", 1.0 if randf() < 0.5 else 0.0)
+	var sim: bool = BOOKS[kind].get("sim", false)
+	node.set_instance_shader_parameter("mirror", randf() * 0.998 if sim else (1.0 if randf() < 0.5 else 0.0))
+	if sim:
+		node.scale *= Vector3(randf_range(0.92, 1.1), randf_range(0.92, 1.1), 1.0)
 	add_child(node)
 	node.global_position = at
 	if tint != Color.WHITE:
-		var tinted: ShaderMaterial = node.mesh.material.duplicate()
-		tinted.set_shader_parameter("tint", tint)
+		var key := [kind, tint]
+		if not _tinted.has(key):
+			var made: ShaderMaterial = node.mesh.material.duplicate()
+			made.set_shader_parameter("tint", (BOOKS[kind].smoke as Color) * tint if sim else tint)
+			_tinted[key] = made   # (kept: the looks use a handful)
+		var tinted: ShaderMaterial = _tinted[key]
+		tinted.set_shader_parameter("sun", _sun_way)
 		tinted.set_shader_parameter("daylight", _daylight)
 		node.material_override = tinted
-	_live.append({"node": node, "age": -delay, "life": seconds, "kind": "book", "frames": book.frames, "loop": loop})
+	_live.append({"node": node, "age": -delay, "life": seconds, "kind": "book", "frames": book.frames, "loop": loop, "ease": 1.0 if loop else book.ease})
 
 # ---------------------------------------------------------------- effects
 
@@ -416,7 +548,7 @@ func cannon_blast(at: Vector3, dir: Vector3, k := 1.0) -> void:
 	var ahead := at + dir.normalized() * 1.6
 	var ground: float = world_ref.height_at(ahead.x, ahead.z)
 	if at.y - ground < 4.0 and ground > float(world_ref.map.seaLevel):
-		flipbook("dust", Vector3(ahead.x, ground, ahead.z) + Vector3(dir.x, 0, dir.z).normalized() * 0.8, 4.4 * k, 1.5, 0.02, Color(1.0, 0.95, 0.86, 0.5), false, 0.5)
+		flipbook("dust", Vector3(ahead.x, ground, ahead.z) + Vector3(dir.x, 0, dir.z).normalized() * 0.8, 5.2 * k, 2.2, 0.02, Color(1.0, 0.95, 0.86, 0.55), false, 0.55)
 
 var _jet_mesh: QuadMesh
 ## The filmed flash of a gun, `size` metres long, out of `at` along `dir`.
@@ -499,23 +631,26 @@ func explosion(at: Vector3, size: float, on_ground: bool, crater := true) -> voi
 	if books:
 		# The filmed blast: a ground burst or an air burst (a splash on the sea), a dark column after it,
 		# and an extra glow for the big ones. Width grows a little slower than the size.
-		var w := 5.5 * pow(maxf(size, 0.2), 0.85)
-		var dur := 1.7 + 0.12 * minf(size, 12.0)
+		var w := 7.5 * pow(maxf(size, 0.2), 0.85)
+		var dur := 3.6 + 0.4 * minf(size, 12.0)
 		var sea := false
 		if world_ref != null and not on_ground:
 			var ground: float = world_ref.height_at(at.x, at.z)
 			sea = ground < float(world_ref.map.seaLevel) - 0.5 and at.y < float(world_ref.map.seaLevel) + 4.0
 		if on_ground:
-			flipbook("ground", at, w, dur)
+			# What is destroyed goes up in its own fuel; a lone shell throws earth.
+			flipbook("fuel" if size >= 1.4 else "ground", at, w, dur)
 		elif sea:
-			flipbook("splash", Vector3(at.x, float(world_ref.map.seaLevel), at.z), w * 0.9, dur)
+			flipbook("splash", Vector3(at.x, float(world_ref.map.seaLevel), at.z), w * 0.75, dur * 0.55)
 			flipbook("air", at, w * 0.6, dur)
 		else:
-			flipbook("air", at + Vector3.UP * w * 0.12, w * 0.9, dur)
+			flipbook("air", at + Vector3.UP * w * 0.1, w, dur)
 		if size >= 1.5:
-			flipbook("smoke", at, w * 0.85, dur * 1.7, 0.35)
+			flipbook("smoke", at, w * 0.9, dur * 1.9, 0.9)
 		if size >= 4.0:
-			flipbook("fireball", at + Vector3.UP * w * 0.28, w * 0.75, dur * 0.7, 0.0, Color(1, 1, 1, 0.7))
+			for i in range(2):   # what else was in it goes up a moment later
+				var a := randf() * TAU
+				flipbook("fuel", at + Vector3(cos(a), 0.0, sin(a)) * w * 0.2, w * 0.6, dur * 0.9, 0.12 + 0.22 * i)
 	else:
 		_burst(_fire, _fire_mesh, at + Vector3.UP * 0.4 * size, int(14 * size), 0.9, size * 0.8)
 		_burst(_smoke, _smoke_mesh, at + Vector3.UP * 0.6 * size, int(10 * size), 5.0 + size, size * 0.9)
@@ -552,7 +687,7 @@ func impact(at: Vector3) -> void:
 	if audio:
 		audio.play("impact", at, -12.0, 0.5)
 	if books_on():
-		flipbook("dust", at, 1.7, 0.7)
+		flipbook("dust", at, 2.2, 1.3)
 	else:
 		_burst(_puff, _smoke_mesh, at, 3, 0.8, 0.35)
 
@@ -733,7 +868,7 @@ func _move_projectiles(delta: float) -> void:
 		var tail: float = 0.0 if f.body == "fpv" else Ordnance.body_length(f.body) * 0.5
 		if (burns or float(f.burn) <= 0.0) and not (f.trail as Array).is_empty() and ahead.length() > 0.001:
 			var back := ahead.normalized() * tail
-			shots.trail(f.trail, was - back, pos - back, delta, p)
+			shots.trail(f.trail, was - back, pos - back, delta, p, clampf((float(f.burn) - u) / 0.12, 0.0, 1.0) if burns and float(f.burn) < 1.0 else 1.0)
 		if f.has("wake") and world_ref != null:
 			shots.foam(pos - ahead.normalized() * tail, ahead.normalized(), f.wake)
 		if f.get("glow", false) and ahead.length() > 0.001:
@@ -849,12 +984,14 @@ func _physics_process(delta: float) -> void:
 				var progress: float = fposmod(e.age / maxf(e.life, 0.01), 1.0) if e.loop else minf(e.age / maxf(e.life, 0.01), 1.0)
 				if e.loop:
 					progress = fposmod(e.age * 24.0 / float(e.frames), 1.0)   # the loop runs at its own 24 frames a second
+				if e.ease != 1.0:
+					progress = pow(progress, 1.0 / float(e.ease))
 				e.node.set_instance_shader_parameter("frame", progress * float(e.frames - 1))
 			"shock":
 				var k: float = minf(e.age / e.life, 1.0)
 				var ease := 1.0 - (1.0 - k) * (1.0 - k)
 				e.node.scale = Vector3.ONE * lerpf(0.5, e.reach * 2.0, ease)
-				e.node.transparency = k
+				e.node.transparency = 0.72 + 0.28 * k   # a breath of dust, not a drawn circle
 			"scorch":
 				e.node.modulate.a = clampf((e.life - e.age) / 8.0, 0.0, 1.0)
 			"burn":
@@ -869,6 +1006,8 @@ func _physics_process(delta: float) -> void:
 		if e.age >= e.life:
 			if e.node:
 				e.node.queue_free()
+			if e.has("body"):
+				_standing -= 1
 			_live.remove_at(i)
 	if world_ref != null:
 		world_ref.spent("effects", clock)

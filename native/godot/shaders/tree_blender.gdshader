@@ -14,6 +14,7 @@ varying vec3 local;       // the tree's own coordinates, for the leaf clumps
 varying float facing_up;  // crowns facing the sky catch the light; the undersides sit in shade
 
 #include "res://shaders/fog.gdshaderinc"
+#include "res://shaders/blast_wind.gdshaderinc"
 varying vec2 fog_xz;
 
 global uniform vec4 weather_state;
@@ -24,6 +25,8 @@ void vertex() {
 	float gust = (1.+weather_state.w*.85)*(sin(TIME * 0.9 + phase) * 0.6 + sin(TIME * 2.1 + phase * 1.7) * 0.25);
 	float height = max(VERTEX.y, 0.0);
 	vec3 world_offset = vec3(gust * 0.0045 * height * height, 0.0, gust * 0.0025 * height * height);
+	vec2 push = blast_wind(origin.xz);
+	world_offset.xz += push * 0.03 * height * height;
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * world_offset;
 	tint = INSTANCE_CUSTOM.rgb;
 	deciduous = INSTANCE_CUSTOM.a;

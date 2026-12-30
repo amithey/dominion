@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
 #include "res://shaders/fog.gdshaderinc"
+#include "res://shaders/blast_wind.gdshaderinc"
 uniform sampler2D weather : filter_linear_mipmap, repeat_enable;
 uniform float far_fade_start = 75.0;
 varying vec3 blade;
@@ -32,6 +33,8 @@ void vertex() {
 	}
 	VERTEX.y *= (1.-.82*rut(site))*fade*(1.0-.64*snow);
 	VERTEX += inverse(mat3(MODEL_MATRIX))*vec3(.11,.0,.07)*gust*tip*fade;
+	vec2 push = blast_wind(site);
+	if (push != vec2(0.)) VERTEX += inverse(mat3(MODEL_MATRIX))*vec3(push.x*.55,-.22*min(length(push),1.4),push.y*.55)*tip*fade;
 	vec3 fresh = mix(vec3(.070,.080,.020),vec3(.185,.185,.046),tone);
 	vec3 straw = mix(vec3(.170,.110,.024),vec3(.430,.300,.075),tone);
 	blade = mix(fresh,straw,dry)*mix(.55,1.32,tip)*(.73+.47*UV.x);

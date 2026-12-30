@@ -11,9 +11,9 @@ const SCENES := {
 	"carriers": [[["apc", 0, -4], ["ifv", 0, 4]], ["apc", 24, 0, 0], [0.12, 0.3, 0.55], [30, 0.5, 0.5, 12, 1]],
 	"tank":    [[["tank", 0, 0]], ["tank", 26, 2, 0], [0.04, 0.12, 0.2, 0.5], [30, 0.45, 0.45, 12, 1]],
 	"wall":    [[["tank", 0, -4], ["ifv", 0, 5]], ["housing", 30, 0, 0], [0.2, 0.45, 0.9], [44, 0.5, 0.5, 18, 3]],
-	"atgm":    [[["atgmTeam", 0, -2], ["rocketSoldier", 6, 3]], ["tank", 26, 0, 0], [0.12, 0.35, 0.55], [32, 0.4, 0.4, 13, 2]],
-	"mlrs":    [[["mlrs", 0, 0]], ["apc", 66, 0, 0], [0.4, 0.9, 1.5], [78, 0.4, 0.35, 32, 6]],
-	"howitzer": [[["artillery", 0, 0], ["mortarTeam", 6, 8]], ["apc", 44, 0, 0], [0.05, 0.4, 1.1], [56, 0.4, 0.35, 20, 5]],
+	"atgm":    [[["atgmTeam", 0, -2], ["rocketSoldier", 6, 3]], ["tank", 26, 0, 0], [0.12, 0.35, 0.55, 0.9], [32, 0.4, 0.4, 13, 2]],
+	"mlrs":    [[["mlrs", 0, 0]], ["apc", 66, 0, 0], [0.4, 0.9, 1.5, 2.6], [78, 0.4, 0.35, 32, 6]],
+	"howitzer": [[["artillery", 0, 0], ["mortarTeam", 6, 8]], ["apc", 44, 0, 0], [0.05, 0.4, 1.1, 1.5], [56, 0.4, 0.35, 20, 5]],
 	"flak":    [[["aaVehicle", 0, 0]], ["helicopter", 34, 0, 16], [0.15, 0.35], [48, 0.2, 0.35, 17, 8]],
 	"sam":     [[["samLauncher", 0, 0], ["manpads", 5, 6]], ["helicopter", 50, 0, 22], [0.2, 0.45, 0.7], [66, 0.2, 0.35, 24, 11]],
 	"jet":     [[["jet", 0, 0, 20]], ["tank", 38, 0, 0], [0.15, 0.4, 0.7], [54, 0.3, 0.35, 18, 9]],
@@ -54,10 +54,11 @@ func run() -> void:
 	w.ai.declare_war(1, false)
 	for n in w.find_children("*", "MultiMeshInstance3D", true, false):   # trees stand in the way
 		if n.multimesh != null and n.multimesh.mesh != null and n.multimesh.mesh.get_aabb().size.y > 1.6 and n.multimesh.mesh.get_aabb().size.y < 100.0 and not w.effects.is_ancestor_of(n): n.visible = false
-	w.game_time = preload("res://scripts/daylight.gd").seconds(150)   # early summer: no snow
+	w.game_time = preload("res://scripts/daylight.gd").seconds(215)   # about noon in early summer: no snow
 	RenderingServer.global_shader_parameter_set("winter", w.climate.y * preload("res://scripts/ambience.gd").snow_at(w.game_time))
-	w.weather.apply(150.0)
+	w.weather.apply(215.0)
 	if w.ambience != null: w.ambience._update_lighting_and_windows(0.0)
+	seed(412)
 	var spot := field()
 	for u in w.units: u.node.visible = false
 	var scenes: Array = args.slice(1) if args.size() > 1 else SCENES.keys()

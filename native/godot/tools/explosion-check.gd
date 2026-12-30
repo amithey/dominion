@@ -58,7 +58,7 @@ func run() -> void:
 				bad.append("%s: unknown layer '%s'" % [look, layer])
 			if p.has("pal") and not B.PALETTES.has(str(p.pal)):
 				bad.append("%s: unknown palette '%s'" % [look, p.pal])
-			if layer == "book" and not fx.BOOKS.has(str(p.get("kind", ""))):
+			if layer == "book" and not fx.BOOKS.has(str(fx.FILM_OF.get(str(p.get("kind", "")), p.get("kind", "")))):
 				bad.append("%s: unknown film '%s'" % [look, p.get("kind", "")])
 			if p.has("film") and str(p.film) != "" and not fx.BOOKS.has(str(p.film)):
 				bad.append("%s: unknown film '%s'" % [look, p.film])
@@ -67,7 +67,7 @@ func run() -> void:
 			if float(p.get("delay", 0.0)) < 0.0 or float(p.get("delay", 0.0)) > 3.0:
 				bad.append("%s: %s delayed %s s" % [look, layer, p.get("delay")])
 	for pal in B.PALETTES:
-		if not fx.BOOKS.has(str(B.PALETTES[pal][1])):
+		if str(B.PALETTES[pal][1]) != "" and not fx.BOOKS.has(str(B.PALETTES[pal][1])):
 			bad.append("palette %s: unknown film '%s'" % [pal, B.PALETTES[pal][1]])
 	check(bad.is_empty(), "every look is built from known layers, palettes and films (%d looks)%s" % [B.LOOKS.size(), "" if bad.is_empty() else ": " + "; ".join(bad)])
 
@@ -166,13 +166,14 @@ func run() -> void:
 	# ------------------------------------------------------------ 7. the Low preset
 	var quality: String = w.quality
 	fx.blast("bomb", field + Vector3(40, 0, 0), 1.6)
-	var domes_high: int = bl._live.size()
+	var domes: Callable = func() -> int: return bl._live.filter(func(e): return e.has("reach")).size()   # (the smoke's shadow lives there too)
+	var domes_high: int = domes.call()
 	var live_high: int = fx._live.size()
 	step(60.0)
 	w.quality = "low"
 	var live_low0: int = fx._live.size()
 	fx.blast("bomb", field + Vector3(40, 0, 0), 1.6)
-	check(domes_high > 0 and bl._live.size() == 0, "on Low a bomb has no pressure dome")
+	check(domes_high > 0 and domes.call() == 0, "on Low a bomb has no pressure dome")
 	check(fx._live.size() - live_low0 < live_high - base_live, "and fewer layers (%d against %d)" % [fx._live.size() - live_low0, live_high - base_live])
 	w.quality = quality
 	step(60.0)
