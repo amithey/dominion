@@ -1,7 +1,7 @@
 extends SceneTree
 ## Pictures of the country a nation starts with (homeland.gd): the whole of it, its capital, a city, a village and a road
 ## between them (build/homeland-TAG/*.png), with draw counts.
-##   godot --path . --rendering-driver vulkan --script res://tools/homeland-views.gd -- TAG [map] [nation index] [views] [players] [game time]
+##   godot --path . --rendering-driver vulkan --script res://tools/homeland-views.gd -- TAG [map] [nation index] [views] [players] [game time] [start: country|city|scratch]
 var w: Node
 func _initialize() -> void: call_deferred("run")
 
@@ -11,7 +11,7 @@ func run() -> void:
 	var folder := "res://build/homeland-" + str(arg.call(0, "preview")).validate_filename()
 	DirAccess.make_dir_recursive_absolute(folder)
 	seed(412)
-	set_meta("match_config", {"map": arg.call(1, "continent"), "players": int(arg.call(4, "4")), "nation": int(arg.call(2, "0")), "opening": "light", "country": true, "fog": false})
+	set_meta("match_config", {"map": arg.call(1, "continent"), "players": int(arg.call(4, "4")), "nation": int(arg.call(2, "0")), "opening": "light", "start": arg.call(6, "country"), "fog": false})
 	RenderingServer.render_loop_enabled = false
 	change_scene_to_file("res://world.tscn")
 	for i in 2000000:
@@ -39,11 +39,11 @@ func run() -> void:
 	RenderingServer.render_loop_enabled = true
 	var of := func(key: String) -> Array: return w.buildings.filter(func(b): return b.owner == 0 and b.key == key).map(func(b): return b.root.position)
 	var hq: Vector3 = of.call("hq")[0]
-	var city: Vector3 = of.call("cityCenter")[0]
-	var villages: Array = of.call("villageCenter")
+	var city: Vector3 = (of.call("cityCenter") + [hq])[0]
+	var villages: Array = of.call("villageCenter") + [hq, hq]
 	var middle := Vector3.ZERO
-	for p in villages + [hq, city]: middle += p / (villages.size() + 2.0)
-	var views := {"country": [middle, 420.0, 1.15, 0.0], "capital": [hq, 130.0, 0.85, 0.6], "capital-low": [hq, 60.0, 0.55, 2.2], "city": [city, 95.0, 0.8, 0.5], "city-low": [city, 45.0, 0.5, 2.2],
+	for p in villages + [hq, city]: middle += p / (villages.size() + 2.0)   # (with one city, all of these are the capital)
+	var views := {"country": [middle, 420.0, 1.15, 0.0], "wide": [hq, 260.0, 0.95, 0.0], "capital": [hq, 130.0, 0.85, 0.6], "capital-low": [hq, 60.0, 0.55, 2.2], "city": [city, 95.0, 0.8, 0.5], "city-low": [city, 45.0, 0.5, 2.2],
 		"village": [villages[0], 75.0, 0.75, 0.7], "village-low": [villages[0], 38.0, 0.45, 2.4], "village2": [villages[1], 75.0, 0.75, 0.7]}
 	var only: PackedStringArray = str(arg.call(3, "all")).split(",")
 	for key in views:

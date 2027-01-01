@@ -53,8 +53,11 @@ static func normalize(options: Dictionary) -> Dictionary:
 		out.opening = "light"   # a campaign from the New Game screen: a town, workers and a small guard
 	if bool(options.get("progression", false)) and out.style != "sandbox" and not mode:
 		out.progression = true   # the era ladder (progression.gd): a campaign from the New Game screen
-	if bool(options.get("country", false)) and not mode:
-		out.country = true   # a country that already stands (homeland.gd): from the New Game screen, unless it says from scratch
+	# What a nation begins with (homeland.gd), chosen on the New Game screen: "city" one small city, "country" a whole country
+	# that already stands, "scratch" a town hall. Older saves say only `country`.
+	var start := start_of(options)
+	if start == "country" and not mode: out.country = true
+	elif start == "city" and not mode: out.start = "city"
 	out.fog = bool(options.get("fog", out.style != "sandbox")) if not (options.get("fog") is String) else str(options.fog) == "true"
 	if options.get("rivals") is Array:
 		out.rivals = []
@@ -84,6 +87,11 @@ static func normalize(options: Dictionary) -> Dictionary:
 		if out.levels.all(func(l): return l == ""):
 			out.erase("levels")
 	return out
+
+## The chosen start of a match: "city", "country" or "scratch".
+static func start_of(options: Dictionary) -> String:
+	var start := str(options.get("start", ""))
+	return start if start in ["city", "country", "scratch"] else ("country" if bool(options.get("country", false)) else "scratch")
 
 ## The nearest pace on offer to `value` (old saves have none: the default).
 static func _pace(value) -> float:
@@ -201,6 +209,8 @@ static func apply(data: Dictionary, options: Dictionary) -> void:
 			for entry in data[group]:
 				if str(options.get("opening", "")) == "light" and not in_opening(str(entry.key)):
 					continue   # every nation opens the same way: a town, workers and a small guard
+				if group == "buildings" and str(options.get("start", "")) == "city" and str(entry.key) != "hq":
+					continue   # one city: homeland.gd lays the same few quarters for everyone
 				if int(entry.owner) == order[owner]:
 					var copy: Dictionary = entry.duplicate(true)
 					copy.owner = owner

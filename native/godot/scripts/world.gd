@@ -505,6 +505,8 @@ func _ready() -> void:
 	homeland = preload("res://scripts/homeland.gd").new(self)
 	if bool(match_config.get("country", false)):
 		homeland.raise()   # a country that already stands: its cities, villages and roads
+	elif match_config.get("start", "") == "city":
+		homeland.found_city()   # one small city and the land round it
 	refresh_streets()
 	await build_navigation()
 	for u in map.units:
@@ -3065,8 +3067,8 @@ func menu_test() -> void:
 	menu.open_main()
 	var paused_at_menu: bool = get_tree().paused and ai.nations.is_empty()
 	menu.open_new_game()
-	menu.setup_options.erase("opening")   # (the light opening and the standing country would reload the scene; this walk stays in one)
-	menu.setup_options.erase("country")
+	menu.setup_options.erase("opening")   # (the light opening and the first city would reload the scene; this walk stays in one)
+	menu.setup_options.erase("start")
 	menu.start("normal")
 	var started: bool = not get_tree().paused and ai.nations.size() == 3 and match_difficulty == "normal"
 	menu.open_pause()

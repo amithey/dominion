@@ -63,7 +63,7 @@ func active() -> bool:
 	return enabled() and w.towns.halls(0).size() >= 2
 
 func rate() -> float:
-	return share if share >= 0.0 else (0.2 if not w.homeland.began.is_empty() else 0.0)
+	return share if share >= 0.0 else (0.2 if w.homeland.had_towns(0) else 0.0)
 
 # ---------------------------------------------------------------- the map of regions
 
