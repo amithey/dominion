@@ -446,6 +446,7 @@ func blockade(on: int, by := 0) -> String:
 	if why != "": return why
 	var at := station(on)
 	var war: bool = w.diplomacy.at_war(by, on)
+	if not war and w.accords != null: w.accords.blockaded(by, on)   # the Free Seas Convention (accords.gd)
 	if not war: w.standoffs._spend(by, BLOCKADE_COST)
 	var fleet := ships(by)
 	fleet.sort_custom(func(a, b): return a.node.position.distance_to(at) < b.node.position.distance_to(at))

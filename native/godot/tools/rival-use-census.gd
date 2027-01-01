@@ -101,6 +101,10 @@ func look() -> void:
 		for l in range(1, level + 1): mark("quarrel %d%s" % [l, " you" if str(k).begins_with("0:") else ""], "%s %d" % [k, now / 900])
 	for o in w.operations.list: mark("operation:%s%s" % [o.aim, " against you" if int(o.on) == 0 else ""], "%d" % o.id, "%s on %s, %s, over %s" % [w.diplomacy.name_of(int(o.by)), w.diplomacy.name_of(int(o.on)), o.target, str(o.why) + ("" if o.just else " (no cause)")])
 	for p in w.operations.past: mark("operation ended:%s" % p[4], str(p))
+	for h in w.blocs.history: mark("bloc: " + ("founded" if " found the " in h[1] else ("joined" if " joins the " in h[1] else ("decides" if " decides: " in h[1] else "left or ended"))), str(h), h[1])
+	for h in w.accords.history: mark("treaty or mediation", str(h), h[1])
+	for h in w.missions.history: mark("peacetime: " + ("disaster" if " strikes " in h[1] else ("exercise" if "train together" in h[1] else "call")), str(h), h[1])
+	for m in w.missions.list: mark("call to you: " + m.kind, str(m.id), w.missions.title(m))
 	for g in w.cells.groups: mark("armed group", g.name, "in %s" % w.diplomacy.name_of(int(g.host)))
 	used["terror attacks"] = w.cells.attacks
 	var fighting := false
@@ -137,6 +141,7 @@ func run() -> void:
 	w.menu.close()
 	w.saves.autosave_every = 0
 	w.economy.grant_test_resources()
+	if args.has("plain"): for s in [w.blocs, w.accords, w.missions]: s._t = -1e9   # the same match without blocs, treaties and calls
 	print("RU START ", w.ai.nations.map(func(n): return "%d:%s" % [n.id, n.name]))
 	Engine.time_scale = float(args.get("speed", "8"))
 	var cap := float(args.get("cap", "2400"))
