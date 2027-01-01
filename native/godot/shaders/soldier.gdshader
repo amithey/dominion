@@ -46,7 +46,7 @@ void fragment() {
 	col *= 1.0 - wet * 0.3;
 	col *= mix(0.6, 1.0, smoothstep(-0.7, 0.2, up));
 	float rim = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.0);
-	EMISSION = col * rim * 0.14;        // cloth fuzz against the sky, and a man still stands out from dark ground
+	EMISSION = col * (rim * 0.14 + growing_season.w * (0.05 + rim * 0.5));        // cloth fuzz against the sky, and a man still stands out from dark ground
 	ALBEDO = col;
 	ROUGHNESS = mix(mix(0.95, 0.55, own_shine), 0.45, wet * 0.6);
 	SPECULAR = mix(0.2, 0.4, own_shine);

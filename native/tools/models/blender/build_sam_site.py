@@ -123,15 +123,16 @@ def search_radar(cx, cz):
     lattice(m, cx, cz, 6.0, 1.3, 0.1, 0.05)
     m.box(DARK, (cx - 0.6, 6.0, cz - 0.6), (cx + 0.6, 6.4, cz + 0.6), bevel=0.04, seg=1)
     m.cyl(METAL, (cx, 6.4, cz), 0.3, 0.3, 12)
-    m.box(DARK, (cx - 2.2, 6.7, cz - 0.08), (cx + 2.2, 6.8, cz + 0.08))
-    m.box(DARK, (cx - 2.2, 8.0, cz - 0.08), (cx + 2.2, 8.1, cz + 0.08))
-    for k in range(13):
-        m.box(METAL, (cx - 2.2 + k * 0.34 - 0.02, 6.7, cz - 0.05), (cx - 2.2 + k * 0.34 + 0.02, 8.1, cz + 0.05))
-    for k in range(7):
-        m.box(METAL, (cx - 2.2, 6.7 + k * 0.2, cz - 0.04), (cx + 2.2, 6.72 + k * 0.2, cz + 0.04))
-    m.box(DARK, (cx - 0.15, 6.7, cz - 0.4), (cx + 0.15, 7.5, cz - 0.1), bevel=0.02, seg=1)
-    m.pipe(METAL, (cx, 8.1, cz), (cx, 8.9, cz), 0.03, 5)
-    m.cyl("glow_red", (cx, 8.9, cz), 0.06, 0.12, 8)
+    with m.moving("spin", (cx, 6.7, cz), speed=1.25):
+        m.box(DARK, (cx - 2.2, 6.7, cz - 0.08), (cx + 2.2, 6.8, cz + 0.08))
+        m.box(DARK, (cx - 2.2, 8.0, cz - 0.08), (cx + 2.2, 8.1, cz + 0.08))
+        for k in range(13):
+            m.box(METAL, (cx - 2.2 + k * 0.34 - 0.02, 6.7, cz - 0.05), (cx - 2.2 + k * 0.34 + 0.02, 8.1, cz + 0.05))
+        for k in range(7):
+            m.box(METAL, (cx - 2.2, 6.7 + k * 0.2, cz - 0.04), (cx + 2.2, 6.72 + k * 0.2, cz + 0.04))
+        m.box(DARK, (cx - 0.15, 6.7, cz - 0.4), (cx + 0.15, 7.5, cz - 0.1), bevel=0.02, seg=1)
+        m.pipe(METAL, (cx, 8.1, cz), (cx, 8.9, cz), 0.03, 5)
+        m.cyl(DARK, (cx, 8.9, cz), 0.06, 0.12, 8)
 
 
 # ------------------------------------------------------------------ the ground and the battery
