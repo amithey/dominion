@@ -316,7 +316,7 @@ func _waters() -> bool:
 	owner_w.fill(-1)
 	var ctrl := PackedFloat32Array()
 	ctrl.resize(cols * rows)
-	var frontier: Array[int] = []
+	var found := {}
 	for i in range(owner_of.size()):
 		if terrain[i] != Terrain.WATER and owner_of[i] >= 0:
 			for j in neighbours(i):
@@ -324,19 +324,18 @@ func _waters() -> bool:
 					dist[j] = 1
 					owner_w[j] = owner_of[i]
 					ctrl[j] = control[i]
-					if not j in frontier:
-						frontier.append(j)
+					found[j] = true
+	var frontier: Array = found.keys()
 	for ring in range(2, WATERS + 1):
-		var next: Array[int] = []
+		var next := {}
 		for i in frontier:
 			for j in neighbours(i):
 				if terrain[j] == Terrain.WATER and dist[j] > ring - 1 and (dist[j] > ring or ctrl[i] > ctrl[j]):
 					dist[j] = ring
 					owner_w[j] = owner_w[i]
 					ctrl[j] = ctrl[i]
-					if not j in next:
-						next.append(j)
-		frontier = next
+					next[j] = true
+		frontier = next.keys()
 	var changed := false
 	for i in range(owner_of.size()):
 		if terrain[i] != Terrain.WATER:
@@ -439,10 +438,13 @@ func _process(delta: float) -> void:
 	if world == null or world.economy == null or world.match_stopped():
 		return
 	_tick += delta
-	if _tick >= TICK:
+	var clock: int = world.clock()
+	if _half:
+		_settle_borders()   # (the frame after: the two halves together were a jolt late in a match)
+		world.spent("territory", clock)
+	elif _tick >= TICK:
 		_tick -= TICK
-		var clock: int = world.clock()
-		tick()
+		_weigh_land()
 		world.spent("territory", clock)
 
 var _ticks := 0
@@ -478,6 +480,14 @@ func _town_population() -> Dictionary:
 	return counts
 
 func tick() -> void:
+	_weigh_land()
+	_settle_borders()
+
+var _half := false       # the land has been weighed, the borders not yet settled
+var _flipped := false
+
+## The first half: who holds each hex.
+func _weigh_land() -> void:
 	var nations: int = world.map.nations.size()
 	_ticks += 1
 	# Which nations have fallen, looked up once (it used to be asked per hex).
@@ -549,7 +559,7 @@ func tick() -> void:
 		var best := -1
 		var best_w := 0.0
 		var second_w := 0.0
-		for n in range(nations):
+		for n in (nations if _touched[i] != 0 else 0):
 			var w := presence[i * nations + n]
 			if w > best_w:
 				second_w = best_w
@@ -585,6 +595,15 @@ func tick() -> void:
 				if lost_by == 0 or best == 0:
 					var c := center(i)
 					world.hud.notice("Territory %s near (%d, %d)." % ["lost to %s" % world.diplomacy.name_of(best) if lost_by == 0 else "taken from %s" % world.diplomacy.name_of(lost_by), int(c.x), int(c.z)])
+	_flipped = _flipped or flipped
+	_half = true
+
+## The second: the waters, the fronts, what the land pays, the map.
+func _settle_borders() -> void:
+	_half = false
+	var flipped := _flipped
+	_flipped = false
+	var nations: int = world.map.nations.size()
 	# Territorial waters and the count of front hexes change only with the
 	# borders (waters follow control too: every third tick regardless).
 	if (flipped or _ticks % 3 == 0) and _waters():

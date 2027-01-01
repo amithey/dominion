@@ -224,6 +224,8 @@ var shake_strength := 0.0
 var battle_started := false
 var building_spots: Array[Vector3] = []  # x, footprint, z
 var buildings: Array[Dictionary] = []
+var old_ruins: Array[Dictionary] = []     # what fell more than RUIN_KEPT seconds ago: it lies there, and no system looks at it any more
+const RUIN_KEPT := 75.0
 var deposits: Array[Dictionary] = []
 var building_defs := {}
 var economy: Node
@@ -2257,6 +2259,7 @@ func _physics_process(delta: float) -> void:
 	if _wreck_elapsed >= 1.0:
 		_wreck_elapsed = 0.0
 		trim_wrecks()
+		_lay_old_ruins_aside()
 	var now := game_time
 	var t0 := clock()
 	var tb := t0
@@ -2453,6 +2456,8 @@ func _physics_process(delta: float) -> void:
 				unit.gun.position = unit.gun_base
 	spent("combat", t_units)
 	var t_move := clock()
+	_routes_left = maxi(ROUTES_A_STEP, ceili(_routes_waiting / 12.0))
+	_routes_waiting = 0
 	var slot := 0
 	for unit in units:
 		slot += 1
@@ -2467,7 +2472,9 @@ func _physics_process(delta: float) -> void:
 			if unit.target == null:
 				unit.moving = false
 				continue
+			var t_out := clock()
 			UrbanGarrison.exit_unit(self, unit, unit.garrison_building)
+			spent("  leaving a building", t_out)
 		# Inside a trench or forward bunker (fortifications.gd): hold position and fire from cover until given a move order.
 		if unit.get("garrisoned_in") != null:
 			if unit.target == null and unit.has("settling"):
@@ -2488,7 +2495,9 @@ func _physics_process(delta: float) -> void:
 			unit.moving = false
 			continue
 		if unit.get("fly", false) or unit.get("naval", false):
+			var t_craft := clock()
 			move_craft(unit, delta)
+			spent("  aircraft and ships", t_craft)
 			continue
 		var node: Node3D = unit.node
 		var t_pre := clock()
@@ -2560,11 +2569,14 @@ func _physics_process(delta: float) -> void:
 			# Hulls steer at a point further along the route and give way to
 			# each other like traffic (tactics.gd), instead of being shoved.
 			var aim: Vector3 = Tactics.look_ahead(unit, 7.0) if not unit.path.is_empty() else waypoint
+			var t_line := clock()
 			if not clear_line(node.position, aim): aim = waypoint
+			t_line = lap("  clear line", t_line)
 			to = aim - node.position
 			to.y = 0
 			if thinks(unit) or not unit.has("traffic"):
 				unit.traffic = Tactics.traffic(self, unit, to, Vector2(end.x - node.position.x, end.z - node.position.z).length() if not chasing else INF)
+			spent("  traffic", t_line)
 			var steer: Vector3 = unit.traffic.dir
 			var swing := steer.signed_angle_to(to.normalized(), Vector3.UP) if to.length() > 0.001 else 0.0
 			to = to.rotated(Vector3.UP, -swing) if absf(swing) > 0.001 else to
@@ -3098,6 +3110,8 @@ func clear_match() -> void:
 	select_building(null)
 	for b in buildings:
 		b.root.queue_free()
+	for b in old_ruins: b.root.queue_free()
+	old_ruins.clear()
 	for u in units:
 		if is_instance_valid(u.get("bombard_marker")):
 			u.bombard_marker.queue_free()
@@ -3363,11 +3377,21 @@ func _cut_spur(unit: Dictionary, pos: Vector3) -> void:
 		from = next
 
 # Next point to head for; plans (and re-plans while chasing) the route.
+## New routes are planned a few in a step: an army of ninety sent off at once took 220 ms to plan them together. It sets off
+## over half a second instead, rank after rank.
+const ROUTES_A_STEP := 6
+var _routes_left := ROUTES_A_STEP
+var _routes_waiting := 0
+
 func steer_point(unit: Dictionary, goal: Vector3, chasing: bool, delta: float) -> Vector3:
 	unit.repath -= delta
 	var drift: float = unit.path_goal.distance_to(goal) if unit.path_goal != Vector3.INF else INF
 	if unit.path.is_empty() or drift > (4.0 if chasing else 0.5):
 		if unit.repath <= 0.0 or drift > (4.0 if chasing else 0.5):
+			if _routes_left <= 0:
+				_routes_waiting += 1   # (its turn comes in one of the next steps; until then it goes by the route it has, or stands)
+				return unit.path[0] if not unit.path.is_empty() else unit.node.position
+			_routes_left -= 1
 			unit.path = path_between(unit.node.position, goal)
 			unit.path_goal = goal
 			unit.repath = 0.8
@@ -6989,8 +7013,25 @@ func clear_ruins(key: String, at: Vector3) -> int:
 	var reach := footprint_of(key)
 	var hex: Vector2i = logistics.world_hex(at)
 	var cleared := 0
+	for list: Array in [buildings, old_ruins]:
+		cleared += _clear_ruins(list, key, at, reach, hex)
+	if cleared > 0 and is_district(key):
+		streets_changed()
+	return cleared
+
+## Once a second: a ruin that has burnt out leaves the list of buildings, that some forty systems walk through. After a long war
+## nine in ten of them were ruins.
+func _lay_old_ruins_aside() -> void:
 	for i in range(buildings.size() - 1, -1, -1):
 		var b: Dictionary = buildings[i]
+		if b.dead and b.root.visible and game_time - float(b.get("fell_at", game_time)) > RUIN_KEPT:
+			buildings.remove_at(i)
+			old_ruins.append(b)
+
+func _clear_ruins(list: Array, key: String, at: Vector3, reach: float, hex: Vector2i) -> int:
+	var cleared := 0
+	for i in range(list.size() - 1, -1, -1):
+		var b: Dictionary = list[i]
 		if not b.dead:
 			continue
 		var gap := Vector2(b.root.position.x - at.x, b.root.position.z - at.z).length()
@@ -7006,10 +7047,8 @@ func clear_ruins(key: String, at: Vector3) -> int:
 		if is_instance_valid(b.get("damage_label")):
 			b.damage_label.queue_free()
 		b.root.queue_free()
-		buildings.remove_at(i)
+		list.remove_at(i)
 		cleared += 1
-	if cleared > 0 and is_district(key):
-		streets_changed()
 	return cleared
 
 # A destroyed building collapses into charred rubble that burns for a while.
@@ -7018,6 +7057,7 @@ func destroy_building(b: Dictionary) -> void:
 		return   # already a ruin: not crushed, burnt and announced again
 	b.destroyed = true
 	b.dead = true
+	b.fell_at = game_time
 	_notify_traffic()
 	b.fire = 0.0
 	b.fire_crews = 0
