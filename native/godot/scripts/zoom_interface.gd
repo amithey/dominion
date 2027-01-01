@@ -14,6 +14,7 @@ var battle: RefCounted
 var theatre: RefCounted
 var state: RefCounted        # the world level
 var ground: Control
+var sign_: Control            # level_sign.gd: which of the three you are in
 var asks := [{}, {}, {}]     # level -> {text, at}: what needs you there
 var _tick := 0.0
 var _fade := 1.0
@@ -35,14 +36,19 @@ func begin() -> void:
 	battle = preload("res://scripts/zoom_battle.gd").new(hud)
 	theatre = preload("res://scripts/zoom_theatre.gd").new(hud)
 	state = preload("res://scripts/zoom_world.gd").new(hud)
+	for p in [theatre.order_of_battle, state.desk]: p.folded = true   # the land first: a click opens them
+	sign_ = preload("res://scripts/level_sign.gd").new()
+	hud.add_child(sign_)
+	sign_.setup(hud)
 	for p in panels(): hud.move_child(p, hud._sel.get_index())   # beneath the unit card and every window
 	level = level_at(0)
 	UI.set_level(level)
+	sign_.show_level(level)
 	_apply()
 	_sync()
 
 func panels() -> Array:
-	return [battle.roster, battle.bar, theatre.order_of_battle, theatre.table, theatre.place, state.desk, state.matters]
+	return [battle.roster, battle.bar, theatre.order_of_battle, theatre.table, theatre.place, state.desk]
 
 func made() -> bool:
 	return battle != null and world.divisions != null and world.towns != null and world.politics != null
@@ -67,6 +73,7 @@ func _process(delta: float) -> void:
 	if to != level:
 		level = to
 		UI.set_level(level)
+		sign_.enter(level)
 		_fade = 0.0
 		theatre.aim = ""
 		if str(world.order_mode).begins_with("drill:"): world.order_mode = ""
@@ -98,7 +105,7 @@ func covered() -> bool:
 func _sync() -> void:
 	_apply()
 	var view: Vector2 = hud.get_viewport().get_visible_rect().size
-	var free: bool = not covered()
+	var free: bool = not covered() and not hud.clear_view
 	var top: float = UI.TOP
 	var low: float = view.y - 12.0
 	if hud._sel.visible and hud._sel.position.x < 340.0: low = hud._sel.position.y - 8.0
@@ -110,7 +117,6 @@ func _sync() -> void:
 	_show(theatre.order_of_battle, level == 1 and free and room)
 	_show(theatre.table, level == 1 and not theatre.chosen().is_empty() and not battle.bar.visible)
 	_show(state.desk, level == 2 and free and room)
-	_show(state.matters, level == 2 and free and world.politics.enabled)
 	if battle.roster.visible: battle.sync_roster(top, low)
 	if battle.bar.visible:
 		battle.sync_bar()
@@ -130,18 +136,13 @@ func _sync() -> void:
 		var middle: float = hud.top_centre_end() if hud._prod.visible else 0.0
 		if edge > 1000.0 and edge - theatre.place.width - 12.0 > middle: place = theatre.sync_place(UI.TOP, view.y - UI.FOOT - 10.0, edge)
 	_show(theatre.place, place)
-	if state.matters.visible:
-		state.sync_matters()
-		_foot(state.matters, 360.0, 760.0)
-		var from: float = state.matters.position.x if state.matters.position.y + 80.0 > hud._sel.position.y and hud._sel.visible else UI.LEFT
-		state.matters.custom_minimum_size.x = 0.0
-		state.trim_matters(hud.get_viewport().get_visible_rect().size.x - hud.MINI - 36.0 - from)
-		_foot(state.matters, 360.0, 760.0)
-		var limit: float = view.x - hud.MINI - 36.0
-		if state.matters.position.x + state.matters.size.x > limit + 1.0:   # one long matter beside a wide card: above the card then
-			state.matters.position.x = maxf(UI.LEFT, limit - state.matters.size.x)
-			if hud._sel.visible: state.matters.position.y = hud._sel.position.y - state.matters.size.y - 8.0
-		if state.matters.position.x < UI.LEFT + state.desk.width + 6.0: low = minf(low, state.matters.position.y - 8.0)
+	if place and theatre.town != null and is_same(world.selected_building, theatre.town): _show(hud._sel, false)   # one card for one town
+	# With a level's panel open and too little room beside it, what needs the player is a title only (needs_list.gd).
+	var left: float = UI.LEFT
+	for p in [battle.roster, theatre.order_of_battle, state.desk]:
+		if p.visible and not p.folded: left = p.position.x + p.size.x + 10.0
+	hud.needs.tight = right_edge() - left < hud._dock.WIDE
+	hud.needs.aside = right_edge() < hud.get_viewport().get_visible_rect().size.x - 20.0
 	if state.desk.visible: state.sync_desk(top, low)
 	_notices()
 	_attention()
@@ -177,9 +178,8 @@ func _foot(bar: Control, least: float, most: float) -> void:
 ## The feed of notices stands on the bar, when there is one.
 func _notices() -> void:
 	var lift := 14.0
-	for bar in [battle.bar, theatre.table, state.matters]:
+	for bar in [battle.bar, theatre.table]:
 		if bar.visible: lift = maxf(lift, hud.get_viewport().get_visible_rect().size.y - bar.position.y + 8.0)
-	if level == 2: hud._idle_button.visible = false
 	hud._notices.offset_bottom = -lift
 	hud._notices.offset_top = -lift
 
@@ -206,11 +206,10 @@ func _attention() -> void:
 	if asks[1].is_empty():
 		for d in world.divisions.of(0):
 			if d.cut: asks[1] = {"text": "%s is cut off" % d.name, "at": world.divisions.centre(d)}
-	if world.politics.enabled:
-		for m in state.waiting():
-			if m[1] == UI.BAD:
-				asks[2] = {"text": m[0], "do": m[2]}
-				break
+	for i in hud.needs.items:
+		if i.sev < 20 and i.get("world", false):
+			asks[2] = {"text": i.text, "do": i.do}
+			break
 
 func _flash() -> void:
 	for i in range(3):

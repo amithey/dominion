@@ -97,6 +97,9 @@ func _run() -> void:
 	var men := squad(5, at + Vector3(0, 0, 18), 0)
 	await ticks(30)
 	ok(men.all(func(u): return u.get("enemy") == null), "troops do not open fire on its homes unasked")
+	ok(t.taking(town).is_empty(), "nor take it without the order")
+	t.orders.mark(men, town)
+	await ticks(30)
 	ok(not t.taking(town).is_empty() and t.taking(town).by == 0, "alone in its centre they begin to take it")
 	var guard: Dictionary = w.spawn_unit("tank", at + Vector3(14, 0, 14), 1)
 	guard.dmg = 0.01

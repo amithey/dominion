@@ -3,6 +3,7 @@ extends PanelContainer
 ## screen is short, rebuilt only when what it shows has changed. The levels' panels extend it.
 
 const UI := preload("res://scripts/ui_theme.gd")
+const Live := preload("res://scripts/live.gd")
 const GAP := 12.0
 
 var world: Node
@@ -10,7 +11,8 @@ var hud: Node
 var width := 300.0
 var right := false          # stands on the right edge
 var tier := 0               # the zoom level it belongs to, for the colour of its captions
-var rows: VBoxContainer
+var rows: VBoxContainer     # where the rows are written: on a spare page until fit() carries them over (live.gd)
+var _real: VBoxContainer
 var folded := false         # only its title shows: a click on it opens the rows
 var said := ""              # the last answer to a button, shown at the foot
 var _scroll: ScrollContainer
@@ -56,6 +58,7 @@ func setup(hud_node: Node, title: String, ministry := "diplomacy") -> void:
 	rows = VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 5)
 	pad.add_child(rows)
+	_real = rows
 
 func title(text: String, colour := UI.BRIGHT) -> void:
 	_title.text = text
@@ -72,13 +75,18 @@ func stale(signature) -> bool:
 	var s := str(signature) + said
 	if s == _signature or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): return false
 	_signature = s
-	for child in rows.get_children():
-		rows.remove_child(child)
-		child.queue_free()
+	rows = Live.page(_real)
 	return true
+
+## The page that was written becomes what is seen.
+func _turn() -> void:
+	if rows == _real: return
+	Live.turn(_real, rows)
+	rows = _real
 
 ## Between `top` and `bottom` of the screen, as tall as the rows need.
 func fit(top: float, bottom: float) -> void:
+	_turn()
 	var view := get_viewport_rect().size
 	_scroll.visible = not folded
 	if folded:

@@ -43,7 +43,7 @@ static func missile(w: Node) -> Dictionary:
 	var ms: Node = w.missiles
 	var best := {}
 	for key in ms.listed_at("missileSilo"):
-		if not load("res://scripts/arsenal_catalog.gd").platform_kind(w, 0, key) in ["ground", "strategic", "ground_or_sea"]: continue
+		if not load("res://scripts/arsenal_catalog.gd").platform_kind(w, 0, key) in ["ground", "strategic", "ground_or_sea", "anywhere", "field", "guarded"]: continue
 		var later: String = ms.locked(key)
 		var worth: float = Data.missile_km(w, 0, key) + (0.0 if later != "" else 100000.0)
 		if best.is_empty() or worth > best.worth: best = {"key": key, "name": str(ms.def_of(key).name), "later": later, "worth": worth}

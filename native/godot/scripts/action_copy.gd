@@ -3,7 +3,7 @@ extends RefCounted
 ## never from a different screen. Costs and blocking reasons remain authoritative.
 const TEXT := {
 	"Build":"Choose a building, then a site on the map.",
-	"Cabinet":"Your nation at a glance: economy, people, army, research.",
+	"Overview":"Your nation at a glance: economy, people, army, research.",
 	"Research":"Open the research tree.",
 	"Diplomacy":"Talk to other nations, sign deals or declare war.",
 	"Market":"Buy and sell resources, or set up trade routes.",

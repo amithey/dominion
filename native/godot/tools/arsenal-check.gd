@@ -95,9 +95,10 @@ func run() -> void:
 	w.missiles._update_air_payloads()
 	check(mission.get("pending", false) and w.missiles.local_count(aircraft, "bunkerBuster") == 0, "gravity bomb spends one carried payload on release")
 	w.missiles.finished("tactical", silos[0])
+	var held: int = int(w.missiles.stock.tactical)
 	var enemy_silo: Dictionary = silos[0].duplicate()
 	enemy_silo.owner = 1
-	check(w.missiles.launch("tactical", w.start, enemy_silo).contains("cannot") and w.missiles.local_count(silos[0], "tactical") == 1, "explicit enemy launch platform rejected without consuming stock")
+	check(w.missiles.launch("tactical", w.start, enemy_silo).contains("cannot") and int(w.missiles.stock.tactical) == held, "explicit enemy launch platform rejected without consuming stock")
 	w.missiles.stock.hypersonic = 1
 	w.map.nations[0].id = "india"   # her hypersonic missile is a programme; the American one is in service (2026-12)
 	check(w.missiles.launch("hypersonic", w.start).contains("Future") and w.missiles.stock.hypersonic == 1, "old save inventory cannot bypass programme gate")

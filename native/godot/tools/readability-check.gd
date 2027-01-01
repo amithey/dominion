@@ -52,7 +52,7 @@ func run() -> void:
 	await shot("missiles")
 	check(w.hud._extra.defcon[1].get_global_rect().end.x < w.hud.find_child("TimeControls", true, false).get_child(0).get_global_rect().position.x, "Resource strip stays clear of time controls at 100%")
 	for i in range(w.missiles.storage_slots(silo)):
-		w.missiles.finished("tactical", silo)
+		w.missiles.finished("hypersonic", silo)
 	w.hud._missile_view = "stockpile"
 	w.hud._shown_key = ""
 	w.hud._update_panel()
@@ -63,9 +63,10 @@ func run() -> void:
 	if not targets.is_empty():
 		check(targets[0].find_child("ActionLabel", true, false).text.contains("1 stored weapon"), "Targeting action and inventory use are explicit")
 		targets[0].pressed.emit()
-		check(w.missiles.local_count(silo, "tactical") == w.missiles.storage_slots(silo), "Selecting a target does not spend inventory")
+		check(w.missiles.local_count(silo, "hypersonic") == w.missiles.storage_slots(silo), "Selecting a target does not spend inventory")
 		w.cancel_placement()
 	await shot("stockpile")
+	w.missiles.stock.tactical = w.missiles.capacity()
 	w.hud._missile_view = "production"
 	w.hud._shown_key = ""
 	w.hud._update_panel()
