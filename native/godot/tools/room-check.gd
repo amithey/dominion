@@ -7,6 +7,9 @@ const LAND := 0.37
 var w: Node
 var hud: Node
 var bad := 0
+## What each window lets you do: the words of its buttons. A word in two windows is a subject in two places.
+var words := {}
+const SAME := 3   # shorter ones are signs, not orders
 const ACROSS := 64
 const DOWN := 36
 
@@ -37,6 +40,10 @@ func look(name: String, open: Callable, dist := 95.0, limit := LAND) -> void:
 	await frames(12)
 	open.call()
 	await frames(25)
+	for b in hud.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and b.text.length() > SAME:
+			var where: Array = words.get_or_add(b.text, [])
+			if not name in where: where.append(name)
 	var size: Vector2 = root.get_visible_rect().size
 	var all := boxes()
 	var hidden := 0
@@ -91,12 +98,10 @@ func _run() -> void:
 	var air := [w.spawn_unit("jet", at + Vector3(0, 0, 20), 0), w.spawn_unit("helicopter", at + Vector3(8, 0, 20), 0)]
 	var fleet := [w.spawn_unit("destroyer", at + Vector3(0, 0, 40), 0), w.spawn_unit("missileBoat", at + Vector3(12, 0, 40), 0)]
 	for group in [["ground units", ground], ["aircraft", air], ["warships", fleet], ["everything", ground + air + fleet]]:
-		await look("chosen: " + group[0], func(): for u in w.units: u.selected = u in group[1], 95.0, 0.5)
+		await look("chosen: " + group[0], func(): for u in w.units: u.selected = u in group[1], 95.0, 0.45)
 	for m in ["market", "diplomacy", "territory", "defence", "intel", "ordnance", "un"]: await look(m, func(): hud.toggle_panel(m, true))
 	for t in ["budget", "regions", "companies", "works", "rebuild", "aid"]:
-		await look("works: " + t, func():
-			hud.toggle_panel("works", true)
-			hud._works_panel.tab = t)
+		await look("works: " + t, func(): hud.open_works(t))
 	await look("build", func(): hud.set_production_open(true))
 	await look("overview", func(): hud.toggle_cabinet())
 	await look("research", func(): hud.toggle_research(), 95.0, 0.22)
@@ -104,5 +109,7 @@ func _run() -> void:
 	for page in hud.zoom_ui.state.PAGES: await look("government: " + page, func():
 		hud.zoom_ui.state.page = page
 		hud.zoom_ui.state.desk.fold(false), far)
+	for t in words:
+		if words[t].size() in range(2, 12): print("  in several places: \"%s\": %s" % [t.replace("\n", " "), ", ".join(words[t])])
 	print("Room: %s" % ("PASS" if bad == 0 else "FAIL %d cover the game" % bad))
 	quit(0 if bad == 0 else 1)

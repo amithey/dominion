@@ -35,6 +35,18 @@ Now a window is written on a spare page, and only what differs is changed on the
 - On entering a level, a sign names it and says what is done there. It stays longer the first time.
 - The wheel never stops between two levels, where the screen used to show some of each (`world_view.step()`).
 
+## The land stays in sight
+
+Amit, later the same day: menus must not cover the whole game, and no two screens may hold the same subject.
+
+- **Overview** (Tab) covered the whole screen and repeated the treasury, the army, research, relations, borders and spies, each of which has a
+  window. It is now a window at the left like the others, and holds only what has no other home: the paths to victory, the people, world
+  news, and trade deals with the investments of the towns.
+- **Research** covered the whole screen. It now leaves the right third: the land, the small map and what needs you.
+- `tools/room-check.gd` opens 27 windows, cards and bars and counts what share of the screen shows the land. At 1280x720: 76% with nothing
+  open, about half or more with units chosen, 38% or more beside a window, 24% beside the research tree (before: 21% for Overview, 6% for research). It also prints
+  every button that stands in more than one window.
+
 ## Checks and pictures
 
 `steady-check.gd`, `zoom-interface-check.gd` (levels, clear view, one place for each thing), `menus-check.gd`. Pictures: `tools/clean-views.gd`.

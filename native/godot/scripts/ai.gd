@@ -67,6 +67,12 @@ func setup(world_node: Node, ai: Dictionary, difficulty: String, speed := 1.0) -
 func row(n: Dictionary) -> Dictionary:
 	return levels.get(str(n.get("level", "")), cfg)
 
+## The largest land army of `n`: that of its difficulty, and more as its industry grows past the third level of technology, as yours
+## does. On easy it stays as it is (BALANCE-2027-01-01.md).
+const ARMY_GROWS := {"normal": 0.06, "hard": 0.12}
+func most_army(n: Dictionary) -> int:
+	return int(float(row(n).maxArmy) * (1.0 + float(ARMY_GROWS.get(str(n.get("level", "")), 0.0)) * maxf(0.0, floorf(float(n.get("tech", 0.0))) - 3.0)))
+
 func row_of(id: int) -> Dictionary:
 	for n in nations:
 		if n.id == id:
@@ -240,11 +246,11 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 		for ship in preload("res://scripts/ai_navy.gd").transports(world, n.id):
 			aboard += (ship.get("cargo", []) as Array).size()
 		var army_size: int = army.size() + aboard
-		var army_room := mini(int(float(row(n).maxArmy) * (world.standoffs.army_cap(n.id) if world.standoffs != null else 1.0)), world.accords.army_limit(n.id) - 1 if world.accords != null and not at_war(n.id) else 100000)   # (the Arms Limits Treaty: accords.gd)
+		var army_room := mini(int(float(most_army(n)) * (world.standoffs.army_cap(n.id) if world.standoffs != null else 1.0)), world.accords.army_limit(n.id) - 1 if world.accords != null and not at_war(n.id) else 100000)   # (the Arms Limits Treaty: accords.gd)
 		if army_size < army_room or fleet_short:
 			var sites_by_type := {}
 			var options: Array = train_pool.filter(func(k): return not production_sites(n.id, k, sites_by_type).is_empty() and world.unit_allowed(n.id, k) and preload("res://scripts/additional_factions.gd").ai_unlocked(world, n.id, k) and preload("res://scripts/progression.gd").unit_blocked(world, n.id, k) == "")
-			if army_size >= mini(int(row(n).maxArmy), army_room):
+			if army_size >= mini(most_army(n), army_room):
 				options = options.filter(func(k): return world.unit_defs[k].get("naval", false))   # only ships, while the land army is full
 			var key: String = preload("res://scripts/war_tools.gd").ai_pick(world, n.id, options)
 			if key != "":
