@@ -76,6 +76,7 @@ static func normalize(options: Dictionary) -> Dictionary:
 			out.starts.append(k)
 		if out.starts.all(func(v): return v == -1):
 			out.erase("starts")
+	preload("res://scripts/start_terms.gd").normalize(options, out)   # starting era, wealth and fixed blocs
 	if options.get("levels") is Array:
 		out.levels = []
 		for level in options.levels.slice(0, int(out.players) - 1):

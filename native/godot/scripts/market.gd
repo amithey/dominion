@@ -454,7 +454,7 @@ func trade_ai() -> void:
 				stock.food = float(stock.get("food", 100)) + released
 				nation.grain_reserve = float(nation.get("grain_reserve", 0)) - released
 			stock[resource] = maxf(0.0, float(stock.get(resource, 100.0)) - use)
-			if desks == 0 or world.merchants.cut_off(nation.id) or (world.un != null and world.un.market_closed(nation.id, resource)): continue
+			if desks == 0 or (world.merchants != null and world.merchants.cut_off(nation.id)) or (world.un != null and world.un.market_closed(nation.id, resource)): continue
 			if stock[resource] < RIVAL_LOW:
 				var bill := ceili(quote(resource, 30, true, int(nation.id)))
 				# Topping up every resource every ten seconds used to eat the savings for a dear building (a shipyard,

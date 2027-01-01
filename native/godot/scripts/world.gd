@@ -153,9 +153,14 @@ var space: RefCounted = null   # space.gd: satellites and anti-satellite weapons
 ## The interface's size: the panels are laid out for 1280x800 and stretch with
 ## the screen, so on a large monitor they grow; this scales them back (menu settings).
 var ui_scale := 1.0
+var text_scale := 1.0          # larger words, panels as they are (text_size.gd)
+const Keys := preload("res://scripts/keys.gd")
 
 func apply_ui_scale() -> void:
 	get_tree().root.content_scale_factor = ui_scale
+
+func apply_text_scale() -> void:
+	preload("res://scripts/text_size.gd").apply(self, text_scale)
 var generals: RefCounted = null   # generals.gd: the commanders of divisions, air wings and fleets
 var defcon: RefCounted = null   # defcon.gd: the nuclear escalation ladder
 var wmd: RefCounted = null   # wmd.gd: fallout, gas, disease; who used what
@@ -2979,6 +2984,7 @@ func start_match(difficulty: String) -> void:
 	if ai != null:
 		ai._hq_cache.clear()
 	preload("res://scripts/war_tools.gd").restore(self, {})
+	preload("res://scripts/start_terms.gd").begin(self)
 	hud.notice("%s difficulty. Build your economy, link your towns, and hold your capital." % difficulty.capitalize())
 	spread_clocks()
 	if modes == null:
@@ -7072,9 +7078,9 @@ func check_game_over() -> void:
 		game_over = "defeat"
 		hud.show_end("DEFEAT", "Your capital has fallen.")
 		return
-	if ai and not ai.nations.is_empty() and not buildings.any(func(b): return b.owner > 0 and b.key == "hq" and not b.dead):
+	if ai and not ai.nations.is_empty() and preload("res://scripts/start_terms.gd").won(self):
 		game_over = "victory"
-		hud.show_end("VICTORY", "Every rival capital has fallen.")
+		hud.show_end("VICTORY", "Every rival capital has fallen." if not match_config.has("blocs") else "Every capital against you has fallen.")
 
 ## Decorative wrecks must not accumulate forever or bury a live battlefield.
 ## Keep recent explosions intact; retain a few of the newest wrecks per area.
@@ -7395,10 +7401,10 @@ func pan_camera(delta: float) -> void:
 	var forward := Vector3(-sin(view_yaw), 0, -cos(view_yaw))
 	var right := Vector3(cos(view_yaw), 0, -sin(view_yaw))
 	var move := Vector2.ZERO
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP): move.y += 1.0
-	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN): move.y -= 1.0
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT): move.x += 1.0
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT): move.x -= 1.0
+	if Keys.down(KEY_W) or Input.is_physical_key_pressed(KEY_UP): move.y += 1.0
+	if Keys.down(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN): move.y -= 1.0
+	if Keys.down(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT): move.x += 1.0
+	if Keys.down(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT): move.x -= 1.0
 	# Edge scrolling, only while the game window has the focus and nothing is
 	# being dragged.
 	if edge_scroll and not dragging and not middle_drag and DisplayServer.window_is_focused():
@@ -7814,6 +7820,7 @@ func enemy_under(screen: Vector2) -> Variant:
 	return best
 
 func _input(event: InputEvent) -> void:
+	event = Keys.read(event)   # the player's own keys (keys.gd)
 	# Modal buttons keep keyboard navigation; campaign shortcuts wait until closed.
 	if hud != null and hud.modal_input_active():
 		return

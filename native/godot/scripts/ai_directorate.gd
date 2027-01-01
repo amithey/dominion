@@ -1343,6 +1343,9 @@ func _agi_stage_done(owner: int) -> void:
 		if owner == 0:
 			w.game_over = "victory"
 			w.hud.show_end("VICTORY", "A Technological Supremacy victory: your nation built general intelligence first.")
+		elif d.Terms.together(w.match_config, 0, owner):
+			w.game_over = "victory"
+			w.hud.show_end("VICTORY", "Your ally %s built general intelligence first, and your bloc wins with it." % d.name_of(owner))
 		else:
 			w.game_over = "defeat"
 			w.hud.show_end("DEFEAT", "%s built general intelligence first: a Technological Supremacy victory." % d.name_of(owner))

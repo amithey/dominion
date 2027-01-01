@@ -24,6 +24,9 @@ const DIFFICULTIES := [
 var world: Node
 var in_match := false
 var _root: Control
+var sight: CanvasLayer          # colour_sight.gd
+var _asking := 0                # the standard key whose new key is awaited (Settings > Controls)
+var _ask_button: Button
 var _panel: VBoxContainer
 var _title: Label
 var _subtitle: Label
@@ -47,6 +50,9 @@ var _transition: Tween
 var _scroll: ScrollContainer
 var _dispatch: PanelContainer
 var _footer: MarginContainer
+const Terms := preload("res://scripts/start_terms.gd")
+const Keys := preload("res://scripts/keys.gd")
+const Sight := preload("res://scripts/colour_sight.gd")
 const Gallery := preload("res://scripts/leader_gallery.gd")
 const TIPS := [
 	"Right-click an unfinished building with workers selected to finish it; shift + right-click adds it to their list of jobs.",
@@ -62,6 +68,9 @@ const TIPS := [
 func setup(world_node: Node) -> void:
 	world = world_node
 	setup_options = world.match_config.duplicate()
+	if sight == null:
+		sight = Sight.new()
+		world.add_child(sight)
 	if not setup_options.has("country"): setup_options.country = not world.get_tree().has_meta("match_config")   # a standing country, unless the last match was chosen from scratch
 	setup_options.opening = "light"   # every campaign from the menu opens the same way for every nation
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -425,12 +434,20 @@ func open_new_game() -> void:
 	_setup_select("Politics", [["On", true], ["Off", false]], "politics", options)
 	_setup_select("Difficulty", [["Easy", "easy"], ["Normal", "normal"], ["Hard", "hard"]], "difficulty", options)
 	_setup_select("Pace", [["Slow · 60%", 0.6], ["Relaxed · 75%", 0.75], ["Standard · 100%", 1.0]], "pace", options)
+	var terms := HBoxContainer.new()
+	terms.add_theme_constant_override("separation", 12)
+	campaign.add_child(terms)
+	_setup_select("Starting era", Terms.ERAS, "era", terms)
+	_setup_select("Wealth", Terms.WEALTH.keys().map(func(k): return [Terms.WEALTH[k][0], k]), "wealth", terms)
+	_setup_select("Alliances", Terms.BLOCS.keys().map(func(k): return [Terms.BLOCS[k][0], k]), "blocs", terms)
 	_rival_pickers(campaign)
 	var explanation := Label.new()
 	explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	explanation.add_theme_font_size_override("font_size", 15)
 	explanation.add_theme_color_override("font_color", UI.MUTED)
 	explanation.text = STYLE_NOTES.get(setup_options.style, DIFFICULTIES[["easy", "normal", "hard"].find(setup_difficulty)][2])
+	if str(setup_options.get("blocs", "open")) != "open": explanation.text += "\n" + Terms.BLOCS[setup_options.blocs][1]
+	if int(setup_options.get("era", 0)) > 0: explanation.text += "\nEvery nation begins in the %s era, with the discoveries of the eras before it." % Terms.ERAS[int(setup_options.era)][0]
 	campaign.add_child(explanation)
 	# Always visible, independently of the campaign sheet's scrolling body.
 	_footer.show()
@@ -478,7 +495,7 @@ func _setup_select(title: String, items: Array, key: String, parent: Control) ->
 	picker.custom_minimum_size.y = 40
 	for item in items:
 		picker.add_item(item[0])
-		if item[1] == (setup_difficulty if key == "difficulty" else setup_options.get(key, {"pace": 0.75, "politics": true}.get(key))):
+		if item[1] == (setup_difficulty if key == "difficulty" else setup_options.get(key, {"pace": 0.75, "politics": true, "era": 0, "wealth": "normal", "blocs": "open"}.get(key))):
 			picker.select(picker.item_count - 1)
 	picker.item_selected.connect(func(index):
 		if key == "difficulty":
@@ -1055,9 +1072,13 @@ func _settings_graphics() -> void:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if v else DisplayServer.VSYNC_DISABLED)))
 	_setting("Frame limit", "The most frames a second the game draws. A limit keeps a laptop cooler.", _segmented([["30", 30], ["60", 60], ["120", 120], ["None", 0]], Engine.max_fps, func(v): Engine.max_fps = v))
 	_setting("Frame counter", "Frames per second in the bottom-right corner.", _switch(world.show_fps, func(v): world.show_fps = v))
-	_setting("Interface size", "Larger text makes labels easier to read. Choose 100% for the clearest interface.", _segmented([["70%", 0.7], ["80%", 0.8], ["90%", 0.9], ["100%", 1.0]], world.ui_scale, func(v):
+	_setting("Interface size", "How large the panels are on the screen. Above 100% they take room from the map.", _segmented([["80%", 0.8], ["90%", 0.9], ["100%", 1.0], ["110%", 1.1], ["120%", 1.2]], world.ui_scale, func(v):
 		world.ui_scale = v
 		world.apply_ui_scale()))
+	_setting("Text size", "Larger words in the same panels.", _segmented([["100%", 1.0], ["110%", 1.1], ["120%", 1.2], ["130%", 1.3]], world.text_scale, func(v):
+		world.text_scale = v
+		world.apply_text_scale()))
+	_setting("Colours for the colour-blind", "Moves the colours you cannot tell apart to ones you can. The nations wear a clear palette from the next match, or when a match is loaded.", _segmented(Sight.KINDS, Sight.wanted(), func(v): sight.show_kind(v)))
 
 	for setting in ENVIRONMENT_OPTIONS:
 		var entry: Array = ENVIRONMENT_OPTIONS[setting]
@@ -1116,6 +1137,7 @@ func _settings_sound() -> void:
 func _settings_controls() -> void:
 	_setting("Scroll at the screen edge", "Move the camera by touching the edge of the screen with the mouse.", _switch(world.edge_scroll, func(v): world.edge_scroll = v))
 	_setting("Camera speed", "How fast the camera pans with the keys and the screen edge.", _slider(world.pan_speed * 100.0, 40, 200, 10, func(v): return "%d%%" % v, func(v): world.pan_speed = v / 100.0))
+	_own_keys()
 	var keys := GridContainer.new()
 	keys.columns = 2
 	keys.add_theme_constant_override("h_separation", 24)
@@ -1148,6 +1170,48 @@ func _settings_controls() -> void:
 	col.add_child(keys)
 	_panel.add_child(card)
 
+## Every key that can be changed: press the button, then the new key. A key already in use is exchanged.
+func _own_keys() -> void:
+	_asking = 0
+	_setting("Your own keys", "Choose one, then press the key you want for it (Esc: leave it). If that key has a use already, the two change places.", _reset_keys())
+	var grid := GridContainer.new()
+	grid.name = "OwnKeys"
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 4)
+	_panel.add_child(grid)
+	for key in Keys.ACTIONS:
+		var b := Button.new()
+		b.text = Keys.label(key)
+		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		b.custom_minimum_size = Vector2(96, 32)
+		b.toggle_mode = true
+		if Keys.of(key) != key: b.add_theme_color_override("font_color", UI.GOLD)
+		b.pressed.connect(func():
+			if is_instance_valid(_ask_button) and _ask_button != b: _ask_button.button_pressed = false
+			_asking = key
+			_ask_button = b
+			b.text = "Press a key")
+		grid.add_child(b)
+		var d := Label.new()
+		d.text = Keys.ACTIONS[key]
+		d.clip_text = true
+		d.custom_minimum_size.x = 300
+		d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		d.add_theme_font_size_override("font_size", 15)
+		d.add_theme_color_override("font_color", UI.CREAM)
+		grid.add_child(d)
+
+func _reset_keys() -> Button:
+	var b := Button.new()
+	b.text = "Standard keys"
+	b.disabled = Keys.chosen.is_empty()
+	b.pressed.connect(func():
+		Keys.reset()
+		save_settings()
+		open_settings())
+	return b
+
 func _settings_game() -> void:
 	var every: float = world.saves.autosave_every if world.saves else 180.0
 	_setting("Autosave", "Saves the match as \"Autosave\" at this interval, so a crash or a mistake costs little.", _segmented([["1 min", 60.0], ["3 min", 180.0], ["5 min", 300.0], ["Off", 0.0]], every, func(v):
@@ -1176,6 +1240,10 @@ func _reset_settings() -> void:
 		world.set(setting,true)
 	world.ui_scale = 1.0
 	world.apply_ui_scale()
+	world.text_scale = 1.0
+	world.apply_text_scale()
+	sight.show_kind(0)
+	Keys.reset()
 	world.auto_graphics.turn(true)
 	set_fullscreen(true)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
@@ -1290,6 +1358,9 @@ func load_settings() -> void:
 		return
 	world.ui_scale = float(cfg.get_value("graphics", "ui_scale", world.ui_scale))
 	world.apply_ui_scale()
+	world.text_scale = float(cfg.get_value("graphics", "text_scale", 1.0))
+	world.apply_text_scale()
+	Keys.take(cfg.get_value("controls", "keys", {}))
 	for setting in ENVIRONMENT_OPTIONS:
 		world.set(setting,bool(cfg.get_value("graphics",setting,true)))
 	_load_quality(cfg)
@@ -1357,6 +1428,9 @@ func save_settings() -> void:
 	cfg.set_value("graphics", "show_fps", world.show_fps)
 	cfg.set_value("graphics", "fps_choice", true)
 	cfg.set_value("graphics", "ui_scale", world.ui_scale)
+	cfg.set_value("graphics", "text_scale", world.text_scale)
+	cfg.set_value("graphics", "colour_sight", Sight.wanted())
+	cfg.set_value("controls", "keys", Keys.chosen)
 	cfg.set_value("meta", "version", BuildInfo.version())
 	cfg.set_value("game", "testing_tools", world.testing_tools)
 	cfg.set_value("game", "road_traffic", world.road_traffic)
@@ -1542,6 +1616,14 @@ func set_fullscreen(on: bool) -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)
 
 func _input(event: InputEvent) -> void:
+	if _asking != 0 and event is InputEventKey and event.pressed and _root.visible and is_instance_valid(_ask_button):
+		world.get_viewport().set_input_as_handled()
+		var why: String = "" if event.physical_keycode == KEY_ESCAPE else Keys.bind(_asking, event.physical_keycode)
+		_asking = 0
+		save_settings()
+		open_settings()
+		if why != "": _heading(why)
+		return
 	if event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_F11 or event.keycode == KEY_F11):
 		set_fullscreen(not is_fullscreen())
 		save_settings()

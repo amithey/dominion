@@ -162,8 +162,8 @@ func _process(_delta: float) -> void:
 		return
 	panel.size.x = maxf(220,get_viewport().get_visible_rect().size.x-28)
 	var dt := clampf(_delta/maxf(.0001,Engine.time_scale),0,.06)
-	var d := Vector3(int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A)),0,
-		int(Input.is_physical_key_pressed(KEY_S))-int(Input.is_physical_key_pressed(KEY_W)))
+	var d := Vector3(int(preload("res://scripts/keys.gd").down(KEY_D))-int(preload("res://scripts/keys.gd").down(KEY_A)),0,
+		int(preload("res://scripts/keys.gd").down(KEY_S))-int(preload("res://scripts/keys.gd").down(KEY_W)))
 	w.cam_focus += d.normalized().rotated(Vector3.UP,w.cam_yaw)*dt*w.cam_dist*.64
 	var edge: float = w.map.mapSize*.5
 	w.cam_focus.x = clampf(w.cam_focus.x,-edge,edge)

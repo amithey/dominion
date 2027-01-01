@@ -57,6 +57,9 @@ func rel(a: int, b: int) -> float:
 	return score[a][b]
 
 func set_score(a: int, b: int, value: float) -> void:
+	if world != null and world.get("match_config") != null and world.match_config.has("blocs"):   # (start_terms.gd)
+		if Terms.together(world.match_config, a, b): value = maxf(value, Terms.WITHIN)
+		elif Terms.across(world.match_config, a, b): value = minf(value, Terms.ACROSS)
 	score[a][b] = clampf(value, -100.0, 100.0)
 	score[b][a] = score[a][b]
 
@@ -70,6 +73,8 @@ func change(a: int, b: int, delta: float) -> void:
 	set_score(a, b, rel(a, b) + delta)
 
 func set_flag(grid: Array, a: int, b: int, value: bool) -> void:
+	if value and is_same(grid, alliance) and Terms.across(world.match_config, a, b): return
+	if value and is_same(grid, war) and Terms.together(world.match_config, a, b): return
 	grid[a][b] = value
 	grid[b][a] = value
 
@@ -91,6 +96,9 @@ func defeated(id: int) -> bool:
 
 func declare_war(a: int, b: int, reason := "") -> void:
 	if a == b or war[a][b]:
+		return
+	if Terms.together(world.match_config, a, b):
+		if a == 0: world.hud.notice("%s is your ally to the end of this match." % name_of(b))
 		return
 	var broke_nap: bool = nap[a][b]
 	set_flag(war, a, b, true)
@@ -122,6 +130,12 @@ func declare_war(a: int, b: int, reason := "") -> void:
 				declare_war(i, a, "%s joins the war as an ally of %s!" % [name_of(i), "you" if b == 0 else name_of(b)])
 	else:
 		world.hud.notice("World news: %s declared war on %s." % [name_of(a), name_of(b)])
+	# A fixed bloc stands as one. You are asked, never dragged in.
+	for i in range(0, n):
+		for side in [[a, b], [b, a]]:
+			if i in side or not Terms.together(world.match_config, i, side[0]) or defeated(i) or defeated(side[1]) or war[i][side[1]]: continue
+			if i == 0: world.hud.notice("%s, your ally, is at war with %s. You may join from Diplomacy." % [name_of(side[0]), name_of(side[1])], Vector3.INF, "war")
+			else: declare_war(i, side[1], "%s stands with %s in the war against %s." % [name_of(i), "you" if side[0] == 0 else name_of(side[0]), "you" if side[1] == 0 else name_of(side[1])])
 	changed.emit()
 
 func make_peace(a: int, b: int) -> void:
@@ -197,6 +211,7 @@ func propose_alliance(other: int) -> String:
 	if at_war(0, other):
 		return "Make peace first."
 	if allied(0, other): return "Already allied."
+	if Terms.across(world.match_config, 0, other): return "%s stands in the other bloc for this whole match." % name_of(other)
 	if rel(0, other) < 55.0:
 		return "They need a relation of at least +55 to consider an alliance."
 	if randf() < 0.75:
@@ -220,6 +235,7 @@ func request_joint_war(ally: int, target: int) -> String:
 
 ## Whether AI nation `id` is willing to start a war with `other` now.
 const RegimeChange := preload("res://scripts/regime_change.gd")
+const Terms := preload("res://scripts/start_terms.gd")
 const Statecraft := preload("res://scripts/ai_statecraft.gd")
 
 func ai_wants_war(id: int, other: int) -> bool:

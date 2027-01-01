@@ -173,7 +173,10 @@ func _win(owner: int, path: String) -> void:
 	if w.game_over != "":
 		return
 	var d: Node = w.diplomacy
-	if owner == 0:
+	if owner > 0 and d.Terms.together(w.match_config, 0, owner):
+		w.game_over = "victory"
+		w.hud.show_end("VICTORY", "Your ally %s won a %s victory, and your bloc with it." % [d.name_of(owner), path])
+	elif owner == 0:
 		w.game_over = "victory"
 		var reasons := {"dominance": "You maintained control of the land.", "technology": "You reached the summit of the Future era.",
 			"economic": "Your towns sustained a diverse civilian economy and a treasury reserve.",

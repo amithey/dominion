@@ -25,6 +25,11 @@ static func nearest(c: Color, nations: Array, before: int) -> float:
 
 ## Re-colours, in place, any nation closer than MIN_GAP to an earlier one.
 static func separate(nations: Array) -> void:
+	var Sight := preload("res://scripts/colour_sight.gd")
+	if Sight.wanted() > 0:   # a palette every eye can tell apart, as far as it goes
+		for i in range(mini(nations.size(), Sight.PALETTE.size())):
+			nations[i]["flag_color"] = str(nations[i].color)
+			nations[i]["color"] = Sight.PALETTE[i]
 	for i in range(1, nations.size()):
 		var flag := Color(str(nations[i].color))
 		if nearest(flag, nations, i) >= MIN_GAP:

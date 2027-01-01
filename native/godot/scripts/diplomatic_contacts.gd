@@ -188,6 +188,7 @@ func _eligibility(key: String, terms: Dictionary) -> String:
 	if key == "alliance":
 		if session.channel != "visit": return "A defence alliance requires an in-person summit."
 		if d.allied(0, n): return "You are already allies."
+		if d.Terms.across(world.match_config, 0, n): return "They stand in the other bloc for this whole match."
 	if key == "passage" and world.passage.has_passage(0, n): return "You already have military access."
 	if key == "aid" and world.economy.res.money < 300: return "Assistance requires $300."
 	if key == "route":
