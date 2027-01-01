@@ -361,7 +361,9 @@ func _town() -> void:
 		var moved := roundi(float(r.people) - float(r.get("people_was", r.people)))
 		place.pair("Residents", "%d of %d%s" % [int(r.people), int(r.room), "" if moved == 0 else " (%+d)" % moved], place.tone(clampf(float(r.people) / maxf(float(r.room), 1.0), 0.0, 1.0)), "Homes that are lived in, and the change since budget day")
 		if world.regions.active(): place.pair("Region", str(world.regions.region_of(b).get("name", "")))
-	place.pair("Works at", "%d%%" % roundi(t.output_of(b) * 100.0), place.tone(t.output_of(b)), "How much of its worth the town yields")
+	var light: float = world.power_grid.light_of(b)
+	place.pair("Works at", "%d%%" % roundi(t.output_of(b) * light * 100.0), place.tone(t.output_of(b) * light), "How much of its worth the town yields")
+	if light < 1.0: place.pair("Electricity", "None" if light <= 0.0 else "%d%%" % roundi(light * 100.0), place.tone(light), "A town lives on power lines: select its hall and press Power line, or build a power station")
 	place.caption("The people")
 	for g in t.hall.GROUPS:
 		var words: Array = t.hall.GROUPS[g]

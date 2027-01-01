@@ -242,15 +242,15 @@ func _electricity(out: Array) -> void:
 		var text: String = "%s is dark. Without electricity its shops, schools and factories stand still." % name if h.key != "villageCenter" else "%s has no electricity, and works at half." % name
 		if state == "site": text = "%s lives on the builders' generators. They leave in %s." % [name, clock(grid.GRACE - world.game_time + float(h.power_since))]
 		var o: Dictionary = grid.offer(h)
-		if o.route.is_empty(): _need(out, "power", 20 if state == "dark" else 34, "power", text, "Go there", func(): _go(h.root.position), "No other town of yours makes power: build a power station in this one")
-		else: _need(out, "power", 20 if state == "dark" else 34, "power", text, "Power line · $%d" % int(o.cost.money), func(): hud._say(grid.connect_town(h)), "Builds a line to the nearest place with power")
+		if o.route.is_empty(): _need(out, "power", 20 if state == "dark" else 34, "electricity", text, "Go there", func(): _go(h.root.position), "No other town of yours makes power: build a power station in this one")
+		else: _need(out, "power", 20 if state == "dark" else 34, "electricity", text, "Power line · $%d" % int(o.cost.money), func(): hud._say(grid.connect_town(h)), "Builds a line to the nearest place with power")
 		return
 	for net in grid.nets.get(0, []):
 		if net.dark or net.share >= 1.0: continue
 		if grid.dry_tanks:
-			_need(out, "power", 21, "power", "Your power stations have no fuel, and there is no money to buy it.", "Open the budget", func(): hud.open_works("budget"), "What comes in and what goes out")
+			_need(out, "power", 21, "electricity", "Your power stations have no fuel, and there is no money to buy it.", "Open the budget", func(): hud.open_works("budget"), "What comes in and what goes out")
 		elif preload("res://scripts/progression.gd").building_blocked(world, 0, "powerPlant") == "":
-			_need(out, "power", 21, "power", "Not enough electricity: %d MW made, %d needed. Districts take turns in the dark." % [int(net.supply), int(net.demand)], "Build a Power Plant", func(): _build("powerPlant"), "In any town that a power line joins to the others")
+			_need(out, "power", 21, "electricity", "Not enough electricity: %d MW made, %d needed. Districts take turns in the dark." % [int(net.supply), int(net.demand)], "Build a Power Plant", func(): _build("powerPlant"), "In any town that a power line joins to the others")
 		return
 
 func _people(out: Array) -> void:

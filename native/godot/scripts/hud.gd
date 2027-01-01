@@ -868,7 +868,7 @@ func _build_selection() -> void:
 	commands.add_theme_constant_override("v_separation", 4)
 	_sel_wide.add_child(commands)
 	for action in ["Attack-move","Bombard","Smoke","Fall back","Repair","Dig Trench","Field Dugout","Hedgehog","AT Ditch","Lay Mines","Defence Line","Exit Trench","Take down","Power line","Buy land","Demolish"]:
-		var icon_of: Dictionary = {"Attack-move": "attack", "Bombard": "bombard", "Smoke": "smoke", "Fall back": "fallback", "Repair": "repair", "Dig Trench": "trench", "Field Dugout": "dugout", "Hedgehog": "hedgehog", "AT Ditch": "ditch", "Lay Mines": "mines", "Defence Line": "line", "Exit Trench": "shelter", "Take down": "demolish", "Buy land": "buyland", "Power line": "power", "Demolish": "demolish"}
+		var icon_of: Dictionary = {"Attack-move": "attack", "Bombard": "bombard", "Smoke": "smoke", "Fall back": "fallback", "Repair": "repair", "Dig Trench": "trench", "Field Dugout": "dugout", "Hedgehog": "hedgehog", "AT Ditch": "ditch", "Lay Mines": "mines", "Defence Line": "line", "Exit Trench": "shelter", "Take down": "demolish", "Buy land": "buyland", "Power line": "electricity", "Demolish": "demolish"}
 		var button := UI.tile(Button.new(), icon_of[action], ORDER_WORDS.get(action, action), {"Smoke": "V", "Fall back": "X"}.get(action, ""), Vector2(74, 54), 23)
 		button.toggle_mode = action in ["Attack-move", "Bombard", "Lay Mines", "Defence Line", "Take down"]
 		button.tooltip_text = {
@@ -1919,19 +1919,19 @@ func _layout_selection() -> void:
 		_sel.position = Vector2(UI.LEFT, view.y - _sel.size.y - edge)
 	_windows.reflow(_sel)
 
-## A town hall's accounts as tiles, as a 4X city screen shows them: residents
-## with a housing bar, happiness with a mood word, the food balance, taxes,
-## land rings with the residents the next ring needs, and supply.
 ## Electricity of a town (power_grid.gd) for its card: on, short, on the builders' generators or dark.
 func _power_tile(b: Dictionary) -> Array:
 	var net = world.power_grid.of(b)
 	var made := "%d of %d MW" % [int(net.supply), int(net.demand)] if net != null else ""
 	match world.power_grid.state(b):
-		"short": return ["power", "%d%%" % roundi(net.share * 100.0), "Power", made, UI.GOLD, float(net.share)]
-		"site": return ["power", "Generators", "Power", "for %d s" % maxi(0, int(world.power_grid.GRACE - world.game_time + float(b.power_since))), UI.GOLD, -1.0]
-		"dark": return ["power", "None", "Power", "build a power line", Color("e8836f"), -1.0]
-	return ["power", "On", "Power", made, Color("8fd18a"), -1.0]
+		"short": return ["electricity", "%d%%" % roundi(net.share * 100.0), "Power", made, UI.GOLD, float(net.share)]
+		"site": return ["electricity", "Generators", "Power", "for %d s" % maxi(0, int(world.power_grid.GRACE - world.game_time + float(b.power_since))), UI.GOLD, -1.0]
+		"dark": return ["electricity", "None", "Power", "build a power line", Color("e8836f"), -1.0]
+	return ["electricity", "On", "Power", made, Color("8fd18a"), -1.0]
 
+## A town hall's accounts as tiles, as a 4X city screen shows them: residents
+## with a housing bar, happiness with a mood word, the food balance, taxes,
+## land rings with the residents the next ring needs, and supply.
 func _city_card(b: Dictionary) -> void:
 	var c: Dictionary = world.economy.city_report(b)
 	var rings: int = world.territory.rings_of(b)
@@ -1947,8 +1947,9 @@ func _city_card(b: Dictionary) -> void:
 		["money", "+%.2f" % c.tax, "Taxes / s", "cut off: none" if not c.supplied else "from %d people" % int(c.residents), UI.GOLD if c.supplied else Color("e8836f"), -1.0],
 		["land", "%d / %d" % [rings, ring_max], "Land rings", ("full" if rings >= ring_max else "%d more people" % maxi(need, 0)), UI.CREAM, float(rings) / ring_max],
 		["supply", "Linked" if c.supplied else "Cut off", "Supply", ("%d of 3 loads" % preload("res://scripts/convoys.gd").store(b)) if world.get("convoys") != null and b.key != "hq" and world.convoys.at_war(0) else "rail +25%" if b.get("rail_supplied", false) else ("road" if c.supplied else "build a road"), Color("8fd18a") if c.supplied else Color("e8836f"), -1.0],
-		_power_tile(b),
 	]
+	var power := _power_tile(b)
+	tiles.insert(tiles.size() if power[1] == "On" else 0, power)   # a town without light says so first
 	var sig := str(tiles)
 	_city_tiles.visible = true
 	if sig == _city_sig:

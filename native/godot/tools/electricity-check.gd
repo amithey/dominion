@@ -90,8 +90,8 @@ func run() -> void:
 	w.update_training(1.0)
 	ok(float(factory.queue_prog) == 0.0, "no tank is built in the dark")
 	# ---- what needs you, and one press
-	var needs: Array = w.hud._needs.wants() if w.hud.get("_needs") != null else []
-	if not needs.is_empty(): ok(needs.any(func(n): return n.key == "power"), "the list of what needs you says so")
+	var needs: Array = w.hud.needs.wants()
+	ok(needs.any(func(n): return n.key == "power"), "the list of what needs you says so")
 	w.economy.res.money = 5000.0
 	w.economy.res.iron = 300.0
 	var offer: Dictionary = g.offer(city)

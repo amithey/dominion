@@ -382,6 +382,10 @@ func _process(_delta: float) -> void:
 	if w != null and _drawn != _stamp(): redraw()
 
 ## New buildings change the picture too: in a town's hex the cable goes under the street.
+## How much of its electricity a town has, 0 to 1, as its hall feels it.
+func light_of(hall: Dictionary) -> float:
+	return float(hall.get("power", 1.0))
+
 func _stamp() -> int:
 	return _version * 4096 + w.district_hex.size()
 
@@ -441,11 +445,12 @@ func _many(mesh: Mesh, paint: Material, shadow: bool) -> MultiMeshInstance3D:
 	node.material_override = paint
 	node.layers = 1 << 19   # (world_view.gd HIDE_LAYER: no room for it on the world map)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	node.visible = false
 	add_child(node)
 	return node
 
-const STEEL := Color("8d9497")
+const STEEL := Color("697174")
 const GLASS := Color("5b4a3c")
 const WIRE := Color("2b2d2f")
 
