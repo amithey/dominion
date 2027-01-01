@@ -177,11 +177,13 @@ var politics: RefCounted = null   # home_politics.gd: blocs, ministers, laws, bu
 var standoffs: RefCounted = null  # standoffs.gd: crises, peace terms, influence, credibility
 var rings: RefCounted = null      # spy_rings.gd: sources, staged operations, evidence, double agents
 ## The systems of the theatre and world levels, in the order they are made, saved and restored.
-const LEVEL_SYSTEMS := {"conditions": "conditions", "chronicle": "chronicle", "stations": "air_stations", "merchants": "merchants", "refits": "refits", "quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups", "operations": "military_operations", "works": "great_works", "recovery": "recovery", "aid": "foreign_aid", "townsfolk": "townsfolk", "regions": "regions", "staff": "high_command"}
+const LEVEL_SYSTEMS := {"conditions": "conditions", "chronicle": "chronicle", "stations": "air_stations", "merchants": "merchants", "refits": "refits", "ministers": "ministers", "companies": "companies", "quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups", "operations": "military_operations", "works": "great_works", "recovery": "recovery", "aid": "foreign_aid", "townsfolk": "townsfolk", "regions": "regions", "staff": "high_command"}
 var reach: RefCounted = null     # projection.gd: divisions by sea and air, bases abroad, blockades
 var conditions: RefCounted = null   # conditions.gd: night, weather and mud in a fight
 var chronicle: RefCounted = null    # chronicle.gd: what the report at the end tells
 var stations: RefCounted = null     # air_stations.gd: standing air patrols
+var ministers: RefCounted = null    # ministers.gd: research, trade and repairs handed over
+var companies: RefCounted = null    # companies.gd: national companies, yours and theirs
 var refits: RefCounted = null       # refits.gd: kits for units already in service
 var merchants: RefCounted = null    # merchants.gd: freighters that can be sunk, raiders and escorts
 var disputes: RefCounted = null  # disputes.gd: why nations fall out, and what comes before a war
@@ -6986,6 +6988,7 @@ func destroy_building(b: Dictionary) -> void:
 	if sitrep != null:
 		sitrep.building_lost(b)
 	if chronicle != null: chronicle.building_lost(b)
+	if companies != null: companies.building_lost(b)
 	if b.key == "nuclearReactor" and wmd != null:
 		wmd.reactor_destroyed(b)   # its core spreads downwind
 	if b.key in ["strategicComplex", "specialLab"] and wmd != null:

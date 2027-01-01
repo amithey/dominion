@@ -67,3 +67,43 @@ rival's towns. For three minutes its guard stands there, and half of its idle tr
 farthest from your troops. Rivals do not use it on you.
 
 Checks: `tools/sea-trade-check.gd`, `tools/refits-deception-check.gd`.
+
+## 7. More work for the ministers (`scripts/ministers.gd`)
+
+Each minister has one switch in the cabinet: on, they work; off, they stop at once, and what they ordered stays. They leave $400 in the
+treasury, and a better minister looks in more often. None of them commands troops, builds, or makes peace and war.
+
+| Minister | Work |
+|---|---|
+| Treasury (before) | taxes |
+| Interior (before) | the towns' requests |
+| Industry | keeps the research list full |
+| Foreign | opens a trade route for what is short or in plenty, and ends its own routes when there is enough |
+| Defence | orders repairs out of the fight |
+
+## 8. National companies (`scripts/companies.gd`)
+
+Orders > Companies. Six branches, five levels each: $2,000 for the first and 1.8 times more for each next one; an expansion takes a minute.
+A company needs one plant of its branch for every level, and a plant that is destroyed, cut off or badly damaged does not work. At full work
+it earns back what was put in over about 67 minutes, faster with trade pacts (+8% each, to 40%), slower with enemies (-10% each, to 40%).
+
+| Branch | Plants | For each level |
+|---|---|---|
+| Energy | power plants, refineries, rigs, reactors, solar farms | production +2% |
+| Arsenals | tank factories, shipyards, ammunition depots | vehicles and ships 2% cheaper |
+| Shipping | ports, wharves, warehouses | half a trade route |
+| Construction | extractors, mines, railway stations | building 3% faster |
+| Electronics | universities, tech parks, chip plants | research +3% |
+| Farms | farms, food depots | happiness +0.8 |
+
+Rivals found companies from what they have above $2,500, and theirs are hit the same way.
+
+## 10. Rivals govern by your rules (`scripts/regions.gd`, `scripts/home_politics.gd`)
+
+- A rival gives its regions a fifth of its income (a tenth at war, three tenths when rich). Its mayors build what the region lacks, at your
+  prices and with the same limits, and its budget days move its towns as yours do.
+- It pays for the lines of its state budget and the interest on its debt. About every 90 seconds it looks them over: one step less when it
+  is poor, one more when it is rich (the army first at war, welfare when its people are unhappy).
+- What its budget and laws give now counts for its army's damage, its building and its training.
+
+Check: `tools/state-check.gd`.

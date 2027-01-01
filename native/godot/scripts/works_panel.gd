@@ -19,10 +19,13 @@ func _init(owner: Node, side: RefCounted) -> void:
 	budget = preload("res://scripts/budget_panel.gd").new(self)
 
 func draw() -> void:
-	panels._tabs(hud.openings.tabs([["Budget", "budget"], ["Regions", "regions"], ["Great works", "works"], ["Rebuilding", "rebuild"], ["Aid abroad", "aid"]], {"works": "great"}, tab), tab, func(v): tab = v)
+	panels._tabs(hud.openings.tabs([["Budget", "budget"], ["Regions", "regions"], ["Companies", "companies"], ["Great works", "works"], ["Rebuilding", "rebuild"], ["Aid abroad", "aid"]], {"works": "great"}, tab), tab, func(v): tab = v)
 	panels._opens_later({"works": "great"})
 	if tab == "budget":
 		budget.draw()
+		return
+	if tab == "companies":
+		_companies()
 		return
 	if w.works == null or not w.works.enabled():
 		_line(hud._side_rows, "In this kind of match there is no time for any of it.", UI.MUTED)
@@ -124,6 +127,44 @@ func _region_card(r: Dictionary) -> void:
 	if p.ask != "":
 		var got: bool = p.built.any(func(k): return g.serves(k) == p.ask)
 		_line(card, "This season it asks for %s%s." % [g.ASKS[p.ask], ", and has them" if got else ""], UI.GOOD if got else UI.GOLD)
+
+# ---------------------------------------------------------------- the national companies
+
+func _companies() -> void:
+	var c: RefCounted = w.companies
+	_line(hud._side_rows, "Put spare money to work. A company earns as long as its plants, your own buildings, stand and run: one for every level. Trade pacts raise what it sells abroad, wars lower it, and an enemy can bomb it.", UI.MUTED)
+	if c.income(0) > 0.0: _line(hud._side_rows, "Together they bring $%.1f a second. Exports: %d%%." % [c.income(0), roundi(c.exports(0) * 100.0)], UI.GOOD, 15)
+	for branch in c.BRANCHES:
+		var row_of: Array = c.BRANCHES[branch]
+		var at: int = c.level(0, branch)
+		var own: Dictionary = c.of(0).get(branch, {})
+		var card: VBoxContainer = hud._card(UI.ministry("works") if at > 0 else Color(0, 0, 0, 0))
+		var head: HBoxContainer = hud._row(card, 6)
+		_title(head, row_of[0], UI.CREAM if at > 0 else UI.MUTED)
+		if at > 0: hud._pill(head, "LEVEL %d" % at, UI.GOLD)
+		_line(card, "%s for each level." % row_of[3] if branch != "shipping" else row_of[3] + ".", UI.TEXT)
+		var names := PackedStringArray()
+		for key in row_of[1]:
+			if w.building_defs.has(key) and preload("res://scripts/national_variants.gd").builds(w, 0, key): names.append(str(w.building_defs[key].name))
+		var have: int = c.plants(0, branch).size()
+		_line(card, "Plants: %s. You have %d." % [", ".join(names), have], UI.MUTED)
+		if at > 0:
+			var share: float = c.output(0, branch)
+			hud._meter(card, share, 1.0, UI.GOOD if share > 0.95 else (UI.GOLD if share > 0.5 else UI.BAD), "At work %d%%  ·  $%.1f a second  ·  %s earned of %s put in" % [roundi(share * 100.0), c.earns(0, branch), _money(own.earned), _money(own.put)])
+		if own.has("growing"):
+			hud._meter(card, c.GROWTH - float(own.growing), c.GROWTH, UI.ministry("works"), "Expanding to level %d: %d seconds" % [at + 1, int(own.growing)])
+			continue
+		var why: String = c.problem(0, branch)
+		var row: HBoxContainer = hud._row(card, 8)
+		if at < c.MOST: _line(row, "%s %s, %d plant%s needed" % ["Found it for" if at == 0 else "Expand it for", _money(c.price(0, branch)), at + 1, "" if at == 0 else "s"], UI.TEXT)
+		hud._button(row, why if why != "" else ("Found" if at == 0 else "Invest"), func():
+			var no: String = c.invest(branch)
+			if no != "": hud.notice(no), why == "" and float(w.economy.res.money) >= c.price(0, branch), "good" if why == "" else "")
+	for id in range(1, w.diplomacy.n):
+		if w.diplomacy.defeated(id) or c.of(id).is_empty() or (w.espionage != null and float(w.espionage.intel.get(id, 0.0)) < 10.0): continue
+		var theirs := PackedStringArray()
+		for branch in c.of(id): theirs.append("%s %d" % [str(c.BRANCHES[branch][0]).trim_prefix("National ").to_lower(), c.level(id, branch)])
+		_line(hud._side_rows, "%s has companies too, by level: %s." % [w.diplomacy.name_of(id), ", ".join(theirs)], UI.MUTED)
 
 # ---------------------------------------------------------------- the great works
 

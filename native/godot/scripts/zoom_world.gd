@@ -53,7 +53,7 @@ func sync_desk(top: float, bottom: float) -> void:
 		return
 	var s: Dictionary = p.state[0]
 	var moods: Array = p.BLOCS.keys().map(func(b): return roundi(float(s.mood[b])))
-	if desk.stale([page, moods, roundi(s.capital), int(world.standoffs.influence[0]), int(world.standoffs.credibility_of(0)), int(p.approval(0)), int(world.game_time) / 5, s.laws, s.budget, s.bill, open_role, open_law, s.ministers.keys().map(func(r): return [s.ministers[r].name, int(s.ministers[r].loyalty) / 5]), int(s.plot) / 5, s.rigged, s.delegate, int(float(s.next_vote) - world.game_time) / 10, roundi(p.budget_cost(0) * 10.0), [world.works.rate, roundi(world.works.owed(0) / 20.0), world.works.standing(0).size()] if world.works != null else []]):
+	if desk.stale([page, moods, roundi(s.capital), int(world.standoffs.influence[0]), int(world.standoffs.credibility_of(0)), int(p.approval(0)), int(world.game_time) / 5, s.laws, s.budget, s.bill, open_role, open_law, s.ministers.keys().map(func(r): return [s.ministers[r].name, int(s.ministers[r].loyalty) / 5]), int(s.plot) / 5, s.rigged, s.delegate, world.ministers.said, int(float(s.next_vote) - world.game_time) / 10, roundi(p.budget_cost(0) * 10.0), [world.works.rate, roundi(world.works.owed(0) / 20.0), world.works.standing(0).size()] if world.works != null else []]):
 		_figures(p, s)
 		desk.tabs(desk.rows, PAGES.keys().map(func(k): return [k, PAGES[k], page == k, func(): page = k]))
 		match page:
@@ -119,9 +119,10 @@ func _cabinet(p: RefCounted, s: Dictionary) -> void:
 		desk.pair("Speaks for", p.BLOCS[m.bloc][0])
 		desk.pair("Loyalty", "%d" % roundi(m.loyalty), desk.tone(m.loyalty / 100.0))
 		desk.pair("Ambition", "%d" % roundi(m.ambition), UI.BAD if m.ambition > 65.0 else UI.CREAM)
-		if role in ["treasury", "interior"]:
+		if world.ministers.WORK.has(role):
 			var on: bool = p.delegated(role)
-			desk.button(desk.rows, "Trusted with the daily work" if on else "Trust them with the daily work", func(): s.delegate[role] = not on, "Treasury: keeps the budget balanced. Interior: answers the towns' requests for you, as well as their skill allows.", "", on)
+			desk.button(desk.rows, "Trusted with the daily work" if on else "Trust them with the daily work", func(): s.delegate[role] = not on, world.ministers.WORK[role] + ". Press again to take it back.", "", on)
+			desk.label(desk.rows, world.ministers.WORK[role] + "." + (" Last: " + str(world.ministers.said[role]) + "." if on and world.ministers.said.has(role) else ""), 12, UI.MUTED, true)
 		desk.label(desk.rows, "Replace with someone from (%d power):" % int(p.APPOINT_COST), 12, UI.MUTED)
 		var g: GridContainer = desk.grid()
 		for bloc in p.BLOCS: desk.button(g, p.BLOCS[bloc][0], func():
