@@ -337,6 +337,7 @@ func _bird_part(parent: Node3D, mesh: Mesh, mat: Material, at: Vector3) -> MeshI
 	node.material_override = mat
 	node.position = at
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visibility_range_begin = 34.0      # (made big to be seen from above: one that flew past the camera filled the screen)
 	parent.add_child(node)
 	return node
 

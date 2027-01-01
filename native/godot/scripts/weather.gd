@@ -109,10 +109,10 @@ func apply(t: float) -> void:
 	RenderingServer.global_shader_parameter_set("growing_season",season)
 	var storm := maxf(state.x,maxf(state.y,state.z))
 	var heat := float(values.heat) if w.weather_enabled else 0.0
-	var mist := heat*.00034+haze*.00185+state.z*.0032+storm*.00074
+	var mist := heat*.00030+haze*.00120+state.z*.0015+storm*.00045
 	# (seen from the height of the world view the same air would hide the ground)
-	w.env.fog_density = (.00036+mist*(1.0-.65*smoothstep(120,335,w.cam_dist)))*clampf(pow(520.0/maxf(w.cam_dist,1.0),2.0),.02,1.0)
-	w.env.fog_light_color = Color("b3c7d3").lerp(Color("dcc0a4"),gold*.6).lerp(Color("d7ae7c"),maxf(state.z,heat*.33)).lerp(Color("8d7a8c"),dusk*.6).lerp(Color("33415f"),night)
+	w.env.fog_density = (.00032+mist*(1.0-.82*smoothstep(75,300,w.cam_dist)))*clampf(pow(290.0/maxf(w.cam_dist,1.0),2.0),.02,1.0)
+	w.env.fog_light_color = Color("b3c7d3").lerp(Color("dcc0a4"),gold*.6).lerp(Color("d7ae7c"),maxf(state.z,heat*.33)*(1.0-.7*smoothstep(75,300,w.cam_dist))).lerp(Color("8d7a8c"),dusk*.6).lerp(Color("33415f"),night)
 	# Mist lies in the hollows and over the water before sunrise: it thickens with the depth of the valley, whatever the distance.
 	var vale := Daylight.valley_mist(mark,w.climate) if w.weather_enabled and w.night_enabled else 0.0
 	vale *= 1.0-smoothstep(150,360,w.cam_dist)

@@ -839,6 +839,7 @@ func build_terrain() -> void:
 	RenderingServer.global_shader_parameter_set("relief",Vector4(float(map.seaLevel),relief_height,climate.y,climate.x))
 	var n := grid_size
 	drawn = preload("res://scripts/shoreline.gd").soften(heights, n, float(map.seaLevel))
+	drawn = preload("res://scripts/crags.gd").carve(drawn, heights, n, grid_step, float(map.seaLevel))
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	vertices.resize(n * n)
