@@ -69,6 +69,8 @@ func next_building() -> String:
 	if learning < 0.4 * float(w.towns.halls(0).size()):   # a state that wants the next era pays for its schools
 		for key in ["university", "techPark", "library", "school"]:
 			if open.call(key) and mine(key).size() < w.towns.halls(0).size(): return key
+	var station: String = w.power_grid.wanted(0) if w.get("power_grid") != null else ""   # a capital short of light
+	if station != "" and open.call(station): return station
 	for r in w.research.era_requirements(w.research.era + 1):
 		if float(r[1]) >= float(r[2]): continue
 		var want: String = {"Village Centres": "villageCenter", "City Centres": "cityCenter", "Chip Fabs": "chipFab", "Universities": "university"}.get(str(r[0]), "")
@@ -158,6 +160,7 @@ func spend_wealth() -> void:
 		if not w.diplomacy.defeated(i) and w.diplomacy.rel(0, i) > 10.0 and w.aid.blocked(0, i, "package") == "" and spare > 9000.0: w.aid.package(0, i)
 
 func link_towns() -> void:
+	if w.get("power_grid") != null: w.power_grid.connect_isolated(0)   # a dark town: the cheapest line, as its button does
 	var home = w.ai.hq(0)
 	if home == null: return
 	for b in mine():
