@@ -389,7 +389,7 @@ func row() -> Dictionary:
 			r.merge({"approval": snappedf(w.politics.approval(id), 0.1), "mood": s.mood.values().map(func(v): return int(v)), "politics_income": snappedf(w.politics.income_mult(id), 0.01),
 				"won": s.won, "fell": s.lost, "plot": int(s.plot), "laws": s.laws.values(), "capital": int(s.capital), "debt": int(s.debt)})
 		if w.standoffs != null: r.merge({"credibility": int(w.standoffs.credibility_of(id)), "influence": int(w.standoffs.influence[id])})
-		if id == 0: r.merge({"rate": snappedf(w.economy.rates.money, 0.01), "food": snappedf(w.economy.rates.food, 0.01), "citizens": int(w.economy.civilians), "happiness": int(w.economy.happiness), "discoveries": w.research.completed_count(), "research": snappedf(w.research.rate, 0.01), "pop": [w.economy.pop_used, w.economy.pop_cap], "res": w.economy.res.duplicate()})
+		if id == 0: r.merge({"rate": snappedf(w.economy.rates.money, 0.01), "ledger": w.economy.ledger.get("money", []).duplicate(true), "food": snappedf(w.economy.rates.food, 0.01), "citizens": int(w.economy.civilians), "happiness": int(w.economy.happiness), "discoveries": w.research.completed_count(), "research": snappedf(w.research.rate, 0.01), "pop": [w.economy.pop_used, w.economy.pop_cap], "res": w.economy.res.duplicate()})
 		out.nations.append(r)
 	if w.modes.active(): out.mode = {"wave": w.modes.wave, "attackers": w.modes.alive().size() if w.modes.style == "defence" else 0, "held": w.modes.held(0), "theirs": w.modes.held(w.modes.enemy)}
 	return out

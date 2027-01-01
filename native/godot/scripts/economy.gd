@@ -323,6 +323,9 @@ func tick() -> void:
 	rates.money += world.homeland.land_due(0, float(land.money)) if world.get("homeland") != null else float(land.money)
 	_enter("money", "Schools, pensions and roads", -running)
 	_enter("money", "Your land", rates.money - (plain * (1.0 + income_pct() + (r.bonus("incomePct") if r else 0.0)) - running))
+	var services := grown(rates.money)
+	rates.money -= services
+	_enter("money", "Clinics, schools and roads for a nation that grew", -services)
 	var calm: float = rates.money
 	rates.money *= preload("res://scripts/faction_powers.gd").income_mult(world, 0)   # sanctions, sabotage, a closed strait
 	_enter("money", "Sanctions, sabotage and closed trade" if rates.money < calm else "Trade with your friends", rates.money - calm)
@@ -423,6 +426,12 @@ func tick() -> void:
 			world.hud.notice("%s programme completed." % civil_programme)
 			civil_programme = ""
 	changed.emit()
+
+## What a nation that grew spends on itself (BALANCE-2027-01-01.md): nothing up to GROWN_FROM a second; beyond it every further dollar
+## leaves less, so that ten times the taxes are not ten times the army. 100 a second leave 77, 200 leave 104, 400 leave 132.
+const GROWN_FROM := 40.0
+static func grown(income: float) -> float:
+	return income - GROWN_FROM * (1.0 + log(income / GROWN_FROM)) if income > GROWN_FROM else 0.0
 
 const OIL_PER_PERSON := 0.0012     ## oil a second for each person past 150
 const CHIPS_PER_PERSON := 0.0006   ## silicon a second for each person past 400

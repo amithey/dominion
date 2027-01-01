@@ -269,6 +269,7 @@ func _seek_cover(u: Dictionary) -> void:
 		return
 	if u.target != null and not (u.attack_move and u.get("holding", false)):
 		return
+	if u.enemy.dead or not is_instance_valid(u.enemy.node): return   # a ruin already cleared away
 	if w.gap_to(u, u.enemy) > float(u.range):
 		return
 	if w.game_time < float(u.get("cover_at", 0.0)):
