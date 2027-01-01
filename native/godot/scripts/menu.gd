@@ -63,7 +63,8 @@ const TIPS := [
 func setup(world_node: Node) -> void:
 	world = world_node
 	setup_options = world.match_config.duplicate()
-	if not setup_options.has("country"): setup_options.country = not world.get_tree().has_meta("match_config")   # a standing country, unless the last match was chosen from scratch
+	setup_options.start = world.MatchSetup.start_of(setup_options) if world.get_tree().has_meta("match_config") else "city"   # one city, unless the last match was chosen otherwise
+	setup_options.erase("country")
 	setup_options.opening = "light"   # every campaign from the menu opens the same way for every nation
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 20
@@ -421,7 +422,7 @@ func open_new_game() -> void:
 		counts.append(["One rival" if players == 2 else "%d rivals" % (players - 1), players])
 	_setup_select("Rivals", counts, "players", options)
 	_setup_select("Rules", [["Standard", "standard"], ["Sandbox", "sandbox"], ["Defence", "defence"], ["Front line", "frontline"]], "style", options)
-	_setup_select("Start", [["Standing country", true], ["From scratch", false]], "country", options)
+	_setup_select("Start", [["One city", "city"], ["Whole country", "country"], ["From scratch", "scratch"]], "start", options)
 	_setup_select("Fog of war", [["On", true], ["Off", false]], "fog", options)
 	_setup_select("Politics", [["On", true], ["Off", false]], "politics", options)
 	_setup_select("Difficulty", [["Easy", "easy"], ["Normal", "normal"], ["Hard", "hard"]], "difficulty", options)

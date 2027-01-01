@@ -755,10 +755,10 @@ func settings(n: int) -> Dictionary:
 	plan = PLANS[i % PLANS.size()] if not args.has("plan") else args.plan
 	var map_key: String = maps[(i * 5 + i / 10) % maps.size()]
 	var level: String = Setup.LEVELS[(i / 10 + i) % 3]
-	var out := {"map": map_key, "nation": (i * 7 + 3) % nations, "players": clampi(2 + (i * 3 + i / 10) % 5, 2, Setup.capacity(map_key)), "pace": 1.0, "style": "standard", "levels": [level, level, level, level, level, level, level], "opening": "light", "progression": true, "country": i % 3 != 0}
+	var out := {"map": map_key, "nation": (i * 7 + 3) % nations, "players": clampi(2 + (i * 3 + i / 10) % 5, 2, Setup.capacity(map_key)), "pace": 1.0, "style": "standard", "levels": [level, level, level, level, level, level, level], "opening": "light", "progression": true, "start": ["scratch", "city", "country"][i % 3]}
 	if plan in ["fieldworks", "groups", "masher"] and i / 10 % 4 == 3: out.style = ["defence", "frontline"][i / 40 % 2]
 	if plan == "masher" and i / 10 % 4 == 1: out.style = "sandbox"
-	if out.style != "standard": for k in ["opening", "progression", "country"]: out.erase(k)
+	if out.style != "standard": for k in ["opening", "progression", "start"]: out.erase(k)
 	if i % 9 == 8: out.politics = false
 	args.level = level
 	late = not plan in TRAINING_GROUND and i / 10 % 2 == 1 and out.style == "standard"
