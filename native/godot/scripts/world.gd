@@ -1934,6 +1934,7 @@ func order_attack(selected: Array, enemy: Dictionary) -> void:
 			ai.declare_war(enemy.owner, true)
 		if u.get("air_state") in ["returning", "no base"]:
 			u.air_state = "ready"
+		if towns != null: towns.orders.aimed(u, enemy.node.position)
 		u.enemy = enemy
 		u.erase("garrison_order")
 		u.erase("entering_fort")
@@ -2015,6 +2016,7 @@ func order_move(selected: Array, point: Vector3, attack := false) -> void:
 		u.egress = null
 		u.repath = 0.0
 		u.attack_move = attack
+		if towns != null: towns.orders.moved(u, point)
 		u.order_goal = point   # where the player clicked (order_marks.gd draws its flag there)
 		u.path = PackedVector3Array()
 		u.erase("garrison_order")   # (urban_garrison.gd sets it again after its own move order)
@@ -7582,6 +7584,12 @@ func _unhandled_input(event: InputEvent) -> void:
 							var foe = enemy_under(event.position)   # (a drill aimed at a soldier is aimed at his ground)
 							if foe != null and not foe.get("is_building", false): point = foe.node.position
 						drills.order(drill_kind, selected, point)
+					elif order_mode == "take":
+						towns.orders.request(selected, towns.orders.pointed(event.position))
+					elif order_mode == "enter":
+						var into = building_under(event.position)
+						if into == null or int(into.owner) != 0 or UrbanGarrison.capacity_of(into) <= 0: hud.notice("Troops cannot go in there. Click a finished house, hall or public building of yours.")
+						elif UrbanGarrison.order_garrison(self, selected, into) == 0: hud.notice("%s is full, or none of the selected troops can go in. Infantry only." % into.def.name)
 					elif order_mode == "patrol":
 						order_patrol(selected, point)
 					elif order_mode == "mine" or order_mode == "apMine":
@@ -7686,7 +7694,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					selected_building.rally_point = rally
 					hud.notice("Rally point set.", rally)
 				return
-			var target = enemy_under(event.position)
+			var target = foe_under(event.position)
 			# Where they were sent: a ring on the ground and a radio click (ambience.gd).
 			if ambience != null and selected.any(func(u): return u.owner == 0):
 				var mark = target.node.position if target != null else ground_point(event.position)
@@ -7724,8 +7732,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				var carriers: Array = selected.filter(func(u): return preload("res://scripts/airlift.gd").is_transport(u) and int(u.owner) == 0 and preload("res://scripts/airlift.gd").room(u) > 0)
 				if not carriers.is_empty():
 					preload("res://scripts/airlift.gd").order_board(self, preload("res://scripts/airlift.gd").troops_under(self, selected, event.position), carriers[0])   # helicopter right-clicked onto friendly troops to extract them
-			elif target == null and garrison_site_under(selected, event.position) != null:
-				UrbanGarrison.order_garrison(self, selected, garrison_site_under(selected, event.position))   # infantry into a building
 			elif target == null and fortifications != null and ground_point(event.position) != null and fortifications.order_enter(selected, fortifications.shelter_at(ground_point(event.position), 0)) > 0:
 				pass   # infantry into a friendly trench or forward bunker
 			elif target == null and fortifications != null and ground_point(event.position) != null and fortifications.order_resume_dig(selected, fortifications.unbuilt_at(ground_point(event.position), 0)) > 0:
@@ -7801,14 +7807,31 @@ func select_same_kind(unit: Dictionary, add := false) -> int:
 	select_building(null)
 	return count
 
-## One of your intact buildings under the cursor that the selected infantry could garrison (urban_garrison.gd), or null.
-func garrison_site_under(selected: Array, screen: Vector2) -> Variant:
-	if not selected.any(func(u): return int(u.owner) == 0 and not u.get("vehicle", false) and u.key in infantry_keys and u.key != "worker"):
-		return null
-	var b = building_under(screen)
-	if b == null or b.dead or int(b.owner) != 0 or UrbanGarrison.room(b) <= 0:
-		return null
-	return b if selected.any(func(u): return UrbanGarrison.can_garrison(self, u, b)) else null
+## The building whose walls or roof are under the cursor, or null for the streets and the ground beside it: orders go by this,
+## so that a click near a town means that spot. (building_under, for selecting, takes the whole plot.)
+func struck_building(screen: Vector2) -> Variant:
+	var from := camera.project_ray_origin(screen)
+	var dir := camera.project_ray_normal(screen)
+	var best = null
+	var nearest := INF
+	for b in buildings:
+		if b.dead or not is_instance_valid(b.get("root")) or not b.root.is_visible_in_tree(): continue
+		var hit: Dictionary = wounds.meet(b, from, dir, 6000.0)
+		if not hit.is_empty() and from.distance_to(hit.at) < nearest:
+			nearest = from.distance_to(hit.at)
+			best = b
+	if best != null: return best
+	for b in buildings:   # from high up a building is a few dots: its middle will do
+		var middle: Vector3 = b.root.position + Vector3.UP * 2.0 if not b.dead else Vector3.ZERO
+		if not b.dead and not camera.is_position_behind(middle) and camera.unproject_position(middle).distance_to(screen) < 9.0: return b
+	return null
+
+## The enemy or foreigner an order points at: a unit, or a building hit squarely.
+func foe_under(screen: Vector2) -> Variant:
+	var best = Picking.pick(camera, units.filter(func(u): return not u.dead and u.owner != 0 and (fog == null or fog.shows(u))), screen)
+	if best != null: return best
+	var b = struck_building(screen)
+	return b if b != null and b.owner != 0 and (fog == null or fog.shows(b)) else null
 
 func enemy_under(screen: Vector2) -> Variant:
 	# (an enemy hidden by the fog of war cannot be clicked)

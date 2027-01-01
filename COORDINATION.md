@@ -1,5 +1,9 @@
 # Working in parallel: Claude and Codex
 
+2027-01-01 Claude (towns fall only to an order): new town_orders.gd (world.towns.orders). The player's troops take a town only with the order
+Take town (u.taking); code that sends them to capture one calls orders.take or mark. Orders by mouse use world.foe_under/struck_building (the
+walls), not building_under (the whole plot). Read native/TOWN-ORDERS-2027-01-01.md. Check: tools/town-orders-check.gd.
+
 2026-12-29 Claude (freezes): the walk map is now a grid (land_navigation.gd, w.land_nav), not a navigation mesh: ask world.path_between.
 After placing or removing a building call world.streets_changed() (one part a frame); refresh_streets() does all at once, for loading and
 tests. A new shader or kind of material first seen during play needs a row in first_sight.gd, and materials are made once, not per object.

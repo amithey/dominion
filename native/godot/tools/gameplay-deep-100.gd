@@ -545,6 +545,12 @@ func run() -> void:
 			border = stood
 			c0 = float(t.control[border])
 		# (armed: only a force that can fight holds ground; no battle runs here, only the land's tick)
+		# (a town's land goes with the town: it yields to those ordered to take it, not to those who only stand there)
+		var town = w.towns.orders.lands().get(border)
+		if town != null:
+			for i in range(40): t.tick()
+			check(t.owner_of[border] == 1 and float(t.control[border]) >= c0, "an army with no order takes nothing of a town's land (%d -> %d)" % [int(c0), int(t.control[border])])
+			w.towns.orders.mark(army, town)
 		for i in range(40): t.tick()
 		check(t.owner_of[border] == 0 or float(t.control[border]) < c0, "an army standing in a rival's land wears its hold down (%d -> %d%s)" % [int(c0), int(t.control[border]), ", taken" if t.owner_of[border] == 0 else ""])
 		for k in army: w.kill(k)

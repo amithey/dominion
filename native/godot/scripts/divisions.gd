@@ -252,7 +252,9 @@ func _carry(d: Dictionary, kind: String, at: Vector3) -> void:
 	if d.way == "rail" and _rails(d, at):
 		for u in men: u.rail = true
 	match kind:
-		"attack", "raid": w.order_move(men, at, true)
+		"attack", "raid":
+			w.order_move(men, at, true)
+			if kind == "attack": w.towns.orders.mark(men, w.towns.orders.town_at(at, int(d.owner)))   # a town attacked is a town to take
 		"defend": w.order_move(men, at, false)
 		"line": _line(d, men, at)
 		"encircle":

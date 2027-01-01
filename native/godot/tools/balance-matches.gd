@@ -233,7 +233,9 @@ func fight() -> void:
 		if men.size() < 5:
 			last_target = null
 			w.order_move(men, w.start)
-		else: w.order_move(men, last_target.root.position, true)
+		else:
+			w.order_move(men, last_target.root.position, true)
+			w.towns.orders.mark(men, last_target)   # (a town falls only to those told to take it)
 		sent_at = w.game_time
 
 ## War as the world expects it (disputes.gd): over a cause, or after a demand was refused. temper=peace never starts one, temper=careful only at two to one.

@@ -36,7 +36,7 @@ func _short(key: String, launcher: Dictionary, target) -> String:
 
 func _nearest(list: Array, target) -> Array:
 	if target != null:
-		list.sort_custom(func(a, b): return a.node.position.distance_squared_to(target) < b.node.position.distance_squared_to(target))
+		list.sort_custom(func(a, b): return ms.before(a, b, target))
 	return list
 
 ## What a strike with `key` on `target` would take (null: on anything).
@@ -165,12 +165,12 @@ func damage(key: String, building: Dictionary) -> float:
 	if p.has("on_impact") or not bool(p.blast): return 0.0
 	return float(def.get("dmg", 0.0)) * 1.75 * Firepower.versus(p, building)
 
-## The staff's order of preference: what can be fired, conventional before the rest, then whatever wrecks most for the fewest
+## The staff's order of preference: what can be fired, ordinary missiles before the strategic ones, then whatever wrecks most for the fewest
 ## rounds, then what is there soonest.
 func _worth(row: Dictionary) -> float:
 	var fires: int = int(row.plan.now) + int(row.plan.later)
 	var out: float = 0.0 if fires <= 0 else 1000.0
-	if ms.category(row.key) in ["nuclear", "special"]: out -= 500.0
+	if ms.local_weapon(row.key): out -= 500.0
 	if row.need <= 0: return out - 300.0
 	return out + 200.0 / float(row.need) - (0.0 if int(row.plan.now) > 0 else 10.0) - 0.1 * float(row.plan.wait)
 

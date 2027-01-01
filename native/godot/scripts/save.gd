@@ -168,6 +168,8 @@ func capture() -> Dictionary:
 				var operation := _landing_operation(u, unit_ids, building_ids)
 				if not operation.is_empty():
 					orders.landing_operation = operation
+		if u.get("order_goal") is Vector3: orders.goal = _v(u.order_goal)   # where they were sent, and the town they are to take (town_orders.gd)
+		if u.has("taking"): orders.taking = u.taking
 		units.append({
 			"orders": orders,
 			"key": u.key, "owner": u.owner, "pos": _v(u.node.position), "heading": u.heading, "hp": u.hp,
@@ -454,6 +456,8 @@ func _keep_bad(slot: String) -> void:
 		DirAccess.copy_absolute(from, path_of(slot + ".bad"))
 
 func _restore_secondary_orders(u: Dictionary, orders: Dictionary, restored_units: Array) -> void:
+	if orders.get("goal") != null: u.order_goal = _p(orders.goal)
+	if orders.has("taking"): u.taking = str(orders.taking)
 	var passenger_target := int(orders.get("board", -1))
 	if passenger_target >= 0 and passenger_target < restored_units.size():
 		var transport: Dictionary = restored_units[passenger_target][1]
