@@ -274,11 +274,15 @@ func run() -> void:
 	w.hud.toggle_panel("diplomacy", true)
 	w.hud.refresh_side()
 	await process_frame
+	press(w.hud._side_rows, "Pressure")
+	await process_frame
 	ok(press(w.hud._side_rows, "Dollar Sanctions"), "the button on a nation's card")
 	await process_frame
 	await process_frame
+	w.hud._panels.diplomacy_tab = "own"
+	w.hud.refresh_side()
 	var said := texts(w.hud._side_rows)
-	ok(said.contains("In force until you lift it") and said.contains("Lift: Dollar Sanctions") and said.contains("until lifted"), "the screen lists what is in force and how to lift it")
+	ok(said.contains("In force until you lift it") and said.contains("Dollar Sanctions") and w.hud._side_rows.find_children("*", "Button", true, false).any(func(b): return b.text == "Lift"), "the screen lists what is in force and how to lift it")
 	ok(press(w.hud._side_rows, "Lift") and Policies.list(w).is_empty(), "and lifts it")
 	await process_frame
 	play_as(1, "gold")

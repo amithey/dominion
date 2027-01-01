@@ -42,16 +42,17 @@ def fan(c, r, up=0.0):
     x, y, z = c
     m.tube(DARK, (x, y, z), r + 0.1, r, 0.16, 24)
     m.cyl("dark", (x, y - 0.02, z), r, 0.02, 24)
-    for k in range(5):
-        a = math.tau * k / 5.0
-        ca, sa = math.cos(a), math.sin(a)
-        pa, pb = (-sa, ca), (ca, sa)
-        pts = []
-        for rr, w, dy in ((0.12, 0.05, 0.0), (r * 0.92, 0.13, 0.04)):
-            for sgn in (-1, 1):
-                for h in (0.0, 0.018):
-                    pts.append((x + ca * rr + pa[0] * w * sgn, y + 0.05 + dy + h, z + sa * rr + pa[1] * w * sgn))
-        m.hull(METAL, pts)
+    with m.moving("spin", c, speed=-5.0 - 2.0 * ((x * 7.3 + z * 3.1) % 1.0)):
+        for k in range(5):
+            a = math.tau * k / 5.0
+            ca, sa = math.cos(a), math.sin(a)
+            pa, pb = (-sa, ca), (ca, sa)
+            pts = []
+            for rr, w, dy in ((0.12, 0.05, 0.0), (r * 0.92, 0.13, 0.04)):
+                for sgn in (-1, 1):
+                    for h in (0.0, 0.018):
+                        pts.append((x + ca * rr + pa[0] * w * sgn, y + 0.05 + dy + h, z + sa * rr + pa[1] * w * sgn))
+            m.hull(METAL, pts)
     m.cyl(DARK, (x, y + 0.02, z), 0.14, 0.12, 10)
     for k in range(2):
         a = math.pi * k / 2.0

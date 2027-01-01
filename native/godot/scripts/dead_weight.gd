@@ -76,11 +76,11 @@ static func shed(w: Node, at: Vector3, v: Vector3, count: int, burst: float) -> 
 
 ## A shot-down aircraft's smoke: a rope of it, laid along the way it fell.
 static func smoke(w: Node, unit: Dictionary, was: Vector3, delta: float) -> void:
-	unit.smoke_owed = float(unit.get("smoke_owed", 0.0)) + delta * 22.0
+	unit.smoke_owed = minf(float(unit.get("smoke_owed", 0.0)) + maxf(was.distance_to(unit.node.position) * 1.6, delta * 14.0), 8.0)
 	while unit.smoke_owed >= 1.0:
 		unit.smoke_owed -= 1.0
-		w.effects.shots.air.puff(was.lerp(unit.node.position, _dice.randf()), Vector3(_dice.randf_range(-0.6, 0.6), _dice.randf_range(0.0, 0.8), _dice.randf_range(-0.6, 0.6)), Color(0.09, 0.085, 0.08),
-			{"life": 2.6, "s0": 1.0, "s1": 3.8, "drag": 1.5, "rise": 0.7, "density": 0.6, "heat": 0.5 if _dice.randf() < 0.3 else 0.0})
+		w.effects.shots.air.puff(was.lerp(unit.node.position, _dice.randf()), Vector3(_dice.randf_range(-0.7, 0.7), _dice.randf_range(0.0, 0.8), _dice.randf_range(-0.7, 0.7)), Color(0.09, 0.085, 0.08),
+			{"life": 2.8, "s0": 1.3, "s1": 4.6, "drag": 1.5, "rise": 0.7, "density": 0.38, "heat": 0.5 if _dice.randf() < 0.2 else 0.0})
 
 ## It strikes the ground or the sea.
 static func crash(w: Node, unit: Dictionary, floor_y: float) -> void:

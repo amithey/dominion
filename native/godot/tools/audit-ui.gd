@@ -147,9 +147,9 @@ func run() -> void:
 	var side := func(): return h._side_rows
 
 	# ---- the top bar and the dock
-	await walk("HUD / top bar", func(): pass, func(): return h, ["Cabinet", "Research", "Diplomacy", "Market", "Intel", "Defence", "UN", "Territory", "Log", "Menu", "Build", "1x", "2x", "4x", "II", "Cheats"], 40)
+	await walk("HUD / top bar", func(): pass, func(): return h, ["Overview", "Research", "Diplomacy", "Market", "Intel", "Defence", "UN", "Territory", "Log", "Menu", "Build", "1x", "2x", "4x", "II", "Cheats"], 40)
 	# ---- the side windows, every tab
-	for t in ["nations", "world", "stats", "orders"]:
+	for t in ["nations", "own", "world", "stats", "orders"]:
 		await walk("Diplomacy / " + t, func(): P.diplomacy_tab = t; h.toggle_panel("diplomacy", true), side, [], 70)
 	for m in ["overview", "gdp", "growth", "inflation", "unemployment", "debt", "military", "milex", "fragility", "displaced", "energy", "land", "tech", "infra"]:
 		await walk("Statistics / " + m, func(): P.diplomacy_tab = "stats"; P.stats_metric = m; h.toggle_panel("diplomacy", true), side, [], 40)

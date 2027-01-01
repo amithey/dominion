@@ -338,7 +338,10 @@ func _town() -> void:
 	if streets.held > 0: place.pair("Blocks in enemy hands" if mine else "Blocks taken", "%d of %d" % [streets.held, streets.all], UI.BAD if mine else UI.GOOD)
 	if not siege.is_empty(): place.label(rows, "%s will hold it in %d seconds" % [_nation(siege.by), ceili(siege.left)], 14, UI.GOOD if siege.by == 0 else UI.BAD, true)
 	if not mine:
-		place.label(rows, "Clear the centre of its defenders and hold it alone: the town and its buildings change hands. Every block you hold makes it fall sooner.", 13, UI.MUTED, true)
+		place.label(rows, "It falls to troops who were ordered to take it: a division's Attack, or Take town for the troops you select. They clear its centre and hold it alone. Troops that only stand near it take nothing.", 13, UI.MUTED, true)
+		var standing: Array = t.orders._able(t.troops_near(b.root.position, 150.0).get(0, []))
+		if not standing.is_empty() and not world.diplomacy.allied(0, int(b.owner)):
+			place.button(rows, "Take it with the %d here" % standing.size(), func(): t.orders.request(standing, b), "Your troops within 150 metres of its hall go in and hold its centre until it falls")
 		if world.hostile(0, b.owner):
 			var two: GridContainer = place.grid()
 			place.button(two, "Call to surrender (%d%%)" % roundi(t.surrender_chance(b, 0) * 100.0), func(): return t.summon(b, 0), "Cut off, outnumbered and tired towns open their gates")
@@ -383,4 +386,7 @@ func _town() -> void:
 	place.button(last, "Train", func():
 		training = true
 		world.select_building(b), "The town's training list, in place of this card", "" if not b.def.get("trains", []).is_empty() else "Nothing is trained here")
+	if b.key in world.territory.RINGS_MAX:
+		var free_hexes: int = world.territory.purchases_left(b)
+		place.button(last, "Buy land %d/%d" % [free_hexes, world.territory.PURCHASES], func(): hud._commands["Buy land"].pressed.emit(), "Free land next to this town", "" if free_hexes > 0 else "All of it is bought")
 	place.foot()

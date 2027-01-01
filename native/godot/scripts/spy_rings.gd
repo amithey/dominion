@@ -90,11 +90,11 @@ func _burn(nation: int) -> void:
 # ---------------------------------------------------------------- an operation in three stages
 
 ## Begins `op` through the service (its costs, its team, its cooldown), but the ending is played out here.
-func begin(op: String, nation: int, role := "", team := 1) -> String:
+func begin(op: String, nation: int, role := "", team := 1, agent := -1) -> String:
 	var spy: Node = w.espionage
-	if not op in BIG or not enabled(): return spy.run(op, nation, role, -1, -1.0, team)
+	if not op in BIG or not enabled(): return spy.run(op, nation, role, agent, -1.0, team)
 	var before: int = spy.missions.size()
-	var said: String = spy.run(op, nation, role, -1, -1.0, team)
+	var said: String = spy.run(op, nation, role, agent, -1.0, team)
 	if spy.missions.size() == before: return said
 	var m: Dictionary = spy.missions[-1]
 	m.staged = true

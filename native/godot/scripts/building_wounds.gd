@@ -484,7 +484,8 @@ func _dress(b: Dictionary, mi: MeshInstance3D) -> void:
 		var m: Material = mi.get_surface_override_material(s)
 		var plain: Material = mi.mesh.surface_get_material(s)
 		var grows: bool = plain != null and plain.resource_name in GROUNDS
-		if grows and not b.has("_ruin") and not Houses.broken(b):
+		var flies: bool = plain != null and plain.resource_name == "banner"      # its flag flies until the building falls
+		if (grows or flies) and not b.has("_ruin") and not Houses.broken(b):
 			continue
 		if m == null:
 			m = plain

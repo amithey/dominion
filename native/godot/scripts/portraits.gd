@@ -24,6 +24,7 @@ func setup(world_node: Node) -> void:
 	_viewport.size = SIZE
 	_viewport.transparent_bg = true
 	_viewport.own_world_3d = true
+	_viewport.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # (or the first picture is taken with the camera on its way)
 	_viewport.msaa_3d = Viewport.MSAA_4X
 	_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_viewport)

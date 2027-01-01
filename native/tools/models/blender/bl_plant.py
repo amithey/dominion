@@ -244,18 +244,23 @@ def pumpjack(m, x, z, yaw=0.0, s=1.0, tint=hexc("b5772a"), tip=0.12):
             m.pipe(PAINT, v(0.65, 0.4, sz), v(0.0, 3.2, sz * 0.25), 0.085 * s, 6, tint=tint)
             m.pipe(PAINT, v(-0.5, 1.7, sz * 0.62), v(0.35, 1.7, sz * 0.62), 0.045 * s, 5, tint=tint)
         by = lambda px: 3.3 - px * tip                                                                          # the beam, tipped towards the well
-        m.hull(PAINT, [v(px, by(px) + dy, dz) for px in (-2.1, 1.9) for dy in (-0.16, 0.2) for dz in (-0.12, 0.12)], tint=tint)
-        head = [(-2.0, 0.55), (-2.35, 0.5), (-2.62, 0.2), (-2.72, -0.25), (-2.66, -0.75), (-2.5, -1.05), (-2.0, -0.35)]
-        m.hull(PAINT, [v(px, by(-2.1) + dy, dz) for px, dy in head for dz in (-0.15, 0.15)], tint=tint)
-        for dz in (-0.07, 0.07):
-            m.pipe(DARK, v(-2.7, by(-2.1) - 0.3, dz), v(-2.7, 1.25, dz), 0.016, 4)
-        m.pipe(METAL, v(-2.7, 1.3, 0), v(-2.7, 0.5, 0), 0.035 * s, 6)
+        pace, nod = 1.15, 0.27                                                                                 # the crank drives the beam, the beam the rods
+        with m.moving("nod", v(0.0, 3.2, 0.0), (0, 0, 1), pace, nod):
+            m.hull(PAINT, [v(px, by(px) + dy, dz) for px in (-2.1, 1.9) for dy in (-0.16, 0.2) for dz in (-0.12, 0.12)], tint=tint)
+            head = [(-2.0, 0.55), (-2.35, 0.5), (-2.62, 0.2), (-2.72, -0.25), (-2.66, -0.75), (-2.5, -1.05), (-2.0, -0.35)]
+            m.hull(PAINT, [v(px, by(-2.1) + dy, dz) for px, dy in head for dz in (-0.15, 0.15)], tint=tint)
+        with m.moving("rod", v(-2.7, 1.3, 0.0), (0, 0, 1), pace, -2.7 * s * nod):
+            for dz in (-0.07, 0.07):
+                m.pipe(DARK, v(-2.7, by(-2.1) - 0.3, dz), v(-2.7, 1.25, dz), 0.016, 4)
+            m.pipe(METAL, v(-2.7, 1.3, 0), v(-2.7, 0.5, 0), 0.035 * s, 6)
         m.cyl(PAINT, v(-2.7, 0.0, 0), 0.16 * s, 0.75 * s, 10, tint=RED)                                            # the wellhead
         m.pipe(PAINT, v(-3.0, 0.45, 0), v(-2.4, 0.45, 0), 0.07 * s, 8, tint=RED)
         for sz in (-0.38, 0.38):                                                                                 # cranks, counterweights, pitmans
-            m.hull(PAINT, [v(1.1 + a, 1.05 + b, sz + c) for a, b in ((-0.15, 0.1), (0.05, 0.2), (0.75, -0.75), (0.45, -0.95)) for c in (-0.05, 0.05)], tint=tint)
-            m.hull(DARK, [v(1.1 + a, 1.05 + b, sz * 1.25 + c) for a, b in ((0.2, -0.1), (0.55, -0.05), (0.95, -0.7), (0.6, -1.0), (0.2, -0.6)) for c in (-0.08, 0.08)])
-            m.pipe(PAINT, v(1.1 + 0.45, 1.05 - 0.55, sz), v(1.75, by(1.75), sz * 0.6), 0.045 * s, 5, tint=tint)
+            with m.moving("wheel", v(1.1, 1.05, sz), (0, 0, 1), pace):
+                m.hull(PAINT, [v(1.1 + a, 1.05 + b, sz + c) for a, b in ((-0.15, 0.1), (0.05, 0.2), (0.75, -0.75), (0.45, -0.95)) for c in (-0.05, 0.05)], tint=tint)
+                m.hull(DARK, [v(1.1 + a, 1.05 + b, sz * 1.25 + c) for a, b in ((0.2, -0.1), (0.55, -0.05), (0.95, -0.7), (0.6, -1.0), (0.2, -0.6)) for c in (-0.08, 0.08)])
+            with m.moving("rod", v(1.55, 0.5, sz), (0, 0, 1), pace, 1.75 * s * nod):
+                m.pipe(PAINT, v(1.1 + 0.45, 1.05 - 0.55, sz), v(1.75, by(1.75), sz * 0.6), 0.045 * s, 5, tint=tint)
         m.box(PAINT, v(0.8, 0.4, -0.28), v(1.45, 1.35, 0.28), bevel=0.04, seg=1, tint=GREY)                          # gearbox, motor, belt guard
         m.box(PAINT, v(1.75, 0.4, -0.3), v(2.35, 0.95, 0.3), bevel=0.04, seg=1, tint=BLUE)
         m.hull(METAL, [v(px, py, -0.42 + c) for px, py in ((0.95, 0.75), (1.3, 1.25), (2.2, 0.9), (2.0, 0.55)) for c in (0.0, 0.08)])

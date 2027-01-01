@@ -77,7 +77,7 @@ func run() -> void:
 	for m in ms.types(): ms.stock[m] = 0
 	var silo: Dictionary = w.place_building("missileSilo", hq + Vector3(30, 0, 40), 0, true)
 	var sub: Dictionary = w.spawn_unit("nuclearSub", sea + Vector3(-20, 0, -20), 0)
-	ms.finished("tactical", silo)
+	ms.finished("hypersonic", silo)
 	ms.finished("nuke", sub)
 	for u in w.units: u.selected = false
 	sub.selected = true
@@ -86,9 +86,9 @@ func run() -> void:
 	w.hud._update_panel()
 	await process_frame
 	var row := texts(w.hud._launch_row)
-	var tactical_name: String = ms.def_of("tactical").name
+	var guarded_name: String = ms.def_of("hypersonic").name
 	var nuke_name: String = ms.def_of("nuke").name
-	check(not row.any(func(t): return str(t).contains(tactical_name)), "a silo's missile is not offered on the submarine's card")
+	check(not row.any(func(t): return str(t).contains(guarded_name)), "a silo's missile is not offered on the submarine's card")
 	check(row.any(func(t): return str(t).contains(nuke_name)), "what the submarine can fire is (%s)" % ", ".join(PackedStringArray(row)))
 
 	# ---- 3: the AGM-88 fires from a jet waiting at its airfield, and says what launches it

@@ -290,11 +290,13 @@ func run() -> void:
 	w.hud.refresh_side()   # (the window draws its rows on the refresh)
 	await process_frame
 	await process_frame
-	var texts: Array = []
-	for n in w.hud._side_rows.find_children("*", "", true, false):
-		if n is Label or n is Button: texts.append(str(n.text))
-	check(texts.any(func(t): return t.contains("National power: Dollar Sanctions")), "the Diplomacy screen describes your national power")
-	check(texts.filter(func(t): return t == "Dollar Sanctions").size() >= 1, "and each nation's card has the button to use it")
+	var texts := func() -> Array: return w.hud._side_rows.find_children("*", "", true, false).filter(func(n): return n is Label or n is Button).map(func(n): return str(n.text))
+	w.hud.zoom_ui.state.file = "press"
+	w.hud.refresh_side()
+	check(texts.call().filter(func(t): return t == "Dollar Sanctions").size() == 1, "a nation's card has the button to use your power, once")
+	w.hud._panels.diplomacy_tab = "own"
+	w.hud.refresh_side()
+	check(texts.call().any(func(t): return t.contains("National power: Dollar Sanctions")), "the Diplomacy screen describes your national power")
 	print("\nFACTION_POWERS: %d passed, %d failed" % [passed, errors.size()])
 	for f in errors: print("  FAILED: " + f)
 	print("FACTION_POWERS PASS" if errors.is_empty() else "FACTION_POWERS FAIL")

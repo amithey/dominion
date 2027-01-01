@@ -94,6 +94,7 @@ func _create(point: Vector3, forces: Array, owner: int, quiet := false) -> void:
 	zones.append(zone)
 	var army: Array = forces.filter(func(u): return not u.dead and u.owner == owner and u.dmg > 0.0 and not u.get("naval", false))
 	deploy(zone, army)
+	if world.get("towns") != null: world.towns.orders.mark(army, world.towns.orders.town_at(point, owner, RADIUS))   # (a zone over a town's hall is the order to take it)
 	if owner == 0 and not quiet and world.hud != null:
 		world.hud.notice("Operational zone marked: %d cells to take. %d unit%s advancing." % [zone.cells.filter(func(i): return world.territory.owner_of[i] != 0).size(), army.size(), "" if army.size() == 1 else "s"])
 

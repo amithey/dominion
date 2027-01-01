@@ -15,7 +15,7 @@ const ORDERS := {"fire": ["At will", "Rules of fire: at will, only when shot at,
 ## The orders of the bar and what stands in the trays: a name of hud._commands, or a drill or order of this panel.
 const MAIN := [["hold", "hold", "Hold", "H", "Stop, stay here and keep firing (H)"], ["cover", "shelter", "Take cover", "", "Every squad on foot runs to the nearest wall, rock or trench"],
 	["leave", "retreat", "Retreat", "", "Pull back, in order or at a run"], ["fortify", "trench", "Fortify", "", "Dig in, or close the ground to vehicles"], ["more", "menu", "More", "", "Drills, rules of fire and special orders"]]
-const TRAYS := {"leave": ["Fall back", "retreat"], "fortify": ["Dig Trench", "Field Dugout", "Exit Trench", "Defence Line", "Hedgehog", "AT Ditch", "Lay Mines", "Take down"],
+const TRAYS := {"leave": ["Fall back", "retreat"], "fortify": ["Dig Trench", "Field Dugout", "Exit Trench", "Enter building", "Defence Line", "Hedgehog", "AT Ditch", "Lay Mines", "Take down"],
 	"more": ["suppress", "bound", "flank", "assault", "breach", "Bombard", "Smoke", "Repair", "fire", "ammo", "control"]}
 const TRAY_WORDS := {"leave": "Retreat: in order, one half covering the other, or at a run, straight to the nearest town.",
 	"fortify": "Fortify: dig in where you stand, or close the ground to vehicles.", "more": "More orders. The letter in the corner is the key."}
@@ -94,6 +94,10 @@ func _build_bar() -> void:
 	attack.get_parent().remove_child(attack)
 	attack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_orders.add_child(attack)
+	var take: Button = hud._commands["Take town"]   # (only near a foreign town)
+	take.get_parent().remove_child(take)
+	take.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_orders.add_child(take)
 	for m in MAIN:
 		var b := UI.tile(Button.new(), m[1], m[2] + (" ▸" if TRAYS.has(m[0]) else ""), m[3], Vector2(74, 58), 26)
 		b.name = "Order_" + m[0]
@@ -207,11 +211,12 @@ func sync_bar() -> void:
 	var armed: String = str(world.order_mode).substr(6) if str(world.order_mode).begins_with("drill:") else ""
 	if world.quarters.lead != null: _hint.text = "%s is in your hands. WASD drives, left button fires, right click hands it back." % world.drills.call_sign(world.quarters.lead)
 	elif armed != "": _hint.text = "%s: click the place. Right click or Esc cancels." % world.drills.DRILLS[armed][0]
+	elif str(world.order_mode) in ["take", "enter"]: _hint.text = "%s Right click or Esc cancels." % ("Take town: click the town they should capture." if world.order_mode == "take" else "Enter building: click one of your buildings.")
 	elif _tray == "":
 		var pinned: int = men.filter(func(u): return world.soldiers.pinned(u)).size()
 		var covered: int = men.filter(func(u): return world.soldiers.in_cover(u)).size()
 		_hint.text = "%d selected, %d in cover%s" % [men.size(), covered, ", %d PINNED" % pinned if pinned > 0 else ""]
-	if armed != "": _hint.add_theme_color_override("font_color", UI.BRIGHT)
+	if armed != "" or str(world.order_mode) in ["take", "enter"]: _hint.add_theme_color_override("font_color", UI.BRIGHT)
 	# A veteran's speciality is chosen here, where the squad stands.
 	var who: Dictionary = {}
 	for u in men:

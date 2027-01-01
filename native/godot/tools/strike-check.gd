@@ -215,6 +215,43 @@ func run() -> void:
 	depot.payloads = {}
 	w.hud._show_side("")
 
+	# ---- two rules: an ordinary missile from any launcher, a strategic one only from where it lies
+	var jet: Dictionary = w.spawn_unit("jet", home + Vector3(0, 0, 30), 0)
+	var truck: Dictionary = w.spawn_unit("himars", home + Vector3(12, 0, 30), 0)
+	var warship: Dictionary = w.spawn_unit("destroyer", w.water_near(home, 4000) if w.water_near(home, 4000) is Vector3 else home, 0)
+	jet.air_state = "ready"
+	ms.stock.cruise = 1
+	ms.stock.tactical = 1
+	ms.stock.ballistic = 1
+	var can := func(key: String, u: Dictionary) -> bool: return ms.ready_platforms(key).any(func(p): return is_same(p, u))
+	check(can.call("cruise", silo) and can.call("cruise", warship) and can.call("cruise", jet), "a cruise missile leaves from a silo, a warship or a jet")
+	check(can.call("tactical", truck) and not can.call("cruise", truck) and not can.call("ballistic", jet) and can.call("ballistic", warship), "a tactical one from a rocket launcher in the field too; a ballistic one is too heavy for a jet")
+	check(not can.call("tactical", depot), "a depot only stores")
+	ms.flying.clear()
+	check(not ms.launch_from("tactical", goal, 0, truck).has("error") and ms.flying.size() == 1 and ms.stock.tactical == 0, "and the truck fires it from where it stands")
+	check(ms.local_weapon("hypersonic") and ms.local_weapon("nuke") and not ms.local_weapon("tactical") and not ms.local_weapon("cruise"), "nuclear and hypersonic ones are guarded, the others are not")
+	w.map.nations[0].missiles = ["tactical", "cruise", "ballistic", "hypersonic"]
+	w.map.nations[0].missile_km = {"hypersonic": 20000.0}
+	silo.payloads = {}
+	depot.payloads = {"hypersonic": 1}
+	check(ms.ready_platforms("hypersonic").is_empty() and ms.launch_from("hypersonic", goal, 0).has("error"), "a hypersonic missile in a depot cannot be fired")
+	plan = ms.strikes.plan("hypersonic", goal)
+	check(int(plan.now) == 0 and int(plan.later) == 1 and ms.whereabouts("hypersonic").contains(ms.asset_name(depot)), "it must be moved to a launcher first (%s, %.0f s)" % [ms.whereabouts("hypersonic"), plan.wait])
+	check(ms.start_transfer(depot, silo, "hypersonic") == "" and ms.launch_from("hypersonic", goal, 0).has("error"), "on the road it cannot be fired either")
+	step(60.0)
+	check(ms.local_count(silo, "hypersonic") == 1 and not ms.launch_from("hypersonic", goal, 0).has("error") and ms.local_count(silo, "hypersonic") == 0, "moved to the silo, it leaves from there")
+	w.hud._panels.ordnance_tab = "warheads"
+	silo.payloads = {"hypersonic": 1}
+	ms.stock.cruise = 1
+	w.hud.toggle_panel("ordnance", true)
+	w.hud.refresh_side()
+	check(words().contains("Ordinary missiles") and words().contains("Strategic weapons") and words().contains("Lies at:"), "the window keeps the two apart")
+	w.hud._show_side("")
+	var older: Dictionary = ms.capture()
+	older.stock.hypersonic = 2
+	ms.restore(JSON.parse_string(JSON.stringify(older)))
+	check(int(ms.stock.hypersonic) == 0 and int(ms.unassigned.get("hypersonic", 0)) == 2, "a hypersonic missile in an older save waits for a place")
+
 	# ---- a rival's building has the button
 	w.select_building(foe)
 	w.hud._selected = foe

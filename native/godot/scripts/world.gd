@@ -354,6 +354,7 @@ const Topography := preload("res://scripts/topography.gd")
 const UrbanGarrison := preload("res://scripts/urban_garrison.gd")
 const TacticsTerrain := preload("res://scripts/tactics_terrain.gd")
 var tracks_mask := PackedByteArray()   # tracks.gd: 255 where the ground is worn bare by a dirt track
+var drawn := PackedFloat32Array()   # the heights as the land is drawn, with flowing shores (shoreline.gd); everything that plays goes by `heights`
 var lake_mask := PackedByteArray()   # 1 where a height-grid cell is lake water (not the open sea)
 const NAV_STEP := 4.0
 var fps_frames := 0
@@ -454,6 +455,7 @@ func _ready() -> void:
 	audio = preload("res://scripts/audio.gd").new()
 	add_child(audio)
 	effects.audio = audio
+	hand_out_flags()
 	build_environment()
 	apply_quality()
 	build_terrain()
@@ -780,6 +782,17 @@ func height_at(x: float, z: float) -> float:
 	var fz := gz - r
 	return _grid_height(r * grid_size + c, fx, fz)
 
+## The same on the land as it is drawn: for what is planted by the water and never moves.
+func drawn_height_at(x: float, z: float) -> float:
+	var h := height_at(x, z)
+	if drawn.is_empty(): return h
+	var gx := clampf((x - grid_origin.x) / grid_step, 0, grid_size - 1.001)
+	var gz := clampf((z - grid_origin.y) / grid_step, 0, grid_size - 1.001)
+	var i := int(gz) * grid_size + int(gx)
+	var n := grid_size
+	var fx := gx - int(gx)
+	return h + lerpf(lerpf(drawn[i] - heights[i], drawn[i + 1] - heights[i + 1], fx), lerpf(drawn[i + n] - heights[i + n], drawn[i + n + 1] - heights[i + n + 1], fx), gz - int(gz))
+
 func _grid_height(i: int, fx: float, fz: float) -> float:
 	var top := lerpf(heights[i], heights[i + 1], fx)
 	var bottom := lerpf(heights[i + grid_size], heights[i + grid_size + 1], fx)
@@ -809,6 +822,7 @@ func build_terrain() -> void:
 	relief_height = maxf(highest-float(map.seaLevel),12.0)
 	RenderingServer.global_shader_parameter_set("relief",Vector4(float(map.seaLevel),relief_height,climate.y,climate.x))
 	var n := grid_size
+	drawn = preload("res://scripts/shoreline.gd").soften(heights, n, float(map.seaLevel))
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	vertices.resize(n * n)
@@ -816,11 +830,11 @@ func build_terrain() -> void:
 	for r in range(n):
 		for c in range(n):
 			var i := r * n + c
-			vertices[i] = Vector3(grid_origin.x + c * grid_step, heights[i], grid_origin.y + r * grid_step)
-			var hl := heights[r * n + maxi(c - 1, 0)]
-			var hr := heights[r * n + mini(c + 1, n - 1)]
-			var hd := heights[maxi(r - 1, 0) * n + c]
-			var hu := heights[mini(r + 1, n - 1) * n + c]
+			vertices[i] = Vector3(grid_origin.x + c * grid_step, drawn[i], grid_origin.y + r * grid_step)
+			var hl := drawn[r * n + maxi(c - 1, 0)]
+			var hr := drawn[r * n + mini(c + 1, n - 1)]
+			var hd := drawn[maxi(r - 1, 0) * n + c]
+			var hu := drawn[mini(r + 1, n - 1) * n + c]
 			normals[i] = Vector3(hl - hr, 2.0 * grid_step, hd - hu).normalized()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -859,12 +873,14 @@ func build_sea() -> void:
 	var lakes := Image.create_from_data(grid_size, grid_size, false, Image.FORMAT_R8, _lake_bytes())
 	material.set_shader_parameter("lake_tex", ImageTexture.create_from_image(lakes))
 	material.set_shader_parameter("lake_rect", Vector4(grid_origin.x, grid_origin.y, grid_size * grid_step, grid_size * grid_step))
+	material.set_shader_parameter("floor_map", ImageTexture.create_from_image(Image.create_from_data(grid_size, grid_size, false, Image.FORMAT_RF, drawn.to_byte_array())))
 	# Where the swell must die down: over land, lakes and water shallower than 1.5 m.
 	var calm := PackedByteArray()
 	calm.resize(heights.size()*2)
+	var shelf: PackedFloat32Array = preload("res://scripts/shoreline.gd").shelf(heights, grid_size, float(map.seaLevel), 24.0)
 	for i in range(heights.size()):
 		var depth: float = float(map.seaLevel) - heights[i]
-		calm[2*i+1] = roundi(clampf(depth/24.0,0.0,1.0)*255.0)
+		calm[2*i+1] = roundi(clampf(shelf[i],0.0,1.0)*255.0)
 		calm[2*i] = int(clampf(1.0 - (depth - 0.3) / 1.2, 0.0, 1.0) * 255.0) if lake_mask[i] == 0 else 255
 	material.set_shader_parameter("depth_map", ImageTexture.create_from_image(Image.create_from_data(grid_size, grid_size, false, Image.FORMAT_RG8, calm)))
 	sea_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -881,6 +897,15 @@ func _any_water(x0: float, x1: float, z0: float, z1: float) -> bool:
 	for r in range(maxi(floori((z0 - grid_origin.y) / grid_step), 0), mini(ceili((z1 - grid_origin.y) / grid_step), grid_size - 1) + 1):
 		for c in range(maxi(floori((x0 - grid_origin.x) / grid_step), 0), mini(ceili((x1 - grid_origin.x) / grid_step), grid_size - 1) + 1):
 			if heights[r * grid_size + c] < top: return true
+	return false
+
+## Whether a lake (not the sea) lies within `reach` cells of this place.
+func lake_within(x: float, z: float, reach: int) -> bool:
+	var c := roundi((x - grid_origin.x) / grid_step)
+	var r := roundi((z - grid_origin.y) / grid_step)
+	for rr in range(maxi(r - reach, 0), mini(r + reach, grid_size - 1) + 1):
+		for cc in range(maxi(c - reach, 0), mini(c + reach, grid_size - 1) + 1):
+			if lake_mask[rr * grid_size + cc] == 1: return true
 	return false
 
 func _lake_bytes() -> PackedByteArray:
@@ -1090,6 +1115,14 @@ func building_model(key: String, x: float, z: float) -> Node3D:
 	model.position = Vector3(-bounds.get_center().x * factor, -bounds.position.y * factor, -bounds.get_center().z * factor)
 	return model
 
+## Tells the models which flag belongs to each nation's colour, for the poles on their roofs and in their yards.
+func hand_out_flags() -> void:
+	var pictures: Dictionary = preload("res://scripts/building_models.gd").pictures
+	pictures.clear()
+	for id in range(map.nations.size()):
+		var colour := Color(map.nations[id].color)
+		pictures[colour.to_html()] = preload("res://scripts/flags.gd").cloth(preload("res://scripts/factions.gd").identity(self, id), colour)
+
 # A pole in the corner of the plot flies the owner's colours.
 func add_flag(root: Node3D, footprint: float, owner: int) -> void:
 	var pole := MeshInstance3D.new()
@@ -1103,17 +1136,11 @@ func add_flag(root: Node3D, footprint: float, owner: int) -> void:
 	pole.position = corner
 	root.add_child(pole)
 	var flag := MeshInstance3D.new()
-	var picture: Texture2D = preload("res://scripts/flags.gd").cloth(preload("res://scripts/factions.gd").identity(self, owner), Color(map.nations[owner].color)) if owner < map.nations.size() else null
-	var cloth := QuadMesh.new()
-	cloth.size = Vector2(2.1, 1.7)
-	flag.mesh = cloth
 	var colour := Color(map.nations[owner].color) if owner < map.nations.size() else Color.WHITE
-	flag.material_override = cached_material("flag:%d" % owner, func():
-		var m := matte(Color.WHITE if picture != null else colour, 0.8)
-		m.albedo_texture = picture
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		return m)
-	flag.position = corner + Vector3(1.1, 2.6, 0)
+	flag.mesh = preload("res://scripts/building_models.gd").flag_sheet(Vector2(2.1, 1.7))
+	flag.material_override = preload("res://scripts/building_models.gd").flag(colour)
+	flag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flag.position = corner + Vector3(0.07, 2.6, 0)
 	pole.set_meta("owner_flag", owner)
 	flag.set_meta("owner_flag", owner)   # (taken down when the building changes hands: towns.gd)
 	root.add_child(flag)
@@ -1923,6 +1950,7 @@ func order_attack(selected: Array, enemy: Dictionary) -> void:
 			ai.declare_war(enemy.owner, true)
 		if u.get("air_state") in ["returning", "no base"]:
 			u.air_state = "ready"
+		if towns != null: towns.orders.aimed(u, enemy.node.position)
 		u.enemy = enemy
 		u.erase("garrison_order")
 		u.erase("entering_fort")
@@ -2001,6 +2029,7 @@ func order_move(selected: Array, point: Vector3, attack := false) -> void:
 		u.egress = null
 		u.repath = 0.0
 		u.attack_move = attack
+		if towns != null: towns.orders.moved(u, point)
 		u.order_goal = point   # where the player clicked (order_marks.gd draws its flag there)
 		u.path = PackedVector3Array()
 		u.erase("garrison_order")   # (urban_garrison.gd sets it again after its own move order)
@@ -7456,14 +7485,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
 			# Zoom in toward the point under the cursor, as in most strategy games.
 			# (longer strides high up: from the world to a battle in a dozen notches)
-			var stride := 0.88 if cam_dist_target <= 300.0 else 0.8
+			var was := cam_dist_target
 			var point = ground_point(event.position)
-			if point != null and cam_dist_target > 18.0:
-				cam_focus = cam_focus.lerp(Vector3(point.x, cam_focus.y, point.z), 1.0 - stride)
+			cam_dist_target = maxf(18.0, world_view.step(was, was * (0.88 if was <= 300.0 else 0.8)))
+			if point != null and was > 18.0:
+				cam_focus = cam_focus.lerp(Vector3(point.x, cam_focus.y, point.z), 1.0 - cam_dist_target / was)
 				clamp_camera()
-			cam_dist_target = maxf(18.0, cam_dist_target * stride)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			cam_dist_target = minf(max_zoom(), cam_dist_target / (0.88 if cam_dist_target < 300.0 else 0.8))
+			cam_dist_target = minf(max_zoom(), world_view.step(cam_dist_target, cam_dist_target / (0.88 if cam_dist_target < 300.0 else 0.8)))
 		elif event.button_index == MOUSE_BUTTON_MIDDLE:
 			middle_drag = event.pressed
 		elif event.button_index == MOUSE_BUTTON_LEFT and land_buyer != null:
@@ -7547,6 +7576,12 @@ func _unhandled_input(event: InputEvent) -> void:
 							var foe = enemy_under(event.position)   # (a drill aimed at a soldier is aimed at his ground)
 							if foe != null and not foe.get("is_building", false): point = foe.node.position
 						drills.order(drill_kind, selected, point)
+					elif order_mode == "take":
+						towns.orders.request(selected, towns.orders.pointed(event.position))
+					elif order_mode == "enter":
+						var into = building_under(event.position)
+						if into == null or int(into.owner) != 0 or UrbanGarrison.capacity_of(into) <= 0: hud.notice("Troops cannot go in there. Click a finished house, hall or public building of yours.")
+						elif UrbanGarrison.order_garrison(self, selected, into) == 0: hud.notice("%s is full, or none of the selected troops can go in. Infantry only." % into.def.name)
 					elif order_mode == "patrol":
 						order_patrol(selected, point)
 					elif order_mode == "mine" or order_mode == "apMine":
@@ -7649,7 +7684,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					selected_building.rally_point = rally
 					hud.notice("Rally point set.", rally)
 				return
-			var target = enemy_under(event.position)
+			var target = foe_under(event.position)
 			# Where they were sent: a ring on the ground and a radio click (ambience.gd).
 			if ambience != null and selected.any(func(u): return u.owner == 0):
 				var mark = target.node.position if target != null else ground_point(event.position)
@@ -7687,8 +7722,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				var carriers: Array = selected.filter(func(u): return preload("res://scripts/airlift.gd").is_transport(u) and int(u.owner) == 0 and preload("res://scripts/airlift.gd").room(u) > 0)
 				if not carriers.is_empty():
 					preload("res://scripts/airlift.gd").order_board(self, preload("res://scripts/airlift.gd").troops_under(self, selected, event.position), carriers[0])   # helicopter right-clicked onto friendly troops to extract them
-			elif target == null and garrison_site_under(selected, event.position) != null:
-				UrbanGarrison.order_garrison(self, selected, garrison_site_under(selected, event.position))   # infantry into a building
 			elif target == null and fortifications != null and ground_point(event.position) != null and fortifications.order_enter(selected, fortifications.shelter_at(ground_point(event.position), 0)) > 0:
 				pass   # infantry into a friendly trench or forward bunker
 			elif target == null and fortifications != null and ground_point(event.position) != null and fortifications.order_resume_dig(selected, fortifications.unbuilt_at(ground_point(event.position), 0)) > 0:
@@ -7762,14 +7795,31 @@ func select_same_kind(unit: Dictionary, add := false) -> int:
 	select_building(null)
 	return count
 
-## One of your intact buildings under the cursor that the selected infantry could garrison (urban_garrison.gd), or null.
-func garrison_site_under(selected: Array, screen: Vector2) -> Variant:
-	if not selected.any(func(u): return int(u.owner) == 0 and not u.get("vehicle", false) and u.key in infantry_keys and u.key != "worker"):
-		return null
-	var b = building_under(screen)
-	if b == null or b.dead or int(b.owner) != 0 or UrbanGarrison.room(b) <= 0:
-		return null
-	return b if selected.any(func(u): return UrbanGarrison.can_garrison(self, u, b)) else null
+## The building whose walls or roof are under the cursor, or null for the streets and the ground beside it: orders go by this,
+## so that a click near a town means that spot. (building_under, for selecting, takes the whole plot.)
+func struck_building(screen: Vector2) -> Variant:
+	var from := camera.project_ray_origin(screen)
+	var dir := camera.project_ray_normal(screen)
+	var best = null
+	var nearest := INF
+	for b in buildings:
+		if b.dead or not is_instance_valid(b.get("root")) or not b.root.is_visible_in_tree(): continue
+		var hit: Dictionary = wounds.meet(b, from, dir, 6000.0)
+		if not hit.is_empty() and from.distance_to(hit.at) < nearest:
+			nearest = from.distance_to(hit.at)
+			best = b
+	if best != null: return best
+	for b in buildings:   # from high up a building is a few dots: its middle will do
+		var middle: Vector3 = b.root.position + Vector3.UP * 2.0 if not b.dead else Vector3.ZERO
+		if not b.dead and not camera.is_position_behind(middle) and camera.unproject_position(middle).distance_to(screen) < 9.0: return b
+	return null
+
+## The enemy or foreigner an order points at: a unit, or a building hit squarely.
+func foe_under(screen: Vector2) -> Variant:
+	var best = Picking.pick(camera, units.filter(func(u): return not u.dead and u.owner != 0 and (fog == null or fog.shows(u))), screen)
+	if best != null: return best
+	var b = struck_building(screen)
+	return b if b != null and b.owner != 0 and (fog == null or fog.shows(b)) else null
 
 func enemy_under(screen: Vector2) -> Variant:
 	# (an enemy hidden by the fog of war cannot be clicked)
@@ -7846,6 +7896,9 @@ func _input(event: InputEvent) -> void:
 		world_view.toggle()   # between the battlefield and the whole world
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_Y:
 		hud.toggle_research()
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F7 and hud != null and economy != null and not (photo != null and photo.active):
+		hud.toggle_clear_view()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F8 and economy != null and preload("res://scripts/cheats.gd").allowed(self):
 		economy.grant_test_resources()  # testing: plenty of everything
 		hud.notice("Testing: +$100,000, every store filled (limits 99,999), +200 army capacity.")

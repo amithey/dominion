@@ -13,6 +13,7 @@ static func append_to(parent: Control, faction_id: String, resized := Callable()
 	var stack := VBoxContainer.new()
 	stack.name = "NationalProfile"
 	stack.add_theme_constant_override("separation", 8)
+	stack.set_meta("keep", "profile " + faction_id)   # (an open one stays open when the figures around it change)
 	parent.add_child(stack)
 	var toggle := Button.new()
 	toggle.text = "What it has and lacks  +"

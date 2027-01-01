@@ -53,7 +53,9 @@ static func build(w: Node) -> void:
 			if hh <= 0.1:
 				continue
 			if hh < 1.1:
-				var do_reed := hh > 0.15 and _hash(px, pz, 13.0) < 0.2
+				# Reeds stand in beds: thick along parts of a lake's bank, a rare tuft behind a sea beach.
+				var bed := _hash(floorf(px / 14.0), floorf(pz / 14.0), 19.0)
+				var do_reed := hh > 0.15 and _hash(px, pz, 13.0) < ((0.75 if bed < 0.45 else 0.06) if w.lake_within(px, pz, 3) else (0.16 if bed < 0.12 and hh > 0.5 else 0.0))
 				var do_peb := hh < 0.9 and _hash(px, pz, 15.0) < 0.05
 				if do_reed or do_peb:
 					var up: float = w.normal_at(px, pz).y
@@ -94,7 +96,7 @@ static func build(w: Node) -> void:
 				var s: Dictionary = list[i]
 				var yaw := _hash(s.x, s.z, 7.0) * TAU
 				var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * float(s.scale))
-				mm.set_instance_transform(i, Transform3D(basis, Vector3(s.x, float(s.y), s.z)) * part.local)
+				mm.set_instance_transform(i, Transform3D(basis, Vector3(s.x, w.drawn_height_at(s.x, s.z), s.z)) * part.local)
 				var shade := _hash(s.x, s.z, 8.0)
 				mm.set_instance_color(i, Color.WHITE)
 				mm.set_instance_custom_data(i, Color(0.45 + shade * 0.1, 0.46 + shade * 0.07, 0.42, 0.45 + 0.55 * shade))
