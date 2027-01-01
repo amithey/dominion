@@ -742,7 +742,9 @@ func march_on(id: int) -> void:
 	if hq == null or army.is_empty():
 		return
 	var at: Vector3 = hq.root.position
-	world.passage.check_order(army, at, func(): world.order_move(army, at, true))
+	world.passage.check_order(army, at, func():
+		world.order_move(army, at, true)
+		world.towns.orders.mark(army, hq))
 
 ## One nation: who leads it, how it stands with the others, and what you can do about it.
 func _nation_card(id: int) -> void:
