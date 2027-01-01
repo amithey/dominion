@@ -60,6 +60,10 @@ void fragment() {
 	float lum = dot(t.rgb, vec3(0.3, 0.59, 0.11));
 	vec3 leaf = COLOR.rgb;
 	float depth = dot(leaf, vec3(0.3, 0.59, 0.11));
+	// The branches differ less from one another than the sunny top of the crown from its shaded foot: paper cut-outs otherwise.
+	float even = mix(depth, 0.30, 0.38 * fresh);
+	leaf *= even / max(depth, 0.02) * mix(0.70, 1.08, smoothstep(0.10, 0.90, up));
+	depth = even * mix(0.70, 1.08, smoothstep(0.10, 0.90, up));
 	vec3 autumn = mix(vec3(2.35, 1.42, 0.17), vec3(2.45, 0.98, 0.13), russet);
 	leaf = mix(leaf, leaf * vec3(1.10, 1.28, 0.72), season_look.y * 0.6 * fresh);
 	leaf = mix(leaf, autumn * depth, turned);
@@ -67,7 +71,8 @@ void fragment() {
 	vec3 c = t.rgb * leaf * 1.75 * mix(vec3(1.0), tint * 2.0, 0.6);
 	vec3 frost = mix(vec3(0.21, 0.17, 0.14), vec3(0.50, 0.51, 0.53), snow) * (0.04 + 0.95 * lum) * (0.22 + 0.72 * up);
 	c = mix(c, frost, bare);
-	float load = snow * (1.0 - bare) * smoothstep(0.40, 0.95, up + (lum - 0.5) * 0.5) * 0.82;
+	float turned_up = abs((INV_VIEW_MATRIX * vec4(plane, 0.0)).y);     // it lies on the boughs that are level, and slides off the steep ones
+	float load = snow * (1.0 - bare) * smoothstep(0.30, 1.25, up * 0.95 + lum * 0.75 - 0.10 + (turned_up - 0.5) * 0.25) * 0.86;
 	c = mix(c, vec3(0.72, 0.75, 0.80) * (0.12 + 1.0 * lum), load);
 	ALBEDO = c * (1.0 - fog_at(fog_xz));
 	if (!FRONT_FACING) { NORMAL = -NORMAL; }                      // both sides of a card belong to the same round crown

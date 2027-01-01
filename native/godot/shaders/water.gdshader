@@ -29,6 +29,7 @@ uniform vec4 lake_rect = vec4(-320.0, -320.0, 640.0, 640.0);   // origin x, z an
 #include "res://shaders/territory.gdshaderinc"
 #include "res://shaders/fog.gdshaderinc"
 
+uniform sampler2D floor_map : filter_linear, repeat_disable;     // height of the ground
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 
 // The depth buffer as clip-space z. OpenGL's runs -1 to 1: read as it is, every sea was "shallow" there and white with foam.
@@ -110,19 +111,19 @@ void fragment() {
 	vec3 wn = normalize(vec3(gradient.x,e,gradient.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 
-	// Vertical water depth below this pixel, from the scene depth buffer.
-	float raw = screen_depth(texture(depth_tex, SCREEN_UV).r);
-	vec4 view = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, raw, 1.0);
-	view.xyz /= view.w;
-	vec3 floor_world = (INV_VIEW_MATRIX * vec4(view.xyz, 1.0)).xyz;
-	float depth = max(world_pos.y - floor_world.y, 0.0);
-	float path = max(length(view.xyz) - length(VERTEX), 0.0);
+	// How deep the water stands here, from the map of the ground itself. The scene's depth buffer cannot be trusted for this: with
+	// edge smoothing on (High and Ultra) it came back empty on the renderer this was checked on, and no beach had any surf.
+	float ground = textureLod(floor_map, (world_pos.xz - lake_rect.xy) / lake_rect.zw + 0.5 / vec2(textureSize(floor_map, 0)), 0.0).r;
+	float inside = step(max(abs(luv.x - 0.5), abs(luv.y - 0.5)), 0.498);
+	float depth = max(world_pos.y - mix(-30.0, ground, inside), 0.0);
+	vec3 down = (INV_VIEW_MATRIX * vec4(normalize(VERTEX), 0.0)).xyz;
+	float path = depth / max(-down.y, 0.12);
 
 	// Refract the seabed, less so in very shallow water.
 	vec2 offset = NORMAL.xy * 0.022 * clamp(depth * 0.5, 0.0, 1.0);
 	float raw_off = screen_depth(texture(depth_tex, SCREEN_UV + offset).r);
 	vec4 view_off = INV_PROJECTION_MATRIX * vec4((SCREEN_UV + offset) * 2.0 - 1.0, raw_off, 1.0);
-	if (-view_off.z / view_off.w < -VERTEX.z) offset = vec2(0.0); // don't refract things above water
+	if (-view_off.z / view_off.w < -VERTEX.z || SCREEN_UV.x + offset.x > 0.998 || SCREEN_UV.y + offset.y > 0.998 || SCREEN_UV.x + offset.x < 0.002 || SCREEN_UV.y + offset.y < 0.002) offset = vec2(0.0); // don't refract things above water
 	vec3 behind = textureLod(screen_tex, SCREEN_UV + offset, 0.0).rgb;
 
 	float absorb = 1.0 - exp(-path * clarity);
@@ -184,22 +185,30 @@ void fragment() {
 		seen = mix(seen,sheet*.55,ice);
 	}
 
-	// Shore foam: a thin broken line at the waterline with lacy streaks behind it.
-	float band = 1.0 - smoothstep(0.0, foam_width * mix(1.0, 0.35, lake), depth);
+	// Surf. Each swell comes in as a line of foam that runs up the slope, breaks and leaves lace behind it; the lines follow the depth,
+	// so they bend round every bay. Between them the last wave drains back off the sand.
 	float lace = noise(world_pos.xz * 0.05 + vec2(TIME * 0.01, 0.0));
-	float wash = .34+.14*sin(TIME*1.85+h0*7.0)+.12*(lace-.5);
-	float breaker = 1.0-smoothstep(.025,.16,abs(depth-wash));
-	float foam = smoothstep(.39,.72,lace+band*.41)*band + breaker*.53*(1.0-lake);
-	// Broken surf, not a solid white outline drawn around every coastline.
-	float breakup = mix(0.25, 1.0, smoothstep(0.38, 0.65, lace));
-	foam = clamp(foam + pow(band, 6.0) * 0.25, 0.0, 1.0) * breakup * mix(0.78, 0.3, lake);
+	float net = 1.0 - smoothstep(0.02, 0.17, abs(noise(world_pos.xz * 0.117 + gradient * 0.6 + vec2(TIME * 0.006, -TIME * 0.004)) - 0.5));
+	float surf_zone = (1.0 - smoothstep(0.9, 3.6, depth)) * (1.0 - lake);
+	float stagger = noise(world_pos.xz * 0.0085) * 2.6 + h0 * 0.35;            // the waves do not all arrive at once along the beach
+	float roll = fract(depth * 0.52 + TIME * 0.115 + stagger);                 // 0 at the front of a wave .. 1 just ahead of the next
+	float front = smoothstep(0.66, 0.94, 1.0 - roll) * smoothstep(0.0, 0.03, roll) * (0.35 + 0.65 * smoothstep(0.34, 0.56, lace));
+	float trail = (1.0 - smoothstep(0.0, 0.62, roll)) * net * 0.62;
+	float foam = surf_zone * (front * 0.95 + trail) * smoothstep(0.03, 0.16, depth);
+	// The edge of the water itself: a thin line that creeps up and down, and on a lake no more than a glint.
+	float creep = 0.17 + 0.09 * sin(TIME * 0.72 + stagger * 6.28318);
+	float edge_line = 1.0 - smoothstep(creep * 0.45, creep * foam_width * 4.5, depth);
+	foam = max(foam, edge_line * mix(0.30 + 0.55 * net, 0.10, lake));
 
-	// Whitecaps: sparse broken foam on the highest crests of open water only.
-	float cap_noise = noise(world_pos.xz * 0.09 + vec2(TIME * 0.02, TIME * 0.011));
-	float cap_patch = smoothstep(0.58, 0.8, noise(world_pos.xz * 0.013 + 7.3));   // the wind raises them in places, not in rows
-	float caps = smoothstep(0.88, 1.0, crest + (cap_noise - 0.5) * 0.7) * cap_patch * smoothstep(3.0, 9.0, depth) * (1.0 - lake);
-	caps *= 1.0 - smoothstep(60.0, 220.0, length(VERTEX));   // far away they would only draw stripes
-	foam = max(foam, caps * (.5+weather_state.w*.22));
+	// Whitecaps: the wind tears short streaks off the steepest crests, across the run of the swell, and they fall apart into lace.
+	vec2 run = vec2(0.944, 0.330);
+	vec2 along_wave = vec2(dot(world_pos.xz, run) - TIME * 1.1, dot(world_pos.xz, vec2(-run.y, run.x)));
+	float streak = noise(along_wave * vec2(0.15, 0.040)) * 0.62 + noise(along_wave * vec2(0.27, 0.083) + 0.4) * 0.38;
+	float gusty = smoothstep(0.50, 0.72, noise(world_pos.xz * 0.0061 + vec2(TIME * 0.0011, 0.3)));      // the wind raises them in places, not in rows
+	float caps = smoothstep(0.765 - weather_state.w * 0.11, 0.88, streak + (crest - 0.62) * 0.30) * mix(0.35, 1.0, gusty);
+	caps *= (0.35 + 0.65 * net) * smoothstep(3.5, 8.0, depth) * (1.0 - lake);
+	caps *= 1.0 - smoothstep(45.0, 140.0, length(VERTEX));                      // far away they would only shimmer
+	foam = clamp(max(foam, caps * (0.36 + weather_state.w * 0.30)), 0.0, 1.0);
 	foam *= 1.-ice;
 	foam = max(foam,stream.x*smoothstep(.67,.89,flow)*(1.-shelf)*.65);
 

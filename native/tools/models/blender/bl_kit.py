@@ -26,6 +26,10 @@ PREVIEW = {
 }
 
 
+MOVES = "move_"          # the objects whose parts move in the game are named move_<role>
+KINDS = {"spin": 1, "wheel": 2, "nod": 3, "cloth": 4, "rod": 5, "slide": 6}
+
+
 def P(x, y, z):
     """A game point as a Blender vector."""
     return Vector((x, -z, y))
@@ -59,6 +63,7 @@ class Model:
         self.markers = []
         self.role_map = {}      # a role drawn as another (a regional style swaps slate for tile, say)
         self.role_tint = {}     # a colour multiplied into every part of a role
+        self.motion = None      # (kind, pivot, heading, speed, reach) of the parts being added, see moving()
         self.part = 1.0         # goes into the colours' alpha: which house of a block this belongs to (build_homes.py)
 
     # ------------------------------------------------------------ accumulation
@@ -66,6 +71,9 @@ class Model:
         if role not in self.parts:
             bm = bmesh.new()
             bm.loops.layers.float_color.new("Color")
+            if role.startswith(MOVES):
+                for name in ("UVMap", "Pivot", "Way", "Pace"):
+                    bm.loops.layers.uv.new(name)
             self.parts[role] = bm
         return self.parts[role]
 
@@ -84,6 +92,8 @@ class Model:
             tint = tuple(min(1.04, 1.0 + (c - 1.0) * 0.12) if c > 1.0 else c for c in tint)
         if not str(self.name).startswith("homes_"):
             tint = _settle(role, tint)
+        if self.motion:
+            role = MOVES + role
         acc = self._acc(role)
         tmp = src.copy()
         for f in reversed(self.stack):
@@ -102,6 +112,14 @@ class Model:
             k = 1.0 + self.rng.uniform(-jitter, jitter) if jitter else 1.0
             for l in f.loops:
                 l[layer] = (tint[0] * k, tint[1] * k, tint[2] * k, self.part)
+        if self.motion:
+            kind, pivot, heading, speed, reach = self.motion
+            uv = acc.loops.layers.uv
+            values = ((uv["Pivot"], (pivot[0], pivot[1])), (uv["Way"], (pivot[2], kind + (reach + 8.0) / 16.0)), (uv["Pace"], (speed, heading)))
+            for f in acc.faces[n0:]:
+                for l in f.loops:
+                    for lay, (u, v) in values:
+                        l[lay].uv = (u, 1.0 - v)          # (glTF counts v from the top)
 
     def add_object(self, role, obj, tint=(1, 1, 1)):
         """A Blender object with modifiers: evaluate them, bring the result in world space, append."""
@@ -127,9 +145,40 @@ class Model:
         """`with m.frame(pos, yaw, pitch):` everything inside is placed relative to pos, turned about the up axis, then tipped about x."""
         return _Frame(self, Matrix.Translation(P(*pos)) @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Rotation(pitch, 4, "X"))
 
+    def moving(self, kind, pivot, axis=(0, 0, 1), speed=1.0, reach=0.0):
+        """`with m.moving("spin", pivot):` the parts added inside turn or swing in the game (shaders/moving_part.gdshaderinc). They become
+        an object of their own, and each vertex carries its pivot and its motion.
+        spin: round the up axis; wheel: round a level axis; nod: to and fro round a level axis, `reach` radians; rod: up and down by
+        `reach` metres in step with the nod; slide: to and fro along `axis`; cloth: a flag `reach` metres long that flies along `axis`.
+        speed: radians a second."""
+        return _Moving(self, KINDS[kind], pivot, axis, speed, reach)
+
+    def cloth(self, x, y0, y1, z0, z1, role="banner"):
+        """A flag on its pole at z0, flying toward z1: a sheet with enough folds to wave, its picture coordinates 0..1."""
+        nu, nv = 10, 5
+        bm = bmesh.new()
+        rows = [[bm.verts.new(P(x, y0 + (y1 - y0) * j / nv, z0 + (z1 - z0) * i / nu)) for i in range(nu + 1)] for j in range(nv + 1)]
+        for j in range(nv):
+            for i in range(nu):
+                bm.faces.new((rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]))
+        bm.normal_update()
+        with self.moving("cloth", (x, (y0 + y1) / 2, z0), (0, 0, 1 if z1 > z0 else -1), 1.0, abs(z1 - z0)):
+            n0 = len(self._acc(MOVES + role).faces)
+            self.add(role, bm)
+        bm.free()
+        acc = self._acc(MOVES + role)
+        acc.faces.ensure_lookup_table()
+        uv = acc.loops.layers.uv["UVMap"]
+        for k, f in enumerate(acc.faces[n0:]):
+            j, i = divmod(k, nu)
+            for l, (a, b) in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
+                l[uv].uv = ((i + a) / nu, (j + b) / nv)
+
     # ------------------------------------------------------------ primitives
     def box(self, role, lo, hi, bevel=0.0, seg=2, yaw=0.0, tint=(1, 1, 1), about=None):
         """An axis-aligned box from lo to hi (game coords), chamfered by `bevel`, turned `yaw` about `about` (default its centre)."""
+        if role == "banner" and hi[0] - lo[0] <= 0.045 and hi[1] - lo[1] >= 0.45:      # a flag on a pole, not a board on a wall
+            return self.cloth((lo[0] + hi[0]) / 2, lo[1], hi[1], lo[2], hi[2])
         dx, dy, dz = hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]
         if self.name not in self._MARINE_NAMES and not self._is_prop_asset() and not self.stack:
             # Suppress bright car-park bay stripes and wide flat yard carpets that hide district.gdshader
@@ -402,11 +451,21 @@ class Model:
                         v.co.y *= sx
                         if v.co.z > 0.10:
                             v.co.z = 0.10 + (v.co.z - 0.10) * sy
+                for role, bm in self.parts.items():
+                    if role.startswith(MOVES):                       # (the pivots go with the parts)
+                        at, way = bm.loops.layers.uv["Pivot"], bm.loops.layers.uv["Way"]
+                        for f in bm.faces:
+                            for l in f.loops:
+                                u, v = l[at].uv
+                                y = 1.0 - v
+                                l[at].uv = (u * sx, 1.0 - (0.10 + (y - 0.10) * sy if y > 0.10 else y))
+                                l[way].uv.x *= sx
                 self.markers = [(n, Vector((p.x * sx, p.y * sx, 0.10 + (p.z - 0.10) * sy if p.z > 0.10 else p.z))) for n, p in self.markers]
         for role, bm in self.parts.items():
             if not bm.faces:
                 continue
-            _uvs(bm)
+            if role != MOVES + "banner":
+                _uvs(bm)
             ang = math.radians(smooth_angle)
             for e in bm.edges:
                 e.smooth = True
@@ -423,6 +482,7 @@ class Model:
                 mesh.color_attributes.render_color_index = 0
             obj = bpy.data.objects.new(role, mesh)
             scene.collection.objects.link(obj)
+            role = role.removeprefix(MOVES)                          # (the object keeps the prefix, the material is the role's)
             mat = bpy.data.materials.new(role)
             mat.use_nodes = True
             bsdf = mat.node_tree.nodes.get("Principled BSDF")
@@ -441,6 +501,22 @@ class Model:
                                   export_normals=True, export_vertex_color="ACTIVE", export_cameras=False, export_lights=False)
         tris = sum(len(b.faces) for b in self.parts.values())
         print("MODEL %s: %d roles, %d faces -> %s" % (self.name, len(self.parts), tris, out_path))
+
+
+class _Moving:
+    def __init__(self, model, kind, pivot, axis, speed, reach):
+        place = Matrix.Identity(4)
+        for f in model.stack:
+            place = place @ f
+        at = place @ P(*pivot)
+        way = place.to_3x3() @ P(*axis)
+        self.model, self.motion = model, (kind, (at.x, at.z, -at.y), math.atan2(way.x, -way.y), speed, reach)
+
+    def __enter__(self):
+        self.model.motion = self.motion
+
+    def __exit__(self, *a):
+        self.model.motion = None
 
 
 class _Frame:
@@ -466,7 +542,7 @@ def hexc(h, k=1.0):
 
 def _uvs(bm):
     """UVs in metres: each face is projected along its dominant axis."""
-    uv = bm.loops.layers.uv.verify()
+    uv = bm.loops.layers.uv.get("UVMap") or bm.loops.layers.uv.verify()
     for f in bm.faces:
         n = f.normal
         ax, ay, az = abs(n.x), abs(n.y), abs(n.z)

@@ -10,6 +10,7 @@ extends Control
 const UI := preload("res://scripts/ui_theme.gd")
 const NewsDesk := preload("res://scripts/news_desk.gd")
 const MAX_CHIPS := 8
+const WIDE := 420.0              # the column: what needs you, invitations, live alerts
 const LIFE := {"crit": 75.0, "warn": 50.0, "info": 28.0}
 const LINES := 5                 # a card lists this many of its messages, newest first
 const OPEN_FOR := 7.0            # an urgent card stays open by itself this long
@@ -76,7 +77,7 @@ func _place() -> void:
 		right = minf(right, hud._prod.get_global_rect().position.x - 10.0)
 	if hud.zoom_ui != null: right = minf(right, hud.zoom_ui.right_edge())   # a town's card or a nation's dossier
 	var free := space()
-	column.visible = free >= 300.0
+	column.visible = free >= (WIDE if hud.needs == null or not hud.needs.tight else 300.0)
 	strip.visible = free >= 56.0
 	if _card != null and free < 56.0:
 		_card.visible = false
@@ -85,8 +86,9 @@ func _place() -> void:
 	column.anchor_right = 0.0
 	column.anchor_top = 0.0
 	column.anchor_bottom = 0.0
-	column.position = Vector2(right - 330.0, top)
-	column.size = Vector2(330.0, 0.0)
+	var wide := WIDE if hud.needs == null or not hud.needs.tight else 200.0
+	column.position = Vector2(right - wide, top)
+	column.size = Vector2(wide, 0.0)
 	strip.anchor_left = 0.0
 	strip.anchor_right = 0.0
 	var cards_height: float = column.get_combined_minimum_size().y if column.visible else 0.0
@@ -127,6 +129,9 @@ func post(key: String, cat: String, sev: String, text: String, at := Vector3.INF
 		for c in entries:
 			if _rank(c.sev) < _rank(victim.sev): victim = c   # the least urgent, and of those the oldest, goes first
 		_remove(victim)
+	if alert and hud.needs != null:
+		hud.needs.sync()
+		if hud.needs.says(text): alert = false   # "What needs you" says it, with a button: the icon is enough
 	if alert and e in entries:
 		if _card != null and _card.visible and _card_for != e and _clock < _card_until:
 			if not e in _waiting: _waiting.append(e)   # one urgent card does not push another off before it is read
@@ -267,7 +272,7 @@ func _position_card() -> void:
 	_card.reset_size()
 	var chip: Control = _card_for.chip
 	var at := chip.global_position - global_position
-	_card.position = Vector2(at.x - _card.size.x - 8.0, clampf(at.y, 4.0, maxf(4.0, get_viewport_rect().size.y - _card.size.y - 4.0)))
+	_card.position = Vector2(at.x - _card.size.x - 8.0, clampf(at.y, 4.0, maxf(4.0, get_viewport_rect().size.y - _card.size.y - (UI.FOOT + 8.0 if at.x + chip.size.x > get_viewport_rect().size.x - 240.0 else 4.0))))
 
 func _later_close(e: Dictionary) -> void:
 	await get_tree().create_timer(0.2).timeout

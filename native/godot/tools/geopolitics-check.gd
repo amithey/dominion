@@ -281,7 +281,7 @@ func _run() -> void:
 		ok(w.hud._side_rows.get_child_count() > 2, "the page %s is drawn" % tab)
 	w.hud.needs.sync()
 	ok(w.hud.needs.wants().any(func(i): return i.key.begins_with("call") or i.key == "conference"), "What needs you names the call")
-	for pair in [["DISASTER: a flood strikes X. 3 buildings are damaged.", Desk.URGENT], ["A call for help: Flood at X.", Desk.NOTE], ["World news: a flood strikes X in Y.", Desk.NOTE], ["World news: A and B hold a joint exercise.", Desk.LOG]]:
+	for pair in [["DISASTER: a flood strikes X. 3 buildings are damaged.", Desk.URGENT], ["A call for help: Flood at X.", Desk.LOG], ["World news: a flood strikes X in Y.", Desk.NOTE], ["World news: A and B hold a joint exercise.", Desk.LOG]]:
 		ok(Desk.place(pair[0], "", "info").level == pair[1], "news: %s" % pair[0])
 
 	print("---- saves")

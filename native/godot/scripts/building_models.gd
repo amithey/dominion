@@ -90,6 +90,73 @@ static func weathered(role: String, plain_material: Material) -> Material:
 	_cache[key] = m
 	return m
 
+## Parts that turn or swing (the model's own objects move_<role>, bl_kit.py): the material of their role, in motion.
+const MOVING := preload("res://shaders/building_moving.gdshader")
+static func moving(role: String) -> ShaderMaterial:
+	var key := "m:" + role
+	if not _cache.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = MOVING
+		var source: BaseMaterial3D = blend_material(role)
+		copy_look(source, m)
+		age(role, m)
+		m.set_meta("plain", source)
+		_cache[key] = m
+	return _cache[key]
+
+## The flags on a building's poles: the owner's own, where its picture is known (world.gd tells it for each colour of a match).
+const FLAG := preload("res://shaders/flag.gdshader")
+static var pictures := {}        # the owner's colour (html) -> its flag
+static func flag(tint: Color) -> ShaderMaterial:
+	var key := "b:banner" + tint.to_html()
+	var picture: Texture2D = pictures.get(tint.to_html())
+	if not _cache.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = FLAG
+		m.set_shader_parameter("albedo", tint)
+		var cloth := StandardMaterial3D.new()      # as the building site and the ruin draw it
+		cloth.albedo_color = tint
+		cloth.roughness = 0.9
+		cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.set_meta("plain", cloth)
+		_cache[key] = m
+	if picture != null and not _cache[key].get_shader_parameter("pictured"):
+		_cache[key].set_shader_parameter("picture", picture)
+		_cache[key].set_shader_parameter("pictured", true)
+	return _cache[key]
+
+## A flag for a pole the game itself puts up (world.add_flag): a sheet of this size flying along +x from the origin.
+static var _sheet: ArrayMesh
+static func flag_sheet(size: Vector2) -> ArrayMesh:
+	if _sheet != null: return _sheet
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	var at := PackedVector3Array()
+	var n := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var pole := PackedVector2Array()
+	var way := PackedFloat32Array()
+	var index := PackedInt32Array()
+	for j in range(6):
+		for i in range(11):
+			at.append(Vector3(size.x * i / 10.0, size.y * (0.5 - j / 5.0), 0))
+			n.append(Vector3.BACK)
+			uv.append(Vector2(i / 10.0, j / 5.0))
+			pole.append(Vector2.ZERO)
+			way.append_array([0.0, 4.0 + (size.x + 8.0) / 16.0, 1.0, PI * 0.5])
+			if i < 10 and j < 5:
+				var k := j * 11 + i
+				index.append_array([k, k + 1, k + 12, k, k + 12, k + 11])
+	a[Mesh.ARRAY_VERTEX] = at
+	a[Mesh.ARRAY_NORMAL] = n
+	a[Mesh.ARRAY_TEX_UV] = uv
+	a[Mesh.ARRAY_TEX_UV2] = pole
+	a[Mesh.ARRAY_CUSTOM0] = way
+	a[Mesh.ARRAY_INDEX] = index
+	_sheet = ArrayMesh.new()
+	_sheet.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	return _sheet
+
 static func plain(m: Material) -> Material:
 	return m.get_meta("plain") if m is ShaderMaterial and m.has_meta("plain") else m
 
@@ -128,7 +195,9 @@ static func age(role: String, m: ShaderMaterial) -> void:
 
 ## The material of a Blender-model role.
 static func blend_material(role: String, tint := Color.WHITE) -> Material:
-	var key := "b:" + role + (tint.to_html() if role == "banner" else "")
+	if role == "banner":
+		return flag(tint)
+	var key := "b:" + role
 	if _cache.has(key):
 		return _cache[key]
 	var def: Array = BLEND_ROLES.get(role, ["concrete_smooth", 3.0, 0.92, 0.0, Color(0.62, 0.60, 0.57), 0.0])
@@ -148,8 +217,8 @@ static func blend_material(role: String, tint := Color.WHITE) -> Material:
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	m.roughness = float(def[2])
 	m.metallic = float(def[3])
-	m.albedo_color = tint if role == "banner" else def[4]
-	m.vertex_color_use_as_albedo = role != "banner"
+	m.albedo_color = def[4]
+	m.vertex_color_use_as_albedo = true
 	if float(def[5]) > 0.0:
 		m.emission_enabled = true
 		m.emission = def[4]
@@ -169,8 +238,6 @@ static func blend_material(role: String, tint := Color.WHITE) -> Material:
 		m.emission_energy_multiplier = _window_glow * 0.8
 		m.uv1_scale = Vector3(1.0 / (ROOMS * 1.9), 1.0 / (ROOMS * 2.8), 1.0)
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	if role == "banner":
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_cache[key] = m
 	return m
 
@@ -206,6 +273,11 @@ static func set_window_glow_scale(scale: float) -> void:
 			var base_e := float(BLEND_ROLES[r][5])
 			m.emission_energy_multiplier = base_e * scale
 
+## The red lamps on masts and chimneys: `power` times their light by day.
+static func set_beacon(power: float) -> void:
+	if _cache.get("b:glow_red") is StandardMaterial3D:
+		_cache["b:glow_red"].emission_energy_multiplier = float(BLEND_ROLES.glow_red[5]) * power
+
 ## An instance of a Blender-made model, dressed; `owner_colour` colours its banner.
 static func build_blender(model: String, owner_colour := Color.WHITE) -> Node3D:
 	var scene: PackedScene = load(BLEND_DIR + model + ".glb")
@@ -225,7 +297,8 @@ static func build_blender(model: String, owner_colour := Color.WHITE) -> Node3D:
 			var rname := src.resource_name if src != null else ""
 			if primary_role == "":
 				primary_role = rname
-			mi.set_surface_override_material(s, weathered(rname, blend_material(rname, owner_colour)))
+			var moves: bool = str(mi.name).begins_with("move_") and rname != "banner"
+			mi.set_surface_override_material(s, moving(rname) if moves else weathered(rname, blend_material(rname, owner_colour)))
 		var aabb: AABB = mi.get_aabb()
 		var max_dim: float = maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z))
 		if primary_role in PROP_NO_SHADOW_ROLES or aabb.size.y < 1.35 or max_dim < 2.6:
@@ -236,6 +309,10 @@ static func build_blender(model: String, owner_colour := Color.WHITE) -> Node3D:
 			mi.visibility_range_end = 205.0
 			mi.visibility_range_end_margin = 16.0
 			mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		if str(mi.name).begins_with("move_"):
+			mi.extra_cull_margin = 3.0              # (a turning radar leaves the box it was drawn in)
+			if primary_role == "banner":
+				mi.visibility_range_end = 320.0
 		mi.set_meta("architecture", true)
 	# Empty nodes Smoke_Industry_N / Smoke_Home_N at chimney tops become the markers ambience.gd looks for.
 	var own := 0

@@ -386,4 +386,7 @@ func _town() -> void:
 	place.button(last, "Train", func():
 		training = true
 		world.select_building(b), "The town's training list, in place of this card", "" if not b.def.get("trains", []).is_empty() else "Nothing is trained here")
+	if b.key in world.territory.RINGS_MAX:
+		var free_hexes: int = world.territory.purchases_left(b)
+		place.button(last, "Buy land %d/%d" % [free_hexes, world.territory.PURCHASES], func(): hud._commands["Buy land"].pressed.emit(), "Free land next to this town", "" if free_hexes > 0 else "All of it is bought")
 	place.foot()

@@ -12,6 +12,8 @@ const QUIET := 240.0          # seconds a thing that was put away stays away
 var hud: Node
 var world: Node
 var folded := false
+var tight := false            # no room beside an open panel: only the title
+var aside := false            # another card stands at the right edge, so this one lies over the land: one thing only
 var items: Array = []         # everything that waits: {key, sev, icon, text, button, do}
 var _shown: Array = []
 var _away := {}               # key -> game time until which it is put away
@@ -54,11 +56,11 @@ func _process(delta: float) -> void:
 func sync() -> void:
 	items = wants().filter(func(i): return float(_away.get(i.key, -1.0)) < world.game_time)
 	items.sort_custom(func(a, b): return a.sev < b.sev)
-	visible = not items.is_empty() and world.game_over == ""
+	visible = not items.is_empty() and world.game_over == "" and not hud.clear_view
 	if not visible: return
-	_title.text = "What needs you%s  %s" % [" · %d" % items.size() if items.size() > 1 else "", "▸" if folded else "▾"]
-	_rows.visible = not folded
-	if folded: return
+	_title.text = "What needs you%s  %s" % [" · %d" % items.size() if items.size() > 1 else "", "▸" if folded or tight else "▾"]
+	_rows.visible = not folded and not tight
+	if folded or tight: return
 	var now := items.slice(0, room())
 	if now.map(func(i): return i.key) == _shown.map(func(i): return i.key):
 		for i in now: _labels[i.key].text = i.text   # the same things with newer figures: the buttons stay under the mouse
@@ -77,7 +79,7 @@ func room() -> int:
 	var others := 0.0
 	for c in get_parent().get_children():
 		if c != self and c is Control and c.visible: others += c.get_combined_minimum_size().y + 6.0
-	return clampi(int((get_viewport_rect().size.y - UI.TOP - UI.FOOT - others - 50.0) / 78.0), 1, MOST)
+	return clampi(int((get_viewport_rect().size.y - UI.TOP - UI.FOOT - others - 50.0) / 64.0), 1, 1 if aside else MOST)
 
 func _row(item: Dictionary) -> void:
 	var colour: Color = UI.BAD if item.sev < 20 else (UI.GOLD if item.sev < 50 else UI.EDGE)
@@ -94,25 +96,26 @@ func _row(item: Dictionary) -> void:
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	icon.modulate = UI.CREAM
 	h.add_child(icon)
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 3)
-	h.add_child(col)
 	var words: Label = hud._text(item.text, 14, UI.CREAM)
 	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	words.custom_minimum_size.x = 226.0
-	col.add_child(words)
+	words.custom_minimum_size.x = 120.0
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(words)
 	_labels[item.key] = words
+	# (the button beside the words, not under them: a row is two lines high, and the list leaves the field free)
 	var b := Button.new()
 	b.text = item.button
 	b.name = "Do"
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size.y = 28
-	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	b.custom_minimum_size = Vector2(104, 28)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.add_theme_font_size_override("font_size", 14)
 	b.set_meta("action_help", item.tip)
 	b.tooltip_text = item.tip
 	b.pressed.connect(func(): press(item.key))
-	col.add_child(b)
+	h.add_child(b)
 	var shut := Button.new()
 	shut.text = "×"
 	shut.name = "NotNow"
@@ -137,8 +140,8 @@ func put_away(key: String) -> void:
 
 # ---------------------------------------------------------------- what waits
 
-func _need(out: Array, key: String, sev: int, icon: String, text: String, button: String, action: Callable, tip: String) -> void:
-	out.append({"key": key, "sev": sev, "icon": icon, "text": text, "button": button, "do": action, "tip": tip})
+func _need(out: Array, key: String, sev: int, icon: String, text: String, button: String, action: Callable, tip: String, of_world := false) -> void:
+	out.append({"world": of_world, "key": key, "sev": sev, "icon": icon, "text": text, "button": button, "do": action, "tip": tip})
 
 func _go(at: Vector3) -> void:
 	world.world_view.go_to(1 if hud.zoom_ui.level == 2 else hud.zoom_ui.level)
@@ -150,6 +153,13 @@ func _build(key: String) -> void:
 static func clock(seconds: float) -> String:
 	return "%d:%02d" % [maxi(0, int(seconds)) / 60, maxi(0, int(seconds)) % 60]
 
+## Whether the list already says what a message says: it is then not said twice (notification_dock.gd).
+func says(text: String) -> bool:
+	if not visible or folded or tight: return false
+	for i in _shown:
+		if text.begins_with(str(i.text).get_slice(". ", 0)): return true
+	return false
+
 ## Everything that waits for the player now, in no order. Below 20 it cannot wait, below 50 it should not.
 func wants() -> Array:
 	var out: Array = []
@@ -157,6 +167,7 @@ func wants() -> Array:
 	_dangers(out)
 	_quarrels(out)
 	_peace(out)
+	_abroad(out)
 	_economy(out)
 	_people(out)
 	_ai(out)
@@ -167,7 +178,7 @@ func _dangers(out: Array) -> void:
 	if not s.crisis.is_empty() and int(s.crisis.to) == 0:
 		var from: int = int(s.crisis.from)
 		_need(out, "crisis", 1, "crisis", "%s demands an answer. In %s it decides for itself." % [world.diplomacy.name_of(from), clock(float(s.crisis.until) - world.game_time)],
-			"See the demand", func(): _dossier(from, "force"), "Their demand, and what you can answer")
+			"See the demand", func(): _dossier(from, "force"), "Their demand, and what you can answer", true)
 	if world.towns.enabled():
 		for b in world.towns.halls():
 			var siege: Dictionary = world.towns.taking(b)
@@ -181,7 +192,7 @@ func _dangers(out: Array) -> void:
 			break
 	if world.politics.enabled:
 		var g: Dictionary = world.politics.state[0]
-		if float(g.plot) > 45.0: _need(out, "coup", 6, "cabinet", "Officers talk of a coup. The army is not content with you.", "See who is angry", func(): hud.why("approval"), "The groups that hold up your government")
+		if float(g.plot) > 45.0: _need(out, "coup", 6, "cabinet", "Officers talk of a coup. The army is not content with you.", "See who is angry", func(): hud.why("approval"), "The groups that hold up your government", true)
 		elif world.politics.regime(0) != "autocracy" and float(g.next_vote) - world.game_time < 240.0 and world.politics.vote_share(0) < 50.0:
 			_need(out, "election", 24, "election", "Election in %s. Only %d%% would vote for you." % [clock(float(g.next_vote) - world.game_time), roundi(world.politics.vote_share(0))],
 				"Win over a group", func(): _government("power"), "The government's desk")
@@ -234,6 +245,41 @@ func open_peace(tab: String) -> void:
 	hud.toggle_panel("diplomacy", true)
 	hud._panels.diplomacy_tab = tab
 	hud.refresh_side()
+
+## What waits beyond the borders: it had a bar of its own at the foot of the world level, which said half of this list again.
+func _abroad(out: Array) -> void:
+	var s: RefCounted = world.standoffs
+	var name := func(id: int) -> String: return world.diplomacy.name_of(id)
+	if not s.crisis.is_empty() and int(s.crisis.from) == 0:
+		var other: int = int(s.crisis.to)
+		_need(out, "my_crisis", 20, "crisis", "Your crisis with %s: %s left." % [name.call(other), clock(float(s.crisis.until) - world.game_time)], "See it", func(): _dossier(other, "force"), "Gather friends and proof before the time is up")
+	for l in s.red_lines:
+		if int(l.by) != 0 or not l.get("crossed", false): continue
+		_need(out, "red_line", 4, "crisis", "%s crossed your red line. Answer in %s, or your word is worth less." % [name.call(int(l.on)), clock(float(l.deadline) - world.game_time)], "Answer", func(): _dossier(int(l.on), "force"), "By a crisis or by force", true)
+		break
+	if world.cells != null:
+		for g in world.cells.groups:
+			if int(g.host) != 0: continue
+			_need(out, "cell", 16, "secrets", "%s hides in your country." % ("The " + str(g.name).trim_prefix("the ")), "Hunt them $%d" % int(world.cells.HUNT_COST), func(): world.world_view._say(world.cells.hunt(g)), "Before they strike", true)
+			break
+	if world.reach != null:
+		for b in world.reach.blockades:
+			if b.on != 0: continue
+			_need(out, "blockade", 7, "base", "%s closes your sea: %d%% of your trade is stopped." % [name.call(int(b.by)), roundi(b.strength * 100.0)], "Answer", func(): _dossier(int(b.by), "force"), "Drive its ships off, or give way", true)
+			break
+		for b in world.reach.bases:
+			if b.owner != 0 or float(b.warned) <= 0.0: continue
+			_need(out, "base", 28, "base", "%s must close in %s." % [b.name, clock(float(b.warned) - world.game_time)], "See why", func(): _dossier(int(b.host), "talk"), "Mend relations to keep it")
+			break
+	if world.operations != null:
+		for o in world.operations.list:
+			if int(o.on) != 0 and int(o.by) != 0: continue
+			var foe: int = int(o.on) if int(o.by) == 0 else int(o.by)
+			_need(out, "operation%d" % int(o.id), 32 if int(o.by) == 0 else 9, "demand", world.operations.line(o), "See it", func(): _dossier(foe, "talk"), "One aim, short of war", int(o.by) != 0)
+			break
+	if world.rings != null and not world.rings.evidence.is_empty():
+		var e: Dictionary = world.rings.evidence[-1]
+		_need(out, "evidence", 48, "secrets", "You hold evidence on %s." % name.call(int(e.on)), "Use it", func(): hud.open_intel(int(e.on)), str(e.what).capitalize())
 
 func _economy(out: Array) -> void:
 	var e: Node = world.economy
