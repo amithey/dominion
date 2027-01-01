@@ -21,7 +21,7 @@ func shot(name: String) -> void:
 	RenderingServer.render_loop_enabled = false
 	print("shot ", name)
 	only.erase(name)
-	if only.is_empty() and "storage" in OS.get_cmdline_user_args(): quit(0)
+	if only.is_empty() and ("storage" in OS.get_cmdline_user_args() or "rules" in OS.get_cmdline_user_args()): quit(0)
 
 func look(at: Vector3, dist: float) -> void:
 	w.cam_focus = at
@@ -41,6 +41,7 @@ func _run() -> void:
 	seed(4)
 	for a in OS.get_cmdline_user_args():
 		if a == "storage": only = ["8-storage", "9-choose-a-place"]   # (just the Storage pictures)
+		elif a == "rules": only = ["3-missiles", "5-strike-this"]
 		else: out = a
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out))
 	set_meta("match_config", {"map": "island", "players": 4, "nation": 0, "style": "standard", "fog": false, "opening": "light", "country": true, "progression": false})
@@ -85,10 +86,11 @@ func _run() -> void:
 	for key in w.missiles.stock: w.missiles.stock[key] = 0
 	for b in w.buildings: b.erase("payloads")
 	depot.payload_owner = 0
-	depot.payloads = {"tactical": 2}
-	w.missiles.stock.cruise = 5
-	if w.missiles.stock.has("ballistic"): w.missiles.stock.ballistic = 1
-	w.missiles.stock.antiShip = 1
+	depot.payloads = {"hypersonic": 2}
+	w.missiles.stock.tactical = 0
+	w.missiles.stock.cruise = 2
+	if w.missiles.stock.has("ballistic"): w.missiles.stock.ballistic = 0
+	w.missiles.stock.antiShip = 0
 	w.diplomacy.declare_war(0, 1)
 	var foe: Dictionary = w.buildings.filter(func(b): return b.owner == 1 and b.key == "hq")[0]
 	await look(home, 95.0)

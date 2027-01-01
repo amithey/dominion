@@ -36,6 +36,7 @@ const DOCK_REACH := 68.0
 const TACTICAL_SHIPS := ["destroyer", "aegisCruiser"]
 const AIR_LAUNCHERS := ["jet", "bomber", "stealthFighter", "raider"]
 const LAUNCH_UNITS := ["nuclearSub", "submarine", "destroyer", "aegisCruiser", "corvette", "bomber", "raider", "jet", "stealthFighter", "drone", "fpvTeam"]
+const FIELD_LAUNCHERS := ["himars", "mlrs", "heavyRocket"]   # with their own rockets they fight as they do; these are the nation's missiles
 const AIR_ONLY_NUKES := ["bunkerBuster", "tsarBomba"]
 var _overlay_mesh := ImmediateMesh.new()
 var _overlay_instance: MeshInstance3D
@@ -85,8 +86,10 @@ func facility_of(key: String) -> String:
 func is_unconventional(key: String) -> bool:
 	return category(key) in ["nuclear", "special"]
 
-func local_weapon(key: String) -> bool:
-	return key == "tactical" or is_unconventional(key)
+## Whether it is a strategic weapon, each one guarded in a place of its own and not in the shared reserve: nuclear, hypersonic,
+## chemical and biological. It leaves only from where it lies. A rival's few battlefield missiles do too, and its hypersonic ones are paid for as they are fired.
+func local_weapon(key: String, owner := 0) -> bool:
+	return is_unconventional(key) or key == ("hypersonic" if owner == 0 else "tactical")
 
 func _alive(entity) -> bool:
 	return entity != null and not entity.dead and is_instance_valid(entity.node)
@@ -106,7 +109,7 @@ func local_count(entity: Dictionary, key: String) -> int:
 	return int(entity.get("payloads", {}).get(key, 0))
 
 func total_for(key: String, owner := 0) -> int:
-	if not local_weapon(key) and owner != 0:
+	if not local_weapon(key, owner) and owner != 0:
 		return 0
 	var total := int(unassigned.get(key, 0)) + (0 if local_weapon(key) else int(stock.get(key, 0))) if owner == 0 else 0
 	for entity in world.buildings + world.units:
@@ -169,23 +172,31 @@ func return_to_reserve(entity: Dictionary, key: String) -> String:
 	_changed_logistics()
 	return ""
 
+## Where the guarded ones of `key` lie, in words: "Missile Silo ×2, Submarine".
+func whereabouts(key: String) -> String:
+	var at := {}
+	for entity in world.buildings + world.units:
+		if not entity.dead and entity.owner == 0 and local_count(entity, key) > 0: at[asset_name(entity)] = int(at.get(asset_name(entity), 0)) + local_count(entity, key)
+	for job in transfers:
+		if job.owner == 0 and job.key == key: at["on the road"] = int(at.get("on the road", 0)) + int(job.count)
+	if int(unassigned.get(key, 0)) > 0: at["waiting for a place (Storage)"] = int(unassigned[key])
+	return ", ".join(PackedStringArray(at.keys().map(func(n): return "%s%s" % [n, " ×%d" % at[n] if at[n] > 1 else ""]))) if not at.is_empty() else "nowhere"
+
 func _can_air_carry(key: String, owner: int) -> bool:
 	var cat := category(key)
 	if cat == "nuclear":
 		return not key in ["poseidon", "burevestnik"]
 	if cat == "special":
 		return key != "riotAgent"
-	return load("res://scripts/arsenal_catalog.gd").platform_kind(world, owner, key) in ["air", "air_or_sea"]
+	return load("res://scripts/arsenal_catalog.gd").platform_kind(world, owner, key) in ["air", "air_or_sea", "anywhere", "field", "guarded"]
 
 func _can_sea_carry(key: String, owner: int) -> bool:
-	if key == "tactical":
-		return true
 	var cat := category(key)
 	if cat == "nuclear":
 		return not key in AIR_ONLY_NUKES
 	if cat == "special":
 		return key != "riotAgent" and key != "bioweapon"
-	return load("res://scripts/arsenal_catalog.gd").platform_kind(world, owner, key) in ["sea", "sub", "air_or_sea", "ground_or_sea", "strategic"]
+	return load("res://scripts/arsenal_catalog.gd").platform_kind(world, owner, key) in ["sea", "sub", "air_or_sea", "ground_or_sea", "strategic", "anywhere", "field", "guarded"]
 
 func is_storage_only(entity: Dictionary) -> bool:
 	return bool(entity.get("is_building", false)) and entity.key in ["ammoDepot", "airfield", SHIPYARD]
@@ -236,7 +247,7 @@ func free_storage(entity: Dictionary) -> int:
 		used += int(count)
 	if entity.get("is_building", false):
 		for entry in entity.queue:
-			if String(entry).begins_with("missile:") and local_weapon(String(entry).substr(8)):
+			if String(entry).begins_with("missile:") and local_weapon(String(entry).substr(8), int(entity.owner)):
 				used += 1
 	for job in transfers:
 		if job.owner == entity.owner and (is_same(job.destination, entity) or (job.loading and is_same(job.source, entity))):
@@ -812,7 +823,7 @@ func platforms_for(key: String, owner := 0) -> Array:
 	return _other_platforms_for(key, owner)
 
 func ready_platforms(key: String, owner := 0) -> Array:
-	var local := local_weapon(key) or (owner == 0 and pooled_available(key) <= 0 and placed(key) > 0)
+	var local := local_weapon(key, owner) or (owner == 0 and pooled_available(key) <= 0 and placed(key) > 0)
 	return platforms_for(key, owner).filter(func(p):
 		if p.has("payload_order") or (local and local_count(p, key) <= 0):
 			return false
@@ -859,11 +870,19 @@ func _other_platforms_for(key: String, owner: int, storage := false) -> Array:
 				out.append(u)
 		return out
 	var kind: String = load("res://scripts/arsenal_catalog.gd").platform_kind(world, owner, key)
-	if key == "tactical" and kind == "ground":
+	if owner != 0 and key == "hypersonic": return _sites(owner, key)   # (a rival's leave from its base)
+	if owner != 0 and key == "tactical":
 		return _sites(owner, key) + world.units.filter(func(u): return u.owner == owner and not u.dead and u.key in (TACTICAL_SHIPS + ["corvette", "submarine", "nuclearSub"]) and (storage or not world.disabled(u)))
 	if kind == "air":
 		# In the air or waiting at its airfield (it takes off with the missile); not one being rearmed or landing.
 		return world.units.filter(func(u): return u.owner == owner and not u.dead and u.key in AIR_LAUNCHERS and (storage or (not world.disabled(u) and u.get("air_state", "ready") in ["ready", "parked"])))
+	if kind in ["anywhere", "field", "guarded"]:
+		var ships: Array = ["submarine", "nuclearSub", "destroyer", "aegisCruiser"] + (["corvette"] if kind != "guarded" else [])
+		var planes: Array = AIR_LAUNCHERS if kind != "guarded" else ["bomber", "raider"]
+		var sites := _sites(owner, key)
+		if owner != 0 and not sites.is_empty(): planes = []   # (a rival's jets fight; its silos fire)
+		return sites + world.units.filter(func(u): return u.owner == owner and not u.dead and (storage or not world.disabled(u)) \
+			and (u.key in ships or (kind == "field" and u.key in FIELD_LAUNCHERS) or (u.key in planes and (storage or u.get("air_state", "ready") in ["ready", "parked"]))))
 	if kind == "drone":
 		return world.units.filter(func(u): return u.owner == owner and not u.dead and u.key in ["drone", "fpvTeam"] and not world.disabled(u) and u.get("air_state", "ready") == "ready")
 	if kind == "air_or_sea":
@@ -899,12 +918,14 @@ func launchers_text(key: String, owner := 0) -> String:
 			return "an aircraft (Bomber, Raider, Stealth Fighter, Jet), Special Lab or Missile Silo"
 		return "a Special Lab, Missile Silo, Submarine, Missile Ship or Strike Aircraft"
 	var kind: String = load("res://scripts/arsenal_catalog.gd").platform_kind(world, owner, key)
-	if key == "tactical" and kind == "ground": return "a missile silo, submarine, destroyer or cruiser"
 	var named := func(b: String) -> String: return str(world.building_defs.get(b, {}).get("name", b))
 	var site: String = "a " + named.call("missileSilo") + (" or a " + named.call("strategicComplex") if category(key) == "nuclear" else (" or a " + named.call("specialLab") if category(key) == "special" else ""))
 	match kind:
 		"air": return "an aircraft: a Jet, Bomber, Stealth Fighter or Raider (at its airfield or in the air)"
 		"drone": return "a Drone or an FPV team"
+		"anywhere": return site + ", a warship, a submarine or a strike aircraft"
+		"field": return site + ", a warship, a submarine, a strike aircraft or a rocket launcher in the field"
+		"guarded": return site + ", or a submarine, destroyer, cruiser or bomber it was moved to"
 		"air_or_sea": return "an aircraft (Jet, Bomber, Stealth Fighter, Raider) or a warship (Destroyer, Corvette, Cruiser, Submarine)"
 		"sub": return "a nuclear submarine"
 		"sea": return "a nuclear submarine" if category(key) == "nuclear" else "a warship: a Destroyer, Corvette, Cruiser or Submarine"
@@ -916,7 +937,7 @@ func launchers_text(key: String, owner := 0) -> String:
 func launcher_missing(key: String, owner := 0) -> String:
 	if not ready_platforms(key, owner).is_empty():
 		return ""
-	if (local_weapon(key) or owner == 0 and pooled_available(key) <= 0 and placed(key) > 0) and not platforms_for(key, owner).is_empty():
+	if (local_weapon(key, owner) or owner == 0 and pooled_available(key) <= 0 and placed(key) > 0) and not platforms_for(key, owner).is_empty():
 		return "No compatible launcher is loaded with %s." % def_of(key).name
 	return "%s is fired from %s. You have none ready." % [def_of(key).get("name", key), launchers_text(key, owner)]
 
@@ -958,7 +979,7 @@ func produce(silo: Dictionary, key: String) -> String:
 	return ""
 
 func queue_rival_payload(owner: int, key: String) -> bool:
-	if owner <= 0 or not local_weapon(key) or not available_to(owner, key) or total_for(key, owner) >= 3:
+	if owner <= 0 or not local_weapon(key, owner) or not available_to(owner, key) or total_for(key, owner) >= 3:
 		return false
 	for facility in world.buildings:
 		if not _active(facility, owner) or facility.key != facility_of(key) or not _supplied(facility) or free_storage(facility) <= 0 or facility.queue.size() >= 5:
@@ -973,7 +994,7 @@ func queue_rival_payload(owner: int, key: String) -> bool:
 	return false
 
 func deploy_rival_payload(owner: int, key: String) -> void:
-	if owner <= 0 or not local_weapon(key) or transfers.any(func(job): return job.owner == owner and job.key == key):
+	if owner <= 0 or not local_weapon(key, owner) or transfers.any(func(job): return job.owner == owner and job.key == key):
 		return
 	var platforms := _other_platforms_for(key, owner, true)
 	for platform in platforms:
@@ -1011,7 +1032,7 @@ func production_cost(key: String) -> Dictionary:
 
 ## Called by world.update_training when a silo finishes one.
 func finished(key: String, facility: Dictionary) -> void:
-	if local_weapon(key):
+	if local_weapon(key, int(facility.owner)):
 		_manifest(facility)[key] = local_count(facility, key) + 1
 		_changed_logistics()
 	else:
@@ -1062,7 +1083,7 @@ func launch_from(key: String, target: Vector3, owner: int, platform = null, auto
 		return _launch_ready(key, target, platform, automated_release)
 	if platforms.is_empty():
 		return {"error": launcher_missing(key, owner)}
-	platforms.sort_custom(func(a, b): return a.node.position.distance_squared_to(target) < b.node.position.distance_squared_to(target))
+	platforms.sort_custom(func(a, b): return before(a, b, target))
 	var result := {}
 	for candidate in platforms:
 		var tried := _launch_ready(key, target, candidate, automated_release)
@@ -1071,6 +1092,11 @@ func launch_from(key: String, target: Vector3, owner: int, platform = null, auto
 		if result.is_empty():
 			result = tried   # (what stands in the way of the nearest one)
 	return result
+
+## Which of two launchers fires first: a silo or a ship before an aircraft, which has to fly there, then the nearer one.
+func before(a: Dictionary, b: Dictionary, target: Vector3) -> bool:
+	if bool(a.get("fly", false)) != bool(b.get("fly", false)): return not a.get("fly", false)
+	return a.node.position.distance_squared_to(target) < b.node.position.distance_squared_to(target)
 
 func release_range(key: String, platform: Dictionary) -> float:
 	if DROPPED.has(key):
@@ -1106,7 +1132,7 @@ func _launch_ready(key: String, target: Vector3, platform: Dictionary, automated
 
 func _fire_loaded(key: String, target: Vector3, platform: Dictionary, automatic := false) -> Dictionary:
 	var owner: int = platform.owner
-	if local_weapon(key) or (owner == 0 and local_count(platform, key) > 0):   # (its own first, then the reserve)
+	if local_weapon(key, owner) or (owner == 0 and local_count(platform, key) > 0):   # (its own first, then the reserve)
 		_manifest(platform)[key] = local_count(platform, key) - 1
 	elif owner == 0:
 		stock[key] -= 1
@@ -1132,7 +1158,7 @@ func _update_air_payloads() -> void:
 		if u.air_state != "ready" or world.disabled(u) or Air.distance(u.node.position, target) > release_range(key, u):
 			continue
 		var release: bool = category(key) != "nuclear" or u.owner != 0 or order.automatic or world.get("defcon") == null or world.defcon.release_blocked() == ""
-		var loaded: bool = local_count(u, key) > 0 if local_weapon(key) else u.owner != 0 or local_count(u, key) > 0 or int(stock.get(key, 0)) > 0
+		var loaded: bool = local_count(u, key) > 0 if local_weapon(key, int(u.owner)) else u.owner != 0 or local_count(u, key) > 0 or int(stock.get(key, 0)) > 0
 		if release and loaded and _target_blocked(key, target) == "" and Air.mission_blocked(world, u, target, 0.0, release_range(key, u)) == "":
 			_fire_loaded(key, target, u)
 		elif u.owner == 0 and world.hud != null:
@@ -1776,6 +1802,13 @@ func _restore_logistics(data: Dictionary, buildings: Array, units: Array) -> voi
 		_changed_logistics()
 		return
 	unassigned = saved.get("unassigned", {}).duplicate()
+	for key in types():   # (a save from before 1.6: tactical missiles joined the reserve, hypersonic ones left it)
+		if local_weapon(key) and int(stock.get(key, 0)) > 0:
+			unassigned[key] = int(unassigned.get(key, 0)) + int(stock[key])
+			stock[key] = 0
+		elif not local_weapon(key) and int(unassigned.get(key, 0)) > 0:
+			stock[key] = int(stock.get(key, 0)) + int(unassigned[key])
+			unassigned.erase(key)
 	for row in saved.get("payloads", []):
 		var entity = _load_entity(row.entity, buildings, units)
 		if entity == null:
