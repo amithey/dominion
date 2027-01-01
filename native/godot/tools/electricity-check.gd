@@ -96,6 +96,15 @@ func run() -> void:
 	w.economy.res.iron = 300.0
 	var offer: Dictionary = g.offer(city)
 	ok(offer.route.size() > 1 and offer.cost.money < 5.0 * offer.route.size(), "mending costs half: $%d for %d links" % [offer.cost.money, offer.route.size() - 1])
+	root.size = Vector2i(1600, 900)
+	w.world_view.go_to(1)
+	w.cam_dist = w.cam_dist_target
+	w.select_building(city)
+	for i in 40: await process_frame
+	w.hud.zoom_ui._process(0.3)
+	ok(w.hud.zoom_ui.theatre.place.visible and w.hud.zoom_ui.theatre.place.find_children("*", "Button", true, false).any(func(n): return n.text.begins_with("Power line · $") and not n.disabled), "the card of the town at the Region level sells the line")
+	w.select_building(null)
+	w.world_view.go_to(0)
 	var said: String = g.connect_town(city)
 	count()
 	ok(g.state(city) == "on" and float(factory.power) == 1.0, "the line is mended and the lights come on: %s" % said)

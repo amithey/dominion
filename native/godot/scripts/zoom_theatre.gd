@@ -366,7 +366,7 @@ func _town() -> void:
 		if world.regions.active(): place.pair("Region", str(world.regions.region_of(b).get("name", "")))
 	var light: float = world.power_grid.light_of(b)
 	place.pair("Works at", "%d%%" % roundi(t.output_of(b) * light * 100.0), place.tone(t.output_of(b) * light), "How much of its worth the town yields")
-	if light < 1.0: place.pair("Electricity", "None" if light <= 0.0 else "%d%%" % roundi(light * 100.0), place.tone(light), "A town lives on power lines: select its hall and press Power line, or build a power station")
+	if light < 1.0: place.pair("Electricity", "None" if light <= 0.0 else "%d%%" % roundi(light * 100.0), place.tone(light), "A town lives on power lines: press Power line below, or build a power station")
 	place.caption("The people")
 	for g in t.hall.GROUPS:
 		var words: Array = t.hall.GROUPS[g]
@@ -388,6 +388,10 @@ func _town() -> void:
 	place.button(last, "Train", func():
 		training = true
 		world.select_building(b), "The town's training list, in place of this card", "" if not b.def.get("trains", []).is_empty() else "Nothing is trained here")
+	if int(b.owner) == 0 and world.power_grid.state(b) in ["dark", "site"]:
+		var line: Dictionary = world.power_grid.offer(b)
+		place.button(last, "Power line · $%d" % int(line.cost.money) if not line.route.is_empty() else "Power line", func(): hud._say(world.power_grid.connect_town(b)),
+			"Builds a line to the nearest place with power", "" if not line.route.is_empty() else "No other town of yours makes power: build a power station in this one")
 	if b.key in world.territory.RINGS_MAX:
 		var free_hexes: int = world.territory.purchases_left(b)
 		place.button(last, "Buy land %d/%d" % [free_hexes, world.territory.PURCHASES], func(): hud._commands["Buy land"].pressed.emit(), "Free land next to this town", "" if free_hexes > 0 else "All of it is bought")

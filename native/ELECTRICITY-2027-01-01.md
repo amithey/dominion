@@ -26,7 +26,7 @@ has none or hangs on no line. Until now power was one national number that could
 
 ## Where the player sees it
 
-Build list > Transport > Power line (from hex to hex); a dark town's hall has **Power**, one press for the cheapest line; What needs
+Build list > Transport > Power line (from hex to hex); a dark town's card, at the Battle and the Region level, has **Power line**, one press for the cheapest line; What needs
 you says which town is dark and sells the line there and then; the town's card has a Power tile; F4 draws live lines yellow and fallen ones
 red; at night a dark town has no street lamps and no windows.
 
