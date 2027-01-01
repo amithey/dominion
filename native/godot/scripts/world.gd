@@ -249,6 +249,7 @@ var damage_profile := {}
 var infantry_keys := []
 var armor_keys := []
 var logistics: Node3D
+var power_grid: Node3D       # power_grid.gd: electricity, its lines, and the towns without it
 var townsfolk: RefCounted  # townsfolk.gd: who lives where, and moves
 var regions: RefCounted    # regions.gd: regions, their budget, the seat of government
 var fields: RefCounted     # fields.gd: the farmland round the villages
@@ -470,6 +471,9 @@ func _ready() -> void:
 	logistics = preload("res://scripts/logistics.gd").new()
 	add_child(logistics)
 	logistics.setup(self, map.logistics)
+	power_grid = preload("res://scripts/power_grid.gd").new()
+	add_child(power_grid)
+	power_grid.setup(self)
 	districts = preload("res://scripts/districts.gd").new()
 	districts.setup(self)
 	construction = Construction.new(self)
@@ -1400,6 +1404,11 @@ func _streets_step() -> void:
 	spent("    streets part %d" % clampi(_streets_due, 0, 3), t)
 	_streets_due = _streets_due + 1 if _streets_due < 3 else -1
 
+## Tells a block's ground which streets it has, and whether its lamps have electricity (homefront.gd).
+func town_light(b: Dictionary) -> void:
+	districts.set_streets(b.pad, int(b.get("streets", 0)) | (16384 if b.get("blackout", false) else 0))
+	if town != null: town.light(b)
+
 ## Which streets of each district join its neighbours'.
 func _join_streets() -> void:
 	var links := {}
@@ -1418,7 +1427,7 @@ func _join_streets() -> void:
 		var ring: int = town.street_bits(hex, b) if town != null else 0
 		b.streets = ring
 		if not logistics.has_district_streets(b.key):
-			districts.set_streets(b.pad, ring)
+			town_light(b)
 			continue
 		for d in logistics.DIRECTIONS:
 			var other: Vector2i = hex + d
@@ -1430,7 +1439,7 @@ func _join_streets() -> void:
 			var k := posmod(int(roundf(rad_to_deg(atan2(towards.z, towards.x)) / 60.0)), 6)
 			mask |= 1 << k
 		b.streets = mask | ring
-		districts.set_streets(b.pad, mask | ring)
+		town_light(b)
 		if b.key == "farm":
 			var rows: Node = b.model.get_node_or_null("CropRows")
 			if rows != null:
@@ -3104,6 +3113,7 @@ func clear_match() -> void:
 	for d in deposits:
 		if d.get("water", false): d.node.show()
 	logistics.edges.clear()
+	if power_grid != null: power_grid.clear()
 	drill.clear()
 	cancel_missile()
 	if missiles:
@@ -3733,8 +3743,8 @@ func update_training(delta: float) -> void:
 		elif b.owner > 0 and directorate != null:
 			var practical: Dictionary = directorate.applications.bonuses(b.owner)
 			rail *= 1.0 + float(practical.get("prodPct", 0.0)) + float(practical.get("trainPct", 0.0))
-		if b.get("blackout", false):
-			rail *= 0.65   # no power: the line runs on generators (homefront.gd)
+		rail *= float(b.get("power", 1.0))   # no power: a city's factories stop, its barracks run on generators (power_grid.gd)
+		if rail <= 0.0: continue
 		var first: String = b.queue[0]
 		if first.begins_with("missile:"):
 			b.queue_prog += delta * rail / maxf(missiles.build_time(first.substr(8)), 0.5)
@@ -3807,7 +3817,13 @@ func begin_transport(kind: String) -> void:
 	transport_start = null
 	transport_route = []
 	logistics.show_grid(true)
-	hud.show_transport("Click the starting hex (a settlement or an existing road), then the destination. Right click cancels.")
+	hud.show_transport("Click the town with power, then the town that needs it. Right click cancels." if kind == "power" else "Click the starting hex (a settlement or an existing road), then the destination. Right click cancels.")
+
+const LINK_NAMES := {"road": "Road", "rail": "Railway", "power": "Power line"}
+
+## The price of the route being laid, of a road, a railway or a power line (power_grid.gd).
+func transport_cost() -> Dictionary:
+	return power_grid.quote(transport_route, 0) if transport_kind == "power" else logistics.quote(transport_route, transport_kind, 0)
 
 func cancel_transport() -> void:
 	if transport_kind == "":
@@ -3829,14 +3845,14 @@ func update_transport() -> void:
 	if hex == transport_hover:
 		return
 	transport_hover = hex
-	transport_route = logistics.plan(transport_start, hex, 0, transport_kind)
+	transport_route = power_grid.plan(transport_start, hex, 0) if transport_kind == "power" else logistics.plan(transport_start, hex, 0, transport_kind)
 	logistics.show_preview(transport_route)
 	if transport_route.size() < 2:
-		hud.show_transport("No route there: roads and rails cannot cross water, steep cliffs, rival land, or existing buildings.")
+		hud.show_transport("No way there for a power line." if transport_kind == "power" else "No route there: roads and rails cannot cross water, steep cliffs, rival land, or existing buildings.")
 		return
-	var cost: Dictionary = logistics.quote(transport_route, transport_kind, 0)
+	var cost: Dictionary = transport_cost()
 	var target = logistics.town_hall_at(hex)
-	var to_whom: String = "" if target == null else (" to %s's %s: opens overland trade" % [diplomacy.name_of(target.owner), target.def.name] if target.owner != 0 else " to your %s" % target.def.name)
+	var to_whom: String = "" if target == null else (" to %s's %s%s" % [diplomacy.name_of(target.owner), target.def.name, "" if transport_kind == "power" else ": opens overland trade"] if target.owner != 0 else " to your %s" % target.def.name)
 	hud.show_transport("%d links%s · %s. %s" % [transport_route.size() - 1, to_whom, hud.cost_text({"money": cost.money, "iron": cost.iron} if cost.iron > 0 else {"money": cost.money}), "Click to build." if target != null else "Point at a town hall to end the route there."])
 
 func transport_click(screen: Vector2, keep: bool) -> void:
@@ -3846,25 +3862,30 @@ func transport_click(screen: Vector2, keep: bool) -> void:
 	if transport_start == null:
 		var hall = logistics.town_hall_at(logistics.world_hex(point))
 		if hall == null or hall.owner != 0:
-			hud.notice("Roads and railways start at one of your town halls: your capital, a city or a village centre.")
+			hud.notice("A power line starts at one of your town halls." if transport_kind == "power" else "Roads and railways start at one of your town halls: your capital, a city or a village centre.")
 			return
 		transport_start = logistics.world_hex(point)
 		transport_hover = Vector2i(1 << 20, 0)
-		hud.show_transport("Now click the town hall to link it to: one of yours, or another nation's (overland trade).")
+		hud.show_transport("Now click the hall of the town to join it to." if transport_kind == "power" else "Now click the town hall to link it to: one of yours, or another nation's (overland trade).")
 		return
 	var goal_hall = logistics.town_hall_at(logistics.world_hex(point))
 	if goal_hall == null or transport_route.is_empty() or transport_route[-1] != logistics.world_hex(goal_hall.root.position):
-		hud.notice("A road or railway ends at a town hall: a capital, a city or a village centre.")
+		hud.notice("A power line ends at the hall of one of your towns." if transport_kind == "power" else "A road or railway ends at a town hall: a capital, a city or a village centre.")
 		return
 	if transport_route.size() < 2:
 		hud.notice("No route to build")
 		return
-	var cost: Dictionary = logistics.quote(transport_route, transport_kind, 0)
-	if not logistics.build(transport_route, transport_kind, 0):
+	if transport_kind == "power" and goal_hall.owner != 0:
+		hud.notice("A power line ends at the hall of one of your towns.")
+		return
+	var cost: Dictionary = transport_cost()
+	if not (power_grid.build(transport_route, 0) if transport_kind == "power" else logistics.build(transport_route, transport_kind, 0)):
 		hud.notice("Not enough %s" % economy.missing(cost))
 		return
 	var reached = logistics.town_hall_at(transport_route[-1])
-	if reached != null and reached.owner != 0:
+	if transport_kind == "power":
+		hud.notice("Power line built: these towns share their power stations now.")
+	elif reached != null and reached.owner != 0:
 		hud.notice("%s built to %s: overland trade is open (World market, Trade routes; a trade pact is still needed)." % ["Road" if transport_kind == "road" else "Railway", diplomacy.name_of(reached.owner)])
 	else:
 		hud.notice("%s built: supply network updated" % ("Road" if transport_kind == "road" else "Railway"))

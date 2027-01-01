@@ -60,7 +60,8 @@ const RULES := [
 	# ---- small change: only written down
 	["ready", LOG, [], [" sent to build the ", " will then build the "]],
 	["works", LOG, [], [" begins: planning"]],
-	["economy", LOG, [], ["supply restored"]],
+	["economy", LOG, [], ["supply restored", "the lights are on again", "power line built"]],
+	["economy", NOTE, ["power cut:"], []],
 	["war", LOG, ["nuclear alert eases"], []],
 	["war", LOG, ["positions are locked", "incident with"], []],
 	["front", LOG, ["promoted:", "incoming ", "mines: enemy", "aircraft returning", "engineers: laid", "engineers: a", "carrier: a replacement", "a wounded ", "ambush:"], []],

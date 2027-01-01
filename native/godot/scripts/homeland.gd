@@ -91,6 +91,7 @@ func raise() -> void:
 			plans[owner][kind] = _found(owner, capitals[owner], kind, int(plans[owner].size[kind]), lands[owner], halls)
 	for owner in capitals:
 		_roads(owner, capitals[owner], plans[owner].cities + plans[owner].villages, lands[owner])
+		w.power_grid.along_roads(owner)   # and a power line beside every road
 	var roads := {}
 	for e in w.logistics.edges.values():
 		roads[e.a] = true

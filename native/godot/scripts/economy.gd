@@ -98,7 +98,7 @@ func _process(delta: float) -> void:
 func owned(key: String) -> int:
 	var n := 0
 	for b in world.buildings:
-		if b.owner == 0 and b.built and not b.dead and b.get("supplied", true) and b.key == key:
+		if b.owner == 0 and b.built and not b.dead and b.get("supplied", true) and b.key == key and float(b.get("power", 1.0)) > 0.0:
 			n += 1
 	return n
 
@@ -114,7 +114,7 @@ func standing(key: String) -> int:
 func added(key: String) -> int:
 	var n := 0
 	for b in world.buildings:
-		if b.owner == 0 and b.built and not b.dead and b.get("supplied", true) and b.key == key and not b.get("inherited", false):
+		if b.owner == 0 and b.built and not b.dead and b.get("supplied", true) and b.key == key and not b.get("inherited", false) and float(b.get("power", 1.0)) > 0.0:
 			n += 1
 	return n
 
@@ -122,7 +122,7 @@ func provided(stat: String) -> float:
 	var total := 0.0
 	for b in world.buildings:
 		if b.owner == 0 and b.built and not b.dead and b.get("supplied", true) and not b.has("holder"):
-			total += float(b.def.provides.get(stat, 0.0)) * (Houses.share(b) if stat == "civCap" else 1.0)
+			total += float(b.def.provides.get(stat, 0.0)) * (Houses.share(b) if stat == "civCap" else (1.0 if stat == "pop" else float(b.get("power", 1.0))))   # (beds need no electricity; the rest does: power_grid.gd)
 	return total
 
 ## Income share from buildings, with the ceilings their cards state: banks
@@ -134,7 +134,7 @@ func income_pct() -> float:
 	for b in world.buildings:
 		if b.owner != 0 or not b.built or b.dead or not b.get("supplied", true):
 			continue
-		var pct := float(b.def.provides.get("incomePct", 0.0))
+		var pct := float(b.def.provides.get("incomePct", 0.0)) * float(b.get("power", 1.0))
 		if INCOME_CEILING.has(b.key):
 			capped[b.key] = float(capped.get(b.key, 0.0)) + pct
 		else:
@@ -164,6 +164,7 @@ const MOUNTAIN_IRON := 0.8
 const HOSPITAL_REACH := 40.0
 const HOSPITAL_HEAL := 0.02   ## share of maximum health a second
 var reactor_fuelled := false
+var reactor_starved := false   ## it stands, and has no uranium: no megawatts either
 
 func recalculate() -> void:
 	var works = world.get("works")   # great_works.gd
@@ -221,6 +222,37 @@ func grant_test_resources() -> void:
 	civilians = civ_cap
 	changed.emit()
 
+func dark_unrest() -> float:
+	return world.power_grid.unrest() if world.get("power_grid") != null else 0.0
+
+## Power stations burn what the country's stations burn in life (power_grid.gd FUEL): from the store, or bought dearly when it
+## is empty. With no money for that either they stand still.
+func _feed_stations() -> void:
+	var grid: Node = world.get("power_grid")
+	if grid == null: return
+	var stations := 0
+	for b in world.buildings:
+		if b.owner == 0 and b.key == "powerPlant" and b.built and not b.dead and not world.disabled(b): stations += 1
+	grid.dry_tanks = false
+	if stations == 0: return
+	var burns: Dictionary = grid.KINDS[grid.fuel(world, 0)].burns
+	for key in burns:
+		var need: float = float(burns[key]) * stations
+		if key == "money":
+			if float(res.money) + rates.money < need: grid.dry_tanks = true
+			else:
+				rates.money -= need
+				_enter("money", "Coal for your power stations", -need)
+		elif float(res.get(key, 0.0)) - need >= (grid.KEPT if key == "gas" else 0.5):
+			rates[key] -= need
+			_enter(key, "Your power stations burn it", -need)
+		else:
+			var price: float = need * float(world.map.trade.price.get(key, 3.0)) * grid.IMPORT
+			if float(res.money) + rates.money < price: grid.dry_tanks = true
+			else:
+				rates.money -= price
+				_enter("money", "%s bought for your power stations" % str(key).capitalize(), -price)
+
 func is_winter() -> bool:
 	return Daylight.season_index(world.game_time) == 3
 
@@ -264,7 +296,7 @@ func tick() -> void:
 	var starving: bool = res.food <= 0.5
 	# Citizens grow with happiness and health (the browser's 60 and 55 to start),
 	# which civic buildings and discoveries raise.
-	happiness = clampf(60.0 + float(TAX_POLICIES[tax_policy].approval) + provided("happiness") + (r.bonus("happiness") if r else 0.0) - SHORTAGE_UNREST * shortages.size() - (COLD_UNREST if cold else 0.0), 0.0, 100.0)
+	happiness = clampf(60.0 + float(TAX_POLICIES[tax_policy].approval) + provided("happiness") + (r.bonus("happiness") if r else 0.0) - SHORTAGE_UNREST * shortages.size() - (COLD_UNREST if cold else 0.0) - dark_unrest(), 0.0, 100.0)
 	health = clampf(55.0 + (12.0 if civil_programme == "Public clinics" else 0.0) + provided("health") + (r.bonus("health") if r else 0.0), 0.0, 100.0)
 	var growth: float = (world.homeland.growing(civilians) if world.get("homeland") != null else civilians) * ((happiness - 45.0) / 50.0) * (health / 100.0) * 0.0025
 	if growth > 0.0:
@@ -331,8 +363,10 @@ func tick() -> void:
 		rates.money += reactors * REACTOR_MONEY
 		_enter("uranium", "Nuclear reactors burn it", -reactors * REACTOR_URANIUM)
 		_enter("money", "Nuclear reactors", reactors * REACTOR_MONEY)
+	reactor_starved = reactors > 0 and not reactor_fuelled
 	if was_fuelled != reactor_fuelled:
 		recalculate()
+	_feed_stations()
 	_heal_near_hospitals()
 	# A growing population burns fuel and uses electronics: oil from about 150
 	# people up, chips (silicon) once a city passes 400. Running short makes
@@ -413,7 +447,7 @@ func supply_coverage() -> float:
 			continue
 		total += POPULATION_WEIGHTS[b.key]
 		if b.get("supplied", true):
-			connected += POPULATION_WEIGHTS[b.key] * (world.towns.output(b) if world.get("towns") != null else 1.0)   # (occupied, striking or thriving)
+			connected += POPULATION_WEIGHTS[b.key] * float(b.get("power", 1.0)) * (world.towns.output(b) if world.get("towns") != null else 1.0)   # (occupied, striking or thriving)
 	return connected / total if total > 0.0 else 0.0
 
 ## The same, by where the people really live (townsfolk.gd): each town counts for its residents.
@@ -426,7 +460,7 @@ func _peopled_coverage() -> float:
 		if hall == null: continue
 		var row: Array = towns.get_or_add(world.towns.key_of(hall), [0.0, 0.0, hall])
 		row[0] += POPULATION_WEIGHTS[b.key]
-		if b.get("supplied", true): row[1] += POPULATION_WEIGHTS[b.key] * world.towns.output(b)
+		if b.get("supplied", true): row[1] += POPULATION_WEIGHTS[b.key] * world.towns.output(b) * float(b.get("power", 1.0))
 	var paid := 0.0
 	var all := 0.0
 	for k in towns:
@@ -459,7 +493,7 @@ func city_report(s: Dictionary) -> Dictionary:
 			homes += 1
 		amenities += float(p.get("happiness", 0.0))
 		if b.get("supplied", true):
-			taxable_weight += float(POPULATION_WEIGHTS.get(b.key, 0.0))
+			taxable_weight += float(POPULATION_WEIGHTS.get(b.key, 0.0)) * float(b.get("power", 1.0))
 		if b.key == "farm":
 			farms += farm_output() if b.owner == 0 and b.get("supplied", true) else (float(cfg.farmFood) if b.owner != 0 else 0.0)
 		elif b.key == "fishingWharf":

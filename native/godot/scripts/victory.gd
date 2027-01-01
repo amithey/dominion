@@ -96,7 +96,7 @@ func _civil_accounts() -> Array:
 	for b in w.buildings:
 		if b.dead or not b.built or not b.get("supplied", true) or w.disabled(b): continue
 		var account: Dictionary = accounts[b.owner]
-		if b.def.get("settlement") != null: account.towns += 1
+		if b.def.get("settlement") != null and str(b.get("power_state", "on")) != "dark": account.towns += 1
 		if b.key == "embassy": account.embassy = true
 		if SECTORS.has(b.key): account.services[SECTORS[b.key]] = true
 	for owner in range(d.n):

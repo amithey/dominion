@@ -317,6 +317,7 @@ func hand_over(b: Dictionary, by: int) -> void:
 func _take_roads(town: Dictionary, from: int, by: int) -> void:
 	var at: Vector2i = w.logistics.world_hex(town.root.position)
 	var reach := int(town.get("rings_now", 2)) + 1
+	if w.get("power_grid") != null: w.power_grid.changed_hands(at, reach, from, by)
 	for e in w.logistics.edges.values():
 		if e.owner == from and mini(w.logistics.hex_distance(e.a, at), w.logistics.hex_distance(e.b, at)) <= reach:
 			e.owner = by

@@ -14,7 +14,7 @@ const MODE_DESCS := [
 	"",
 	"LENS: LOGISTICS — Green: supplied · Red: cut off · Amber: single-road bottleneck",
 	"LENS: AIR DEFENCE — Cyan: friendly SAM/AA cover · Red: spotted hostile AA cover",
-	"LENS: HOMEFRONT — Red: active fire · Violet: blackout · Amber: damaged · Green: station cover",
+	"LENS: HOMEFRONT — Yellow: power lines · Violet: no power · Red: fire · Amber: damaged · Green: station cover",
 ]
 
 var world: Node
@@ -259,6 +259,13 @@ func _draw() -> void:
 				_draw_world_ring(cam, u.node.position, maxf(float(u.range), 42.0), Color(c, 0.07), Color(c, 0.75), 44, 2.0)
 
 	elif mode == MODE_EMERGENCY:
+		for e in world.power_grid.lines.values():   # power lines: live ones yellow, fallen ones red
+			if int(e.owner) != 0: continue
+			var from: Vector3 = world.power_grid.foot(e.a) + Vector3.UP * 5.0
+			var to: Vector3 = world.power_grid.foot(e.b) + Vector3.UP * 5.0
+			if cam.is_position_behind(from) or cam.is_position_behind(to): continue
+			var live: bool = e.hp > 0.0
+			draw_line(cam.unproject_position(from), cam.unproject_position(to), Color(1.0, 0.90, 0.42, 0.8) if live else Color(0.96, 0.22, 0.18, 0.92 * pulse_a), 2.5 if live else 4.0, true)
 		var hex_r: float = float(world.logistics.radius) if world.get("logistics") != null else 12.0
 		for b in world.buildings:
 			if b.dead or not b.built or int(b.owner) != 0:

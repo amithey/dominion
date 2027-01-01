@@ -240,6 +240,7 @@ func capture() -> Dictionary:
 		"tests": world.tests.capture() if world.tests != null else {},
 		"directorate": world.directorate.capture() if world.directorate != null else {},
 		"war_tools": preload("res://scripts/war_tools.gd").capture(world),   # minefields
+		"grid": world.power_grid.capture() if world.get("power_grid") != null else [],
 		"homefront": world.homefront.capture() if world.get("homefront") != null else {},
 		"fortifications": world.fortifications.export_state() if world.get("fortifications") != null else [],
 		"field_works": world.field_works.capture() if world.get("field_works") != null else {},   # who is taking what down
@@ -585,6 +586,7 @@ func restore(data: Dictionary) -> void:
 		world.logistics.edges[world.logistics.edge_key(a, bb, int(e.owner), str(e.get("kind", "road")))] = {
 			"a": a, "b": bb, "owner": int(e.owner), "kind": kind, "hp": minf(half[0], half[1]), "max_hp": hp, "half": half, "lane": bool(e.get("lane", false)),
 		}
+	if world.get("power_grid") != null: world.power_grid.restore(data.get("grid"))
 	world.refresh_streets()
 	world.rebuild_walk_grid()
 	# Units.
