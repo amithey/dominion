@@ -154,7 +154,7 @@ $tests = @(
     @('the wheel from the battlefield to the whole world: zoom, counters and orders, nations and their cards, fog, the way back', @('--script', 'res://tools/world-view-check.gd'), 'WORLD_VIEW PASS', 300),
     @('squad drills: cover, flanking, suppression, ambush, broken parts, full retreat', @('--script', 'res://tools/combat-drills-check.gd'), 'COMBAT_DRILLS PASS', 300),
     @('the theatre and the world: towns taken, provinces, occupation, mayors, divisions, home politics, crises, peace terms, staged espionage, saves', @('--script', 'res://tools/theatre-check.gd'), 'THEATRE PASS', 400),
-    @('the country a nation starts with: capital, cities and villages by their real names, roads, equal shares, eras, purse, saves, from scratch', @('--script', 'res://tools/homeland-check.gd'), 'HOMELAND CHECK OK', 600),
+    @('the country a nation starts with: one city, or capital, cities and villages by their real names, roads, equal shares, eras, purse, saves, from scratch', @('--script', 'res://tools/homeland-check.gd'), 'HOMELAND CHECK OK', 600),
     @('people and government: who lives where, migration, flight, regions and mayors, budget day, a capital that falls', @('--script', 'res://tools/regions-check.gd'), 'REGIONS CHECK OK', 300),
     @('the late game: great works in stages, overruns, the Games, towns rebuilt, aid abroad, the rivals doing the same, saves', @('--script', 'res://tools/late-game-check.gd'), 'LATE-GAME PASS', 300),
     @('the high command: four posts, schools with a price, the chief''s measure, truth and flattery, fame, the rivals'' generals, saves', @('--script', 'res://tools/high-command-check.gd'), 'HIGH-COMMAND PASS', 300),

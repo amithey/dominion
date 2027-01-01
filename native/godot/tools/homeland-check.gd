@@ -4,6 +4,7 @@ extends SceneTree
 ## - every town is joined to its capital by road and every quarter is supplied; no soldier stands inside a quarter;
 ## - nations with unequal land start with countries of a like size;
 ## - the purse, the larder and the first eras are no easier than a colony's; a save brings all of it back;
+## - the usual start is one small city: one hall a nation, every quarter beside it, alike for all, and no easier a start;
 ## - "from scratch" and the modes start as before, and what is founded later gets a real name too.
 ##   godot --headless --path . --script res://tools/homeland-check.gd
 var errors: Array[String] = []
@@ -66,8 +67,62 @@ func survey(w: Node, label: String) -> void:
 		if b != null and b.get("inherited", false) and not b.key in ["hq"] and not u.get("fly", false) and Vector2(u.node.position.x - b.root.position.x, u.node.position.z - b.root.position.z).length() < 6.0: inside += 1
 	check(inside == 0, "%s: no unit starts inside a quarter (%d do)" % [label, inside])
 
+## The start with one city.
+func one_city(w: Node, label: String) -> void:
+	var sizes := []
+	var halls := []
+	var apart := 0
+	for o in range(w.map.nations.size()):
+		var own: Array = w.buildings.filter(func(b): return b.owner == o)
+		sizes.append(own.size())
+		halls.append(w.towns.halls(o).size())
+		# One block: every quarter touches the city, hex by hex, and none lies more than two hexes from its hall.
+		var hexes: Array = own.map(func(b): return w.logistics.world_hex(b.root.position))
+		var home: Vector2i = hexes[own.find_custom(func(b): return b.key == "hq")]
+		var joined := [home]
+		for h in joined:   # (grows as it is walked)
+			for d in w.logistics.DIRECTIONS:
+				if h + d in hexes and not h + d in joined: joined.append(h + d)
+		if joined.size() != hexes.size() or hexes.any(func(h): return w.logistics.hex_distance(home, h) > 2): apart += 1
+	check(halls.all(func(n): return n == 1), "%s: every nation has one city and no other town %s" % [label, halls])
+	check(sizes.min() >= 6 and sizes.max() <= sizes.min() + 2, "%s: small cities of a like size %s" % [label, sizes])
+	check(apart == 0, "%s: each city is one block (%d are not)" % [label, apart])
+	w.logistics.update_supply()
+	check(w.buildings.all(func(b): return b.get("supplied", true)), "%s: every quarter is linked to its hall" % label)
+	check(w.buildings.all(func(b): return w.deposit_near(b.root.position, 6.0) == null), "%s: no quarter covers a deposit" % label)
+	for i in range(3): w.economy.tick()
+	print("   money %.2f food %.2f people %d of %d happiness %d" % [w.economy.rates.money, w.economy.rates.food, w.economy.civilians, w.economy.civ_cap, w.economy.happiness])
+	check(w.economy.rates.money > 0.3 and w.economy.rates.money < 4.5, "%s: a small city's purse ($%.1f a second)" % [label, w.economy.rates.money])
+	check(w.economy.rates.food > -0.5, "%s: it feeds itself (%.1f a second)" % [label, w.economy.rates.food])
+	check(w.regions.rate() == 0.0, "%s: nothing goes to regions it does not have" % label)
+	w.homefront.power_supply.clear()
+	for era in [1, 2, 3]:
+		var met: Array = w.research.era_requirements(era).filter(func(r): return r[1] >= r[2])
+		check(met.is_empty(), "%s: the start meets no goal of era %d %s" % [label, era, met])
+
+func cities() -> void:
+	var w: Node
+	for m in [["island", 4, 0], ["atolls", 4, 8], ["europe", 6, 25]]:
+		w = await boot(config(m[0], m[1], m[2], {"start": "city"}))
+		one_city(w, "one city, " + m[0])
+	check(w.match_config.get("start") == "city" and not w.match_config.has("country"), "the match remembers how it began")
+	check(w.menu.setup_options.start == "city", "and the next campaign offers the same")
+	var n: int = w.buildings.size()
+	w.saves.restore(JSON.parse_string(JSON.stringify(w.saves.capture())))
+	for i in range(3): await process_frame
+	check(w.buildings.size() == n and w.buildings.all(func(b): return b.get("inherited", false)), "a save brings the city back")
+	var Setup = w.MatchSetup
+	check(Setup.normalize({"country": true}).get("country") == true, "a save from before keeps its whole country")
+	check(not Setup.normalize({"start": "city", "style": "defence"}).has("start"), "the defence mode has no city to found")
+	check(Setup.normalize({"start": "scratch", "country": true}) == Setup.normalize({}), "from scratch wins over an old choice")
+
 func run() -> void:
 	var w: Node
+	await cities()
+	if OS.get_environment("ONLY") == "city":
+		print("HOMELAND CHECK ", "OK" if errors.is_empty() else "FAILED: %s" % [errors])
+		quit(0 if errors.is_empty() else 1)
+		return
 	for m in [["island", 4, 0], ["small", 4, 11], ["atolls", 4, 8], ["europe", 6, 25]]:
 		if OS.get_environment("QUICK") != "": break
 		w = await boot(config(m[0], m[1], m[2]))

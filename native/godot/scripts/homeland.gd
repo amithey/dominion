@@ -1,6 +1,8 @@
 extends RefCounted
 ## The country a nation starts with (match_config "country"): its capital, cities and villages under their real names
-## (gazetteer.gd), joined by roads, instead of one town hall on empty land. "From scratch" in New Game leaves it out.
+## (gazetteer.gd), joined by roads, instead of one town hall on empty land.
+## New Game offers three starts (match_config): "One city" (start "city", the default) founds only the capital, a small city
+## with everything in one place (`found_city`); "Whole country" (country) is the rest of this file; "From scratch" neither.
 ##
 ## Where. Each hex of dry land belongs to the capital from which it is reached soonest by land. A city or village
 ## lies from the capital in the direction it lies in life, near or far in proportion, on the best ground there is.
@@ -29,6 +31,7 @@ const LAND_SPENT := 0.8      # of what the first land pays
 const FULL := 0.7            # how full the homes are on the first day
 ## Quarters in the order they are laid, from the centre outward.
 const CAPITAL := ["ministry", "park", "ministry", "market", "apartments", "worship", "apartments", "residential", "school", "residential", "workerHouse", "warehouse", "cottage", "cottage"]
+const FIRST_CITY := ["cottage", "market", "residential", "warehouse", "workerHouse", "farm"]   # the one city of a match that begins with one
 const CITY := ["apartments", "residential", "workerHouse", "cottage"]
 const VILLAGE := ["cottage", "farm"]
 
@@ -101,6 +104,20 @@ func raise() -> void:
 		_quarters(capitals[owner], CAPITAL.slice(0, maxi(0, int(plans[owner].size.capital) - standing)), mine, roads, 3)
 		for hall in plans[owner].cities: _quarters(hall, CITY.slice(0, 3), mine, roads, 2)
 		for hall in plans[owner].villages: _quarters(hall, VILLAGE.slice(1) if plans[owner].size.capital < 9 else VILLAGE, mine, roads, 1)
+	_count()
+
+## The start with one city: every nation the same small capital, its quarters wall to wall round the hall. What a nation has
+## already (the map gives the player a few quarters) is not laid twice.
+func found_city() -> void:
+	var capitals := {}
+	for b in w.buildings:
+		if b.key == "hq": capitals[int(b.owner)] = b
+	var lands := _lands(capitals)
+	for owner in capitals:
+		var id: String = Factions.identity(w, owner)
+		if Gazetteer.PLACES.has(id) and not capitals[owner].has("place"): _name(capitals[owner], Gazetteer.PLACES[id].cities[0])
+		var have: Array = w.buildings.filter(func(b): return b.owner == owner).map(func(b): return b.key)
+		_quarters(capitals[owner], FIRST_CITY.filter(func(key): return not key in have), lands[owner], {}, 2, true)
 	_count()
 
 func _size(land: float, roof: float) -> Dictionary:
@@ -236,8 +253,8 @@ func _roads(owner: int, capital: Dictionary, towns: Array, land: Dictionary) -> 
 			if town.key == "cityCenter": lines.edges[key].lane = false   # a highway between cities; to a village only a lane
 	lines.dirty = true
 
-## Lays `keys` round a hall, ring by ring, off the roads and clear of the first soldiers.
-func _quarters(hall: Dictionary, keys: Array, land: Dictionary, roads: Dictionary, rings: int) -> void:
+## Lays `keys` round a hall, ring by ring, off the roads and clear of the first soldiers. `close`: farms and stores too.
+func _quarters(hall: Dictionary, keys: Array, land: Dictionary, roads: Dictionary, rings: int, close := false) -> void:
 	var centre: Vector2i = w.logistics.world_hex(hall.root.position)
 	var free := []
 	for h in land:
@@ -250,8 +267,18 @@ func _quarters(hall: Dictionary, keys: Array, land: Dictionary, roads: Dictionar
 	for key in keys:
 		if free.is_empty(): return
 		if not preload("res://scripts/national_variants.gd").builds(w, int(hall.owner), key): continue
-		var spot: Array = free.pop_back() if key in ["farm", "warehouse"] else free.pop_front()   # farms and stores at the edge
+		var spot: Array
+		if close:   # where most of the city already stands beside it
+			free.sort_custom(func(a, b): return a[0] - _beside(a[1], int(hall.owner)) < b[0] - _beside(b[1], int(hall.owner)))
+			spot = free.pop_front()
+		else: spot = free.pop_back() if key in ["farm", "warehouse"] else free.pop_front()   # farms and stores at the edge
 		w.place_building(key, spot[1], int(hall.owner), true)
+
+## How many buildings of `owner` stand on the hexes round `at`; a place beside none is a last resort.
+func _beside(at: Vector3, owner: int) -> float:
+	var h: Vector2i = w.logistics.world_hex(at)
+	var n: int = w.logistics.DIRECTIONS.filter(func(d): return w.district_hex.has(h + d) and int(w.district_hex[h + d].owner) == owner).size()
+	return float(n) if n > 0 else -9.0
 
 func _count() -> void:
 	for b in w.buildings:
@@ -273,6 +300,10 @@ func inherit(b: Dictionary) -> void:
 func began_with(owner: int, key: String) -> int:
 	return int(began.get(owner, {}).get(key, 0))
 
+## Whether a nation began with towns beside its capital.
+func had_towns(owner: int) -> bool:
+	return began_with(owner, "villageCenter") + began_with(owner, "cityCenter") > 0
+
 ## The buildings of `list` that a nation has added itself.
 static func added(list: Array) -> int:
 	return list.filter(func(b): return not b.get("inherited", false)).size()
@@ -290,7 +321,7 @@ func running_cost(taxes: float, civilians: float) -> float:
 	return taxes * RUNNING * minf(1.0, people0 * _left() / maxf(civilians, 1.0)) if people0 > 0.0 else 0.0
 
 func land_due(owner: int, pay: float) -> float:
-	if began.is_empty(): return pay
+	if not had_towns(owner): return pay   # (one city has no old country to keep up with its land)
 	if not lands_paid.has(owner):
 		if pay <= 0.0: return pay
 		lands_paid[owner] = pay * LAND_SPENT
