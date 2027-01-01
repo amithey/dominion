@@ -210,7 +210,7 @@ static func detonate(w: Node, shooter: Dictionary, munition: String, at: Vector3
 		shooter["hit_dir"] = dir
 		if w.get("wounds") != null and not bool(p.airburst):
 			for b in w.buildings:
-				if not b.dead and b.built and w.hostile(int(shooter.owner), b.owner) and w.wounds.holds(b, at):
+				if not b.dead and b.built and w.wounds.holds(b, at) and w.hostile(int(shooter.owner), b.owner):
 					met = b
 					var wall: Dictionary = w.wounds.struck(b, at, dir)
 					if not wall.is_empty():
@@ -229,7 +229,7 @@ static func detonate(w: Node, shooter: Dictionary, munition: String, at: Vector3
 	var owner: int = int(shooter.owner)
 	var reach: float = radius * float(p.structures)
 	for b in w.buildings:
-		if not b.dead and w.hostile(owner, b.owner) and (is_same(b, met) or Vector2(b.root.position.x - at.x, b.root.position.z - at.z).length() < b.footprint * 0.62 + reach):
+		if not b.dead and (is_same(b, met) or Vector2(b.root.position.x - at.x, b.root.position.z - at.z).length() < b.footprint * 0.62 + reach) and w.hostile(owner, b.owner):
 			w.damage(b, dmg * w.effectiveness(shooter, b), shooter)
 	if w.get("fortifications") != null and w.fortifications != null:
 		w.fortifications.splash(at, radius, dmg)
@@ -239,11 +239,10 @@ static func detonate(w: Node, shooter: Dictionary, munition: String, at: Vector3
 	if w.get("soldiers") != null:
 		w.soldiers.burst(at, radius, owner)   # men near it keep their heads down
 	for other in w.units:
-		if other.dead or not w.hostile(owner, other.owner):
-			continue   # a burst does not hurt friends, or start wars with bystanders
+		if other.dead: continue
 		var d: float = other.node.position.distance_to(at)
-		if d >= far:
-			continue
+		if d >= far or not w.hostile(owner, other.owner):
+			continue   # a burst does not hurt friends, or start wars with bystanders
 		if d < radius:
 			w.damage(other, dmg * w.effectiveness(shooter, other) * falloff(p, d), shooter)
 			if shock > 0.0:

@@ -476,7 +476,9 @@ func damage_at(at: Vector3, reach: float, amount: float, area := false) -> int:
 	var hit := 0
 	var impacted := world_hex(at)
 	for e in edges.values():
+		if not area and e.a != impacted and e.b != impacted: continue
 		var a := hex_center(e.a)
+		if area and (absf(a.x - at.x) > reach + radius * 2.0 or absf(a.z - at.z) > reach + radius * 2.0): continue   # (a link is 21 m long: no point of it is within reach)
 		var b := hex_center(e.b)
 		var d := b - a
 		d.y = 0

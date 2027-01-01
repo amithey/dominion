@@ -889,7 +889,9 @@ func _move_projectiles(delta: float) -> void:
 			_motor(p, false)
 			node.queue_free()
 			_projectiles.remove_at(i)
+			var t_hit: int = world_ref.clock() if world_ref != null else 0
 			p.hit.call(p.to)
+			if world_ref != null: world_ref.spent("    a round going off", t_hit)
 
 ## A round destroyed on its way never arrives.
 func shoot_down(p: Dictionary) -> void:
