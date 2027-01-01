@@ -59,15 +59,16 @@ def quay_crane(x, lifting):
         beam(m, (x + s_ * 0.4, 12.4, 6.6), (x + s_ * 1.7, 9.0, 3.0), 0.04, "paint", TEAL)
     beam(m, (x - 0.4, 12.4, 6.6), (x + 0.4, 12.4, 6.6), 0.1, "paint", TEAL)
     ladder(m, x - 1.7, 6.0 - 0.17, Q, 8.6, math.pi)
-    m.box(DARK, (x - 1.2, 7.7, 10.5), (x + 1.2, 8.2, 11.7), bevel=0.03, seg=1)                          # the trolley
-    m.box("paint", (x - 2.9, 6.7, 10.7), (x - 2.2, 7.6, 11.5), bevel=0.03, seg=1, tint=hexc("3a4a54"))   # the driver's cab
-    m.box(GLASS, (x - 2.88, 6.9, 11.48), (x - 2.22, 7.5, 11.54))
-    drop = 2.8 if lifting else 6.2
-    for cx in (-0.7, 0.7):
-        m.pipe(DARK, (x + cx, 7.6, 11.1), (x + cx, drop + 0.3, 11.1), 0.02, 4)
-    m.box(DARK, (x - 0.9, drop, 10.75), (x + 0.9, drop + 0.3, 11.45), bevel=0.02, seg=1)               # the spreader
-    if lifting:
-        container(m, x, 11.0, 0.0, PAINTS[3], 2.6, 1.1, 1.25, y0=drop - 1.25)
+    with m.moving("slide", (x, 7.7, 11.1), (0, 0, 1), speed=0.32 if lifting else 0.25, reach=-1.9):        # the trolley travels between ship and quay
+        m.box(DARK, (x - 1.2, 7.7, 10.5), (x + 1.2, 8.2, 11.7), bevel=0.03, seg=1)                          # the trolley
+        m.box("paint", (x - 2.9, 6.7, 10.7), (x - 2.2, 7.6, 11.5), bevel=0.03, seg=1, tint=hexc("3a4a54"))   # the driver's cab
+        m.box(GLASS, (x - 2.88, 6.9, 11.48), (x - 2.22, 7.5, 11.54))
+        drop = 2.8 if lifting else 6.2
+        for cx in (-0.7, 0.7):
+            m.pipe(DARK, (x + cx, 7.6, 11.1), (x + cx, drop + 0.3, 11.1), 0.02, 4)
+        m.box(DARK, (x - 0.9, drop, 10.75), (x + 0.9, drop + 0.3, 11.45), bevel=0.02, seg=1)               # the spreader
+        if lifting:
+            container(m, x, 11.0, 0.0, PAINTS[3], 2.6, 1.1, 1.25, y0=drop - 1.25)
     m.cyl("glow_red", (x, 9.6, 13.6), 0.08, 0.3, 8)
     for lz in (6.0, 8.2):
         m.box(METAL, (-8.0, Q, lz - 0.05), (8.0, Q + 0.06, lz + 0.05))                                   # the crane rail

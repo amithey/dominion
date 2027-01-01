@@ -260,7 +260,7 @@ void fragment() {
 	col *= mix(0.62, 1.0, smoothstep(-0.6, 0.15, up)) * mix(0.72, 1.0, smoothstep(0.1, 1.0, above_ground)) * mix(1.0, 1.10, clamp(up, 0.0, 1.0));
 	// A faint rim of sky light so a dark hull still reads against dark ground and shadow (the eye finds units first).
 	float rim = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.0);
-	EMISSION = col * rim * 0.16 * (glass ? 0.0 : 1.0);
+	EMISSION = col * (rim * 0.16 + growing_season.w * (0.045 + rim * 0.5)) * (glass ? 0.0 : 1.0);   // (more by night, when it would be a hole in the dark)
 	ALBEDO = col;
 	ROUGHNESS = glass ? 0.12 : rough;
 	METALLIC = glass ? 0.6 : max(mix(0.04, 0.6, m), bare * 0.6) * (1.0 - dust) * (1.0 - snow);
