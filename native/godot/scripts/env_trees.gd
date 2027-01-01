@@ -185,7 +185,7 @@ static func build(w: Node) -> void:
 			t.lean = Basis(Vector3(cos(spin), 0, sin(spin)), fposmod(t.z * 0.13, 0.06) - 0.03)
 			t.turn = Basis(Vector3.UP, spin)
 			t.stretch = 0.92 + fposmod(absf(t.x), 0.16)
-			t.origin = Vector3(t.x, w.height_at(t.x, t.z) - 0.15, t.z)
+			t.origin = Vector3(t.x, w.drawn_height_at(t.x, t.z) - 0.15, t.z)
 			var shade := fposmod(sin(t.x * 5.3 + t.z * 1.7) * 43758.5453, 1.0)
 			var evergreen: bool = t.species in CONIFERS or t.species=="palm"
 			var tint := Color(.47,.50,.47) if evergreen else Color(.49,.50,.44)

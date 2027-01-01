@@ -55,6 +55,8 @@ func _ready() -> void:
 	_paint_shader.code = PAINT_SHADER
 	_lamp_shader = Shader.new()
 	_lamp_shader.code = LAMP_SHADER
+	_beam_shader = Shader.new()
+	_beam_shader.code = BEAM_SHADER
 
 # Vertex colours are sRGB; alpha 1 marks the parts painted in the vehicle's own
 # colour (INSTANCE_CUSTOM.rgb), alpha 0 a fixed colour.
@@ -76,13 +78,31 @@ void fragment() {
 # Tail lamps (alpha a little under 1) burn brighter while braking (INSTANCE_CUSTOM.a).
 const LAMP_SHADER := "shader_type spatial;
 render_mode unshaded;
+global uniform vec4 growing_season;
 varying vec3 glow;
 vec3 to_linear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 void vertex() {
-	glow = to_linear(COLOR.rgb) * (COLOR.a > 0.5 ? mix(0.35, 1.8, INSTANCE_CUSTOM.a) : 1.0);
+	glow = to_linear(COLOR.rgb) * (COLOR.a > 0.5 ? mix(0.35, 1.8, INSTANCE_CUSTOM.a) : 1.0) * (1.0 + 2.2 * growing_season.w);   // the lamps burn at night
 }
 void fragment() {
 	ALBEDO = glow;
+}
+"
+
+# What the headlamps throw on the road: a pool of light lying ahead of the vehicle, there only after dark.
+const BEAM_SHADER := "shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, cull_disabled;
+global uniform vec4 growing_season;
+varying vec2 at;
+void vertex() {
+	at = COLOR.rg;
+	if (growing_season.w < 0.02) VERTEX = vec3(0.0);
+}
+void fragment() {
+	float ahead = at.y;
+	float wide = abs(at.x * 2.0 - 1.0) / (0.35 + 0.65 * ahead);
+	ALBEDO = vec3(1.0, 0.86, 0.62);
+	ALPHA = growing_season.w * 0.34 * (1.0 - smoothstep(0.25, 1.0, wide)) * smoothstep(0.0, 0.10, ahead) * pow(1.0 - ahead, 1.4);
 }
 "
 
@@ -637,6 +657,7 @@ const LIVERY := Color(1, 1, 1, 1)
 var _models := {}           # model name -> {mm: MultiMesh, count}
 var _paint_shader: Shader
 var _lamp_shader: Shader
+var _beam_shader: Shader
 
 func _part(parts: Array, shape: String, size: Vector3, at: Vector3, colour: Color, surface := "paint", yaw := 0.0, taper := Vector3.ONE) -> void:
 	var basis := Basis(Vector3.UP, yaw) * Basis.from_scale(size)
@@ -695,6 +716,7 @@ func _model(name: String, build: Callable) -> String:
 			mat.set_shader_parameter("metal", 0.6)
 		st.set_material(mat)
 		mesh = st.commit(mesh)
+	_beam(mesh, parts)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
@@ -705,6 +727,24 @@ func _model(name: String, build: Callable) -> String:
 	add_child(inst)
 	_models[name] = {"mm": mm, "count": 0, "mesh": mesh}
 	return name
+
+# The pool of light before the foremost pair of lamps (none on a wagon or a ship without lamps).
+func _beam(mesh: ArrayMesh, parts: Array) -> void:
+	var front := -INF
+	for part in parts:
+		if part[3] == "lamp":
+			front = maxf(front, part[1].origin.z)
+	if front <= 0.0:
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for corner in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
+		st.set_color(Color(corner.x, corner.y, 0))
+		st.add_vertex(Vector3((corner.x - 0.5) * 5.4, 0.16, front + corner.y * 9.0))
+	var mat := ShaderMaterial.new()
+	mat.shader = _beam_shader
+	st.set_material(mat)
+	st.commit(mesh)
 
 # A block whose top face is narrower and shorter than its base (shape
 # [top width, top length, top shift along z], as fractions): sloped
@@ -722,7 +762,7 @@ func _taper(st: SurfaceTool, xf: Transform3D, colour: Color, shape: Vector3) -> 
 		if n.length() < 0.5:
 			n = (v[2] - v[0]).cross(v[3] - v[0]).normalized()
 		for i in [0, 2, 1, 0, 3, 2]:
-			st.set_normal(-n)
+			st.set_normal(n)   # (it was turned inward: every car and lorry was lit inside out, black from above by moonlight)
 			st.add_vertex(v[i])
 
 func _cylinder(sides: int) -> CylinderMesh:

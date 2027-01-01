@@ -216,14 +216,15 @@ def turbine(x, z, h, yaw, turn):
     with m.frame((x, h, z), yaw=yaw):
         m.box(PAINT, (-0.26, -0.08, -0.85), (0.26, 0.45, 0.45), bevel=0.1, seg=2, tint=WHITE)
         m.dome(PAINT, (0, 0.18, 0.5), 0.2, 0.2, 14, 4, tint=WHITE)
-        for k in range(3):
-            a = turn + math.tau * k / 3
-            tip = 4.3
-            rows = []
-            for f, w in ((0.03, 0.1), (0.15, 0.26), (0.4, 0.2), (0.75, 0.12), (1.0, 0.03)):
-                c, s = math.cos(a), math.sin(a)
-                rows.append([(c * tip * f - s * w * q, 0.18 + s * tip * f + c * w * q, 0.55 + d) for q, d in ((-1, 0), (0.2, 0.05), (1, 0), (0.2, -0.05), (-1, 0))])
-            m.loft(PAINT, rows, outward_from=(math.cos(a) * 2, 0.18 + math.sin(a) * 2, 0.55), tint=WHITE)
+        with m.moving("wheel", (0, 0.18, 0.55), (0, 0, 1), speed=-1.5 - 0.35 * turn):
+            for k in range(3):
+                a = turn + math.tau * k / 3
+                tip = 4.3
+                rows = []
+                for f, w in ((0.03, 0.1), (0.15, 0.26), (0.4, 0.2), (0.75, 0.12), (1.0, 0.03)):
+                    c, s = math.cos(a), math.sin(a)
+                    rows.append([(c * tip * f - s * w * q, 0.18 + s * tip * f + c * w * q, 0.55 + d) for q, d in ((-1, 0), (0.2, 0.05), (1, 0), (0.2, -0.05), (-1, 0))])
+                m.loft(PAINT, rows, outward_from=(math.cos(a) * 2, 0.18 + math.sin(a) * 2, 0.55), tint=WHITE)
 
 
 def solar():

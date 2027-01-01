@@ -111,14 +111,15 @@ if VAR == "farm":
     WX, WZ = 7.2, -1.8
     m.box("paint", (WX - 0.4, 5.0, WZ - 0.4), (WX + 0.4, 5.6, WZ + 0.4), tint=hexc("b8bcbe"))
     pl.steel_tower(m, WX, WZ, 5.0, 1.7, 0.5, hexc("8f979b"), leg=0.05)
-    for k in range(16):
-        a = math.tau * k / 16
-        ca, sa = math.cos(a), math.sin(a)
-        m.hull(METAL, [(WX + ca * r_ - sa * w, 5.3 + sa * r_ + ca * w, WZ + 0.55 + w * 0.5) for r_, ww in ((0.42, 0.07), (1.45, 0.19)) for w in (-ww, ww)] + [(WX + ca * 0.9, 5.3 + sa * 0.9, WZ + 0.57)])
-    for r_ in (0.6, 1.3):
-        ringp = [(WX + math.cos(math.tau * k / 16) * r_, 5.3 + math.sin(math.tau * k / 16) * r_, WZ + 0.56) for k in range(17)]
-        for a_, b_ in zip(ringp, ringp[1:]):
-            m.pipe(METAL, a_, b_, 0.018, 3)
+    with m.moving("wheel", (WX, 5.3, WZ + 0.55), (0, 0, 1), speed=-2.3):
+        for k in range(16):
+            a = math.tau * k / 16
+            ca, sa = math.cos(a), math.sin(a)
+            m.hull(METAL, [(WX + ca * r_ - sa * w, 5.3 + sa * r_ + ca * w, WZ + 0.55 + w * 0.5) for r_, ww in ((0.42, 0.07), (1.45, 0.19)) for w in (-ww, ww)] + [(WX + ca * 0.9, 5.3 + sa * 0.9, WZ + 0.57)])
+        for r_ in (0.6, 1.3):
+            ringp = [(WX + math.cos(math.tau * k / 16) * r_, 5.3 + math.sin(math.tau * k / 16) * r_, WZ + 0.56) for k in range(17)]
+            for a_, b_ in zip(ringp, ringp[1:]):
+                m.pipe(METAL, a_, b_, 0.018, 3)
     m.pipe(METAL, (WX, 5.3, WZ + 0.5), (WX, 5.3, WZ - 1.5), 0.045, 6)
     m.hull(METAL, [(WX + d, y, z) for d in (-0.015, 0.015) for y, z in ((5.2, WZ - 1.0), (5.4, WZ - 1.0), (4.95, WZ - 1.9), (5.65, WZ - 1.9))])
     m.tube("metal", (WX - 1.7, 0.05, WZ + 0.6), 0.75, 0.7, 0.7, 20)                                               # the stock tank it fills

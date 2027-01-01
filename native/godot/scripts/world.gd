@@ -353,6 +353,7 @@ const Topography := preload("res://scripts/topography.gd")
 const UrbanGarrison := preload("res://scripts/urban_garrison.gd")
 const TacticsTerrain := preload("res://scripts/tactics_terrain.gd")
 var tracks_mask := PackedByteArray()   # tracks.gd: 255 where the ground is worn bare by a dirt track
+var drawn := PackedFloat32Array()   # the heights as the land is drawn, with flowing shores (shoreline.gd); everything that plays goes by `heights`
 var lake_mask := PackedByteArray()   # 1 where a height-grid cell is lake water (not the open sea)
 const NAV_STEP := 4.0
 var fps_frames := 0
@@ -453,6 +454,7 @@ func _ready() -> void:
 	audio = preload("res://scripts/audio.gd").new()
 	add_child(audio)
 	effects.audio = audio
+	hand_out_flags()
 	build_environment()
 	apply_quality()
 	build_terrain()
@@ -782,6 +784,17 @@ func height_at(x: float, z: float) -> float:
 	var fz := gz - r
 	return _grid_height(r * grid_size + c, fx, fz)
 
+## The same on the land as it is drawn: for what is planted by the water and never moves.
+func drawn_height_at(x: float, z: float) -> float:
+	var h := height_at(x, z)
+	if drawn.is_empty(): return h
+	var gx := clampf((x - grid_origin.x) / grid_step, 0, grid_size - 1.001)
+	var gz := clampf((z - grid_origin.y) / grid_step, 0, grid_size - 1.001)
+	var i := int(gz) * grid_size + int(gx)
+	var n := grid_size
+	var fx := gx - int(gx)
+	return h + lerpf(lerpf(drawn[i] - heights[i], drawn[i + 1] - heights[i + 1], fx), lerpf(drawn[i + n] - heights[i + n], drawn[i + n + 1] - heights[i + n + 1], fx), gz - int(gz))
+
 func _grid_height(i: int, fx: float, fz: float) -> float:
 	var top := lerpf(heights[i], heights[i + 1], fx)
 	var bottom := lerpf(heights[i + grid_size], heights[i + grid_size + 1], fx)
@@ -811,6 +824,7 @@ func build_terrain() -> void:
 	relief_height = maxf(highest-float(map.seaLevel),12.0)
 	RenderingServer.global_shader_parameter_set("relief",Vector4(float(map.seaLevel),relief_height,climate.y,climate.x))
 	var n := grid_size
+	drawn = preload("res://scripts/shoreline.gd").soften(heights, n, float(map.seaLevel))
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	vertices.resize(n * n)
@@ -818,11 +832,11 @@ func build_terrain() -> void:
 	for r in range(n):
 		for c in range(n):
 			var i := r * n + c
-			vertices[i] = Vector3(grid_origin.x + c * grid_step, heights[i], grid_origin.y + r * grid_step)
-			var hl := heights[r * n + maxi(c - 1, 0)]
-			var hr := heights[r * n + mini(c + 1, n - 1)]
-			var hd := heights[maxi(r - 1, 0) * n + c]
-			var hu := heights[mini(r + 1, n - 1) * n + c]
+			vertices[i] = Vector3(grid_origin.x + c * grid_step, drawn[i], grid_origin.y + r * grid_step)
+			var hl := drawn[r * n + maxi(c - 1, 0)]
+			var hr := drawn[r * n + mini(c + 1, n - 1)]
+			var hd := drawn[maxi(r - 1, 0) * n + c]
+			var hu := drawn[mini(r + 1, n - 1) * n + c]
 			normals[i] = Vector3(hl - hr, 2.0 * grid_step, hd - hu).normalized()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -861,12 +875,14 @@ func build_sea() -> void:
 	var lakes := Image.create_from_data(grid_size, grid_size, false, Image.FORMAT_R8, _lake_bytes())
 	material.set_shader_parameter("lake_tex", ImageTexture.create_from_image(lakes))
 	material.set_shader_parameter("lake_rect", Vector4(grid_origin.x, grid_origin.y, grid_size * grid_step, grid_size * grid_step))
+	material.set_shader_parameter("floor_map", ImageTexture.create_from_image(Image.create_from_data(grid_size, grid_size, false, Image.FORMAT_RF, drawn.to_byte_array())))
 	# Where the swell must die down: over land, lakes and water shallower than 1.5 m.
 	var calm := PackedByteArray()
 	calm.resize(heights.size()*2)
+	var shelf: PackedFloat32Array = preload("res://scripts/shoreline.gd").shelf(heights, grid_size, float(map.seaLevel), 24.0)
 	for i in range(heights.size()):
 		var depth: float = float(map.seaLevel) - heights[i]
-		calm[2*i+1] = roundi(clampf(depth/24.0,0.0,1.0)*255.0)
+		calm[2*i+1] = roundi(clampf(shelf[i],0.0,1.0)*255.0)
 		calm[2*i] = int(clampf(1.0 - (depth - 0.3) / 1.2, 0.0, 1.0) * 255.0) if lake_mask[i] == 0 else 255
 	material.set_shader_parameter("depth_map", ImageTexture.create_from_image(Image.create_from_data(grid_size, grid_size, false, Image.FORMAT_RG8, calm)))
 	sea_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -883,6 +899,15 @@ func _any_water(x0: float, x1: float, z0: float, z1: float) -> bool:
 	for r in range(maxi(floori((z0 - grid_origin.y) / grid_step), 0), mini(ceili((z1 - grid_origin.y) / grid_step), grid_size - 1) + 1):
 		for c in range(maxi(floori((x0 - grid_origin.x) / grid_step), 0), mini(ceili((x1 - grid_origin.x) / grid_step), grid_size - 1) + 1):
 			if heights[r * grid_size + c] < top: return true
+	return false
+
+## Whether a lake (not the sea) lies within `reach` cells of this place.
+func lake_within(x: float, z: float, reach: int) -> bool:
+	var c := roundi((x - grid_origin.x) / grid_step)
+	var r := roundi((z - grid_origin.y) / grid_step)
+	for rr in range(maxi(r - reach, 0), mini(r + reach, grid_size - 1) + 1):
+		for cc in range(maxi(c - reach, 0), mini(c + reach, grid_size - 1) + 1):
+			if lake_mask[rr * grid_size + cc] == 1: return true
 	return false
 
 func _lake_bytes() -> PackedByteArray:
@@ -1092,6 +1117,14 @@ func building_model(key: String, x: float, z: float) -> Node3D:
 	model.position = Vector3(-bounds.get_center().x * factor, -bounds.position.y * factor, -bounds.get_center().z * factor)
 	return model
 
+## Tells the models which flag belongs to each nation's colour, for the poles on their roofs and in their yards.
+func hand_out_flags() -> void:
+	var pictures: Dictionary = preload("res://scripts/building_models.gd").pictures
+	pictures.clear()
+	for id in range(map.nations.size()):
+		var colour := Color(map.nations[id].color)
+		pictures[colour.to_html()] = preload("res://scripts/flags.gd").cloth(preload("res://scripts/factions.gd").identity(self, id), colour)
+
 # A pole in the corner of the plot flies the owner's colours.
 func add_flag(root: Node3D, footprint: float, owner: int) -> void:
 	var pole := MeshInstance3D.new()
@@ -1105,17 +1138,11 @@ func add_flag(root: Node3D, footprint: float, owner: int) -> void:
 	pole.position = corner
 	root.add_child(pole)
 	var flag := MeshInstance3D.new()
-	var picture: Texture2D = preload("res://scripts/flags.gd").cloth(preload("res://scripts/factions.gd").identity(self, owner), Color(map.nations[owner].color)) if owner < map.nations.size() else null
-	var cloth := QuadMesh.new()
-	cloth.size = Vector2(2.1, 1.7)
-	flag.mesh = cloth
 	var colour := Color(map.nations[owner].color) if owner < map.nations.size() else Color.WHITE
-	flag.material_override = cached_material("flag:%d" % owner, func():
-		var m := matte(Color.WHITE if picture != null else colour, 0.8)
-		m.albedo_texture = picture
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		return m)
-	flag.position = corner + Vector3(1.1, 2.6, 0)
+	flag.mesh = preload("res://scripts/building_models.gd").flag_sheet(Vector2(2.1, 1.7))
+	flag.material_override = preload("res://scripts/building_models.gd").flag(colour)
+	flag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flag.position = corner + Vector3(0.07, 2.6, 0)
 	pole.set_meta("owner_flag", owner)
 	flag.set_meta("owner_flag", owner)   # (taken down when the building changes hands: towns.gd)
 	root.add_child(flag)

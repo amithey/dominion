@@ -11,6 +11,7 @@ extends Node3D
 const MODEL := 34896613407          # imported (compressed): position, normal, tangent, colour, uv, index
 const MODEL_BARE := 34896613383     # imported: position, normal, tangent, index
 const WELDED := 34359742495         # the same, merged while the game runs
+const MOVING := 34896670847         # imported: the same as MODEL with the pivot and the motion of a moving part (bl_kit.py)
 const CARVED := 34359738383         # position, normal, tangent, colour
 const TINTED := 34359738391         # position, normal, tangent, uv
 const BARE := 34359738375           # position, normal, tangent
@@ -24,6 +25,7 @@ const SHADERS := [
 	["plan", MODEL], ["plan", CARVED], ["plan", WELDED], ["plot", FLAT], ["dug_ground", BARE],
 	["construct", MODEL], ["construct", CARVED], ["construct", WELDED],
 	["building_wound", MODEL], ["building_wound", WELDED], ["building", WELDED],
+	["building_moving", MOVING], ["flag", MOVING], ["plan", MOVING], ["construct", MOVING], ["building_wound", MOVING],
 	["battle_scar", RELIEF], ["contamination", GROUND],
 	["vehicle", MODEL], ["vehicle", CARVED], ["hidden", MODEL],
 	["fx_volume", PRIMITIVE], ["fx_glare", PRIMITIVE], ["fx_blast", PRIMITIVE], ["fx_plume", PRIMITIVE], ["fx_jet", PRIMITIVE], ["fx_sheath", PRIMITIVE], ["fx_shockdome", PRIMITIVE], ["nuclear_cloud", PRIMITIVE], ["nuclear_front", FRONT],
@@ -60,9 +62,11 @@ static func _mesh(format: int) -> Mesh:
 		if format & Mesh.ARRAY_FORMAT_TANGENT: a[Mesh.ARRAY_TANGENT] = PackedFloat32Array([1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1])
 		if format & Mesh.ARRAY_FORMAT_COLOR: a[Mesh.ARRAY_COLOR] = PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE])
 		if format & Mesh.ARRAY_FORMAT_TEX_UV: a[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2.ZERO, Vector2.DOWN, Vector2.RIGHT])
+		if format & Mesh.ARRAY_FORMAT_TEX_UV2: a[Mesh.ARRAY_TEX_UV2] = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+		if format & Mesh.ARRAY_FORMAT_CUSTOM0: a[Mesh.ARRAY_CUSTOM0] = PackedFloat32Array([0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0])
 		if format & Mesh.ARRAY_FORMAT_INDEX: a[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2])
 		made = ArrayMesh.new()
-		made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, format & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+		made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, format & (Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES | (Mesh.ARRAY_FORMAT_CUSTOM_MASK << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)))
 	_meshes[format] = made
 	return made
 
