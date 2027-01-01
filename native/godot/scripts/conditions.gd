@@ -89,6 +89,7 @@ func eyes(id: int) -> float:
 func sight_mult(u: Dictionary) -> float:
 	if night <= 0.01 and _haze > 0.995: return 1.0
 	var good := eyes(int(u.owner)) * 0.8 + (THERMAL if u.get("vehicle", false) or u.get("fly", false) or u.get("naval", false) else 0.0)
+	if preload("res://scripts/refits.gd").sees_in_the_dark(u): good = 1.0
 	var m := (1.0 - NIGHT * night * (1.0 - minf(good, 0.92))) * _haze
 	if u.get("naval", false): m = lerpf(m, 1.0, 0.5)   # radar looks through most of it
 	return maxf(m, WORST)

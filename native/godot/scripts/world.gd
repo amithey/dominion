@@ -177,11 +177,12 @@ var politics: RefCounted = null   # home_politics.gd: blocs, ministers, laws, bu
 var standoffs: RefCounted = null  # standoffs.gd: crises, peace terms, influence, credibility
 var rings: RefCounted = null      # spy_rings.gd: sources, staged operations, evidence, double agents
 ## The systems of the theatre and world levels, in the order they are made, saved and restored.
-const LEVEL_SYSTEMS := {"conditions": "conditions", "chronicle": "chronicle", "stations": "air_stations", "merchants": "merchants", "quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups", "operations": "military_operations", "works": "great_works", "recovery": "recovery", "aid": "foreign_aid", "townsfolk": "townsfolk", "regions": "regions", "staff": "high_command"}
+const LEVEL_SYSTEMS := {"conditions": "conditions", "chronicle": "chronicle", "stations": "air_stations", "merchants": "merchants", "refits": "refits", "quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups", "operations": "military_operations", "works": "great_works", "recovery": "recovery", "aid": "foreign_aid", "townsfolk": "townsfolk", "regions": "regions", "staff": "high_command"}
 var reach: RefCounted = null     # projection.gd: divisions by sea and air, bases abroad, blockades
 var conditions: RefCounted = null   # conditions.gd: night, weather and mud in a fight
 var chronicle: RefCounted = null    # chronicle.gd: what the report at the end tells
 var stations: RefCounted = null     # air_stations.gd: standing air patrols
+var refits: RefCounted = null       # refits.gd: kits for units already in service
 var merchants: RefCounted = null    # merchants.gd: freighters that can be sunk, raiders and escorts
 var disputes: RefCounted = null  # disputes.gd: why nations fall out, and what comes before a war
 var operations: RefCounted = null   # military_operations.gd: force with one aim, short of war
@@ -285,6 +286,7 @@ const GRID := 8.0
 const ForceCatalog := preload("res://scripts/force_catalog.gd")
 const WarCosts := preload("res://scripts/war_costs.gd")
 const Squads := preload("res://scripts/squads.gd")
+const Refits := preload("res://scripts/refits.gd")
 const WarTools := preload("res://scripts/war_tools.gd")
 const Bunker := preload("res://scripts/bunker.gd")
 const AdditionalPowers := preload("res://scripts/additional_powers.gd")
@@ -6749,6 +6751,7 @@ func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 	if fortifications != null:
 		amount *= fortifications.cover(unit, source)  # infantry-dug trenches & dugouts
 	amount *= AdditionalFactions.explosive_armor(unit.key, str(source.get("key", "")))
+	amount *= Refits.damage_mult(source) * Refits.taken_mult(unit, source)   # kits fitted in service (refits.gd)
 	amount *= Vet.damage_mult(source) * Vet.taken_mult(unit)  # veterans (veterancy.gd)
 	if source.has("owner"):
 		unit.last_by = int(source.owner)   # who struck last (a reactor's ruin is laid at their door: wmd.gd)

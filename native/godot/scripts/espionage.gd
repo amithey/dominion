@@ -10,7 +10,7 @@ const RegimeChange := preload("res://scripts/regime_change.gd")
 const TICK := 10.0
 const PRISON_DEFENCE := 0.08   ## chance to catch an enemy agent, per prison (two count)
 const INTEL_TIERS := [[10, "Treasury and buildings"], [25, "Army strength"], [40, "Wars, allies and pacts"], [60, "Warning of attacks on you"]]
-const INTEL_GAIN := {"buildNetwork": 6, "reconDossier": 18, "cyberAttack": 8, "stealFunds": 5, "stealTech": 10, "sabotage": 6, "shipping": 6, "proxyCell": 8, "armRebels": 8, "falseFlag": 6, "assassinate": 12}
+const INTEL_GAIN := {"buildNetwork": 6, "reconDossier": 18, "cyberAttack": 8, "stealFunds": 5, "stealTech": 10, "sabotage": 6, "shipping": 6, "proxyCell": 8, "armRebels": 8, "falseFlag": 6, "deception": 6, "assassinate": 12}
 
 ## Teams: several agents on one operation (and several operations against one nation at once). A team
 ## raises the odds and shortens the preparation, and costs more, leaves more tracks and, if it fails,
@@ -72,6 +72,7 @@ const PROGRAMS := {
 	"proxyCell": [120, 240, 30, 30, 0.25],
 	"armRebels": [150, 300, 40, 40, 0.40],
 	"falseFlag": [150, 300, 45, 45, 0.45],
+	"deception": [70, 240, 15, 15, 0.20],   # spy_rings.lure
 	"assassinate": [180, 600, 55, 55, 0.60],
 	"decapitationRaid": [150, 1200, 60, 50, 1.0],   # the United States' leadership raid (regime_change.gd)
 }
@@ -98,6 +99,7 @@ func ops() -> Dictionary:
 			"withdrawNetwork": {"name":"Stand down network", "cost":100, "base":0.95, "desc":"Reduce foreign exposure by 35, sacrificing 10 network strength. Not an instant reset."},
 			"influence": {"name":"Influence campaign", "cost":400, "base":0.60, "desc":"Reduce institutional stability temporarily. Can provoke a rally around the government and a diplomatic scandal."},
 			"shipping": {"name":"Sabotage shipping lanes", "cost":350, "base":0.55, "desc":"Mine a harbour or sink a freighter: the nation loses a cargo at sea and that commodity's world price rises."},
+			"deception": {"name":"Deception plan", "cost":380, "base":0.60, "desc":"False plans, radio traffic and a loose tongue: the nation believes you mean to attack a town that you choose, and for three minutes its guard and its reserves go there. Strike somewhere else."},
 		})
 		if RegimeChange.us(world):
 			_catalog[RegimeChange.KEY] = RegimeChange.OP.duplicate(true)
@@ -390,6 +392,8 @@ func _succeed(op_key: String, nation: int, role: String) -> String:
 			proxies[nation].autonomy = minf(100.0, proxies[nation].autonomy + 25.0)
 			stability[nation] = maxf(20.0, stability[nation] - 15.0)
 			return "Partner pressure escalated: income -25% for 2 minutes; stability -15; partner autonomy +25."
+		"deception":
+			return world.rings.deceived(nation)
 		"falseFlag":
 			var rivals := range(1, d.n).filter(func(i): return i != nation and not d.defeated(i))
 			if rivals.is_empty():
@@ -695,6 +699,7 @@ func blocked_reason(key: String, nation: int, role := "", agent_id := -1, team :
 	if key == RegimeChange.KEY:
 		var raid := RegimeChange.blocked(self, nation)
 		if raid != "": return raid
+	if key == "deception" and world.rings.towns_of(nation).size() < 2: return "It holds a single town: there is nowhere to draw its troops away to."
 	if key == "falseFlag" and not range(1, world.diplomacy.n).any(func(i): return i != nation and not world.diplomacy.defeated(i)):
 		return "No other surviving rival to implicate."
 	if world.economy.res.money < float(team_cost(key, team)): return "Insufficient treasury for this program."

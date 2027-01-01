@@ -37,6 +37,8 @@ $tests = @(
     @('fish and gold: clickable deposits, construction actions, coastal reach, food / treasury output and supply gating', @('--script', 'res://tools/resource-use-check.gd'), 'RESOURCE_USE PASS', 180),
     @('28 arsenal dossiers, evidence-backed operators, new support / artillery / air-defence roles, production, live combat and save round trip', @('--script', 'res://tools/arsenal-diversity-check.gd'), 'ARSENAL_DIVERSITY PASS', 600),
     @('tools of war: engineers and minefields, mine clearing, field recovery, decoys, counter-battery radar, coastal anti-ship, AEW, electronic attack, submarine hunters, carriers, saves', @('--script', 'res://tools/war-tools-check.gd'), 'WAR_TOOLS PASS', 600),
+    @('freighters that can be sunk, raiders and escorts, mines at sea', @('--script', 'res://tools/sea-trade-check.gd'), 'SEA TRADE PASS', 300),
+    @('kits for units in service, false plans that draw an army away', @('--script', 'res://tools/refits-deception-check.gd'), 'REFITS_DECEPTION PASS', 300),
     @('night, weather and mud in a fight, standing air patrols, the report at the end of a match', @('--script', 'res://tools/battle-weather-check.gd'), 'BATTLE_WEATHER PASS', 300),
     @('field works: troops in their trenches and bunkers, room by men, taking works down by order, stroke and card, saves', @('--script', 'res://tools/field-works-check.gd'), 'FIELD_WORKS PASS', 300),
     @('hundred matches: workers at great works, ships without a route, the edge of the map, panels at the top centre', @('--script', 'res://tools/hundred-fixes-check.gd'), 'HUNDRED_FIXES PASS', 240),

@@ -205,6 +205,8 @@ static func same(a, b) -> bool:
 
 ## The town of `owner` nearest to enemy troops, or to an enemy town while none are about.
 static func threatened(w: Node, owner: int):
+	var told = w.rings.believes(owner) if w.get("rings") != null else null   # false plans in its hands (spy_rings.gd)
+	if told != null: return told
 	var best = null
 	var best_d := INF
 	var foes: Array = w.units.filter(func(u): return not u.dead and u.dmg > 0.0 and not u.get("fly", false) and not u.get("naval", false) and w.diplomacy.at_war(owner, int(u.owner))).map(func(u): return u.node.position)

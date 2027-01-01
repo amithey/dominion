@@ -98,6 +98,8 @@ var _commands := {}       # every order by its name; those of troops stand in th
 var _card_orders: Container
 var _missile_view := "production"
 var _launch_row: HFlowContainer   # missile buttons when a missile ship is selected
+var _refit_row: HFlowContainer    # kits for units standing by the works that made them (refits.gd)
+var _refit_sig := ""
 var _cargo_row: VBoxContainer     # troop transports: what is aboard, Unload / Land at; or Board for troops near one
 var _cargo_sig := ""
 var _garrison_row: VBoxContainer  # urban garrisons: squads fortified indoors and Evacuate button
@@ -952,6 +954,9 @@ func _build_selection() -> void:
 	_launch_row.add_theme_constant_override("separation", 4)
 	_launch_row.visible = false
 	_sel_wide.add_child(_launch_row)
+	_refit_row = HFlowContainer.new()
+	_refit_row.visible = false
+	_sel_wide.add_child(_refit_row)
 	_cargo_row = VBoxContainer.new()
 	_cargo_row.add_theme_constant_override("separation", 4)
 	_cargo_row.visible = false
@@ -1683,6 +1688,7 @@ func _update_selection() -> void:
 	_sel_medal.custom_minimum_size = Vector2(96, 96)
 	_sel_fuel.visible = false
 	_launch_row.visible = false
+	_refit_row.visible = false
 	_cargo_row.visible = false
 	_garrison_row.visible = false
 	_wing_row.visible = false
@@ -1809,6 +1815,8 @@ func _update_selection() -> void:
 		_fill_queue([])
 		_fill_launch(own_units.filter(func(u): return u.get("fly", false) or u.get("naval", false)))
 		_fill_cargo(own_units)
+		_fill_refits(own_units)
+		if units.size() == 1 and units[0].owner == 0 and world.refits.line(units[0]) != "": _sel_info.text += "\n" + world.refits.line(units[0])
 		_fill_wing(own_units)
 		if units.size() == 1 and units[0].get("fly",false):
 			var u: Dictionary = units[0]
@@ -2256,6 +2264,28 @@ func _fill_launch(chosen: Array) -> void:
 		child.queue_free()
 	for action in actions:
 		_payload_button(action[0], action[1])
+
+## One button a kit, for those of the chosen that could have it where they stand.
+func _fill_refits(own: Array) -> void:
+	var offers: Array = world.refits.offers(own)
+	var busy: Array = own.filter(func(u): return u.has("refitting"))
+	var sig := "%d;" % busy.size()
+	for o in offers: sig += "%s:%d:%d;" % [o[0], o[1].size(), o[2]]
+	for u in own.slice(0, 40): sig += str(u.node.get_instance_id())
+	_refit_row.visible = not offers.is_empty() or not busy.is_empty()
+	if sig == _refit_sig: return
+	_refit_sig = sig
+	for c in _refit_row.get_children():
+		_refit_row.remove_child(c)
+		c.queue_free()
+	if not busy.is_empty():
+		var stop: Button = _button(_refit_row, "Stop refit", func(): notice("%d refit%s stopped, the money is returned." % [world.refits.cancel(busy), "" if busy.size() == 1 else "s"]))
+		stop.tooltip_text = "The money comes back."
+	for o in offers:
+		var b: Button = _button(_refit_row, "%s $%d" % [world.refits.KITS[o[0]][0], o[2]], func():
+			var n: int = world.refits.order(o[1], o[0])
+			notice("%d unit%s refitted with %s. Stay by the base for half a minute." % [n, " is being" if n == 1 else "s are being", str(world.refits.KITS[o[0]][0]).to_lower()] if n > 0 else "Not enough money."))
+		b.tooltip_text = "%s. For %d of the chosen, %d seconds beside the base. They keep their experience; each has room for two kits." % [world.refits.KITS[o[0]][3], o[1].size(), int(world.refits.TIME)]
 
 ## Troop transports (airlift.gd): what is aboard and the buttons to put it ashore, pick up troops, or return to base,
 ## or, for troops standing near one, a button that boards the nearest.

@@ -173,6 +173,7 @@ func capture() -> Dictionary:
 			"key": u.key, "owner": u.owner, "pos": _v(u.node.position), "heading": u.heading, "hp": u.hp,
 			"equipment": {"max_hp": u.max_hp, "range": float(u.get("clear_range", u.get("pre_garrison_range", u.range))), "speed": u.speed, "cooldown": u.cooldown},
 			"target": _v(u.target) if u.target != null else null, "attack_move": u.attack_move,
+			"refits": u.get("refits", []).duplicate(), "refitting": u.get("refitting", {}).duplicate(),   # kits fitted in service (refits.gd)
 			"ammo": u.get("ammo", -1), "stores": u.get("stores"), "offload": u.get("offload"), "flares": u.get("flares"), "fuel_due": u.get("fuel_due", 1.0), "air_speed": u.get("air_speed"), "deck": u.get("air_base") != null and u.air_base.get("naval", false), "air_state": u.get("air_state", "ready"),
 			"service_left": u.get("service_left", 0.0),
 			"sortie_left": u.get("sortie_left", 90.0),
@@ -602,6 +603,8 @@ func restore(data: Dictionary) -> void:
 		u.hp = float(s.hp)
 		if float(s.get("xp", 0.0)) > 0.0:
 			world.Vet.set_xp(u, float(s.xp))
+		if not (s.get("refits", []) as Array).is_empty(): u.refits = (s.refits as Array).duplicate()
+		if not (s.get("refitting", {}) as Dictionary).is_empty(): u.refitting = (s.refitting as Dictionary).duplicate()
 		u.cargo = Array(s.get("cargo", [])).duplicate(true)
 		if int(s.get("group", 0)) > 0:
 			u.group = int(s.group)

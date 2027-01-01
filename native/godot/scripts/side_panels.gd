@@ -33,7 +33,7 @@ const NAP := Color("6fa6d8")
 const OP_GROUPS := [
 	["Intelligence", ["openSources", "buildNetwork", "reconDossier", "counterSweep", "withdrawNetwork"]],
 	["Economic warfare", ["stealFunds", "stealTech", "cyberAttack", "shipping"]],
-	["Sabotage and subversion", ["sabotage", "influence", "proxyCell", "armRebels", "falseFlag"]],
+	["Sabotage and subversion", ["sabotage", "influence", "proxyCell", "armRebels", "falseFlag", "deception"]],
 	["Leadership", ["assassinate", "decapitationRaid"]],
 ]
 
