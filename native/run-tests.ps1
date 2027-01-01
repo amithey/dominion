@@ -175,6 +175,7 @@ $tests = @(
     @('rivals use what you can: army, towns chosen and held, raids, landings, terms, sanctions, promises, ultimatums, blockades, saves', @('--script', 'res://tools/rivals-check.gd'), 'RIVALS PASS', 300),
     @('no window flickers, jumps or is rebuilt while time runs', @('--script', 'res://tools/steady-check.gd'), 'Steady screen: PASS', 300),
     @('menus leave the land in sight: what share of the screen every window, card and bar covers', @('--script', 'res://tools/room-check.gd'), 'Room: PASS', 300),
+    @('a young nation fills its homes, a grown one pays for its services, a cut road makes nobody vanish, rival armies grow', @('--script', 'res://tools/young-nation-check.gd'), 'YOUNG_NATION PASS', 240),
     @('the interface of each zoom level: what shows where, no overlaps, every button', @('--script', 'res://tools/zoom-interface-check.gd'), 'ZOOM_INTERFACE PASS', 300),
     @('clear letters, one budget that adds up, a wheel that stays in its list', @('--script', 'res://tools/reading-check.gd'), 'READING_CHECK PASS', 300),
     @('the game explains itself: a frame that never moves, what needs you, six orders, why each figure is what it is, screens that open, first steps', @('--script', 'res://tools/clarity-check.gd'), 'CLARITY PASS', 300),

@@ -312,7 +312,12 @@ func tick() -> void:
 	if cold:
 		growth -= civilians * COLD_DEATHS   # the cold takes the old and the ill
 		_enter("citizens", "Cold homes", -civilians * COLD_DEATHS)
-	civilians = clampf(civilians + growth, 20.0, civ_cap)
+	if civilians > civ_cap:   # a road cut for a moment, a street bombed: people without homes leave one by one, they do not vanish
+		var homeless := (civilians - civ_cap) * HOMELESS_LEAVE
+		_enter("citizens", "No homes for them: bombed, or cut off from supply", -homeless)
+		civilians = maxf(civilians + minf(growth, 0.0) - homeless, 20.0)
+	else:
+		civilians = clampf(civilians + growth, 20.0, maxf(civ_cap, 20.0))
 	# Taxes reach only settlements the supply network connects (config.js
 	# supplyCoverage, weighted by how many people each settlement houses).
 	# Markets and ports add a share of income (config.js incomePct).
@@ -430,6 +435,9 @@ func tick() -> void:
 			world.hud.notice("%s programme completed." % civil_programme)
 			civil_programme = ""
 	changed.emit()
+
+## The share of those without a home who leave each second: a town cut off for half a minute loses a tenth of them, not all at once.
+const HOMELESS_LEAVE := 0.004
 
 ## A young nation draws people to its empty homes: fast while it is small, not at all past YOUNG citizens, and never to a place where
 ## people are unhappy. Without it a start from one small city stayed at 300 citizens for a quarter of an hour (BALANCE-2027-01-01.md).
