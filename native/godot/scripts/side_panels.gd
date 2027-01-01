@@ -82,10 +82,14 @@ func diplomacy() -> void:
 	for id in range(1, d.n):
 		if not d.defeated(id) and d.at_war(0, id):
 			wars += 1
-	_tabs([["Nations", "nations"], ["Relations", "world"], ["Statistics", "stats"], ["Orders", "orders"]], diplomacy_tab, func(v): diplomacy_tab = v)
+	_tabs([["Nations", "nations"], ["Relations", "world"], ["Blocs", "blocs"], ["Peace", "peace"], ["Statistics", "stats"], ["Orders", "orders"]], diplomacy_tab, func(v): diplomacy_tab = v)
 	match diplomacy_tab:
 		"world":
 			_world_chart()
+		"blocs":
+			preload("res://scripts/peace_panel.gd").blocs(hud)
+		"peace":
+			preload("res://scripts/peace_panel.gd").peace(hud)
 		"stats":
 			preload("res://scripts/stats_view.gd").draw(self)
 		"orders":

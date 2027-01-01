@@ -156,6 +156,7 @@ func wants() -> Array:
 	if hud.zoom_ui == null or not hud.zoom_ui.made(): return out
 	_dangers(out)
 	_quarrels(out)
+	_peace(out)
 	_economy(out)
 	_people(out)
 	_ai(out)
@@ -211,6 +212,28 @@ func _quarrels(out: Array) -> void:
 	var close: bool = q.heat(0, worst) >= q.WAR
 	_need(out, "quarrel%d" % worst, 8 if close else 30, "talk", "%s %s. %s" % [name, "is close to war with you" if close else "is angry with you", q.why(0, worst)],
 		"Talk to them", func(): hud.open_diplomatic_contact(worst), "Talks and concessions cool a quarrel")
+
+## Peacetime work (peace_missions.gd, blocs.gd, accords.gd): one line for each kind of thing at most.
+func _peace(out: Array) -> void:
+	var m = world.missions
+	if m == null or not m.enabled(): return
+	for c in m.running():
+		if int(c.here) >= m.need(c): continue
+		_need(out, "mission%d" % int(c.id), 18, m.KINDS[c.kind][4], "%s: %d of %d units there, %s left." % [m.title(c), int(c.here), m.need(c), clock(m.seconds_left(c))], "Send troops", func(): hud._say(m.send(c)), "The nearest units that are free")
+		break
+	for c in m.open_calls():
+		_need(out, "call%d" % int(c.id), 34, m.KINDS[c.kind][4], "%s. They ask for help (%s)." % [m.title(c), clock(m.seconds_left(c))], "See the call", open_peace.bind("peace"), m.KINDS[c.kind][5])
+		break
+	if not world.blocs.meeting.is_empty():
+		_need(out, "meeting", 28, "diplomacy", "The %s meets. Vote within %s." % [world.blocs.by_id(int(world.blocs.meeting.bloc)).get("name", "bloc"), clock(float(world.blocs.meeting.until) - world.game_time)], "Vote", open_peace.bind("blocs"), "What your bloc decides together")
+	var talk: Dictionary = world.accords.conference
+	if not talk.is_empty() and int(talk.mine) < 0:
+		_need(out, "conference", 29, "un", "A conference on the %s closes in %s. Will you sign?" % [world.accords.TREATIES[talk.key].name, clock(float(talk.until) - world.game_time)], "See the treaty", open_peace.bind("peace"), "What it forbids and what it gives")
+
+func open_peace(tab: String) -> void:
+	hud.toggle_panel("diplomacy", true)
+	hud._panels.diplomacy_tab = tab
+	hud.refresh_side()
 
 func _economy(out: Array) -> void:
 	var e: Node = world.economy

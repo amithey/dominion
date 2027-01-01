@@ -1,5 +1,9 @@
 # Working in parallel: Claude and Codex
 
+2027-01-01 Claude (geopolitics and peacetime): new blocs.gd (w.blocs), accords.gd (w.accords: treaties, mediation) and peace_missions.gd
+(w.missions: calls on the map). Read native/GEOPOLITICS-2027-01-01.md. Their pages are in peace_panel.gd (Diplomacy: Blocs, Peace), what waits
+is in needs_list._peace(). A test that runs w.diplomacy.declare_war may now see a bloc answer. Check: tools/geopolitics-check.gd.
+
 2026-12-29 Claude (freezes): the walk map is now a grid (land_navigation.gd, w.land_nav), not a navigation mesh: ask world.path_between.
 After placing or removing a building call world.streets_changed() (one part a frame); refresh_streets() does all at once, for loading and
 tests. A new shader or kind of material first seen during play needs a row in first_sight.gd, and materials are made once, not per object.

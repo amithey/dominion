@@ -19,7 +19,7 @@ const ICONS := {"war": "crisis", "front": "battle", "loss": "army", "threat": "i
 const DEFAULT := {"warning": "threat", "enemy": "front", "attack": "alarm", "loss": "loss", "kill": "front", "war": "abroad", "econ": "economy", "done": "ready", "world": "world"}
 
 ## What "World news" is worth an icon: wars, weapons of mass destruction and governments, not every summit.
-const WORLD := ["declared war", "goes to war", "ceasefire", "make peace", "brink of war", "nuclear", "chemical", "biological", "opens an operation", " took ", "votes its government out", "a coup in", "government falls", "has fallen"]
+const WORLD := ["declared war", "goes to war", "ceasefire", "make peace", "brink of war", "nuclear", "chemical", "biological", "opens an operation", " took ", "votes its government out", "a coup in", "government falls", "has fallen", " strikes ", " found a", "settle their quarrel", " is no more"]
 
 ## Answers to your own orders whose wording begins like this.
 const ANSWERS := ["not enough", "cannot", "can't", "no ", "queue", "army capacity", "select", "too ", "place", "needs", "need ", "choose", "pick ", "click", "right-click", "press", "build ", "already", "nothing", "game saved", "game loaded", "autosave", "buy land"]
@@ -48,6 +48,10 @@ const RULES := [
 	["war", URGENT, [], ["victory countdown (", "is coming for your capital"]],
 	["war", NOTE, [], ["the countdown stops"]],
 	# ---- a mode's own story
+	# ---- peacetime (peace_missions.gd, blocs.gd, accords.gd)
+	["home", URGENT, ["disaster:"], []],
+	["abroad", NOTE, ["a call for help", "help arrives", "you call the world", "peacekeeping", "disaster relief", "joint exercise", "evacuation", "pirate patrol", "teams from", "you broke the", "your army is over the limit", "the rescue at", "your citizens are out", "the sea lane is safe", "the conference on"], []],
+	["abroad", NOTE, [], ["the world to a conference", "meets. your vote is wanted", " treaty is signed by", " convention is signed by", "pull back from the border", "the exercise with", "did not come in time", " warns you: ", " decides: ", "the fund of the", "stays out of the war"]],
 	["front", URGENT, ["wave "], [" units from "]],
 	["front", NOTE, ["wave ", "sector ", "front line:"], []],
 	["front", NOTE, [], [" took sector "]],
