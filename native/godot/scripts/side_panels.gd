@@ -1655,7 +1655,12 @@ func _missiles_fire(w: Node, ms: Node, weapon_copy) -> void:
 	var best := ""
 	for r in rows:
 		if goal != null and best == "" and r.worth >= 1000.0: best = r.key
-		_weapon_row(w, ms, weapon_copy, r, goal, r.key == best and best != "")
+	for guarded in [false, true]:
+		var part: Array = rows.filter(func(r): return ms.local_weapon(r.key) == guarded)
+		if part.is_empty(): continue
+		hud._side_rows.add_child(hud._text("Strategic weapons" if guarded else "Ordinary missiles", 15, hud.UI.GOLD if guarded else hud.UI.GOOD, true))
+		_wrap(hud._side_rows, "Nuclear, hypersonic, chemical and biological. Each leaves only from where it lies: its base at home, or a launcher it was moved to." if guarded else "Fired at once from any launcher of yours in reach.", 12, hud.UI.MUTED)
+		for r in part: _weapon_row(w, ms, weapon_copy, r, goal, r.key == best and best != "")
 	if rows.is_empty(): _no_missiles(w, ms)
 
 func _weapon_row(w: Node, ms: Node, weapon_copy, r: Dictionary, goal, best: bool) -> void:
@@ -1681,7 +1686,7 @@ func _weapon_row(w: Node, ms: Node, weapon_copy, r: Dictionary, goal, best: bool
 		state = plan.why
 		tone = hud.UI.BAD if plan.far else hud.UI.MUTED
 	elif int(plan.now) <= 0:
-		state = "In store: loads by itself, about %d s." % ceili(maxf(plan.wait, 1.0))
+		state = ("Not on a launcher that reaches: it must be moved first, about %d s." if ms.local_weapon(key) else "In store: loads by itself, about %d s.") % ceili(maxf(plan.wait, 1.0))
 		tone = hud.UI.GOLD
 	var facts := "Reaches anywhere." if km >= ms.Data.INTERCONTINENTAL else ("Dropped over the target." if km <= 0.0 else "Reaches %s." % ms.Data.Scale.text(km))
 	if goal == null: facts += " " + weapon_copy.role(ms.def_of(key), key)
@@ -1689,6 +1694,7 @@ func _weapon_row(w: Node, ms: Node, weapon_copy, r: Dictionary, goal, best: bool
 		facts = "One does no lasting damage to it." if r.need <= 0 else ("One is enough to destroy it." if r.need == 1 else "About %d to destroy it." % r.need)
 		if r.stop > 0.005: facts += " Its air defences stop %d%%." % roundi(r.stop * 100.0)
 	_wrap(col, facts, 13, hud.UI.TEXT)
+	if ms.local_weapon(key): _wrap(col, "Lies at: %s." % ms.whereabouts(key), 13, hud.UI.TEXT)
 	_wrap(col, state, 13, tone)
 	if goal == null:
 		var aim: Button = hud._button(row, "Choose target", func():
@@ -1703,7 +1709,7 @@ func _weapon_row(w: Node, ms: Node, weapon_copy, r: Dictionary, goal, best: bool
 	fire.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for n in ([1] if nuclear else [1, 2, 4]):
 		if n > 1 and n > can: continue
-		var b: Button = hud._button(fire, "Fire" if n == 1 else "×%d" % n, func():
+		var b: Button = hud._button(fire, ("Move, then fire" if ms.local_weapon(key) and int(plan.now) <= 0 and can > 0 else "Fire") if n == 1 else "×%d" % n, func():
 			w.strike(key, goal.root.position, n, null, str(goal.def.name))
 			hud._mark_side_dirty()
 			return "", can > 0, "bad" if nuclear else "good")
