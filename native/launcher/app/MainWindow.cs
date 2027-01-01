@@ -306,7 +306,7 @@ namespace Dominion.Update
             _second.Content = mode == Mode.Working ? "CANCEL" : "PLAY " + _home.GameVersion();
             System.Windows.Automation.AutomationProperties.SetName(_main, _mainText.Text);      // (for screen readers, and check.ps1)
             System.Windows.Automation.AutomationProperties.SetName(_second, (string)_second.Content);
-            _second.IsEnabled = true;
+            _second.IsEnabled = _second.Visibility == Visibility.Visible;    // (a hidden button can still be pressed by accessibility tools)
         }
 
         void Say(Progress p)

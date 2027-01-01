@@ -85,6 +85,7 @@ try {
     Release 'v1.1.5-alpha' '1.1.5' $early $exe $mine
     $w = Start-Process $mineExe -ArgumentList $common -PassThru
     Wait-For { Has $w 'UPDATE' } 'an update that waits for a click shows UPDATE'
+    Buttons $w | ForEach-Object { Write-Host "        button '$($_.Name)' on: $($_.On) hidden: $($_.It.Current.IsOffscreen)" }
     Must (-not (CanPlay $w)) 'and the game cannot be started before it'
     (Buttons $w | Where-Object Name -eq 'UPDATE').It.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     Wait-For { Has $w 'PLAY' } 'after the update the game can be played'
