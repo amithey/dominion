@@ -95,7 +95,7 @@ func plan(key: String, target = null, source = null) -> Dictionary:
 		if short == "out of range" or short == "" and target != null and _all(key).any(func(p): return not p.get("fly", false) and not ms.in_reach(key, p, target)):
 			out.far = true
 			var near = _nearest(_all(key).filter(func(p): return not p.get("fly", false)), target)[0]
-			out.why = "Too far: the target is %s from your nearest launcher and it reaches %s." % [Data.Scale.text(Data.Scale.km(Air.distance(near.node.position, target))), Data.Scale.text(Data.missile_km(w, 0, key))]
+			out.why = "Too far: the target is %s from your nearest launcher and it reaches %s." % [Data.Scale.text(Data.Scale.km(Air.distance(near.node.position, target))), Data.Scale.text(ms.km_from(key, near))]
 		elif short != "":
 			out.why = short
 		else:

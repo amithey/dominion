@@ -523,7 +523,7 @@ static func of(id: String, key: String) -> Dictionary:
 const UPGRADES := {
 	"tank": {"usa": {"research": "nextGenAbrams", "name": "M1E3 Abrams", "figures": [1.3, 1.15, 1.2, 1.06, 1.0], "cooldown": 0.8, "flags": {"aps_builtin": true}}, "germany": {"research": "futureArsenal", "name": "Leopard 2A8 (future programme)", "figures": [1.15, 1.1, 1.1, 1.0, 1.0]}, "india": {"research": "futureArsenal", "name": "Arjun Mk1A (procurement programme)", "figures": [1.1, 1.1, 1.05, 1.0, 1.0]}},
 	"jet": {"russia": {"research": "glideBombs", "name": "Su-34 (UMPK glide bombs)", "figures": [1.06, 1.2, 1.06, 0.95, 1.5]}},
-	"submarine": {"germany": {"research": "futureArsenal", "name": "Type 212CD (future programme)", "figures": [1.2, 1.1, 1.15, 1.0, 1.05]}},
+	"submarine": {"germany": {"research": "futureArsenal", "name": "Type 212CD (future programme)", "figures": [1.2, 1.1, 1.15, 1.0, 1.05]}, "russia": {"research": "yasenM", "name": "Yasen-M", "figures": [1.2, 1.1, 1.15, 1.2, 1.05], "flags": {"yasen": true}}},
 	"samLauncher": {"india": {"research": "futureArsenal", "name": "Akash-NG (future programme)", "figures": [1.1, 1.1, 1.1, 1.0, 1.1]}},
 	"fpvTeam": {"russia": {"research": "fibreOpticDrones", "name": "Fibre-optic FPV team", "figures": [1.0, 1.0, 1.05, 1.0, 1.3], "flags": {"fibre_optic": true}}, "ukraine": {"research": "fibreOpticDrones", "name": "Fibre-optic FPV team", "figures": [1.0, 1.0, 1.05, 1.0, 1.3], "flags": {"fibre_optic": true}}},
 }
@@ -531,6 +531,9 @@ const DISCOVERIES := {
 	"nextGenAbrams": {"name": "M1E3 Abrams", "cost": 750, "branch": "army", "era": 4, "nation": "blue",
 		"reqDiscovery": "activeProtection", "reqBuilding": "tankFactory", "fx": {"nextGenAbrams": 1.0},
 		"desc": "United States only. The next Abrams: 60 t instead of 78 (+12% speed), an autoloader (20% faster reloads), the crew in an armoured capsule under an uncrewed turret, Iron Fist active protection built in (stops half the missiles and drones fired at it) and new sights. Every tank built afterwards is an M1E3."},
+	"yasenM": {"name": "Yasen-M Submarine", "cost": 650, "branch": "navy", "era": 4, "nation": "russia",
+		"reqDiscovery": "ballisticTech", "reqBuilding": "shipyard", "fx": {"yasenM": 1.0},
+		"desc": "Russia only. The nuclear attack submarine Perm and her sisters: faster and harder to sink than a Kilo, with vertical tubes that fire the Zircon hypersonic missile. Every attack submarine built afterwards is a Yasen-M."},
 }
 
 ## Registers the discoveries (modern_warfare.apply, after national_variants).

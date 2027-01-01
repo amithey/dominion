@@ -35,7 +35,7 @@ const STORAGE_FACILITIES := ["strategicComplex", "specialLab", "ammoDepot", "mis
 const DOCK_REACH := 68.0
 const TACTICAL_SHIPS := ["destroyer", "aegisCruiser"]
 const AIR_LAUNCHERS := ["jet", "bomber", "stealthFighter", "raider"]
-const LAUNCH_UNITS := ["nuclearSub", "submarine", "destroyer", "aegisCruiser", "corvette", "bomber", "raider", "jet", "stealthFighter", "drone", "fpvTeam"]
+const LAUNCH_UNITS := ["nuclearSub", "submarine", "destroyer", "aegisCruiser", "corvette", "asFrigate", "bomber", "raider", "jet", "stealthFighter", "drone", "fpvTeam"]   # (the frigate: only where storage_slots gives it a place)
 const FIELD_LAUNCHERS := ["himars", "mlrs", "heavyRocket"]   # with their own rockets they fight as they do; these are the nation's missiles
 const AIR_ONLY_NUKES := ["bunkerBuster", "tsarBomba"]
 var _overlay_mesh := ImmediateMesh.new()
@@ -47,6 +47,7 @@ const DROPPED := {"bunkerBuster": 11.0, "tsarBomba": 11.0, "tacticalNuke": 36.0}
 const Data := preload("res://scripts/missile_data.gd")
 const Paths := preload("res://scripts/missile_paths.gd")
 const Interceptors := preload("res://scripts/interceptors.gd")
+const Sea := preload("res://scripts/sea_launch.gd")   # which ship of which nation fires a nuclear or hypersonic missile
 var interceptors: RefCounted
 var strikes: RefCounted    # strikes.gd: a target chosen, the rest seen to
 var _spent: Array = []     # boosters falling away: {node, vel, spin, t}
@@ -192,8 +193,8 @@ func _can_air_carry(key: String, owner: int) -> bool:
 
 func _can_sea_carry(key: String, owner: int) -> bool:
 	var cat := category(key)
-	if cat == "nuclear":
-		return not key in AIR_ONLY_NUKES
+	if Sea.guards(world, key):
+		return Sea.afloat(world, owner, key)
 	if cat == "special":
 		return key != "riotAgent" and key != "bioweapon"
 	return load("res://scripts/arsenal_catalog.gd").platform_kind(world, owner, key) in ["sea", "sub", "air_or_sea", "ground_or_sea", "strategic", "anywhere", "field", "guarded"]
@@ -236,6 +237,8 @@ func storage_slots(entity: Dictionary) -> int:
 		return 2
 	if entity.key in ["destroyer", "corvette", "jet", "stealthFighter", "drone", "fpvTeam"]:
 		return 1
+	if entity.key == "asFrigate" and Sea.armed(world, entity):
+		return 1
 	return 0
 
 func free_storage(entity: Dictionary) -> int:
@@ -257,7 +260,7 @@ func free_storage(entity: Dictionary) -> int:
 func has_local_storage(entity: Dictionary) -> bool:
 	if entity.get("is_building", false):
 		return entity.key in STORAGE_FACILITIES
-	return entity.key in LAUNCH_UNITS
+	return entity.key in LAUNCH_UNITS and storage_slots(entity) > 0
 
 func asset_name(entity: Dictionary) -> String:
 	if entity.get("is_building", false):
@@ -454,7 +457,7 @@ func quick_load_any_launcher(key: String, owner := 0, preferred_source = null, f
 	if filter_kind == "sub":
 		candidates = candidates.filter(func(c): return not c.get("is_building", false) and c.key in ["nuclearSub", "submarine"])
 	elif filter_kind == "ship":
-		candidates = candidates.filter(func(c): return not c.get("is_building", false) and c.key in ["destroyer", "aegisCruiser", "corvette"])
+		candidates = candidates.filter(func(c): return not c.get("is_building", false) and c.key in ["destroyer", "aegisCruiser", "corvette", "asFrigate"])
 	elif filter_kind == "air":
 		candidates = candidates.filter(func(c): return not c.get("is_building", false) and c.get("fly", false))
 	elif filter_kind == "silo":
@@ -842,16 +845,14 @@ func pooled_available(key: String) -> int:
 
 func _other_platforms_for(key: String, owner: int, storage := false) -> Array:
 	if category(key) == "nuclear":
-		if key == "poseidon":
-			return world.units.filter(func(u): return u.owner == owner and not u.dead and (storage or not world.disabled(u)) and u.key in ["nuclearSub", "submarine"])
-		var nav_keys := ["nuclearSub", "submarine", "destroyer", "aegisCruiser"] if key in ["nuke", "mirv", "hydrogenBomb", "nuclearEmp", "burevestnik"] else ["nuclearSub", "submarine", "destroyer", "aegisCruiser", "corvette"]
+		if key == "poseidon": return _strategic_ships(key, owner, storage)
 		var air_keys := ["bomber", "raider"] if key in ["nuke", "mirv", "hydrogenBomb", "nuclearEmp"] else ([] if key == "burevestnik" else AIR_LAUNCHERS)
 		var out: Array = [] if key in ["bunkerBuster", "tsarBomba"] else _sites(owner, key)
 		for u in world.units:
 			if u.dead or int(u.owner) != owner or (not storage and world.disabled(u)):
 				continue
-			if not key in ["bunkerBuster", "tsarBomba"] and u.key in nav_keys:
-				out.append(u)
+			if u.get("naval", false):
+				if Sea.carries(world, u, key): out.append(u)
 			elif u.key in air_keys and (storage or u.get("air_state", "ready") in ["ready", "parked"]):
 				out.append(u)
 		return out
@@ -870,17 +871,18 @@ func _other_platforms_for(key: String, owner: int, storage := false) -> Array:
 				out.append(u)
 		return out
 	var kind: String = load("res://scripts/arsenal_catalog.gd").platform_kind(world, owner, key)
-	if owner != 0 and key == "hypersonic": return _sites(owner, key)   # (a rival's leave from its base)
+	if owner != 0 and key == "hypersonic": return _sites(owner, key) + _strategic_ships(key, owner, storage)   # (a rival's bombers stay at the front)
 	if owner != 0 and key == "tactical":
 		return _sites(owner, key) + world.units.filter(func(u): return u.owner == owner and not u.dead and u.key in (TACTICAL_SHIPS + ["corvette", "submarine", "nuclearSub"]) and (storage or not world.disabled(u)))
 	if kind == "air":
 		# In the air or waiting at its airfield (it takes off with the missile); not one being rearmed or landing.
 		return world.units.filter(func(u): return u.owner == owner and not u.dead and u.key in AIR_LAUNCHERS and (storage or (not world.disabled(u) and u.get("air_state", "ready") in ["ready", "parked"])))
 	if kind in ["anywhere", "field", "guarded"]:
-		var ships: Array = ["submarine", "nuclearSub", "destroyer", "aegisCruiser"] + (["corvette"] if kind != "guarded" else [])
+		var ships: Array = ["submarine", "nuclearSub", "destroyer", "aegisCruiser", "corvette"] if kind != "guarded" else []
 		var planes: Array = AIR_LAUNCHERS if kind != "guarded" else ["bomber", "raider"]
 		var sites := _sites(owner, key)
 		if owner != 0 and not sites.is_empty(): planes = []   # (a rival's jets fight; its silos fire)
+		if kind == "guarded": sites += _strategic_ships(key, owner, storage)
 		return sites + world.units.filter(func(u): return u.owner == owner and not u.dead and (storage or not world.disabled(u)) \
 			and (u.key in ships or (kind == "field" and u.key in FIELD_LAUNCHERS) or (u.key in planes and (storage or u.get("air_state", "ready") in ["ready", "parked"]))))
 	if kind == "drone":
@@ -894,6 +896,10 @@ func _other_platforms_for(key: String, owner: int, storage := false) -> Array:
 		return _sites(owner, key) + ships
 	return _sites(owner, key)
 
+## The ships and submarines that fire a nuclear or hypersonic missile, by the real fleet of the nation (sea_launch.gd).
+func _strategic_ships(key: String, owner: int, storage := false) -> Array:
+	return world.units.filter(func(u): return u.owner == owner and not u.dead and u.get("naval", false) and (storage or not world.disabled(u)) and Sea.carries(world, u, key))
+
 ## The buildings that launch `key`: a missile silo, and for a nuclear or special weapon also the facility
 ## that holds it (a nation with a strategic complex but no silo could not fire its own bombs).
 func _sites(owner: int, key: String) -> Array:
@@ -906,10 +912,12 @@ func _sites(owner: int, key: String) -> Array:
 func launchers_text(key: String, owner := 0) -> String:
 	if category(key) == "nuclear":
 		if key == "poseidon":
-			return "a submarine or nuclear submarine"
+			return "a nuclear submarine"
 		if key in ["bunkerBuster", "tsarBomba"]:
 			return "a Bomber, Raider, Stealth Fighter or Jet"
-		return "a Submarine, Missile Ship (Destroyer/Cruiser), Bomber, Missile Silo or Strategic Complex"
+		var own := Sea.ships(world, owner, key)
+		var by_air := "" if key == "burevestnik" else (", a Bomber" if key in ["nuke", "mirv", "hydrogenBomb", "nuclearEmp"] else ", a strike aircraft")
+		return "a Strategic Complex, a Missile Silo" + by_air + ("" if own.is_empty() else ", or at sea " + " or ".join(own))
 	var cat := category(key)
 	if cat == "special":
 		if key == "riotAgent":
@@ -925,7 +933,9 @@ func launchers_text(key: String, owner := 0) -> String:
 		"drone": return "a Drone or an FPV team"
 		"anywhere": return site + ", a warship, a submarine or a strike aircraft"
 		"field": return site + ", a warship, a submarine, a strike aircraft or a rocket launcher in the field"
-		"guarded": return site + ", or a submarine, destroyer, cruiser or bomber it was moved to"
+		"guarded":
+			var own := Sea.ships(world, owner, key)
+			return site + ", a bomber it was moved to" + ("" if own.is_empty() else ", or at sea " + " or ".join(own))
 		"air_or_sea": return "an aircraft (Jet, Bomber, Stealth Fighter, Raider) or a warship (Destroyer, Corvette, Cruiser, Submarine)"
 		"sub": return "a nuclear submarine"
 		"sea": return "a nuclear submarine" if category(key) == "nuclear" else "a warship: a Destroyer, Corvette, Cruiser or Submarine"
@@ -1101,15 +1111,26 @@ func before(a: Dictionary, b: Dictionary, target: Vector3) -> bool:
 func release_range(key: String, platform: Dictionary) -> float:
 	if DROPPED.has(key):
 		return DROPPED[key]
-	return minf(Data.reach(world, int(platform.owner), key) * 0.97, 1000.0)
+	return minf(reach_from(key, platform) * 0.97, 1000.0)
+
+## How far `key` flies from this launcher: a ship may carry a version of its own (the YJ-20 of a Type 055).
+func km_from(key: String, platform: Dictionary) -> float:
+	var far: float = Data.missile_km(world, int(platform.owner), key)
+	if world.map.nations[int(platform.owner)].get("missile_km", {}).has(key): return far   # (a scenario's own figure)
+	var afloat: float = Sea.km(world, platform, key)
+	return afloat if afloat > 0.0 else far
+
+func reach_from(key: String, platform: Dictionary) -> float:
+	var km := km_from(key, platform)
+	return INF if km >= Data.INTERCONTINENTAL else Data.Scale.metres(km)
 
 ## Whether `platform` reaches `target` with `key`: from the ground or a ship, the missile's own range; an aircraft flies there.
 func in_reach(key: String, platform: Dictionary, target: Vector3) -> bool:
-	return platform.get("fly", false) or Air.distance(platform.node.position, target) <= Data.reach(world, int(platform.owner), key)
+	return platform.get("fly", false) or Air.distance(platform.node.position, target) <= reach_from(key, platform)
 
 func out_of_reach(key: String, platform: Dictionary, target: Vector3) -> String:
 	return "%s reaches %s and the target is %s away. Bring a launcher closer, fire it from a ship or an aircraft, or use one that flies farther." % [
-		def_of(key).get("name", key), Data.Scale.text(Data.missile_km(world, int(platform.owner), key)), Data.Scale.text(Data.Scale.km(Air.distance(platform.node.position, target)))]
+		def_of(key).get("name", key), Data.Scale.text(km_from(key, platform)), Data.Scale.text(Data.Scale.km(Air.distance(platform.node.position, target)))]
 
 func _launch_ready(key: String, target: Vector3, platform: Dictionary, automated_release: bool) -> Dictionary:
 	if platform.get("fly", false):
@@ -1815,6 +1836,11 @@ func _restore_logistics(data: Dictionary, buildings: Array, units: Array) -> voi
 			continue
 		entity.payload_owner = entity.owner
 		entity.payloads = row.stock.duplicate()
+		if entity.owner == 0 and entity.get("naval", false):   # (a save from before the real fleets: what this ship does not fire waits for a place)
+			for key in entity.payloads.keys():
+				if Sea.guards(world, key) and not Sea.carries(world, entity, key):
+					unassigned[key] = int(unassigned.get(key, 0)) + int(entity.payloads[key])
+					entity.payloads.erase(key)
 		if row.has("order"):
 			entity.payload_order = {"key": row.order.key, "target": _load_point(row.order.target), "automatic": row.order.automatic}
 	for row in saved.get("shipments", []):

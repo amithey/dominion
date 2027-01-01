@@ -21,7 +21,7 @@ func shot(name: String) -> void:
 	RenderingServer.render_loop_enabled = false
 	print("shot ", name)
 	only.erase(name)
-	if only.is_empty() and ("storage" in OS.get_cmdline_user_args() or "rules" in OS.get_cmdline_user_args()): quit(0)
+	if only.is_empty() and ("storage" in OS.get_cmdline_user_args() or "rules" in OS.get_cmdline_user_args() or "sea" in OS.get_cmdline_user_args()): quit(0)
 
 func look(at: Vector3, dist: float) -> void:
 	w.cam_focus = at
@@ -42,9 +42,10 @@ func _run() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a == "storage": only = ["8-storage", "9-choose-a-place"]   # (just the Storage pictures)
 		elif a == "rules": only = ["3-missiles", "5-strike-this"]
+		elif a == "sea": only = ["3-missiles"]   # (China: what her ships fire)
 		else: out = a
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out))
-	set_meta("match_config", {"map": "island", "players": 4, "nation": 0, "style": "standard", "fog": false, "opening": "light", "country": true, "progression": false})
+	set_meta("match_config", {"map": "island", "players": 4, "nation": preload("res://scripts/factions.gd").IDS.find("china") if "sea" in OS.get_cmdline_user_args() else 0, "style": "standard", "fog": false, "opening": "light", "country": true, "progression": false})
 	change_scene_to_file("res://world.tscn")
 	for i in range(15000):
 		await process_frame
@@ -88,6 +89,7 @@ func _run() -> void:
 	depot.payload_owner = 0
 	depot.payloads = {"hypersonic": 2}
 	w.missiles.stock.tactical = 0
+	if "sea" in OS.get_cmdline_user_args(): w.missiles._manifest(depot)["nuke"] = 1
 	w.missiles.stock.cruise = 2
 	if w.missiles.stock.has("ballistic"): w.missiles.stock.ballistic = 0
 	w.missiles.stock.antiShip = 0

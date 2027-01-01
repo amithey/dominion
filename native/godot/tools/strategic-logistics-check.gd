@@ -30,6 +30,7 @@ func run() -> void:
 		quit(1)
 		return
 	world.start_match("easy")
+	world.map.nations[0].id = "china"   # (her destroyers fire a hypersonic missile, and her strategic submarines a nuclear one)
 	paused = true
 	world.saves.autosave_every = 0
 	Kit.quiet(world)
