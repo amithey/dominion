@@ -142,13 +142,16 @@ Checks: `battle-sound-check`, `sound-priority-check`, `audio-balance-check`.
 ## 14. A late match that stays smooth
 
 Measured by `tools/stall-hunt.gd` (a whole match, continent, four nations, seed 1, one step a frame, on the same machine with two to four runs
-side by side), old code against new, by the 26th minute of the match (46,906 frames):
+side by side), old code against new, by the 30th minute of the match (54,003 frames):
 
 | A frame longer than | Before | After |
 |---|---|---|
-| 50 ms | 7,377 | 1,608 |
-| 100 ms | 721 | 12 |
-| 200 ms | 52 | 0 |
+| 50 ms | 11,459 | 4,883 |
+| 100 ms | 1,329 | 328 |
+| 200 ms | 78 | 0 |
+
+Most of the 328 fall in two minutes of heavy fighting (the 27th and 28th); by the 26th minute there were 12 against 721. The limit on target
+searches came after this run. The new code was not run past the 30th minute.
 
 The same save, before and after: a step at the 24th minute took 326 ms at worst and takes 44; an army of 88 sent off at once took 254 ms and takes 33.
 
