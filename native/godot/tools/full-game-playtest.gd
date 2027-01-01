@@ -258,6 +258,9 @@ func run() -> void:
 	w.start_match(str(args.get("level", "normal")))
 	w.menu.close()
 	w.saves.autosave_every = 0
+	if args.has("load"):   # goes on from a save of such a match (build/audit/late-<load>.json)
+		w.saves.restore(JSON.parse_string(FileAccess.get_file_as_string("res://build/audit/late-%s.json" % args.load)))
+		paused = false
 	w.economy.grant_test_resources()
 	wall_start = Time.get_ticks_msec()
 	print("PT START map=%s cfg=%s nations=%d rivals=%s" % [cfg.map, str(w.match_config), w.map.nations.size(), str(w.ai.nations.map(func(n): return "%d:%s:%s" % [n.id, n.name, n.level]))])

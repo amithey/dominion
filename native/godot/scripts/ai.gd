@@ -153,7 +153,7 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 			world.missiles.deploy_rival_payload(n.id, nuclear)
 			world.missiles.queue_rival_payload(n.id, nuclear)
 	var spies: Node = world.espionage
-	n.money += float(row(n).income) * earns(n) * delta * s * preload("res://scripts/additional_powers.gd").civic_income(world, n, delta) * (spies.income_mult(n.id) if spies else 1.0) * preload("res://scripts/faction_powers.gd").income_mult(world, n.id) * preload("res://scripts/national_profile.gd").ai_income(world, n.id) * (1.0 + 0.05 * floorf(float(n.get("tech", 0.0)))) * (world.support.ai_income_mult(n.id) if world.get("support") != null else 1.0) * (world.events.ai_income_mult(n.id) if world.get("events") != null else 1.0) * (world.wmd.ai_income_mult(n.id) if world.get("wmd") != null else 1.0) * (world.directorate.ai_income_mult(n.id) if world.get("directorate") != null and world.directorate != null else 1.0) * (world.crisis.ai_income_mult(n.id) if world.get("crisis") != null and world.crisis != null else 1.0)   # the home front; world events; sick towns; its AI economy; its crises
+	n.money += float(row(n).income) * earns(n) * delta * s * preload("res://scripts/additional_powers.gd").civic_income(world, n, delta) * (spies.income_mult(n.id) if spies else 1.0) * preload("res://scripts/faction_powers.gd").income_mult(world, n.id) * preload("res://scripts/national_profile.gd").ai_income(world, n.id) * (1.0 + 0.05 * floorf(float(n.get("tech", 0.0)))) * (world.support.ai_income_mult(n.id) if world.get("support") != null else 1.0) * (world.events.ai_income_mult(n.id) if world.get("events") != null else 1.0) * (world.wmd.ai_income_mult(n.id) if world.get("wmd") != null else 1.0) * (world.directorate.ai_income_mult(n.id) if world.get("directorate") != null and world.directorate != null else 1.0) * (world.crisis.ai_income_mult(n.id) if world.get("crisis") != null and world.crisis != null else 1.0) * (world.power_grid.income_mult(n.id) if world.get("power_grid") != null else 1.0)   # the home front; world events; sick towns; its AI economy; its crises
 	var cyber: bool = spies != null and spies.production_down(n.id) or preload("res://scripts/faction_powers.gd").production_blocked(world, n.id)
 	n.age = float(n.get("age", 0.0)) + delta   # (its own clock, for the buildings set aside)
 	n.next_build -= delta * (1.0 + preload("res://scripts/additional_powers.gd").bonus(world, n.id, "buildPct") + (world.politics.edge(n.id, "buildPct") if world.get("politics") != null else 0.0))
@@ -479,6 +479,8 @@ func pick_building(n: Dictionary) -> String:
 		counts[b.key] = int(counts.get(b.key, 0)) + 1
 		if b.def.get("cat", "") == "military":
 			military += 1
+	var station: String = world.power_grid.wanted(n.id) if world.get("power_grid") != null else ""
+	if station != "": return station   # its towns ask for more electricity than it makes
 	var total := maxi(preload("res://scripts/homeland.gd").added(mine), 1)
 	var share := float(military) / total
 	var want_military: float = 0.45 if world.diplomacy != null and not world.diplomacy.enemies_of(n.id).is_empty() else (0.2 + 0.15 * world.disputes.tension(n.id) / 100.0 if world.get("disputes") != null else 0.3)

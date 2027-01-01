@@ -64,6 +64,9 @@ func appeal(t: Dictionary) -> float:
 	v += (0.8 - full) * 25.0
 	v += (w.towns.hall.mood(r) - 55.0) * 0.4
 	if not t.hall.get("supplied", true): v -= 15.0
+	match str(t.hall.get("power_state", "on")):   # (power_grid.gd)
+		"dark": v -= 22.0
+		"short": v -= 6.0
 	if str(r.policy) != "": v -= 18.0
 	if under_fire(t): v -= 45.0
 	return clampf(v, 0.0, 100.0)

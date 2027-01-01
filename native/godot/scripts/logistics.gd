@@ -416,6 +416,8 @@ func update_supply() -> void:
 		if b.dead:
 			continue
 		var s = settlement_of(b, towns)
+		if s != null and world.towns != null: b.town_key = world.towns.key_of(s)   # whose wires it hangs on (power_grid.gd)
+		else: b.erase("town_key")
 		var hex := world_hex(s.root.position) if s != null else Vector2i(99999, 99999)
 		var linked: bool = s != null and reachable.get(b.owner, {}).has(hex)
 		var by_rail: bool = s != null and world.works != null and world.works.bonus(b.owner, "rail") > 0.0   # the national railway runs, whatever became of the roads (great_works.gd)
@@ -448,6 +450,7 @@ func _physics_process(delta: float) -> void:
 			if _ai_timer[n.id] <= 0.0:
 				_ai_timer[n.id] = 20.0
 				connect_isolated(n.id)
+				if world.power_grid != null and world.power_grid.connect_isolated(n.id): _ai_timer[n.id] = 5.0
 
 # AI: route the first cut-off settlement back to the capital by road.
 func connect_isolated(owner: int) -> void:
@@ -469,6 +472,7 @@ func connect_isolated(owner: int) -> void:
 
 ## Explosions wear down every half-link within `reach` of the blast.
 func damage_at(at: Vector3, reach: float, amount: float, area := false) -> int:
+	if world.power_grid != null: world.power_grid.damage_at(at, reach, amount, area)
 	var hit := 0
 	var impacted := world_hex(at)
 	for e in edges.values():
