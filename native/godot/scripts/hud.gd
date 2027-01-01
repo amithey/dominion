@@ -2192,6 +2192,23 @@ func _fill_launch(chosen: Array) -> void:
 				var n: int = world.stations.end(chosen)
 				notice("Patrol ended: %d aircraft come home." % n)])
 			signature += "end;"
+	var fleet: Array = chosen.filter(func(u): return world.merchants.fit(u))
+	if not fleet.is_empty():
+		signature += "sea;"
+		if not world.diplomacy.enemies_of(0).is_empty():
+			signature += "raid;"
+			actions.append(["Raid trade", func():
+				notice("%d warship%s hunt the enemy's freighters. Any other order calls them off." % [world.merchants.order_raid(fleet), "" if fleet.size() == 1 else "s"])])
+		if fleet.any(func(u): return u.has("trade")):
+			signature += "free;"
+			actions.append(["End raid or escort", func():
+				notice("%d warships are free for other orders." % world.merchants.end(fleet))])
+		if fleet.any(func(u): return world.WarTools.can_mine_sea(u)):
+			signature += "mine;"
+			actions.append(["Lay sea mines ($%d)" % int(world.WarTools.SEA_MINE_COST), func():
+				world.cancel_missile()
+				world.order_mode = "seaMine"
+				notice("Click the water where the minefield goes. Right click to cancel.")])
 	for key in ms.types():
 		var local: bool = ms.local_weapon(key) or chosen.any(func(u): return ms.local_count(u, key) > 0)
 		if not local and ms.pooled_available(key) <= 0 and ms.placed(key) <= 0:

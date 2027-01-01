@@ -31,6 +31,7 @@ static func quiet(w: Node, keep := []) -> void:
 	if not "levels" in keep and w.get("towns") != null:   # towns changing hands, town moods, home politics, crises (three levels)
 		w.towns.asleep = true
 		w.politics.enabled = false
+	if not "trade ships" in keep and w.get("merchants") != null: w.merchants.asleep = true   # (your own routes still have theirs)
 	if not "events" in keep:
 		w.events = null
 	if not "victory" in keep:

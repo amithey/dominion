@@ -16,7 +16,7 @@ extends Node
 ## book. A Market allows instant deals (sell at 90%, buy at 115% of the price).
 ## A Commercial Port opens standing routes to nations the player has a trade
 ## pact with: each route loads a cargo, sails for 30 s and delivers it, or is
-## lost at sea (8%, less with warships to escort). Two berths per port;
+## lost to storms and pirates (3%, less with warships); enemies must sink its ship. Two berths per port;
 ## contracts come from trade pacts and markets. Routes collapse on war, when
 ## the pact ends or when port capacity is lost; cargo at sea is then forfeited.
 
@@ -175,12 +175,13 @@ func route_cap() -> int:
 	return maxi(0, mini(contracts, ports() * int(cfg.routesPerPort) + land_links() * 2))
 
 ## Armed warships at sea lower the chance of losing a cargo.
+## Storms and pirates. An enemy does not roll dice: he has to sink the ship (merchants.gd).
 func risk() -> float:
 	var escorts := 0
 	for u in world.units:
 		if u.owner == 0 and not u.dead and u.get("naval", false) and u.dmg > 0.0:
 			escorts += 1
-	return clampf(0.08 - escorts * 0.015, 0.015, 0.08) * (1.0 - preload("res://scripts/additional_powers.gd").bonus(world, 0, "shipping"))
+	return clampf(0.03 - escorts * 0.005, 0.01, 0.03) * (1.0 - preload("res://scripts/additional_powers.gd").bonus(world, 0, "shipping"))
 
 func cap_of(res: String) -> float:
 	return float(world.economy.caps.get(res, INF))
@@ -314,6 +315,9 @@ func tick() -> void:
 		if not r.get("overland", false) and preload("res://scripts/additional_powers.gd").route_closed(world, 0, r.nation):
 			r.status = "Strait closed: the cargo waits"
 			continue
+		if float(r.get("no_ship_until", 0.0)) > world.game_time:
+			r.status = "Ship lost: another sails in %ds" % ceili(float(r.no_ship_until) - world.game_time)
+			continue
 		if r.shipment != null:
 			var pressure: float = 0.0 if r.get("overland", false) else preload("res://scripts/regional_powers.gd").bonus(world, 0, "shippingPressure")
 			r.shipment.eta -= TICK / (1.0 + pressure)
@@ -325,12 +329,14 @@ func tick() -> void:
 				if sabotaged > 0 and not r.get("overland", false):
 					sabotaged -= 1
 					r.shipment = null
+					world.merchants.founder(r)
 					lost += 1
 					r.status = "Sunk by saboteurs — reloading"
 					world.hud.notice("SABOTAGE: the %s cargo on the %s route was sunk. It never arrived." % [r.res, d.name_of(r.nation)])
 					continue
-				if randf() < (0.02 if r.get("overland", false) else risk()):  # bandits on the road; storms and raiders at sea
+				if randf() < (0.02 if r.get("overland", false) else risk()):  # bandits on the road; storms and pirates at sea
 					r.shipment = null
+					if not r.get("overland", false): world.merchants.founder(r)
 					lost += 1
 					r.status = "Shipment lost — reloading"
 					world.hud.notice("A %s shipment on the %s route was lost at sea. Warships reduce this risk." % [r.res, d.name_of(r.nation)])
@@ -448,7 +454,7 @@ func trade_ai() -> void:
 				stock.food = float(stock.get("food", 100)) + released
 				nation.grain_reserve = float(nation.get("grain_reserve", 0)) - released
 			stock[resource] = maxf(0.0, float(stock.get(resource, 100.0)) - use)
-			if desks == 0 or (world.un != null and world.un.market_closed(nation.id, resource)): continue
+			if desks == 0 or world.merchants.cut_off(nation.id) or (world.un != null and world.un.market_closed(nation.id, resource)): continue
 			if stock[resource] < RIVAL_LOW:
 				var bill := ceili(quote(resource, 30, true, int(nation.id)))
 				# Topping up every resource every ten seconds used to eat the savings for a dear building (a shipyard,

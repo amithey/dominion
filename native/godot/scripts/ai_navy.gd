@@ -117,6 +117,7 @@ static func _sortie(w: Node, ai: Node, n: Dictionary, home: Dictionary, ships: A
 	if not sortie.is_empty():
 		# Home again when the time is up or the force has gone.
 		var alive: Array = sortie.ships.filter(func(s): return not s.dead)
+		if not sortie.get("mined", false): sortie.mined = preload("res://scripts/war_tools.gd").mine_his_waters(w, n, alive, sortie.target)
 		if alive.is_empty() or w.game_time >= float(sortie.until):
 			if not alive.is_empty():
 				var door = w.water_near(home.root.position, 160)
@@ -160,7 +161,7 @@ static func _sortie_target(w: Node, home: Dictionary, enemies: Array, owner := -
 			continue
 		if WT.is_submarine(u) and seeker >= 0 and not WT.submarine_detected(w, seeker, u):
 			continue
-		var d: float = from.distance_to(u.node.position)
+		var d: float = from.distance_to(u.node.position) * (1.3 if u.has("merchant") else 1.0)   # a warship first, then his trade
 		if d < best_d:
 			best_d = d
 			best = u

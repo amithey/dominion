@@ -68,7 +68,7 @@ const DISTRICT_NAV_SIZE := 4.5
 const Districts := preload("res://scripts/districts.gd")
 const INFANTRY := ["soldier", "sniper", "commando", "rocketSoldier", "worker", "fpvTeam", "atgmTeam", "manpads", "medic", "machineGunTeam", "mortarTeam", "scoutTeam", "recoillessTeam"]
 const VEHICLES := ["tank", "apc", "artillery", "aaVehicle", "mlrs", "samLauncher", "himars", "ewVehicle", "laserAD", "abmLauncher", "df17", "shahedLauncher", "irisT", "hpmVehicle", "tos1a", "brahmos", "k9", "saudiThaad", "heavyRocket", "bushmaster", "ifv", "heavyAPC", "reconVehicle", "directFire", "towedHowitzer", "wheeledHowitzer", "shortRangeSAM"] + preload("res://scripts/war_tools.gd").VEHICLES
-const NAVAL := ["gunboat", "corvette", "destroyer", "submarine", "nuclearSub", "seaDrone", "railgunShip", "orca", "aegisCruiser", "type45", "kcr60", "missileBoat"] + preload("res://scripts/war_tools.gd").NAVAL
+const NAVAL := ["gunboat", "corvette", "destroyer", "submarine", "nuclearSub", "seaDrone", "railgunShip", "orca", "aegisCruiser", "type45", "kcr60", "missileBoat", "freighter"] + preload("res://scripts/war_tools.gd").NAVAL
 const AIR := ["helicopter", "gunship", "jet", "bomber", "drone", "loiterer", "stealthFighter", "raptor", "raider", "shahed", "sixthGen", "wingman", "akinci", "harop", "superTucano", "interceptorDrone", "jf17", "attackJet", "lightFighter", "scoutHelicopter"] + preload("res://scripts/war_tools.gd").AIR
 const FIXED_WING := ["jet", "bomber", "drone", "loiterer", "stealthFighter", "raptor", "raider", "shahed", "sixthGen", "wingman", "akinci", "harop", "superTucano", "interceptorDrone", "jf17", "attackJet", "lightFighter"] + preload("res://scripts/war_tools.gd").FIXED_WING
 const AirOperations := preload("res://scripts/air_operations.gd")
@@ -76,7 +76,7 @@ const SeaSwell := preload("res://scripts/sea_swell.gd")
 const AirLooks := preload("res://scripts/air_looks.gd")
 # (The low flyers clear the tallest trees, about 19 m: helicopters used to fly through the crowns of the woods.)
 const ALTITUDE := {"helicopter": 21.0, "gunship": 20.0, "jet": 26.0, "bomber": 30.0, "drone": 21.0, "loiterer": 20.0, "stealthFighter": 28.0, "raptor": 30.0, "raider": 34.0, "shahed": 19.0, "sixthGen": 31.0, "wingman": 28.0, "akinci": 24.0, "harop": 20.0, "superTucano": 22.0, "interceptorDrone": 21.0, "jf17": 26.0}
-const SHIP_LENGTH := {"gunboat": 7.5, "corvette": 10.5, "destroyer": 15.0, "submarine": 11.0, "nuclearSub": 14.0, "seaDrone": 4.5, "railgunShip": 16.5, "orca": 9.0, "aegisCruiser": 17.0, "type45": 15.0, "kcr60": 10.5}
+const SHIP_LENGTH := {"gunboat": 7.5, "corvette": 10.5, "destroyer": 15.0, "submarine": 11.0, "nuclearSub": 14.0, "seaDrone": 4.5, "railgunShip": 16.5, "orca": 9.0, "aegisCruiser": 17.0, "type45": 15.0, "kcr60": 10.5, "freighter": 17.0}
 const DEEP := -1.2   # water at least this deep (below sea level) carries a ship
 
 var map: Dictionary
@@ -177,11 +177,12 @@ var politics: RefCounted = null   # home_politics.gd: blocs, ministers, laws, bu
 var standoffs: RefCounted = null  # standoffs.gd: crises, peace terms, influence, credibility
 var rings: RefCounted = null      # spy_rings.gd: sources, staged operations, evidence, double agents
 ## The systems of the theatre and world levels, in the order they are made, saved and restored.
-const LEVEL_SYSTEMS := {"conditions": "conditions", "chronicle": "chronicle", "stations": "air_stations", "quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups", "operations": "military_operations", "works": "great_works", "recovery": "recovery", "aid": "foreign_aid", "townsfolk": "townsfolk", "regions": "regions", "staff": "high_command"}
+const LEVEL_SYSTEMS := {"conditions": "conditions", "chronicle": "chronicle", "stations": "air_stations", "merchants": "merchants", "quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups", "operations": "military_operations", "works": "great_works", "recovery": "recovery", "aid": "foreign_aid", "townsfolk": "townsfolk", "regions": "regions", "staff": "high_command"}
 var reach: RefCounted = null     # projection.gd: divisions by sea and air, bases abroad, blockades
 var conditions: RefCounted = null   # conditions.gd: night, weather and mud in a fight
 var chronicle: RefCounted = null    # chronicle.gd: what the report at the end tells
 var stations: RefCounted = null     # air_stations.gd: standing air patrols
+var merchants: RefCounted = null    # merchants.gd: freighters that can be sunk, raiders and escorts
 var disputes: RefCounted = null  # disputes.gd: why nations fall out, and what comes before a war
 var operations: RefCounted = null   # military_operations.gd: force with one aim, short of war
 var works: RefCounted = null     # great_works.gd: high-speed rail, fusion, a spaceport and the rest; the Expo and the Games
@@ -1917,6 +1918,8 @@ func order_attack(selected: Array, enemy: Dictionary) -> void:
 		u.erase("payload_order")
 		u.erase("patrol")
 		u.erase("station")
+		u.erase("trade")
+		u.erase("mine_run")
 		# Establish hostility before splash filters run, including the first shell.
 		if u.owner == 0 and enemy.owner > 0 and not hostile(u.owner, enemy.owner):
 			ai.declare_war(enemy.owner, true)
@@ -1992,6 +1995,8 @@ func order_move(selected: Array, point: Vector3, attack := false) -> void:
 		u.erase("payload_order")
 		u.erase("patrol")
 		u.erase("station")
+		u.erase("trade")
+		u.erase("mine_run")
 		# A return to base is cancelled by a new order while there is flight time left.
 		if u.get("fly", false) and String(u.get("air_state", "")) in ["returning", "no base"] and float(u.get("sortie_left", 0.0)) > 0.0:
 			u.air_state = "ready"
@@ -2076,6 +2081,8 @@ func order_bombard(selected: Array, point: Vector3) -> void:
 		u.erase("payload_order")
 		u.erase("patrol")
 		u.erase("station")
+		u.erase("trade")
+		u.erase("mine_run")
 		_cancel_airlift_order(u)
 		u.erase("garrison_order")
 		u.erase("entering_fort")
@@ -6830,7 +6837,9 @@ func kill(unit: Dictionary, expended := false) -> void:
 	if sitrep != null and not expended:
 		sitrep.unit_lost(unit)
 		if chronicle != null: chronicle.unit_lost(unit)
-	if convoys != null and unit.has("convoy"):
+	if merchants != null and unit.has("merchant"):
+		merchants.lost(unit)
+	elif convoys != null and unit.has("convoy"):
 		convoys.lost(unit)   # its load never reaches the town
 	if support != null:
 		support.lost(unit)   # the home front mourns (war_support.gd)
@@ -7565,6 +7574,8 @@ func _unhandled_input(event: InputEvent) -> void:
 						order_patrol(selected, point)
 					elif order_mode == "mine" or order_mode == "apMine":
 						preload("res://scripts/war_tools.gd").order_lay_mine(self, selected, point, "ap" if order_mode == "apMine" else "at")
+					elif order_mode == "seaMine":
+						preload("res://scripts/war_tools.gd").order_sea_mine(self, selected, point)
 					elif order_mode == "clear":
 						field_works.from = point   # letting go of the button gives the order
 					elif order_mode.begins_with("line:"):
@@ -7723,6 +7734,8 @@ func _unhandled_input(event: InputEvent) -> void:
 						{"at": target.node.position, "building": target if target.get("is_building", false) else null, "unit": target, "target": str(target.def.name) if target.get("is_building", false) else ("its warships" if target.get("naval", false) else "its troops at the border")})   # that side, that floor
 			elif target == null and convoys != null and convoys.under(event.position) != null and convoys.order_escort(selected, convoys.under(event.position)) > 0:
 				pass   # troops onto one of your supply lorries: they guard its road
+			elif target == null and merchants != null and merchants.under(event.position) != null and merchants.order_escort(selected, merchants.under(event.position)) > 0:
+				pass   # warships onto one of your freighters: they escort it
 			elif event.shift_pressed and field_command != null and ground_point(event.position) != null:
 				var leg: Vector3 = ground_point(event.position)
 				passage.check_order(selected, leg, func(): field_command.add_leg(selected, leg, event.ctrl_pressed))   # one more leg on the route
