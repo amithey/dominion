@@ -595,6 +595,7 @@ func _reach_out(at: Vector3, ctx: Dictionary) -> void:
 				preload("res://scripts/motion.gd").shove(u, at, 0.45 * minf(g, 2.0) * (1.0 - d / reach))
 	if size < 0.8:
 		return
+	preload("res://scripts/dead_weight.gd").blast(w, at, reach, g)
 	if ctx.ground and size >= 1.0:
 		_topple(w, at, 2.2 + 2.2 * g)
 	if ctx.body:
@@ -764,8 +765,14 @@ func _smoke_for(palette: String, rise: float, density: float) -> ParticleProcess
 	var m: ParticleProcessMaterial = fx._particle_material(Vector3.UP, 35.0, 0.6 + 1.2 * rise, 1.6 + 2.6 * rise, Vector3(0, 0.9 * rise, 0), 1.3,
 		[Color(soot, 0.0), Color(soot, 0.85 * density), Color(aged, 0.5 * density), Color(aged, 0.0)],
 		[0.0, 0.08, 0.5, 1.0], 1.0, 2.0, [0.5, 1.6, 3.0])
+	m.gravity += Vector3(_wind.x, 0, _wind.z) * 0.5
 	_smokes[key] = m
 	return m
+
+var _wind := Vector3.ZERO
+func set_wind(wind: Vector3) -> void:
+	_wind = wind
+	for m in _smokes.values(): m.gravity = Vector3(wind.x * 0.5, m.gravity.y, wind.z * 0.5)
 
 ## Advances the pressure waves and the delayed layers (effects._physics_process calls it).
 func step(delta: float) -> void:

@@ -40,6 +40,7 @@ const DEATH_SIDE := 106
 const FRAMES := {RUN: 16, IDLE: 4, SHOOT: 4, KNEEL_SHOOT: 4, KNEEL: 2, WALK: 12, LOW: 12, SCAN: 10, PRONE: 4, THROWN: 6}
 const RUNS_FROM := 2.3         # m/s: slower than this he walks
 const ACCEL := 15.0            # m/s² of a man's legs
+const LYING := [DOWN, PRONE, DEATH, DEATH_FRONT, DEATH_SIDE]
 const LIE_DOWN := 0.6          # seconds to the ground
 const GET_UP := 0.9
 const FADE := 0.16             # seconds from one clip into the next
@@ -90,6 +91,8 @@ class Man:
 	var group := -1
 	var rate := 0.0
 	var still_at := -1.0
+	var lain := Vector3.INF        # where he lies, and how the ground slopes there
+	var slope := Vector3.UP
 	var batch: Dictionary          # where he is drawn, for this owner and this distance
 	var level := -1
 	var owner := -1
@@ -586,6 +589,11 @@ func _draw(m: Man, owner: int, far: float, scale_by: float, group: int, on_by: f
 		kept.append_array(kept)   # (twice as long, and white all through)
 		batch.mm.buffer = kept
 	var stands := Basis(Vector3.UP, m.yaw).scaled(Vector3.ONE * scale_by)
+	if not m.air and group in LYING:   # he lies along the slope, not level in it
+		if m.lain.distance_squared_to(m.pos) > 0.04:
+			m.lain = m.pos
+			m.slope = w.normal_at(m.pos.x, m.pos.z)
+		stands = preload("res://scripts/dead_weight.gd").laid(stands, m.slope, m.down if group == DOWN else 1.0)
 	if m.air:   # he turns over about his middle
 		var over := Basis(m.tilt, m.turned)
 		batch.mm.set_instance_transform(batch.n, Transform3D(over * stands, m.pos + Vector3.UP * (1.0 + 0.25) - over * Vector3.UP * 1.0 + ahead))

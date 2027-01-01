@@ -204,7 +204,9 @@ static func drive(w: Node, unit: Dictionary, to: Vector3, remaining: float, chas
 		top = minf(top, 1.9)
 	if reversing_gear:
 		top = 0.0
-	var brake: float = float(prof.brake) if vehicle else INFANTRY_BRAKE
+	var hold := grip(w, unit) if vehicle else 1.0   # mud and snow: it pulls away and brakes the slower for it, and slides in its turns
+	unit.slick = 1.0 - hold
+	var brake: float = float(prof.brake) * hold if vehicle else INFANTRY_BRAKE
 	if wheeled and leg == 0.0 and absf(err) > 0.35:
 		# Never faster than the arc that still reaches the waypoint: a circle through it has the radius d / (2 sin err),
 		# and a wider one would orbit it for ever.
@@ -217,7 +219,7 @@ static func drive(w: Node, unit: Dictionary, to: Vector3, remaining: float, chas
 		top = minf(top, sqrt(2.0 * brake * maxf(remaining if not chasing else to.length(), 0.0)) + 0.35)
 	var v: float = unit.get("cur_speed", 0.0)
 	var old_v := v
-	v = move_toward(v, top, (_pull(unit, prof, v, delta) if vehicle else INFANTRY_ACCEL) * delta if top > v else brake * delta)
+	v = move_toward(v, top, (_pull(unit, prof, v, delta) * hold if vehicle else INFANTRY_ACCEL) * delta if top > v else brake * delta)
 	unit.cur_speed = v
 	unit.accel = (v - old_v) / maxf(delta, 0.0001)
 	if unit.player != null and unit.get("clip", "") == unit.get("run_clip", "#"):
@@ -280,9 +282,50 @@ static func halt(unit: Dictionary, delta: float) -> void:
 	unit.yaw_rate = 0.0
 
 ## A gun firing kicks the hull back on its springs.
-static func recoil(unit: Dictionary, strength := 1.0) -> void:
-	if unit.get("vehicle", false) and not unit.get("naval", false) and not unit.get("fly", false):
-		unit.sus_pitch_v = float(unit.get("sus_pitch_v", 0.0)) - 1.6 * strength
+## `aim`: where the gun points, from the nose. Fired over the side it rolls the hull; a light hull is kicked harder than a tank.
+static func recoil(unit: Dictionary, strength := 1.0, aim := 0.0) -> void:
+	if unit.get("naval", false):
+		preload("res://scripts/dead_weight.gd").heave_to(unit, Vector3(-sin(aim), 0, -cos(aim)) * strength * 0.5)
+	elif unit.get("vehicle", false) and not unit.get("fly", false):
+		var light := 1.0 if unit.key in HEAVY_KEYS else 1.25
+		unit.sus_pitch_v = float(unit.get("sus_pitch_v", 0.0)) - 1.6 * strength * light * cos(aim)
+		unit.sus_roll_v = float(unit.get("sus_roll_v", 0.0)) + 1.6 * strength * light * sin(aim)
+
+const LIFT := 0.1              # m the hull rises off its springs over a crest
+## The hull has weight up and down too: over a crest it rises on its springs, in a dip it settles. `y`: where the ground puts it. Returns how
+## far it stands from there.
+static func bounce(unit: Dictionary, y: float, delta: float) -> float:
+	var speed: float = unit.get("cur_speed", 0.0)
+	var b: float = unit.get("bounce", 0.0)
+	if speed < 1.0 and b == 0.0:
+		unit.erase("rode")
+		return 0.0
+	delta = clampf(delta, 0.0001, 0.05)
+	var rate: float = clampf((y - float(unit.get("rode", y))) / delta, -3.0, 3.0)
+	var v: float = unit.get("bounce_v", 0.0)
+	v += (-b * 90.0 - v * 7.0) * delta
+	if unit.has("rode"): v -= clampf(rate - float(unit.get("rode_v", rate)), -0.5, 0.5) * 0.6   # the ground falls away faster than the hull
+	b = clampf(b + v * delta, 0.0, LIFT)
+	if b == 0.0: v = maxf(v, 0.0)
+	if absf(b) < 0.002 and absf(v) < 0.05 and speed < 1.0: b = 0.0
+	unit.rode = y
+	unit.rode_v = rate
+	unit.bounce = b
+	unit.bounce_v = v
+	return b
+
+## How well this unit holds the ground (1: dry). Rain makes it slick and snow more so; a paved road less. Wheels suffer most.
+static func grip(w: Node, unit: Dictionary) -> float:
+	if w.weather == null: return 1.0
+	var wet: float = w.weather.wet
+	var snow: float = w.weather.snow_lies
+	if wet < 0.05 and snow < 0.05: return 1.0
+	if w.game_time >= float(unit.get("_grip_until", -1.0)) or w.game_time < float(unit.get("_grip_until", -1.0)) - 3.0:
+		unit._grip_until = w.game_time + randf_range(0.8, 1.4)
+		var lost := maxf(wet * 0.25, snow * 0.45)
+		if w.get("drills") != null and w.drills.on_road(unit.node.position): lost *= 0.5
+		unit._grip = 1.0 - lost * (1.35 if profile(unit).wheeled else 0.7)
+	return unit._grip
 
 ## Advances the spring and returns the vehicle's basis on ground with
 ## normal `ground_up`, heading `heading`.
@@ -296,7 +339,11 @@ static func body_basis(unit: Dictionary, ground_up: Vector3, heading: float, del
 	# linear blending avoids an ill-conditioned slerp rotation axis there.
 	up = up.lerp(ground_up, minf(1.0, delta * 9.0)).normalized()
 	unit.hull_up = up
-	var travel := (Basis(Vector3.UP, heading) * Vector3.BACK).slide(up).normalized()
+	# In a fast turn the tail swings out, on a slick ground far more.
+	var out: float = clampf(float(unit.get("yaw_rate", 0.0)) * float(unit.get("cur_speed", 0.0)) * (0.006 + 0.16 * float(unit.get("slick", 0.0))), -0.22, 0.22)
+	var drift: float = lerpf(float(unit.get("drift", 0.0)), out, minf(1.0, delta * 5.0))
+	unit.drift = drift
+	var travel := (Basis(Vector3.UP, heading + drift) * Vector3.BACK).slide(up).normalized()
 	var base := Basis.looking_at(-travel, up)
 	# Accelerating squats the tail (nose up), braking dives; turning leans out.
 	var soft: float = float(profile(unit).soft)   # wheeled vehicles ride softer springs: they squat and lean more
@@ -331,7 +378,12 @@ static func body_basis(unit: Dictionary, ground_up: Vector3, heading: float, del
 ## feet a step or two; one killed by the blast is thrown (update_dead flies
 ## him); a vehicle's hull is jolted on its springs, away from the burst.
 static func shove(unit: Dictionary, at: Vector3, strength: float) -> void:
-	if strength <= 0.0 or unit.get("fly", false) or unit.get("naval", false):
+	if strength <= 0.0: return
+	if unit.get("fly", false):
+		unit.buffet = Vector4(0, 0, randf_range(-1, 1), (1.0 if randf() < 0.5 else -1.0) * randf_range(0.6, 1.2)) * strength * 1.8 + unit.get("buffet", Vector4.ZERO)
+		return
+	if unit.get("naval", false):
+		preload("res://scripts/dead_weight.gd").heave_to(unit, Basis(Vector3.UP, unit.heading).inverse() * (unit.node.position - at).normalized() * strength * 1.5)
 		return
 	var away: Vector3 = unit.node.position - at
 	away.y = 0.0

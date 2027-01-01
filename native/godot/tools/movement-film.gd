@@ -1,7 +1,8 @@
 extends SceneTree
 ## Films how units move, for a before-and-after: a tank told to a place behind it with an enemy in front, a lorry coming about,
 ## a mixed group setting off, a helicopter in a fight; squads on the march round a parked tank (march), in a fight (fight), under
-## shells (shells), tanks through a wood (wood) and hit on the move (wreck). Frames go to build/<folder>/<clip>-<n>.jpg, 15 a second.
+## shells (shells), tanks through a wood (wood) and hit on the move (wreck);
+## a jet and a helicopter shot down (crash), a tank with a wreck in its way (push), ships going down (sink), a building shot away from one side (fall). Frames go to build/<folder>/<clip>-<n>.jpg, 15 a second.
 ## xvfb-run -a -s "-screen 0 960x540x24" godot --path . --rendering-driver opengl3 --resolution 960x540 --fixed-fps 15 --script res://tools/movement-film.gd -- <folder> [clip ...]
 var w: Node
 var folder := "res://build/movement"
@@ -179,4 +180,46 @@ func run() -> void:
 				await film(clip + "b", 1.2, at, 30.0, 0.7, 1.1)
 				w.kill(t[1])
 				await film(clip + "c", 3.0, at, 30.0, 0.7, 1.1)
+			"crash":
+				for key in ["jet", "helicopter"]:
+					var u := put(key, Vector3(-6 if key == "jet" else 0, 0, -48 if key == "jet" else -14), 0.0)
+					u.air_state = "ready"; u.sortie_left = 9999.0
+					w.order_move([u], ground + Vector3(0, 0, 200))
+					for i in range(18 if key == "jet" else 14): await process_frame
+					w.kill(u)
+					var eye := [u.node.position]
+					await film(clip + key, 5.5, func():
+						if is_instance_valid(u.node): eye[0] = eye[0].lerp(Vector3(u.node.position.x, maxf(u.node.position.y * 0.6, ground.y), u.node.position.z), 0.5)
+						return eye[0], 36.0, 0.5, 1.2)
+					clear()
+			"push":
+				var hulk := put("supplyTruck", Vector3(0.6, 0, 0), 0.5, 1)
+				w.kill(hulk)
+				var t := [put("tank", Vector3(0, 0, -15), 0.0)]
+				w.order_move(t, ground + Vector3(0, 0, 18))
+				await film(clip, 7.0, func(): return ground + Vector3(0, 1, 1), 22.0, 0.6, 1.1)
+			"sink":
+				var sea = w.water_near(w.start, 320, 3.0)
+				var ships := []
+				for i in range(3):
+					var s: Dictionary = w.spawn_unit("gunboat", sea + Vector3((i - 1) * 15.0, 0, 0), 0)
+					s.heading = 0.3; s.phase = [0.5, 1.5, 2.5][i] / 7.0
+					w.place_on_ground(s, s.node.position)
+					s.node.reset_physics_interpolation()
+					ships.append(s)
+				for i in range(8): await process_frame
+				for s in ships: w.kill(s)
+				await film(clip, 11.0, func(): return sea + Vector3(0, 1, 0), 42.0, 0.45, 0.3)
+			"fall":
+				var b: Dictionary = w.place_building("barracks", ground, 1, true)
+				var gun := put("tank", Vector3(24, 0, 2), -PI * 0.5)
+				for i in range(6): await process_frame
+				var at := func(): return ground + Vector3(3, 2, 0)
+				for i in range(5):
+					var hit: Vector3 = ground + Vector3(3.0, 2.0 + (i % 3) * 1.3, (i - 2) * 1.6)
+					hit.y += w.height_at(hit.x, hit.z) - ground.y
+					preload("res://scripts/firepower.gd").detonate(w, gun, "shell", hit, float(b.max_hp) * 0.15 / maxf(w.effectiveness(gun, b), 0.01))
+					await film(clip + str(i), 0.5, at, 28.0, 0.5, 1.0)
+				if not b.dead: w.damage(b, 1.0e7, gun)
+				await film(clip + "x", 4.0, at, 28.0, 0.5, 1.0)
 	quit()
