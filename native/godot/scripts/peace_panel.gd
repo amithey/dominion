@@ -36,7 +36,7 @@ static func _past(hud: Node, log: Array) -> void:
 static func blocs(hud: Node) -> void:
 	var w: Node = hud.world
 	var B: RefCounted = w.blocs
-	if not B.enabled():
+	if B == null or not B.enabled():
 		hud._side_rows.add_child(hud._text("There are no blocs in this kind of match.", 14, hud.UI.MUTED))
 		return
 	for kind in B.KINDS:
@@ -91,7 +91,7 @@ static func peace(hud: Node) -> void:
 	var w: Node = hud.world
 	var M: RefCounted = w.missions
 	var A: RefCounted = w.accords
-	if not A.enabled():
+	if A == null or not A.enabled():
 		hud._side_rows.add_child(hud._text("There is no peace to keep in this kind of match.", 14, hud.UI.MUTED))
 		return
 	for m in M.list: _mission(hud, m)
