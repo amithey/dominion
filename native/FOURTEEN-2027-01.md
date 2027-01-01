@@ -138,3 +138,30 @@ the ear as the sound it replaced (the tank 2.5 dB louder), so the mix stays as m
 Still synthetic: submarine, ground robot, electric grid, the steps on grass, stone, snow and sand, rocket motors, ricochets.
 
 Checks: `battle-sound-check`, `sound-priority-check`, `audio-balance-check`.
+
+## 14. A late match that stays smooth
+
+Measured by `tools/stall-hunt.gd` (a whole match, continent, four nations, seed 1, one step a frame, on the same machine with two to four runs
+side by side), old code against new, by the 26th minute of the match (46,906 frames):
+
+| A frame longer than | Before | After |
+|---|---|---|
+| 50 ms | 7,377 | 1,608 |
+| 100 ms | 721 | 12 |
+| 200 ms | 52 | 0 |
+
+The same save, before and after: a step at the 24th minute took 326 ms at worst and takes 44; an army of 88 sent off at once took 254 ms and takes 33.
+
+What it was, and the rule for new code:
+
+- **Whose town is this building?** (`logistics.settlement_of`) was worked out anew for every building, by seven systems, several times a second.
+  It is remembered until a town, its land, its owner or a road changes. Pass what `towns_by_owner()` gave, or nothing.
+- **Ruins stayed in `world.buildings` for ever**, and some forty systems walk through that list: late in a war nine in ten of them were ruins. After
+  75 seconds a ruin moves to `world.old_ruins`. It still lies on the land, and building there clears it.
+- **The rebuilding of towns** (`recovery.gd`) asked every lost house about every town for every town: half a second, every 20 seconds.
+- **Routes**: six new ones a step, more when many wait (`ROUTES_A_STEP`). An army sets off rank after rank within a second. **Targets**: sixteen looks a step.
+- **Fields and street furniture** are laid out a strip or a few plots a frame. The rivals' regions take turns. The borders settle in two halves.
+- **A rival looking for a plot** asks the quick questions first (is it its land, is a town too near), then the long one.
+
+Check: `tools/late-speed-check.gd` (the short ways give the same answers as the long ones). Left as it was: the save every three minutes takes about
+30 ms to gather; a building that falls costs up to 15 ms. Not measured on a player's computer with a real graphics card.
