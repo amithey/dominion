@@ -50,7 +50,8 @@ func _ready() -> void:
 			var key := "%s_%d" % [motif, i]
 			bank[key] = load("res://audio/atlas/%s.wav" % key)
 	for key in LOOPS:
-		var stream: AudioStreamWAV = load("res://audio/atlas/%s.wav" % key)
+		var real := "res://audio/places/%s.ogg" % key   # (tools/compose_places.py)
+		var stream: AudioStream = load(real if ResourceLoader.exists(real) else "res://audio/atlas/%s.wav" % key)
 		ensure_loop(stream)
 		bank[key] = stream
 	for key in SCORE:

@@ -128,3 +128,13 @@ A war with one nation of a bloc is a war with all of it. Your own allies join yo
 - Colours for red, green or blue weakness: a shader over the whole picture, and the Okabe and Ito palette for the nations of the next match.
 
 Checks: `tools/terms-keys-check.gd`. Pictures: `tools/comfort-views.gd`.
+
+## 13. Real recordings (`tools/compose_places.py`, `audio/places/`)
+
+The five engines, the light aircraft and the drone, wind in three climates, birds, a field, crickets, a river, surf, a harbour, city traffic,
+a building site, a factory, fire, rain, thunder, a crow and a gull were synthesised. Now all 24 are recordings, CC0, from freesound.org; the
+tool names each by its number and fetches it. A loop is the steadiest stretch of its recording, blended into itself. Each was made as loud to
+the ear as the sound it replaced (the tank 2.5 dB louder), so the mix stays as measured. They were judged by level and spectrum, not by ear.
+Still synthetic: submarine, ground robot, electric grid, the steps on grass, stone, snow and sand, rocket motors, ricochets.
+
+Checks: `battle-sound-check`, `sound-priority-check`, `audio-balance-check`.
