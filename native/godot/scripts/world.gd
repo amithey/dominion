@@ -6310,6 +6310,20 @@ func reach_of(unit: Dictionary, target: Dictionary) -> float:
 		return unit.range * seen
 	return minf(unit.range, MissileData.horizon()) if unit.key == "samLauncher" and target.key in MissileData.LOW_FLYERS and not MissileData.radar_aloft(self, int(unit.owner), unit.node.position) else float(unit.range)
 
+## A few dozen units look for a target in one step, the rest in the next: a whole army that looked at once, the moment its fight
+## ended or its order came, cost 56 ms.
+const LOOKS_A_STEP := 16
+var _looks := [-1, 0, 0]      # the step, how many more may look in it, how many were sent away
+
+func _may_look() -> bool:
+	if _looks[0] != sim_tick:
+		_looks = [sim_tick, maxi(LOOKS_A_STEP, ceili(_looks[2] / 4.0)), 0]
+	if _looks[1] > 0:
+		_looks[1] -= 1
+		return true
+	_looks[2] += 1
+	return false
+
 func update_combat(unit: Dictionary, delta: float) -> void:
 	if unit.has("payload_order") or unit.has("patrol") or unit.get("unload_go") != null or unit.get("pickup_go") != null:
 		return
@@ -6334,7 +6348,7 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 		set_stance(unit)
 	# Units on a plain move order ignore the enemy; idle or attack-moving units engage.
 	# They look as far as their weapon reaches (artillery outranges its own eyes otherwise).
-	if unit.enemy == null and unit.search <= 0.0 and not unit.has("led"):
+	if unit.enemy == null and unit.search <= 0.0 and not unit.has("led") and _may_look():
 		unit.search = 0.35
 		if unit.target == null or unit.attack_move or unit.key in ["aaVehicle", "samLauncher", "shortRangeSAM", "manpads", "laserAD", "irisT"]:
 			unit.enemy = Tactics.pick_target(self, unit, maxf(unit.aggro, unit.range * TacticsTerrain.range_mult(self, unit)))
