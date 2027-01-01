@@ -151,7 +151,12 @@ side by side), old code against new, by the 30th minute of the match (54,003 fra
 | 200 ms | 78 | 0 |
 
 Most of the 328 fall in two minutes of heavy fighting (the 27th and 28th); by the 26th minute there were 12 against 721. The limit on target
-searches came after this run. The new code was not run past the 30th minute.
+searches came after this run.
+
+The war that ends a match, from one save at the 27th minute to the victory at the 36th or 37th (`load=`), old and new side by side, 16,308 frames
+each: over 50 ms 11,191 against 8,525; over 100 ms 484 against 202; over 200 ms 15 against 5. So a great war is still heavy: what is left is two
+hundred units that move and fire, not the sums about towns. Bursts were made cheaper after that run. Both matches were won before the 40th minute;
+on a save of the 40th minute of an earlier match the new code's longest step was 29 ms.
 
 The same save, before and after: a step at the 24th minute took 326 ms at worst and takes 44; an army of 88 sent off at once took 254 ms and takes 33.
 
