@@ -867,8 +867,8 @@ func _build_selection() -> void:
 	commands.add_theme_constant_override("h_separation", 4)
 	commands.add_theme_constant_override("v_separation", 4)
 	_sel_wide.add_child(commands)
-	for action in ["Attack-move","Bombard","Smoke","Fall back","Repair","Dig Trench","Field Dugout","Hedgehog","AT Ditch","Lay Mines","Defence Line","Exit Trench","Take down","Buy land","Demolish"]:
-		var icon_of: Dictionary = {"Attack-move": "attack", "Bombard": "bombard", "Smoke": "smoke", "Fall back": "fallback", "Repair": "repair", "Dig Trench": "trench", "Field Dugout": "dugout", "Hedgehog": "hedgehog", "AT Ditch": "ditch", "Lay Mines": "mines", "Defence Line": "line", "Exit Trench": "shelter", "Take down": "demolish", "Buy land": "buyland", "Demolish": "demolish"}
+	for action in ["Attack-move","Bombard","Smoke","Fall back","Repair","Dig Trench","Field Dugout","Hedgehog","AT Ditch","Lay Mines","Defence Line","Exit Trench","Take down","Power line","Buy land","Demolish"]:
+		var icon_of: Dictionary = {"Attack-move": "attack", "Bombard": "bombard", "Smoke": "smoke", "Fall back": "fallback", "Repair": "repair", "Dig Trench": "trench", "Field Dugout": "dugout", "Hedgehog": "hedgehog", "AT Ditch": "ditch", "Lay Mines": "mines", "Defence Line": "line", "Exit Trench": "shelter", "Take down": "demolish", "Buy land": "buyland", "Power line": "power", "Demolish": "demolish"}
 		var button := UI.tile(Button.new(), icon_of[action], ORDER_WORDS.get(action, action), {"Smoke": "V", "Fall back": "X"}.get(action, ""), Vector2(74, 54), 23)
 		button.toggle_mode = action in ["Attack-move", "Bombard", "Lay Mines", "Defence Line", "Take down"]
 		button.tooltip_text = {
@@ -885,6 +885,7 @@ func _build_selection() -> void:
 			"Defence Line":"Click two points on the map to build a defensive line. Click again to cycle type (Hedgehogs, AT Ditch, Trenches, Bunkers, AT/AP Mines).",
 			"Exit Trench":"Into the nearest trench or bunker of yours with room, or out of it. Right-clicking a trench sends them in too.",
 			"Take down":"Your troops take down your own trenches, bunkers, obstacles and minefields. Click one, or drag across several. Half the price comes back.",
+			"Power line":"Build a power line from this town to the nearest place with electricity.",
 			"Buy land":"Buy free land next to this settlement: $1000 a hex, up to 4 hexes.",
 			"Demolish":DEMOLISH_TIP
 		}[action]
@@ -893,6 +894,8 @@ func _build_selection() -> void:
 			if action=="Buy land":
 				if _selected != null:
 					world.begin_land_purchase(_selected)
+			elif action=="Power line":
+				if _selected != null: notice(world.power_grid.connect_town(_selected))
 			elif action=="Smoke":
 				world.field_command.smoke(_selected_units())
 			elif action=="Fall back":
@@ -1486,6 +1489,8 @@ func _building_bars() -> void:
 			var cost := {"money": price.money, "iron": price.iron} if float(price.iron) > 0 else {"money": price.money}
 			_bar("villageCenter", "Road" if kind == "road" else "Railway", "Per hex. Click a start hex, then a destination: links towns to the capital so they are supplied." + ("" if kind == "road" else " Railways add 25% production."),
 				cost, 0.0, "", func(): world.begin_transport(kind))
+		_bar("powerPlant", "Power line", "Per hex. Click a town with power, then the town that needs it. A town that no line joins to a power station is dark. Water costs three times as much.",
+			world.power_grid.PRICE, 0.0, "", func(): world.begin_transport("power"))
 
 ## Why you cannot build `b` ("": you can, money apart).
 func build_blocked(b: String) -> String:
@@ -1656,6 +1661,9 @@ func _update_selection() -> void:
 	for button in _commands.values():
 		button.visible = transport_text==""
 	_commands["Buy land"].visible = hall and transport_text==""
+	var unlit: bool = hall and transport_text == "" and world.power_grid.state(_selected) in ["dark", "site"] and not world.power_grid.offer(_selected).route.is_empty()
+	_commands["Power line"].visible = unlit
+	if unlit: _commands["Power line"].text = "Power $%d" % int(world.power_grid.offer(_selected).cost.money)
 	# Orders for an army only appear with an army selected: a selected barracks
 	# used to offer Attack-move and Bombard, greyed out but there.
 	_commands["Attack-move"].visible = _commands["Attack-move"].visible and not _commands["Attack-move"].disabled
@@ -1689,8 +1697,8 @@ func _update_selection() -> void:
 	_division_row.visible = false
 	if transport_text != "":
 		_sel.visible = true
-		_sel_title.text = UI.caps("Road" if world.transport_kind == "road" else "Railway")
-		_sel_sub.text = "Supply network"
+		_sel_title.text = UI.caps(world.LINK_NAMES[world.transport_kind])
+		_sel_sub.text = "Supply network" if world.transport_kind != "power" else "Electricity"
 		_sel_hp.visible = false
 		_sel_info.text = transport_text
 		_show_pic("villageCenter")
@@ -1914,6 +1922,16 @@ func _layout_selection() -> void:
 ## A town hall's accounts as tiles, as a 4X city screen shows them: residents
 ## with a housing bar, happiness with a mood word, the food balance, taxes,
 ## land rings with the residents the next ring needs, and supply.
+## Electricity of a town (power_grid.gd) for its card: on, short, on the builders' generators or dark.
+func _power_tile(b: Dictionary) -> Array:
+	var net = world.power_grid.of(b)
+	var made := "%d of %d MW" % [int(net.supply), int(net.demand)] if net != null else ""
+	match world.power_grid.state(b):
+		"short": return ["power", "%d%%" % roundi(net.share * 100.0), "Power", made, UI.GOLD, float(net.share)]
+		"site": return ["power", "Generators", "Power", "for %d s" % maxi(0, int(world.power_grid.GRACE - world.game_time + float(b.power_since))), UI.GOLD, -1.0]
+		"dark": return ["power", "None", "Power", "build a power line", Color("e8836f"), -1.0]
+	return ["power", "On", "Power", made, Color("8fd18a"), -1.0]
+
 func _city_card(b: Dictionary) -> void:
 	var c: Dictionary = world.economy.city_report(b)
 	var rings: int = world.territory.rings_of(b)
@@ -1929,6 +1947,7 @@ func _city_card(b: Dictionary) -> void:
 		["money", "+%.2f" % c.tax, "Taxes / s", "cut off: none" if not c.supplied else "from %d people" % int(c.residents), UI.GOLD if c.supplied else Color("e8836f"), -1.0],
 		["land", "%d / %d" % [rings, ring_max], "Land rings", ("full" if rings >= ring_max else "%d more people" % maxi(need, 0)), UI.CREAM, float(rings) / ring_max],
 		["supply", "Linked" if c.supplied else "Cut off", "Supply", ("%d of 3 loads" % preload("res://scripts/convoys.gd").store(b)) if world.get("convoys") != null and b.key != "hq" and world.convoys.at_war(0) else "rail +25%" if b.get("rail_supplied", false) else ("road" if c.supplied else "build a road"), Color("8fd18a") if c.supplied else Color("e8836f"), -1.0],
+		_power_tile(b),
 	]
 	var sig := str(tiles)
 	_city_tiles.visible = true

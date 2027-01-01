@@ -241,7 +241,7 @@ void fragment() {
 	float water = growing_season.z*smoothstep(.29,.65,stain+.13*grain);
 	col *= 1.-water*.24;
 	rough = mix(rough,.31,water);
-	if (ring && growing_season.w > 0.01) {
+	if (ring && (streets & 16384) == 0 && growing_season.w > 0.01) {   // (bit 14: a power cut)
 		// The street lamps of this hex, and those over the way (town.gd: a shared street has its lamps on sides 0 to 2).
 		float lit = 0.0;
 		for (int k = 0; k < 6; k++) {

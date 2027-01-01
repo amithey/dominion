@@ -59,6 +59,7 @@ const TEXT := {
 	"Attack-move":"Pick a spot. Units go there and fight what they meet.",
 	"Bombard":"Pick a spot to fire on.",
 	"Repair":"Repair a damaged vehicle or building. $0.25 per HP, stops in combat.",
+	"Power line":"Join this town to the nearest place with electricity.",
 	"Buy land":"Buy a neighbouring hex: $1000 each, up to four per settlement.",
 	"End this contact":"Finish this contact and see the result.",
 	"Skip the guide":"Close the introduction.",

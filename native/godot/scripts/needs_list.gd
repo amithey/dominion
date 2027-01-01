@@ -226,9 +226,32 @@ func _economy(out: Array) -> void:
 		if b.owner != 0 or b.dead or not b.built or b.get("supplied", true) or b.def.get("settlement") == null or b.has("holder"): continue
 		_need(out, "supply", 22, "supply", "%s gets no supplies, so nothing works there. No open road joins it to the capital." % world.towns.name_of(b), "Build a road", func(): world.begin_transport("road"), "Click a hex beside the town, then the capital")
 		break
+	_electricity(out)
 	var idle: int = hud.idle_workers().size()
 	if idle > 0: _need(out, "workers", 45, "idle", "%s nothing to do." % ("One worker has" if idle == 1 else "%d workers have" % idle), "Put them to work", func(): hud.put_idle_to_work(), "Send them to an unfinished building, or choose a new one")
 	if e.pop_used >= e.pop_cap: _need(out, "army", 60, "army", "You cannot train more troops: all %d places are taken." % e.pop_cap, "Build housing", func(): _build("housing"), "A Housing Block gives room for more units")
+
+## Towns without a power line, and a grid that is asked for more than it has (power_grid.gd).
+func _electricity(out: Array) -> void:
+	var grid: Node = world.power_grid
+	if grid == null or not grid.enabled(): return
+	for h in world.towns.halls(0):
+		var state: String = grid.state(h)
+		if not h.built or state not in ["dark", "site"] or h.has("holder"): continue
+		var name: String = world.towns.name_of(h)
+		var text: String = "%s is dark. Without electricity its shops, schools and factories stand still." % name if h.key != "villageCenter" else "%s has no electricity, and works at half." % name
+		if state == "site": text = "%s lives on the builders' generators. They leave in %s." % [name, clock(grid.GRACE - world.game_time + float(h.power_since))]
+		var o: Dictionary = grid.offer(h)
+		if o.route.is_empty(): _need(out, "power", 20 if state == "dark" else 34, "power", text, "Go there", func(): _go(h.root.position), "No other town of yours makes power: build a power station in this one")
+		else: _need(out, "power", 20 if state == "dark" else 34, "power", text, "Power line · $%d" % int(o.cost.money), func(): hud._say(grid.connect_town(h)), "Builds a line to the nearest place with power")
+		return
+	for net in grid.nets.get(0, []):
+		if net.dark or net.share >= 1.0: continue
+		if grid.dry_tanks:
+			_need(out, "power", 21, "power", "Your power stations have no fuel, and there is no money to buy it.", "Open the budget", func(): hud.open_works("budget"), "What comes in and what goes out")
+		elif preload("res://scripts/progression.gd").building_blocked(world, 0, "powerPlant") == "":
+			_need(out, "power", 21, "power", "Not enough electricity: %d MW made, %d needed. Districts take turns in the dark." % [int(net.supply), int(net.demand)], "Build a Power Plant", func(): _build("powerPlant"), "In any town that a power line joins to the others")
+		return
 
 func _people(out: Array) -> void:
 	var e: Node = world.economy
