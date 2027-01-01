@@ -106,7 +106,7 @@ static func build(w: Node) -> void:
 			var s: Dictionary = list[i]
 			var yaw := _hash(s.x, s.z, 7.0) * TAU
 			var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * float(s.scale))
-			mm.set_instance_transform(i, Transform3D(basis, Vector3(s.x, w.height_at(s.x, s.z) + 0.1, s.z)) * part.local)
+			mm.set_instance_transform(i, Transform3D(basis, Vector3(s.x, w.drawn_height_at(s.x, s.z) + 0.1, s.z)) * part.local)
 			mm.set_instance_color(i, Color.WHITE)
 			var spot := Vector2(s.x, s.z)
 			if not w.tree_parts.has(spot):

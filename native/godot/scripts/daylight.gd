@@ -101,7 +101,7 @@ static func season(t: float) -> Vector4:
 	var d := fposmod(t,YEAR)
 	var cold := smoothstep(425.0,600.0,d)
 	if d < 95.0:
-		cold = .5*(1.0-smoothstep(5.0,95.0,d)) if t < YEAR else 1.0-smoothstep(-35.0,95.0,d)
+		cold = .24*(1.0-smoothstep(5.0,95.0,d)) if t < YEAR else 1.0-smoothstep(-35.0,95.0,d)
 	elif d > 685.0:
 		cold = 1.0-smoothstep(-35.0,95.0,d-YEAR)
 	var spring := 1.0-smoothstep(115.0,235.0,d)

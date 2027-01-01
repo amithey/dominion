@@ -84,8 +84,8 @@ func run() -> void:
 	w.hud._panels.diplomacy_tab = "nations"
 	w.hud.toggle_panel("diplomacy", true)
 	await process_frame
-	var cards: int = w.hud._side_rows.find_children("NationalProfile", "", true, false).size()
-	check(cards == 9, "the Diplomacy screen shows all nine nations' profiles (%d)" % cards)
+	var cards: int = w.hud._side_rows.find_children("Nation*", "Button", true, false).size()
+	check(cards == 8, "the Diplomacy screen lists the eight other nations (%d)" % cards)
 	w.hud.toggle_panel("diplomacy", false)
 	var mm: Control = null
 	for c in w.hud.find_children("*", "Control", true, false):

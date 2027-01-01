@@ -15,6 +15,7 @@ extends CanvasLayer
 const Prices := preload("res://scripts/prices.gd")
 const Daylight := preload("res://scripts/daylight.gd")
 const UI := preload("res://scripts/ui_theme.gd")
+const Live := preload("res://scripts/live.gd")
 const NewsDesk := preload("res://scripts/news_desk.gd")
 const BUILD_MENU := {
 	"Economy": ["villageCenter", "cityCenter", "farm", "cottage", "apartments", "luxuryVillas", "housing", "residential", "workerHouse", "warehouse", "foodDepot", "extractor", "offshoreRig", "fishingPlatform", "fishingWharf", "mountainMine", "market", "railwayStation", "stockExchange", "lighthouse", "port", "bank", "oilRefinery", "powerPlant", "solarFarm"],
@@ -334,7 +335,7 @@ func _build_top_bar() -> void:
 	# so none moves when they join.
 	for b in [["research", "Research", "Y", "Research (Y): discoveries that make everything stronger", func(): toggle_research()],
 			["market", "Market", "M", "World market (M): buy what you lack, sell what you have too much of", func(): toggle_panel("market")],
-			["cabinet", "Cabinet", "", "Cabinet (Tab): the whole state at a glance", func(): toggle_cabinet()],
+			["cabinet", "Overview", "", "Overview (Tab): the whole state at a glance", func(): toggle_cabinet()],
 			["land", "Territory", "T", "Territory (T): your land, your towns and the borders", func(): toggle_panel("territory")],
 			["diplomacy", "Diplomacy", "G", "Diplomacy (G): friends, enemies, treaties", func(): toggle_diplomacy()],
 			["defence", "Defence", "K", "Defence (K): high command, divisions, veterans and your weapons", func(): toggle_panel("defence")],
@@ -516,7 +517,7 @@ func _dress_face() -> void:
 		s.set_corner_radius_all(20)
 		s.set_content_margin_all(2)
 		_id_face.add_theme_stylebox_override(state, s)
-	_id_face.tooltip_text = "%s · %s\nThe Cabinet (Tab): the whole state at a glance." % [str(me.get("name", "")).split(" · ")[0], leader]
+	_id_face.tooltip_text = "%s · %s\nOverview (Tab): the whole state at a glance." % [str(me.get("name", "")).split(" · ")[0], leader]
 
 func _build_production() -> void:
 	_prod = PanelContainer.new()
@@ -1045,24 +1046,6 @@ func _build_minimap() -> void:
 	_fps.z_index = 1
 	_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_fps)
-	# Idle workers, above the minimap: one click selects them and brings the
-	# camera to the first (a builder standing about used to go unnoticed).
-	_idle_button = Button.new()
-	_idle_button.name = "IdleWorkers"
-	_idle_button.anchor_left = 1.0
-	_idle_button.anchor_right = 1.0
-	_idle_button.anchor_top = 1.0
-	_idle_button.anchor_bottom = 1.0
-	# Beside the head of the map: clear of the bars along the bottom.
-	_idle_button.offset_left = -MINI - 24 - 74
-	_idle_button.offset_right = -MINI - 24 - 6
-	_idle_button.offset_top = -UI.FOOT
-	_idle_button.offset_bottom = -UI.FOOT + 54.0
-	UI.tile(_idle_button, "idle", "", "", Vector2(68, 54))
-	_idle_button.tooltip_text = "Workers with nothing to do: click to select them. Then right-click a site to build."
-	_idle_button.visible = false
-	_idle_button.pressed.connect(select_idle_workers)
-	add_child(_idle_button)
 
 func _build_help() -> void:
 	_help = PanelContainer.new()
@@ -1106,7 +1089,7 @@ func _build_help() -> void:
 			["The whole world", "Keep rolling the wheel down (or press Z): armies become counters you can select and order, and nations can be clicked to talk, trade, ally or go to war. Roll up over a place, or double click it, to dive back to the battle."],
 			["Select", "Click or drag a box  ·  Shift + click adds or removes  ·  double click: all of that kind on screen"],
 			["Unit badges", "Far away: W worker · INF infantry · ARM armour · ART artillery · AA air defence · AIR aircraft · SEA ship. × = how many. Gold frame: selected."],
-			["Cabinet", "Tab: the whole state at a glance, every ministry in its colour"],
+			["Overview", "Tab: the whole state at a glance, every ministry in its colour"],
 			["Orders", "Right click: move or attack  ·  Ctrl + right click: attack on the way  ·  Shift + right click: add a leg to the route  ·  H stop  ·  V smoke  ·  X retreat in order"],
 			["Towns", "Troops stand where you send them, also beside a town. Take town: press it, then click a foreign town, and they go in and capture it. Enter building (under Fortify): infantry go into one of yours."],
 			["What a figure means", "Click any figure in the strip at the top: what raises it, what lowers it, and what you can do"],
@@ -1115,7 +1098,7 @@ func _build_help() -> void:
 			["Aircraft", "Limited salvos; empty aircraft return to a supplied airfield / helipad to rearm"],
 			["Build", "B opens the list  ·  pick a building, then a green hex (Shift keeps placing)  ·  workers: right-click a site to build, Shift queues"],
 			["Screens", "Y research  ·  G diplomacy  ·  M market  ·  I intelligence  ·  T territory"],
-			["Game", "F5 quick save  ·  F9 quick load  ·  F11 full screen  ·  Esc cancel / pause menu  ·  L message log  ·  U United Nations  ·  K defence  ·  F1 this help"],
+			["Game", "F5 quick save  ·  F9 quick load  ·  F7 clear view: only the land and the map  ·  F11 full screen  ·  Esc cancel / pause menu  ·  L message log  ·  U United Nations  ·  K defence  ·  F1 this help"],
 			["Speed", "Space: pause  ·  + and -: 1x, 2x, 4x (the buttons beside the era do the same)"],
 			["Windows", "Drag a window by its title to move it; its contents and pending decisions stay open"],
 			["Minimap", "Click or drag on it to jump anywhere on the island"]]:
@@ -1167,7 +1150,6 @@ func toggle_help() -> void:
 
 # ---------------------------------------------------------------- refresh
 
-var _idle_button: Button
 var hover_probe := Vector2.INF   # tests and screenshots: a point to hover instead of the mouse
 
 ## What the hover tag says about unit `u`: its name, whose it is, its health.
@@ -1259,10 +1241,6 @@ func _process(delta: float) -> void:
 	var holding_click: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	_fit_commands()
 	_hover_unit(real_delta)
-	if _idle_button != null and _refresh + real_delta >= 0.25:
-		var idle := idle_workers().size()
-		_idle_button.visible = idle > 0
-		_idle_button.text = "%d idle" % idle
 	if _side_dirty and side_mode != "" and not holding_click and Time.get_ticks_msec() - _last_side_auto_ms >= 450:
 		_side_dirty = false
 		_last_side_auto_ms = Time.get_ticks_msec()
@@ -1280,15 +1258,6 @@ func _process(delta: float) -> void:
 	# Fit notices into the free lane between both docks, including when the
 	# construction list and a diplomatic window are open at the same time.
 	var viewport_width := get_viewport().get_visible_rect().size.x
-	# On a narrow screen with the build list open too, the briefing folds away so
-	# the window leaves the notices a lane (and opens again when there is room).
-	if _win != null and _win.visible and _win_brief_panel != null:
-		var room_w: float = viewport_width - (_prod.size.x + 40.0 if _prod.visible else 0.0) - 12.0
-		var want_brief: bool = room_w >= 980.0
-		if _win_brief_panel.visible != want_brief:
-			var keep_scroll: int = _side_scroll_pending if _side_scroll_pending >= 0 else _win_scroll.scroll_vertical
-			_win_brief_panel.visible = want_brief
-			_fit_window(keep_scroll)
 	# The feed runs along the bottom between the unit card and the minimap, and
 	# clear of a ministry window that reaches down that far.
 	var feed_top: float = get_viewport().get_visible_rect().size.y - 14.0 - maxf(_notices.size.y, 120.0)
@@ -1339,6 +1308,10 @@ func _process(delta: float) -> void:
 	if _selected != null and _selected.dead:
 		show_building(null)  # an enemy building stays selected: its card shows who holds it
 	_update_panel()
+	if side_mode == "diplomacy" and _panels.diplomacy_tab == "nations":
+		var now: String = world.world_view.card_signature(_panels.nation_shown())
+		if now != _card_was: _mark_side_dirty()
+		_card_was = now
 	if side_mode == "intel" and world.espionage != null:
 		for item in _intel_progress:
 			if not is_instance_valid(item.bar): continue
@@ -1906,6 +1879,7 @@ func _update_selection() -> void:
 			var wing: int = world.Future.mates(world, fighter).size()
 			_sel_info.text += "\nIts wingmen: %d of %d loyal wingmen in formation; they strike its target and meet whatever attacks them." % [wing, world.Future.WINGMEN]
 			break
+		_sel_info.text = _sel_info.text.strip_edges()   # (an empty line made the card taller)
 		_fill_division(own_units)
 		_fit_selection("u:%s:%s:%d:%s:%s:%s:%s:%s" % [_division_button.text if _division_row.visible else "", main, units.size(), str(_roster_scroll.visible), str(_launch_row.visible), str(_cargo_row.visible), str(_wing_row.visible), str(_sel_fuel.visible)])
 		return
@@ -2600,8 +2574,6 @@ var _win: PanelContainer
 var _win_icon: TextureRect
 var _win_band: PanelContainer
 var _win_sub: Label
-var _win_brief_panel: PanelContainer
-var _win_brief: VBoxContainer
 var _id_face: Button            # the leader's portrait at the start of the strip (the Cabinet)
 var _id_picture: TextureRect    # clipped to a disc, separately from the button's border
 var _id_sig := ""
@@ -2625,6 +2597,7 @@ var _works_panel: RefCounted  # works_panel.gd: the Budget window
 var _panels: RefCounted       # side_panels.gd: the Diplomacy and Intelligence windows
 var spy_target := 1
 var spy_op := "buildNetwork"
+var spy_lead := false      # large operations stage by stage (spy_rings.gd)
 var spy_role := "president"
 var _demolish_armed := -99.0
 var _demolish_target = null
@@ -2675,21 +2648,10 @@ func _build_diplomacy_panel() -> void:
 	for side in ["left", "right", "top", "bottom"]:
 		body.add_theme_constant_override("margin_" + side, 10)
 	column.add_child(body)
-	# The ministry's briefing down the left (ministry_brief.gd), its work beside it.
-	var split := HBoxContainer.new()
-	split.add_theme_constant_override("separation", 12)
-	body.add_child(split)
-	_win_brief_panel = PanelContainer.new()
-	_win_brief_panel.custom_minimum_size = Vector2(212, 0)
-	_win_brief_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	split.add_child(_win_brief_panel)
-	_win_brief = VBoxContainer.new()
-	_win_brief.add_theme_constant_override("separation", 8)
-	_win_brief_panel.add_child(_win_brief)
 	_win_scroll = ScrollContainer.new()
 	_win_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_win_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	split.add_child(_win_scroll)
+	body.add_child(_win_scroll)
 	_side_rows = VBoxContainer.new()
 	_side_rows.add_theme_constant_override("separation", 8)
 	_side_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2722,6 +2684,10 @@ func open_strike(building) -> void:
 	toggle_panel("ordnance", true)
 
 func toggle_panel(mode: String, force_open := false) -> void:
+	# At the world level the nations stand at the right already: the key opens and folds that list, not a second one.
+	if mode == "diplomacy" and not force_open and side_mode == "" and zoom_ui != null and zoom_ui.made() and zoom_ui.level == 2 and not zoom_ui.covered():
+		world.world_view.fold(not world.world_view.folded)
+		return
 	if mode == "intel" and openings != null and not openings.open("intel"):
 		notice(openings.reason("intel"))
 		return
@@ -2741,6 +2707,22 @@ func open_divisions() -> void:
 	toggle_panel("defence", true)
 	_panels.defence_tab = "generals"
 	refresh_side()
+
+## F7: the panels beside the land step back until F7 again. The strip, the rail, the small map and the orders of whoever is
+## selected stay.
+var clear_view := false
+func toggle_clear_view() -> void:
+	clear_view = not clear_view
+	world.world_view._clear_button.set_pressed_no_signal(clear_view)
+	needs.sync()
+	world.world_view._sync_panel()
+	zoom_ui.soon()
+
+## The Intelligence window at `nation`: everything about spies is there and nowhere else.
+func open_intel(nation: int) -> void:
+	spy_target = nation
+	_panels_ready().intel_tab = "operations"
+	toggle_panel("intel", true)
 
 ## The Budget window at one of its tabs: budget, regions, works, rebuild or aid (works_panel.gd).
 func open_works(which: String) -> void:
@@ -2778,15 +2760,9 @@ func _show_side(mode: String) -> void:
 		_win_icon.modulate = accent.lightened(0.3)
 		_win_title.add_theme_color_override("font_color", accent.lightened(0.5))
 		_win_sub.text = preload("res://scripts/ministry_brief.gd").subtitle(mode)
-		var brief_style := StyleBoxFlat.new()
-		brief_style.bg_color = Color(UI.BG.lerp(accent, 0.07), 0.9)
-		brief_style.border_color = Color(accent, 0.45)
-		brief_style.border_width_right = 1
-		brief_style.set_corner_radius_all(2)
-		brief_style.set_content_margin_all(10)
-		_win_brief_panel.add_theme_stylebox_override("panel", brief_style)
 	refresh_side()
 
+var _card_was := ""
 var _side_scroll_pending := -1
 var _side_revision := 0
 var _side_scroll_applying := false
@@ -2808,10 +2784,9 @@ func refresh_side() -> void:
 	_side_scroll_pending = keep
 	_side_revision += 1
 	_side_scroll_applying = true
-	for child in _side_rows.get_children():
-		_side_rows.remove_child(child)
-		child.queue_free()
-	_side_scroll_applying = false
+	# The rows are written on a page nobody sees, and only what differs is carried over (live.gd): nothing flickers.
+	var shown := _side_rows
+	_side_rows = Live.page(shown)
 	_panels_ready()
 	match side_mode:
 		"diplomacy":
@@ -2831,8 +2806,13 @@ func refresh_side() -> void:
 			_panels.ordnance()  # side_panels.gd: missiles, nuclear warheads, storage sites, transfers
 		"un":
 			_panels.united_nations()  # side_panels.gd: the Council, the Assembly, the record
-	preload("res://scripts/ministry_brief.gd").fill(self, _win_brief, side_mode)
 	_dress_window()
+	var stands := Live.turn(shown, _side_rows)
+	_side_rows = shown
+	for item in _intel_progress:
+		item.bar = stands.get(item.bar, item.bar)
+		item.label = stands.get(item.label, item.label)
+	_side_scroll_applying = false
 	_fit_window.call_deferred(keep, _side_revision)
 
 ## The window's contents in its ministry's colour: the tab row along the top;
@@ -2859,10 +2839,10 @@ func _fit_window(keep_scroll: int, revision := -1) -> void:
 		_side_revision += 1
 		revision = _side_revision
 		_side_scroll_pending = keep_scroll
-	if revision != _side_revision: return
+	if revision != _side_revision or not is_inside_tree(): return
 	var view := get_viewport().get_visible_rect().size
 	var room := view.y - UI.TOP - 250.0
-	var max_scroll_w := minf(540.0, maxf(320.0, view.x - UI.RAIL - (270.0 if _win_brief_panel.visible else 56.0)))
+	var max_scroll_w := minf(540.0, maxf(320.0, view.x - UI.RAIL - 56.0))
 	var content_h := maxf(_side_rows.get_combined_minimum_size().y, 120.0)
 	var target_scroll := _side_scroll_pending if _side_scroll_pending >= 0 else keep_scroll
 	_side_scroll_applying = true

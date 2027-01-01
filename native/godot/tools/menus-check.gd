@@ -111,11 +111,10 @@ func run() -> void:
 			if hud._side_rows.get_child_count() == 0: empty.append(n)
 			if not on_screen(hud._win): off.append(n)
 		check(hud._win.visible and pressed >= 1 and pressed == names.size() and empty.is_empty() and off.is_empty(), "%s: all %d tabs open with content, the window on screen (%s)%s" % [mode, pressed, ", ".join(PackedStringArray(names)), "" if empty.is_empty() and off.is_empty() else " empty %s, off screen %s" % [str(empty), str(off)]])
-		# The ministry's briefing down the left, its name under the title, the open tab in the level's colour.
-		var figures: int = hud._win_brief.get_children().filter(func(c): return c is PanelContainer).size()
+		# The ministry's name under the title, the open tab in the level's colour.
 		var tab_row: Array = buttons_in(hud._win).filter(func(b): return b.toggle_mode and b.text == names[0]) if not names.is_empty() else []
 		var tab_style = tab_row[0].get_theme_stylebox("pressed") if not tab_row.is_empty() else null
-		check(figures >= 3 and hud._win_sub.text != "" and tab_style is StyleBoxFlat and tab_style.bg_color.is_equal_approx(UI.accent()), "%s: a briefing of %d key figures, \"%s\" under the title, the open tab in the level's colour" % [mode, figures, hud._win_sub.text])
+		check(hud._win_sub.text != "" and tab_style is StyleBoxFlat and tab_style.bg_color.is_equal_approx(UI.accent()), "%s: \"%s\" under the title, the open tab in the level's colour" % [mode, hud._win_sub.text])
 		hud.toggle_panel(mode)
 		await settle()
 	# The window stays on screen with the longest text there is: Afghanistan's power
@@ -246,12 +245,12 @@ func run() -> void:
 	var charts: Array = cab.find_children("Chart_*", "", true, false)
 	check(charts.size() >= 4 and hud.history.money.size() >= 1, "the Cabinet charts the treasury, the citizens, the army and research over time (%d charts)" % charts.size())
 	var tiles: Array = cab._grid.get_children().filter(func(t): return not t.is_queued_for_deletion())
-	check(cab != null and cab.visible and on_screen(cab) and tiles.size() == 12, "Tab opens the Cabinet, full screen, with its 10 ministries (domestic policy and civic affairs among them), the world news and the paths to victory (%d)" % tiles.size())
+	check(cab != null and cab.visible and on_screen(cab) and tiles.size() == 10, "Tab opens the Cabinet, full screen, with its 10 ministries (domestic policy and civic affairs among them), the world news and the paths to victory (%d)" % tiles.size())
 	check(hud._screen_buttons.cabinet.button_pressed or (func(): hud._process(0.3); return hud._screen_buttons.cabinet.button_pressed).call(), "its screen button is lit while it is open")
 	var money_shown: bool = cab.find_children("*", "Label", true, false).any(func(l): return l.text == "$" + hud.compact_number(w.economy.res.money))
 	check(money_shown, "it shows the treasury as it stands ($%s)" % hud.compact_number(w.economy.res.money))
 	var opens := {"research": func(): return hud._rs != null and hud._rs.visible, "diplomacy": func(): return hud.side_mode == "diplomacy",
-		"economy": func(): return hud.side_mode == "market", "intel": func(): return hud.side_mode == "intel", "territory": func(): return hud.side_mode == "territory",
+		"economy": func(): return hud.side_mode == "works" and hud._works_panel.tab == "budget", "intel": func(): return hud.side_mode == "intel", "territory": func(): return hud.side_mode == "territory",
 		"world": func(): return hud.side_mode == "market",
 		"victory": func(): return hud.side_mode == "territory",
 		"military": func(): return hud.prod_open, "people": func(): return w.selected_building != null and w.selected_building.key == "hq"}

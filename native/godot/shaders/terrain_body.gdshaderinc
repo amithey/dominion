@@ -198,7 +198,8 @@ void fragment() {
 		albedo = mix(albedo,petal,head*step(.52,dice.x)*bed*w.x*season_look.y*nd*(1.-relief.w*.7));
 	}
 #endif
-	albedo *= mix(vec3(1),vec3(1.42,1.08,.72),w.z);
+	// A northern beach is pale and grey-gold; the desert's sand is warm.
+	albedo *= mix(vec3(1),mix(vec3(1.10,1.0,.86),vec3(1.42,1.08,.72),smoothstep(.45,.85,relief.w)),w.z);
 	albedo *= mix(.80,1.10,smoothstep(.15,.83,macro*.58+brush*.42));
 #ifndef LITE
 	// Wind ripples on dry sand, and long low drifts under them.
@@ -242,8 +243,8 @@ void fragment() {
 	float h = world_pos.y - sea_level;
 	float wet = 1.0 - smoothstep(.04,.51,h + edge*.17);
 	float lip = (1.0-smoothstep(.45,1.28,h))*w.z;
-	albedo = mix(albedo,vec3(.60,.445,.251)*(.38+1.55*lightness+edge*.19),lip*.71);
-	albedo *= mix(1.0, 0.48, wet);
+	albedo = mix(albedo,mix(vec3(.50,.43,.315),vec3(.60,.445,.251),smoothstep(.45,.85,relief.w))*(.38+1.55*lightness+edge*.19),lip*.71);
+	albedo *= mix(1.0, 0.52, wet);
 	// Restrained mineral strata on steep stone, using existing macro/noise.
 	float strata = sin(world_pos.y * 2.8 + macro * 6.0 + edge*.65) * 0.5 + 0.5;
 	albedo *= 1.0 - w.w * (.06 + .24*(1.0 - n.y)) * strata;
@@ -259,9 +260,13 @@ void fragment() {
 		float luma = dot(albedo, vec3(0.3, 0.59, 0.11));
 		albedo = mix(albedo, vec3(luma) * vec3(1.0, 0.98, 0.94) + vec3(0.03, 0.025, 0.02), snow * 0.4);
 		// Deep winter lies white and whole, and only the tips of the grass, the ruts and the steep ground show through it.
-		float depth = snow * 1.5 - 0.62 * (1.0 - smoothstep(0.2, 0.75, patch)) - 1.1 * clamp(luma - 0.12, 0.0, 0.4);
-		float cover = flat_ground * smoothstep(0.02, 0.34, depth) * smoothstep(0.12, 0.5, world_pos.y - sea_level);
-		vec3 snow_tone = vec3(0.80, 0.84, 0.90) * (0.86 + 0.16 * patch + 0.10 * edge);
+		// Where it lies thin it is a crust in the hollows with the grass standing through, and the earth round it is wet from the thaw.
+		float speck = texture(noise_tex, p * 0.41).r - 0.5;
+		float depth = snow * 1.5 - 0.62 * (1.0 - smoothstep(0.2, 0.75, patch)) - 1.1 * clamp(luma - 0.12, 0.0, 0.4) + speck * 0.42 * (1.0 - snow * 0.6);
+		float cover = flat_ground * smoothstep(0.04, 0.52, depth) * smoothstep(0.12, 0.5, world_pos.y - sea_level);
+		albedo *= 1.0 - 0.30 * smoothstep(-0.22, 0.10, depth) * (1.0 - cover) * flat_ground;
+		// Its light keeps below white, so that drifts, tracks and shadows can be read in it.
+		vec3 snow_tone = vec3(0.63, 0.665, 0.715) * (0.86 + 0.18 * patch + 0.10 * edge + 0.07 * speck);
 		albedo = mix(albedo, snow_tone, cover * 0.94);
 #ifndef LITE
 		vec2 lay = vec2(texture(noise_tex, p * 0.052 + 0.013).r, texture(noise_tex, p * 0.052 + vec2(0.31, 0.7)).r) - 0.5;

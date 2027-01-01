@@ -142,6 +142,7 @@ func update(delta: float) -> void:
 	if _scan >= 1.0:
 		_scan = 0.0
 		_update_plumes()
+	_light_smoke()
 	var birds_on: bool = w.get("wildlife_enabled") != false
 	for f in _flocks:
 		f.root.visible = birds_on
@@ -211,6 +212,14 @@ func _update_plumes() -> void:
 			p.visibility_aabb = AABB(Vector3(-8, -2, -8), Vector3(16, 30, 16))
 			m.add_child(p)
 			_plumes[id] = p
+
+## The smoke takes the light of the hour (its material is unlit, so by night it would glow), and the red lamps on masts and
+## chimneys pulse once it is dark.
+func _light_smoke() -> void:
+	var puff := _puff.material as StandardMaterial3D
+	puff.albedo_color = Color.WHITE.lerp(Color(0.17, 0.19, 0.25), dusk)
+	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.0032)
+	preload("res://scripts/building_models.gd").set_beacon(lerpf(1.0, 0.25 + 2.6 * beat * beat, dusk))
 
 func plumes() -> int:
 	return _plumes.size()

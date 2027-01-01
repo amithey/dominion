@@ -139,17 +139,7 @@ func run() -> void:
 	check(v.picked == 2, "a click on a name opens that nation")
 	v._sync_panel()
 	check(v._panel.visible and _buttons_with("Declare war").size() == 1 and _buttons_with("Open talks").size() == 1, "its card offers talks and war")
-	w.economy.res.money = 5000.0
-	v._signature = ""
-	v._sync_panel()
-	var before: float = w.diplomacy.rel(0, 2)
-	_buttons_with("Send gift")[0].pressed.emit()
-	check(w.diplomacy.rel(0, 2) > before and w.economy.res.money < 5000.0, "a gift from the card warms relations and is paid for")
-	w.diplomacy.set_score(0, 2, 60.0)
-	v._signature = ""
-	v._sync_panel()
-	_buttons_with("Trade pact")[0].pressed.emit()
-	check(w.diplomacy.pact[0][2], "a trade pact is signed from the card")
+	check(_buttons_with("Trade pact").is_empty() and _buttons_with("Send gift").is_empty(), "every agreement is made in the talks: no second way on the card")
 	_buttons_with("Declare war")[0].pressed.emit()
 	check(not w.diplomacy.at_war(0, 2) and w.hud._letter_box != null, "war asks for confirmation first")
 	w.hud._letters.clear()
@@ -159,7 +149,7 @@ func run() -> void:
 	w.diplomacy.set_flag(w.diplomacy.war, 0, 2, true)
 	v._signature = ""
 	v._sync_panel()
-	check(_buttons_with("Offer peace").size() == 1 and _buttons_with("Trade pact").is_empty(), "at war the card offers peace instead")
+	check(_buttons_with("Declare war").is_empty() and _buttons_with("Peace").size() == 1, "at war the card offers the peace page instead")
 	for u in w.units: u.selected = false
 	for u in mine: u.target = null; u.enemy = null
 	v.march_on(2)
@@ -175,7 +165,7 @@ func run() -> void:
 		v._sync_panel()
 		await frames(3)
 		var hud: Node = w.hud
-		var boxes := {"World Affairs": v._panel, "zoom switch": v._bar, "minimap": hud._minimap, "lenses": w.map_lenses._bar, "unit card": hud._sel}
+		var boxes := {"Diplomacy": v._panel, "zoom switch": v._bar, "minimap": hud._minimap, "lenses": w.map_lenses._bar, "unit card": hud._sel}
 		var names: Array = boxes.keys()
 		for i in range(names.size()):
 			for k in range(i):

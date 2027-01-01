@@ -2,7 +2,7 @@ extends Node3D
 const Daylight := preload("res://scripts/daylight.gd")
 ## Local visual effects use campaign seconds, independent of the simulation RNG.
 const MOON_ENERGY := 1.05
-const NIGHT_AMBIENT := 1.10     # the night sky is dark: what is left of its light is turned up, so the field stays readable
+const NIGHT_AMBIENT := 2.00     # the night sky is dark: what is left of its light is turned up, so the field stays readable
 var w: Node
 # The OpenGL renderer adds light in sRGB, where the same faint sky comes out much darker.
 var dim_renderer := 3.0 if RenderingServer.get_current_rendering_method()=="gl_compatibility" else 1.0

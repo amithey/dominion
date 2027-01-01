@@ -29,7 +29,7 @@ const STRIP := 46.0
 const RAIL := 66.0
 const LEFT := RAIL + 10.0              # where panels on the left begin
 const TOP := STRIP + 10.0              # and where they hang from
-const FOOT := 292.0                    # the height the map and its switches take at the lower right
+const FOOT := 326.0                    # the height the map and its switches take at the lower right
 
 # ---------------------------------------------------------------- the light of a level
 const ACCENTS := [Color("b4c75f"), Color("62b5e2"), Color("dcb158")]
