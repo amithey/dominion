@@ -335,7 +335,7 @@ func _build_top_bar() -> void:
 	# so none moves when they join.
 	for b in [["research", "Research", "Y", "Research (Y): discoveries that make everything stronger", func(): toggle_research()],
 			["market", "Market", "M", "World market (M): buy what you lack, sell what you have too much of", func(): toggle_panel("market")],
-			["cabinet", "Overview", "", "Overview (Tab): the whole state at a glance", func(): toggle_cabinet()],
+			["cabinet", "Overview", "", "Overview (Tab): paths to victory, your people, world news and trade deals", func(): toggle_cabinet()],
 			["land", "Territory", "T", "Territory (T): your land, your towns and the borders", func(): toggle_panel("territory")],
 			["diplomacy", "Diplomacy", "G", "Diplomacy (G): friends, enemies, treaties", func(): toggle_diplomacy()],
 			["defence", "Defence", "K", "Defence (K): high command, divisions, veterans and your weapons", func(): toggle_panel("defence")],
@@ -517,7 +517,7 @@ func _dress_face() -> void:
 		s.set_corner_radius_all(20)
 		s.set_content_margin_all(2)
 		_id_face.add_theme_stylebox_override(state, s)
-	_id_face.tooltip_text = "%s · %s\nOverview (Tab): the whole state at a glance." % [str(me.get("name", "")).split(" · ")[0], leader]
+	_id_face.tooltip_text = "%s · %s\nOverview (Tab): paths to victory, your people, world news and trade deals." % [str(me.get("name", "")).split(" · ")[0], leader]
 
 func _build_production() -> void:
 	_prod = PanelContainer.new()
@@ -1092,7 +1092,7 @@ func _build_help() -> void:
 			["The whole world", "Keep rolling the wheel down (or press Z): armies become counters you can select and order, and nations can be clicked to talk, trade, ally or go to war. Roll up over a place, or double click it, to dive back to the battle."],
 			["Select", "Click or drag a box  ·  Shift + click adds or removes  ·  double click: all of that kind on screen"],
 			["Unit badges", "Far away: W worker · INF infantry · ARM armour · ART artillery · AA air defence · AIR aircraft · SEA ship. × = how many. Gold frame: selected."],
-			["Overview", "Tab: the whole state at a glance, every ministry in its colour"],
+			["Overview", "Tab: paths to victory, your people, world news and trade deals"],
 			["Orders", "Right click: move or attack  ·  Ctrl + right click: attack on the way  ·  Shift + right click: add a leg to the route  ·  H stop  ·  V smoke  ·  X retreat in order"],
 			["Towns", "Troops stand where you send them, also beside a town. Take town: press it, then click a foreign town, and they go in and capture it. Enter building (under Fortify): infantry go into one of yours."],
 			["What a figure means", "Click any figure in the strip at the top: what raises it, what lowers it, and what you can do"],
@@ -3489,13 +3489,13 @@ func _fit_tree() -> void:
 
 func _build_research() -> void:
 	_rs = _box(Vector2.ZERO)
-	_rs.anchor_right = 1.0
 	_rs.anchor_bottom = 1.0
 	_rs.offset_left = UI.LEFT
-	_rs.offset_right = -12
+	var wide := func(): _rs.offset_right = UI.LEFT + maxf(880.0, (get_viewport().get_visible_rect().size.x - UI.LEFT) * 0.64)   # the land, the small map and what needs you stay in sight
+	wide.call()
+	get_viewport().size_changed.connect(wide)
 	_rs.offset_top = 56
 	_rs.offset_bottom = -16
-	# Opaque: a screen of its own, not an overlay on the battle.
 	_rs.add_theme_stylebox_override("panel", UI.plate(UI.PANEL_TOP, UI.PANEL_LOW, UI.TRIM, 0.0, UI.LIFT, Color(0, 0, 0, 0), 0, 9))
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
@@ -3562,11 +3562,11 @@ func _build_research() -> void:
 	_tree_scroll.add_child(_tree)
 	_tree_scroll.resized.connect(_fit_tree)
 	var side := ScrollContainer.new()
-	side.custom_minimum_size = Vector2(350, 0)
+	side.custom_minimum_size = Vector2(304, 0)
 	side.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	split.add_child(side)
 	var side_col := VBoxContainer.new()
-	side_col.custom_minimum_size = Vector2(336, 0)
+	side_col.custom_minimum_size = Vector2(290, 0)
 	side_col.add_theme_constant_override("separation", 10)
 	side.add_child(side_col)
 	_rs_detail = VBoxContainer.new()

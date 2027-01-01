@@ -85,9 +85,6 @@ static func _time(seconds: float) -> String:
 	if seconds > 5400.0: return "a long time"
 	return "%d:%02d" % [int(seconds) / 60, int(seconds) % 60]
 
-func _cabinet() -> void:
-	if hud._cabinet == null or not hud._cabinet.visible: hud.toggle_cabinet()
-
 # ---------------------------------------------------------------- the nation
 
 func _army() -> Dictionary:
@@ -151,7 +148,7 @@ func _happiness() -> Dictionary:
 	c.sum = "%d%% of 100" % roundi(e.happiness)
 	_build(c, "park", "Build a Park")
 	_build(c, "stadium", "Build a Stadium")
-	_open(c, "Lower the taxes", func(): _cabinet(), "The Cabinet: relief costs a fifth of the taxes and adds 8")
+	_open(c, "Lower the taxes", func(): hud.open_works("budget"), "Budget: low taxes cost a fifth of the money and add 8")
 	return c
 
 func _research() -> Dictionary:
