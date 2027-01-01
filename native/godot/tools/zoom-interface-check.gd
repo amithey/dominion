@@ -82,8 +82,8 @@ func standing() -> Dictionary:
 
 func boxes() -> Dictionary:
 	var hud: Node = w.hud
-	return {"what needs you": hud.needs, "roster": ui.battle.roster, "command bar": ui.battle.bar, "order of battle": ui.theatre.order_of_battle, "command table": ui.theatre.table, "place card": ui.theatre.place, "government desk": ui.state.desk, "matters": ui.state.matters,
-		"unit card": hud._sel, "minimap": hud._minimap, "zoom switch": w.world_view._bar, "lenses": w.map_lenses._bar, "dossier": w.world_view._panel, "idle workers": hud._idle_button, "training list": hud._prod}
+	return {"what needs you": hud.needs, "roster": ui.battle.roster, "command bar": ui.battle.bar, "order of battle": ui.theatre.order_of_battle, "command table": ui.theatre.table, "place card": ui.theatre.place, "government desk": ui.state.desk,
+		"unit card": hud._sel, "minimap": hud._minimap, "zoom switch": w.world_view._bar, "lenses": w.map_lenses._bar, "dossier": w.world_view._panel, "training list": hud._prod}
 
 func drop_letters() -> void:
 	w.hud._letters.clear()
@@ -223,26 +223,18 @@ func _run() -> void:
 	ok(ui.level == 2 and ui.state.desk.visible and not ui.theatre.order_of_battle.visible, "world: the government desk")
 	ok(standing() == frame, "the strip and the rail have not moved at this level either")
 	ok(texts(ui.state.desk).contains("Political support") and texts(ui.state.desk).contains("Political power"), "the government's figures stand on its desk, each with its name")
-	ok(ui.state.matters.visible, "matters that wait stand at the bottom")
+	ok(ui.state.desk.folded and ui.state.desk.size.y < 60.0, "the government waits behind its title: the land comes first")
+	ui.state.desk.fold(false)
+	await rise(w.max_zoom())
 	clash = clear_of_each_other(boxes())
 	ok(clash == "", "world: nothing covers anything%s" % (": " + clash if clash != "" else ""))
 	w.politics.state[0].capital = 100.0
-	ok(press(ui.state.desk, "Budget") and texts(ui.state.desk).contains("Armed forces"), "the budget page")
-	for b in ui.state.desk.find_children("*", "Button", true, false):
-		if b.text == "+":
-			b.pressed.emit()
-			break
-	ok(int(w.politics.state[0].budget.army) == 1, "a step up for the army")
-	var rows: Array = ui.state.desk.find_children("*", "Button", true, false).filter(func(b): return b.text == "+")
-	rows[-1].pressed.emit()
-	ok(is_equal_approx(w.works.rate, w.works.RATES[1]), "and the last line sets money aside for national projects")
-	w.works.rate = 0.0
+	ok(not texts(ui.state.desk).contains("Budget"), "money is decided in the Budget window only")
 	press(ui.state.desk, "Laws")
 	press(ui.state.desk, "Economy:")
 	ok(press(ui.state.desk, "Propose war economy") and not w.politics.state[0].bill.is_empty(), "a bill goes to parliament")
-	ui._process(0.3)
-	ok(texts(ui.state.matters).contains("Bill"), "and waits among the matters")
-	press(ui.state.desk, "Cabinet")
+	ok(texts(ui.state.desk).contains("Before parliament"), "and its readings stand on the Laws page")
+	press(ui.state.desk, "Ministers")
 	press(ui.state.desk, "Treasury")
 	ok(press(ui.state.desk, "Trust them") and w.politics.delegated("treasury"), "a minister is trusted with the daily work")
 	press(ui.state.desk, "Power")
@@ -256,16 +248,22 @@ func _run() -> void:
 	press(panel, "Reparations")
 	ok(press(panel, "Open the crisis") and not w.standoffs.crisis.is_empty(), "a crisis is opened from it")
 	ui._process(0.3)
-	ok(texts(ui.state.matters).contains("Crisis"), "and its clock runs among the matters")
+	w.hud.needs.sync()
+	ok(w.hud.needs.items.any(func(i): return i.key == "my_crisis"), "and its clock runs in What needs you")
 	ok(press(panel, "Move troops") and w.standoffs.crisis.moved, "troops go to the border")
 	w.standoffs.crisis = {}
 	drop_letters()
 	press(panel, "Pressure")
 	ok(press(panel, "Sanctions") and float(w.standoffs.influence[0]) < 80.0, "sanctions")
-	press(panel, "Secrets")
-	ok(texts(panel).contains("Intelligence Agency"), "without a service, the secrets page says what is missing")
+	press(panel, "Talk")
+	ok(not texts(panel).contains("Secrets") and press(panel, "Spy on it") and w.hud.side_mode == "intel" and w.hud.spy_target == 1, "spies are sent from Intelligence only: the card opens it at that nation")
+	ok(texts(w.hud._side_rows).contains("Sources in") and texts(w.hud._side_rows).contains("Industry"), "with its sources there")
+	w.hud.close_windows()
+	await rise(w.max_zoom())
 	w.diplomacy.declare_war(0, 1, "")
-	press(panel, "Demand")
+	w.world_view._signature = ""
+	w.world_view._sync_panel()
+	press(panel, "Peace")
 	ok(texts(panel).contains("peace table"), "at war, demands become the peace table")
 	clash = clear_of_each_other(boxes())
 	ok(clash == "", "dossier: nothing covers anything%s" % (": " + clash if clash != "" else ""))
@@ -276,6 +274,28 @@ func _run() -> void:
 	ok(not ui.asks[1].is_empty(), "a town that falls calls from the theatre button")
 	ui.jump(1)
 	ok(w.cam_dist_target < w.max_zoom() and w.world_view._fly != null, "and the button goes there")
+	# --- one place for each thing, and a level that is plain to see
+	w.hud.toggle_panel("diplomacy")
+	ok(w.hud.side_mode == "" and w.world_view.folded, "G at the world level folds the list of nations; no second one opens")
+	w.hud.toggle_panel("diplomacy")
+	ok(not w.world_view.folded, "and opens it again")
+	var span: Vector2 = w.world_view.span_for(w.max_zoom())
+	var stood := []
+	w.cam_dist_target = 90.0
+	for i in range(60):
+		w.cam_dist_target = minf(w.max_zoom(), w.world_view.step(w.cam_dist_target, w.cam_dist_target / 0.88))
+		stood.append(w.cam_dist_target)
+	for i in range(60):
+		w.cam_dist_target = maxf(18.0, w.world_view.step(w.cam_dist_target, w.cam_dist_target * 0.88))
+		stood.append(w.cam_dist_target)
+	ok(stood.all(func(d): return not (d > 221.0 and d < 263.0) and not (d > span.x and d < span.y - 0.1)), "the wheel never stops between two levels")
+	ok(stood.any(func(d): return d >= 263.0 and d <= span.x), "and does stop at the region")
+	await rise(330.0)
+	ok(ui.sign_.level == 1 and ui.sign_._plate.visible and w.world_view._where.text == "Region level", "a level says its name when you come to it, and over the switch")
+	w.hud.toggle_clear_view()
+	await rise(330.0)
+	ok(not ui.theatre.order_of_battle.visible and not w.hud.needs.visible and w.hud._minimap.is_visible_in_tree(), "F7 leaves the land and the small map")
+	w.hud.toggle_clear_view()
 	# --- small screens
 	for dims in [Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1920, 1080)]:
 		root.size = dims
@@ -291,6 +311,6 @@ func _run() -> void:
 	# --- politics off
 	w.politics.enabled = false
 	await rise(w.max_zoom())
-	ok(texts(ui.state.desk).contains("switched off") and not ui.state.matters.visible, "with politics off the desk says so")
+	ok(texts(ui.state.desk).contains("switched off"), "with politics off the desk says so")
 	print("ZOOM_INTERFACE PASS (%d passed)" % passed if failed == 0 else "ZOOM_INTERFACE FAIL (%d passed, %d failed)" % [passed, failed])
 	quit(0 if failed == 0 else 1)

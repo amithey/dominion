@@ -1,6 +1,6 @@
 extends SceneTree
 ## What the hundred varied matches brought up (tools/hundred-matches.gd) stays mended:
-## workers at a great work, ships sent to a lake, orders over the edge of the map, panels at the top centre and the matters' row.
+## workers at a great work, ships sent to a lake, orders over the edge of the map, panels at the top centre.
 const GreatWorks := preload("res://scripts/great_works.gd")
 var passed := 0
 var failed := 0
@@ -35,7 +35,6 @@ func run() -> void:
 	await edge()
 	await ships()
 	await top()
-	await matters()
 	await town_card()
 	await windows()
 	print("HUNDRED_FIXES %s: %d passed, %d failed" % ["PASS" if failed == 0 else "FAIL", passed, failed])
@@ -107,23 +106,6 @@ func top() -> void:
 	ok(hud._guide.get_index() > w.map_lenses.get_index(), "and the marks of the map do not lie over the guide")
 	hud._paused_banner.visible = false
 	hud.strategic.visible = false
-
-func matters() -> void:
-	var state = w.hud.zoom_ui.state
-	for c in state._matters_row.get_children():
-		state._matters_row.remove_child(c)
-		c.queue_free()
-	for i in range(4):
-		var b := Button.new()
-		b.text = "A matter with quite a long name, number %d" % i
-		state._matters_row.add_child(b)
-	state.matters.custom_minimum_size.x = 0.0
-	state.trim_matters(500.0)
-	var seen: int = state._matters_row.get_children().filter(func(c): return c.visible).size()
-	ok(state.matters.get_combined_minimum_size().x <= 500.0 and seen >= 1 and seen < 4, "matters that find no room wait (%d of 4 shown)" % seen)
-	state.trim_matters(5000.0)
-	ok(state._matters_row.get_children().all(func(c): return c.visible), "and come back when there is room")
-	state._matters_was = ""
 
 func town_card() -> void:
 	var theatre = w.hud.zoom_ui.theatre

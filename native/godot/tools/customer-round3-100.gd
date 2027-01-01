@@ -302,13 +302,12 @@ func run() -> void:
 	var workers: Array = w.units.filter(func(u): return u.owner == 0 and u.key == "worker" and not u.dead)
 	for u in workers:
 		u.build_site = null; u.target = null; u.build_queue = []
-	h._refresh = 0.3
-	h._process(0.3)
-	check(h._idle_button.visible, "Idle workers get a button", "Workers")
-	check(h._idle_button.text.contains(str(workers.size())), "It counts them (%s)" % h._idle_button.text, "Workers")
+	var waits := func() -> Array: return h.needs.wants().filter(func(i): return i.key == "workers")
+	check(waits.call().size() == 1, "Idle workers stand in What needs you", "Workers")
+	check(waits.call()[0].text.contains(str(workers.size())), "It counts them (%s)" % waits.call()[0].text, "Workers")
 	w.select_building(hq0)
 	var focus0: Vector3 = w.cam_focus
-	h._idle_button.pressed.emit()
+	h.select_idle_workers()
 	check(w.units.filter(func(u): return u.selected).size() == workers.size() and workers.all(func(u): return u.selected), "One click selects exactly the idle workers", "Workers")
 	check(w.cam_focus.distance_to(workers[0].node.position) < 1.0, "and brings the camera to them", "Workers")
 	check(w.selected_building == null, "The selected building is let go", "Workers")
@@ -316,9 +315,7 @@ func run() -> void:
 	workers[0].build_site = barracks
 	check(not h.idle_workers().has(workers[0]), "A worker with a site is not idle", "Workers")
 	for u in workers: u.build_site = barracks
-	h._refresh = 0.3
-	h._process(0.3)
-	check(not h._idle_button.visible, "No idle workers, no button", "Workers")
+	check(waits.call().is_empty(), "No idle workers, no word of them", "Workers")
 	for u in workers: u.build_site = null; u.selected = false
 
 	# ---- 79-84: damage tags over buildings

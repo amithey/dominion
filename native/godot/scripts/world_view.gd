@@ -41,7 +41,11 @@ var _exposure := -1.0           ## the battle camera's own exposure
 var _bar: PanelContainer
 var _buttons: Array[Button] = []
 var _panel: PanelContainer
+var _where: Label
+var _clear_button: Button
 var _list: VBoxContainer
+var _title: Label
+var folded := false
 var _card: VBoxContainer
 var _scroll: ScrollContainer
 var _rows: MarginContainer
@@ -79,6 +83,16 @@ func tier() -> int:
 func is_world() -> bool:
 	return blend > 0.5
 
+## One notch of the wheel from `from` toward `to`. Between two levels there is no standing: a notch that would end at the edge
+## goes over it, so the player is always plainly in one of the three.
+func step(from: float, to: float) -> float:
+	var span := span_for(world.max_zoom())
+	var up := to > from
+	for edge in [Vector2(THEATRE * 0.92, THEATRE * 1.1), Vector2(span.x * 0.99, span.y)]:
+		if to > edge.x and to < edge.y: return edge.y if up else edge.x
+		if up and from <= edge.x and to >= edge.y or not up and from >= edge.y and to <= edge.x: return edge.y if up else edge.x
+	return to
+
 func go_to(level: int) -> void:
 	if level > 0 and world.cam_dist_target <= THEATRE:
 		_return_to = world.cam_focus
@@ -88,7 +102,7 @@ func go_to(level: int) -> void:
 			if _return_to != Vector3.INF and world.cam_dist > THEATRE:
 				glide(_return_to)
 		1:
-			world.cam_dist_target = minf(420.0, span_for(world.max_zoom()).x)
+			world.cam_dist_target = minf(420.0, span_for(world.max_zoom()).x * 0.99)
 			if _return_to != Vector3.INF and is_world():
 				glide(_return_to)
 		2: world.cam_dist_target = world.max_zoom()
@@ -562,9 +576,29 @@ func _build_bar(hud: Node) -> void:
 	_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN   # taller letters push it up, never over the lenses below
 	_bar.add_theme_stylebox_override("panel", UI.plate(UI.PANEL_TOP, UI.PANEL_LOW, UI.TRIM, 2.0))
 	hud.add_child(_bar)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 2)
+	_bar.add_child(column)
+	# Which level this is, in words, over the three keys that change it.
+	var head := HBoxContainer.new()
+	column.add_child(head)
+	_where = _text(head, "", 17, UI.BRIGHT)
+	_where.add_theme_font_override("font", UI.serif())
+	_where.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_where.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_clear_button = Button.new()
+	_clear_button.name = "ClearView"
+	_clear_button.text = "F7"
+	_clear_button.toggle_mode = true
+	_clear_button.focus_mode = Control.FOCUS_NONE
+	_clear_button.custom_minimum_size = Vector2(34, 26)
+	_clear_button.add_theme_font_override("font", UI.narrow())
+	_clear_button.tooltip_text = "Only the land (F7): the panels beside it step back until you press it again"
+	_clear_button.pressed.connect(func(): hud.toggle_clear_view())
+	head.add_child(_clear_button)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 2)
-	_bar.add_child(row)
+	column.add_child(row)
 	var tips := ["Down to the battlefield: single units (Z, or roll the wheel up over a place)",
 		"A whole region: your divisions, towns and provinces", "The whole world: armies, nations and politics (Z, or roll the wheel down)"]
 	for i in range(3):
@@ -578,12 +612,19 @@ func _build_bar(hud: Node) -> void:
 
 func _sync_bar() -> void:
 	for i in range(3): _buttons[i].set_pressed_no_signal(i == tier())
+	_where.text = TIERS[tier()] + " level"
 
-# ---------------------------------------------------------------- World Affairs
+# ---------------------------------------------------------------- the nations, at the right of the world level
+
+func fold(shut: bool) -> void:
+	folded = shut
+	_signature = ""
+	_sync_panel()
+
 
 func _build_panel(hud: Node) -> void:
 	_panel = PanelContainer.new()
-	_panel.name = "WorldAffairs"
+	_panel.name = "NationsPanel"
 	_panel.offset_top = UI.TOP
 	_panel.visible = false
 	_panel.add_theme_stylebox_override("panel", UI.plate(Color(UI.PANEL_TOP, 0.95), Color(UI.PANEL_LOW, 0.95), UI.TRIM, 0.0, UI.LIFT, Color(0, 0, 0, 0), 0, 8))
@@ -595,8 +636,13 @@ func _build_panel(hud: Node) -> void:
 	var band := PanelContainer.new()
 	band.add_theme_stylebox_override("panel", UI.ministry_band("diplomacy"))
 	column.add_child(band)
-	var title := _text(band, "World Affairs", 18, UI.BRIGHT)
-	title.add_theme_font_override("font", UI.serif())
+	_title = _text(band, "Diplomacy ▾", 18, UI.BRIGHT)
+	_title.add_theme_font_override("font", UI.serif())
+	band.mouse_filter = Control.MOUSE_FILTER_STOP
+	band.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	band.tooltip_text = "Click to open or fold (G)"
+	band.gui_input.connect(func(event):
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT: fold(not folded))
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(_scroll)
@@ -638,10 +684,11 @@ func standing(id: int) -> String:
 func standing_colour(id: int) -> Color:
 	return {"You": UI.GOLD, "At war": WAR, "Ally": ALLY, "Trade": TRADE, "Pact": Color("9fd0e8"), "Fallen": Color("71807d")}.get(standing(id), UI.MUTED)
 
-func pick_nation(id: int) -> void:
-	picked = -1 if id == picked else id
+func pick_nation(id: int, stay := false) -> void:
+	picked = -1 if id == picked and not stay else id
 	_said = ""
-	_signature = ""
+	again()
+	if picked >= 0 and not stay: folded = false
 	_sync_panel()
 	queue_redraw()
 
@@ -656,16 +703,12 @@ func land_share(id: int) -> float:
 func _sync_panel() -> void:
 	var hud: Node = world.hud
 	var covered: bool = (hud._win != null and hud._win.visible) or (hud._cabinet != null and hud._cabinet.visible) or (hud._rs != null and hud._rs.visible)
-	_panel.visible = is_world() and not covered
+	_panel.visible = is_world() and not covered and not hud.clear_view
 	if not _panel.visible:
 		return
 	_fit_panel()
 	var d: Node = world.diplomacy
-	var desk = world.hud.zoom_ui.state if world.hud.zoom_ui != null and world.hud.zoom_ui.made() else null
-	var signature: String = (desk.dossier_signature(picked) if desk != null else "") + str([picked, _said, sendable().size() if picked > 0 else 0, size.y]) + (str(world.operations.list.filter(func(o): return picked in [int(o.by), int(o.on)]).map(func(o): return [o.id, roundi(float(o.done) * 20.0), ceili(world.operations.left(o) / 5.0), roundi(float(o.over))]), world.operations.blocked(0, picked) != "") if world.operations != null and picked > 0 else "")
-	if picked > 0 and world.disputes != null: signature += "%s %s" % [world.disputes.state_text(picked), world.disputes.talks_blocked(picked).left(12)]
-	for id in range(d.n):
-		signature += "|%s %d %.0f" % [standing(id), roundi(d.rel(0, id)) if id > 0 else 0, land_share(id)]
+	var signature := card_signature(picked) + str(size.y, folded)
 	# (not under a held mouse button: a rebuilt button would lose the click)
 	if signature == _signature or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		return
@@ -677,9 +720,8 @@ func _sync_panel() -> void:
 		# With a card open only that nation, the wars and the allies stay listed: the dossier needs the room.
 		if picked >= 0 and id != picked and not standing(id) in (["You", "At war", "Ally"] if d.n > 6 or picked == 0 else ["At war", "Ally"]):
 			continue
-		_nation_row(id)
-	if picked >= 0:
-		_nation_card(picked)
+		nation_row(id, _list)
+	if picked >= 0: nation_card(picked, _card)
 	Live.turn(shown[0], _list)
 	Live.turn(shown[1], _card)
 	_list = shown[0]
@@ -688,13 +730,15 @@ func _sync_panel() -> void:
 
 ## As tall as its rows, but never over the card of the units selected below it: then it scrolls.
 func _fit_panel() -> void:
+	_title.text = "Diplomacy " + ("▸" if folded else "▾")
+	_scroll.visible = not folded
 	var floor_y := get_viewport_rect().size.y - UI.FOOT - 10.0   # (the switch and the minimap below)
 	_scroll.custom_minimum_size.y = clampf(_rows.get_combined_minimum_size().y, 60.0, maxf(60.0, floor_y - _panel.position.y - 48.0))
 	_panel.reset_size()
 	_panel.size.x = PANEL_W
 	_panel.position.x = get_viewport_rect().size.x - _panel.size.x - 12.0   # the right side: the government desk stands on the left
 
-func _nation_row(id: int) -> void:
+func nation_row(id: int, into: Node, chosen := -2) -> void:
 	var b := Button.new()
 	b.name = "Nation%d" % id
 	b.focus_mode = Control.FOCUS_NONE
@@ -702,9 +746,9 @@ func _nation_row(id: int) -> void:
 	b.tooltip_text = "Click for %s; the name on the map does the same" % world.map.nations[id].name
 	b.theme_type_variation = "RowButton"
 	b.toggle_mode = true
-	b.button_pressed = id == picked
-	b.pressed.connect(func(): pick_nation(id))
-	_list.add_child(b)
+	b.button_pressed = id == (picked if chosen == -2 else chosen)
+	b.pressed.connect(func(): pick_nation(id, chosen != -2))
+	into.add_child(b)
 	var row := HBoxContainer.new()
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	row.offset_left = 6
@@ -748,86 +792,113 @@ func march_on(id: int) -> void:
 	var at: Vector3 = hq.root.position
 	world.passage.check_order(army, at, func(): world.order_move(army, at, true))
 
-## One nation: who leads it, how it stands with the others, and what you can do about it.
-func _nation_card(id: int) -> void:
+## One nation, in the panel of the world level and in the Diplomacy window alike: who leads it, how it stands with you and with
+## the others, and everything you can do about it. There is no second card of a nation anywhere.
+func nation_card(id: int, into: VBoxContainer) -> void:
 	var d: Node = world.diplomacy
-	_card.add_child(HSeparator.new())
-	var head := _text(_card, str(world.map.nations[id].name), 18, UI.BRIGHT)
+	var hud: Node = world.hud
+	into.add_child(HSeparator.new())
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	into.add_child(top)
+	top.add_child(hud._panels_ready()._portrait(id, 64))
+	var who := VBoxContainer.new()
+	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	who.add_theme_constant_override("separation", 2)
+	top.add_child(who)
+	var head := _text(who, str(world.map.nations[id].name), 18, UI.BRIGHT)
 	head.add_theme_font_override("font", UI.serif())
-	_text(_card, d.contacts.leader(id), 13, UI.MUTED)
+	_text(who, d.contacts.leader(id), 13, UI.MUTED)
+	if id > 0:
+		var client: bool = world.espionage.puppets.has(id)   # a puppet ruler (regime_change.gd)
+		var patron: int = int(world.espionage.puppets[id].get("patron", 0)) if client else 0
+		_text(who, standing(id) if not client else ("Your client state" if patron == 0 else "Client of %s" % d.name_of(patron)), 13, standing_colour(id) if not client else TRADE)
+	if id > 0 and d.defeated(id): return
+	if id > 0:
+		var score: float = d.rel(0, id)
+		hud._meter(into, score + 100.0, 200.0, Color("c0564a").lerp(Color("8a9396"), clampf((score + 100.0) / 100.0, 0.0, 1.0)) if score < 0.0 else Color("8a9396").lerp(Color("5fae63"), clampf(score / 100.0, 0.0, 1.0)), "%+d  ·  %s" % [int(score), hud._relation_word(score)])
 	var wars := PackedStringArray()
 	var friends := PackedStringArray()
 	for other in range(d.n):
 		if other == id or d.defeated(other): continue
 		if d.at_war(id, other): wars.append("you" if other == 0 else d.name_of(other))
 		elif d.allied(id, other): friends.append("you" if other == 0 else d.name_of(other))
-	var story := _text(_card, "At war with: %s\nAllied with: %s" % [", ".join(wars) if not wars.is_empty() else "no one", ", ".join(friends) if not friends.is_empty() else "no one"], 13)
-	story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	if world.disputes != null and world.disputes.enabled() and not d.defeated(id):
+	if not wars.is_empty(): _wrap(into, "At war with: " + ", ".join(wars), WAR)
+	if not friends.is_empty(): _wrap(into, "Allied with: " + ", ".join(friends), ALLY)
+	if id > 0 and world.disputes != null and world.disputes.enabled():
 		var Doctrine := preload("res://scripts/national_doctrine.gd")
-		var abroad: Dictionary = Doctrine.of(world, id)
-		var home: Dictionary = Doctrine.home(world, id)
-		if id > 0:
-			for line in [["Abroad: %s" % abroad.name, abroad.words], ["At home: %s" % home.name, home.words]]:
-				var policy := _text(_card, line[0], 13, UI.CREAM)
-				policy.tooltip_text = line[1]
-				policy.mouse_filter = Control.MOUSE_FILTER_PASS
-			if world.defcon != null and world.defcon.nuclear(id): _text(_card, "The bomb: %s" % Doctrine.NUCLEAR_WORDS[int(world.politics.state[id].laws.nuclear)], 13, UI.MUTED).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			if not d.at_war(0, id):
-				var heat: float = world.disputes.heat(0, id)
-				var quarrel := _text(_card, world.disputes.state_text(id), 13, WAR if heat >= world.disputes.TENSE else (UI.GOLD if heat >= 1.0 else UI.MUTED))
-				quarrel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		for line in [["Abroad", Doctrine.of(world, id)], ["At home", Doctrine.home(world, id)]]:
+			var policy := _text(into, "%s: %s" % [line[0], line[1].name], 13, UI.CREAM)
+			policy.tooltip_text = line[1].words
+			policy.mouse_filter = Control.MOUSE_FILTER_PASS
+		if world.defcon != null and world.defcon.nuclear(id): _wrap(into, "The bomb: %s" % Doctrine.NUCLEAR_WORDS[int(world.politics.state[id].laws.nuclear)], UI.MUTED)
+		if not d.at_war(0, id):
+			var heat: float = world.disputes.heat(0, id)
+			if heat >= 1.0: _wrap(into, world.disputes.state_text(id), WAR if heat >= world.disputes.TENSE else UI.GOLD)
 	if id > 0 and world.operations != null:
 		for o in [world.operations.of(0, id), world.operations.of(id, 0)]:
-			if not o.is_empty(): _text(_card, world.operations.line(o), 13, UI.GOLD if int(o.by) == 0 else WAR).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var pages = world.hud.zoom_ui.state if world.hud.zoom_ui != null and world.hud.zoom_ui.made() else null
-	if id > 0 and not d.defeated(id) and pages != null and world.politics.enabled:
-		pages.tabs(_card, id)   # demands and peace terms, pressure, secrets (zoom_world.gd)
+			if not o.is_empty(): _wrap(into, world.operations.line(o), UI.GOLD if int(o.by) == 0 else WAR)
+	for fx in preload("res://scripts/faction_powers.gd").effects_on(world, id):   # sanctions and other measures in force against it
+		_wrap(into, ("You: " if int(fx[1]) == 0 else "") + str(fx[0]), UI.BAD)
+	var published: Array = world.stats.crises(id) if world.stats != null and world.get("crisis") != null else []   # (as published: a release late)
+	if not published.is_empty(): _wrap(into, "In crisis: " + ", ".join(PackedStringArray(published.map(func(k): return str(world.crisis.KINDS[k].title)))), Color(0.95, 0.72, 0.4))
+	var pages = hud.zoom_ui.state if hud.zoom_ui != null and hud.zoom_ui.made() else null
+	if id > 0 and pages != null and world.politics.enabled:
+		pages.tabs(into, id)   # talk, demands or peace terms, pressure, forces (zoom_world.gd)
 		if pages.file != "talk":
-			pages.dossier(_card, id)
-			if _said != "": _text(_card, _said, 13, UI.GOLD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			pages.dossier(into, id)
+			if _said != "": _wrap(into, _said, UI.GOLD)
 			return
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 5)
 	grid.add_theme_constant_override("v_separation", 5)
-	_card.add_child(grid)
-	if id > 0 and not d.defeated(id):   # a quarrel comes first
-		if not d.at_war(0, id) and world.disputes != null and world.disputes.heat(0, id) >= 1.0:
+	into.add_child(grid)
+	if id > 0:
+		var war: bool = d.at_war(0, id)
+		_action(grid, "Open talks", func(): hud.open_diplomatic_contact(id), "", ALLY, "Every agreement is made there: peace, trade, non-aggression, alliance, passage for your troops, help")
+		if not war and world.disputes != null and world.disputes.heat(0, id) >= 1.0:   # a quarrel comes first
 			_action(grid, "Settle it (%d%%)" % roundi(world.disputes.talks_chance(id) * 100.0), func(): _say(world.disputes.talks(id)), world.disputes.talks_blocked(id), ALLY)
 			_action(grid, "Give way $%d" % int(world.disputes.CONCESSION), func(): _say(world.disputes.concede(id)), "" if float(world.economy.res.get("money", 0.0)) >= world.disputes.CONCESSION else "Not enough money")
-		if not d.at_war(0, id) and world.operations != null and world.operations.enabled():
+		if not war and world.aid != null and world.aid.enabled(): _action(grid, "Aid", func(): hud.open_works("aid"), "", UI.TEXT, "Money, weapons or rebuilding for this nation: Budget (N)")
+		if hud.openings != null and hud.openings.open("intel"): _action(grid, "Spy on it", func(): hud.open_intel(id), "", UI.TEXT, "Sources, operations and evidence: Intelligence (I)")
+		if not war and world.operations != null and world.operations.enabled():
 			var ours: Dictionary = world.operations.of(0, id)
-			if ours.is_empty(): _action(grid, "Operation…", func(): _say(world.hud._operation(id)), world.operations.blocked(0, id), UI.GOLD)
+			if ours.is_empty(): _action(grid, "Operation…", func(): _say(hud._operation(id)), world.operations.blocked(0, id), UI.GOLD)
 			else:
 				_action(grid, "End operation", func(): _say(world.operations.stop(ours)), "", ALLY)
 				_action(grid, "Go on 90 s", func(): _say(world.operations.extend(ours)), "" if int(ours.extended) < world.operations.EXTENSIONS else "Extended twice already", UI.GOLD)
-	_action(grid, "Go there", func(): _visit(id))
-	if id == 0:
-		_action(grid, "Cabinet", func(): world.hud.toggle_cabinet())
-		_action(grid, "United Nations", func(): world.hud.toggle_panel("un"))
-		_action(grid, "World market", func(): world.hud.toggle_panel("market"))
-	elif not d.defeated(id):
-		_action(grid, "Open talks", func(): world.hud.open_diplomatic_contact(id))
-		if d.at_war(0, id):
-			_action(grid, "Offer peace", func(): _say(d.offer_peace(id)), "", ALLY)
-		else:
-			_action(grid, "Send gift $%d" % int(d.GIFT), func(): _say(d.gift(id)), "" if float(world.economy.res.get("money", 0.0)) >= d.GIFT else "Not enough money")
-			if not d.pact[0][id]:
-				_action(grid, "Trade pact", func(): _say(d.propose_pact(id)), "" if d.rel(0, id) >= 20.0 else "Relations of +20 needed")
-			if not d.nap[0][id]:
-				_action(grid, "Non-aggression", func(): _say(d.propose_nap(id)), "" if d.rel(0, id) >= 10.0 else "Relations of +10 needed")
-			if not d.allied(0, id):
-				_action(grid, "Alliance", func(): _say(d.propose_alliance(id)), "" if d.rel(0, id) >= 55.0 else "Relations of +55 needed", ALLY)
-			if not world.passage.free_to_cross(0, id):
-				_action(grid, "Ask passage", func(): _say(world.passage.request(id)))
-			_action(grid, "Declare war", func(): _say(world.hud._declare(id)), "", WAR)
+		if not war: _action(grid, "Declare war", func(): _say(hud._declare(id)), "", WAR)
+		if pages == null or not world.politics.enabled: hud.zoom_ui.state._national_power(grid, id)
+		if d.allied(0, id):
+			for enemy in range(1, d.n):
+				if d.at_war(0, enemy) and not d.at_war(id, enemy): _action(grid, "Call to war on %s" % d.name_of(enemy), func(): _say(str(d.request_joint_war(id, enemy))), "", WAR)
 		var force := sendable().size()
-		_action(grid, "March on capital (%d)" % force, func(): march_on(id), "" if force > 0 else "No land forces are free: select some or wait until they stand idle", WAR if d.at_war(0, id) else UI.TEXT)
-		if world.hud.openings != null and world.hud.openings.open("missile") and capital(id) != null:
-			_action(grid, "Missile strike", func(): world.hud.open_strike(capital(id)), "", WAR if d.at_war(0, id) else UI.TEXT)
-	if _said != "":
-		_text(_card, _said, 13, UI.GOLD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_action(grid, "March on capital (%d)" % force, func(): march_on(id), "" if force > 0 else "No land forces are free: select some or wait until they stand idle", WAR if war else UI.TEXT)
+		if hud.openings != null and hud.openings.open("missile") and capital(id) != null:
+			_action(grid, "Missile strike", func(): hud.open_strike(capital(id)), "", WAR if war else UI.TEXT)
+	_action(grid, "Go there", func(): _visit(id))
+	if _said != "": _wrap(into, _said, UI.GOLD)
+	preload("res://scripts/nation_profile_view.gd").append_to(into, str(world.map.nations[id].get("id", "")), func(): if hud.side_mode == "diplomacy": hud._fit_window(hud._win_scroll.scroll_vertical))
+
+func _wrap(parent: Node, text: String, colour: Color) -> void:
+	_text(parent, text, 13, colour).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+## What a card says now: when this changes it is written again.
+func card_signature(id: int) -> String:
+	var hud: Node = world.hud
+	var desk = hud.zoom_ui.state if hud.zoom_ui != null and hud.zoom_ui.made() else null
+	var out: String = (desk.dossier_signature(id) if desk != null else "") + str([id, _said, sendable().size() if id > 0 else 0]) + (str(world.operations.list.filter(func(o): return id in [int(o.by), int(o.on)]).map(func(o): return [o.id, roundi(float(o.done) * 20.0), ceili(world.operations.left(o) / 5.0), roundi(float(o.over))]), world.operations.blocked(0, id) != "") if world.operations != null and id > 0 else "")
+	if id > 0 and world.disputes != null: out += "%s %s" % [world.disputes.state_text(id), world.disputes.talks_blocked(id).left(12)]
+	if id >= 0: out += str(preload("res://scripts/faction_powers.gd").effects_on(world, id).map(func(fx): return str(fx[0]).get_slice(" in ", 0)))
+	for i in range(world.diplomacy.n): out += "|%s %d %.0f" % [standing(i), roundi(world.diplomacy.rel(0, i)) if i > 0 else 0, land_share(i)]
+	return out
+
+## The card is written again at once, wherever it stands.
+func again() -> void:
+	_signature = ""
+	_tick = 0.0
+	if world.hud.side_mode == "diplomacy": world.hud.refresh_side()
 
 func _visit(id: int) -> void:
 	var hq = capital(id)
@@ -837,7 +908,7 @@ func _say(message: String) -> void:
 	_said = message
 	if message != "": world.hud.notice(message)
 
-func _action(parent: Node, text: String, action: Callable, reason := "", colour := UI.TEXT) -> void:
+func _action(parent: Node, text: String, action: Callable, reason := "", colour := UI.TEXT, tip := "") -> void:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
@@ -847,9 +918,8 @@ func _action(parent: Node, text: String, action: Callable, reason := "", colour 
 	b.add_theme_font_size_override("font_size", 15)
 	b.add_theme_color_override("font_color", colour)
 	b.disabled = reason != ""
-	b.tooltip_text = reason
+	b.tooltip_text = tip if reason == "" else reason
 	b.pressed.connect(func():
 		action.call()
-		_signature = ""
-		_tick = 0.0)
+		again())
 	parent.add_child(b)

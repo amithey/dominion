@@ -258,7 +258,6 @@ func refresh() -> void:
 	_header()
 	_treasury()
 	_people()
-	_civil_policy()
 	_civil_affairs()
 	_world()   # world news: the crises that reach your economy
 	_victory()   # paths to victory
@@ -267,7 +266,6 @@ func refresh() -> void:
 	_foreign()
 	_territory()
 	_intelligence()
-	_power()
 	shown[1].columns = _grid.columns
 	Live.turn(shown[0], _head)
 	Live.turn(shown[1], _grid)
@@ -297,7 +295,7 @@ func _header() -> void:
 	names.add_theme_constant_override("separation", 2)
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_head.add_child(names)
-	_label(names, "The Cabinet", 14, UI.GOLD, true)
+	_label(names, "Overview", 14, UI.GOLD, true)
 	var n := _label(names, str(me.get("name", "")).split(" · ")[0], 40, colour.lightened(0.35), true)
 	n.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_label(names, leader, 17, UI.CREAM)
@@ -333,7 +331,7 @@ func _header() -> void:
 
 func _treasury() -> void:
 	var eco: Node = world.economy
-	var col := _tile("economy", "Treasury", "money", "World market", func(): hud.toggle_panel("market", true))
+	var col := _tile("economy", "Treasury", "money", "Budget", func(): hud.open_works("budget"))
 	var row := _figures(col)
 	_figure(row, "$" + hud.compact_number(eco.res.get("money", 0.0)), "in the treasury", UI.ministry("economy").lightened(0.4))
 	var rate: float = Budget.net(world)
@@ -343,39 +341,6 @@ func _treasury() -> void:
 		var cap: float = float(eco.caps.get(r[0], 0.0))
 		if cap > 0.0:
 			_gauge(col, r[1], float(eco.res.get(r[0], 0.0)), cap, r[2], "%s  %s" % [hud.compact_number(eco.res.get(r[0], 0.0)), _rate(eco.rates.get(r[0], 0.0))])
-
-func _civil_policy() -> void:
-	var eco: Node = world.economy
-	var col := _tile("civil_policy", "Taxes and programmes", "citizens", "Budget", func():
-		close()
-		hud.open_works("budget"))
-	_label(col, "Taxes", 16, UI.CREAM, true)
-	var row := HFlowContainer.new()
-	col.add_child(row)
-	for policy: String in eco.TAX_POLICIES:
-		var button := Button.new()
-		button.text = Budget.TAXES[policy]
-		button.toggle_mode = true
-		button.button_pressed = eco.tax_policy == policy
-		button.pressed.connect(func():
-			eco.tax_policy = policy
-			refresh())
-		row.add_child(button)
-	_label(col, "Low taxes: a fifth less money, happiness +8. High taxes: a quarter more money, happiness -10.", 13, UI.TEXT)
-	_label(col, "Paid once", 16, UI.CREAM, true)
-	if eco.programme_left > 0:
-		_label(col, "%s: %d seconds left. %s" % [eco.civil_programme, eco.programme_left, eco.CIVIL_PROGRAMMES[eco.civil_programme].effect], 14, UI.TEXT)
-		return
-	_label(col, "One at a time. You pay when it starts, and it works for three minutes.", 13, UI.TEXT)
-	for programme: String in eco.CIVIL_PROGRAMMES:
-		var plan: Dictionary = eco.CIVIL_PROGRAMMES[programme]
-		var button := Button.new()
-		button.text = "%s · $%d" % [programme, plan.cost]
-		button.disabled = eco.res.money < plan.cost
-		button.pressed.connect(func():
-			if eco.fund_programme(programme): refresh())
-		col.add_child(button)
-		_label(col, plan.effect, 13, UI.MUTED)
 
 var civil_page := "Trade"
 var civil_partner := 1
@@ -610,18 +575,6 @@ func _intelligence() -> void:
 			_gauge(col, world.diplomacy.name_of(b[1]).split(" · ")[0], b[0], 100.0, UI.ministry("intel"), "network %d" % int(b[0]))
 	if not e.reports.is_empty():
 		_label(col, "Latest: " + str(e.reports[0].get("text", "")).substr(0, 110), 12, UI.MUTED)
-
-func _power() -> void:
-	var Powers := preload("res://scripts/faction_powers.gd")
-	var p: Dictionary = Powers.power_of(world, 0)
-	if p.is_empty(): return
-	var col := _tile("cabinet", "National Power", "sovereign", "Use it", func(): hud.toggle_panel("diplomacy", true))
-	_label(col, str(p.get("name", "")), 24, UI.ministry("cabinet").lightened(0.3), true)
-	_label(col, str(p.get("desc", "")), 13, UI.TEXT)
-	var wait: float = Powers.ready_in(world, 0)
-	_label(col, "Ready" if wait <= 0.0 else "Ready in %ds" % int(ceil(wait)), 15, UI.GOOD if wait <= 0.0 else UI.MUTED)
-	for q in Powers.Policies.list(world):
-		if q.by == 0: _label(col, "In force: %s%s" % [q.name, " (%s)" % world.diplomacy.name_of(q.at) if q.at >= 0 else ""], 13, UI.GOLD)
 
 ## World news: each event in force (world_events.gd), why, and what it does to you.
 func _world() -> void:

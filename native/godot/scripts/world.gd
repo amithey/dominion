@@ -7477,14 +7477,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
 			# Zoom in toward the point under the cursor, as in most strategy games.
 			# (longer strides high up: from the world to a battle in a dozen notches)
-			var stride := 0.88 if cam_dist_target <= 300.0 else 0.8
+			var was := cam_dist_target
 			var point = ground_point(event.position)
-			if point != null and cam_dist_target > 18.0:
-				cam_focus = cam_focus.lerp(Vector3(point.x, cam_focus.y, point.z), 1.0 - stride)
+			cam_dist_target = maxf(18.0, world_view.step(was, was * (0.88 if was <= 300.0 else 0.8)))
+			if point != null and was > 18.0:
+				cam_focus = cam_focus.lerp(Vector3(point.x, cam_focus.y, point.z), 1.0 - cam_dist_target / was)
 				clamp_camera()
-			cam_dist_target = maxf(18.0, cam_dist_target * stride)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			cam_dist_target = minf(max_zoom(), cam_dist_target / (0.88 if cam_dist_target < 300.0 else 0.8))
+			cam_dist_target = minf(max_zoom(), world_view.step(cam_dist_target, cam_dist_target / (0.88 if cam_dist_target < 300.0 else 0.8)))
 		elif event.button_index == MOUSE_BUTTON_MIDDLE:
 			middle_drag = event.pressed
 		elif event.button_index == MOUSE_BUTTON_LEFT and land_buyer != null:
@@ -7867,6 +7867,9 @@ func _input(event: InputEvent) -> void:
 		world_view.toggle()   # between the battlefield and the whole world
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_Y:
 		hud.toggle_research()
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F7 and hud != null and economy != null and not (photo != null and photo.active):
+		hud.toggle_clear_view()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F8 and economy != null and preload("res://scripts/cheats.gd").allowed(self):
 		economy.grant_test_resources()  # testing: plenty of everything
 		hud.notice("Testing: +$100,000, every store filled (limits 99,999), +200 army capacity.")
