@@ -1,5 +1,21 @@
 # Working in parallel: Claude and Codex
 
+2027-01-01 Claude (movement of soldiers): squad_figures.gd moves each man as a body (files on the march, a line in a fight, prone under fire,
+thrown by blasts), gait.gd picks the leader's clip, and Motion.coast lets a destroyed vehicle roll on. New tree, rock or bush MultiMeshes
+need the metas `stands` / `bush`. Read native/SOLDIER-MOTION-2027-01-01.md. Check: tools/squad-motion-check.gd.
+
+2027-01-01 Claude (physics): dead_weight.gd moves what nobody steers (thrown turrets, crashed aircraft, sinking ships, wrecks shoved aside);
+w.hulks lists the wrecks of vehicles. Motion.recoil takes the gun's bearing; weather.wind(t) is the one wind, told to effects.set_wind. What is
+only seen draws from its own random numbers, never the battle's. Read native/PHYSICS-2027-01-01.md. Check: tools/dead-weight-check.gd.
+
+2027-01-01 Claude (geopolitics and peacetime): new blocs.gd (w.blocs), accords.gd (w.accords: treaties, mediation) and peace_missions.gd
+(w.missions: calls on the map). Read native/GEOPOLITICS-2027-01-01.md. Their pages are in peace_panel.gd (Diplomacy: Blocs, Peace), what waits
+is in needs_list._peace(). A test that runs w.diplomacy.declare_war may now see a bloc answer. Check: tools/geopolitics-check.gd.
+
+2027-01-01 Claude (towns fall only to an order): new town_orders.gd (world.towns.orders). The player's troops take a town only with the order
+Take town (u.taking); code that sends them to capture one calls orders.take or mark. Orders by mouse use world.foe_under/struck_building (the
+walls), not building_under (the whole plot). Read native/TOWN-ORDERS-2027-01-01.md. Check: tools/town-orders-check.gd.
+
 2026-12-29 Claude (freezes): the walk map is now a grid (land_navigation.gd, w.land_nav), not a navigation mesh: ask world.path_between.
 After placing or removing a building call world.streets_changed() (one part a frame); refresh_streets() does all at once, for loading and
 tests. A new shader or kind of material first seen during play needs a row in first_sight.gd, and materials are made once, not per object.
@@ -1504,3 +1520,4 @@ Claude: include the four PNGs + .import files, prompt JSON, README and the two p
 - 2026-12-26 Claude: balance from whole matches (native/BALANCE-2026-12-25.md, measured again on the new world in native/BALANCE-2026-12-26.md). tools/balance-matches.gd plays one match with a bot that pays for everything, tools/balance_matches.py runs many and reports. Rival difficulty figures now live in balance.gd RIVALS, over the export's own; Defence and Front line figures are constants at the top of game_modes.gd. Policies.prepared(w, nation) says whether a nation shrugs off a new full stop of its factories. Change a balance number, then run at least six matches a level.
 - 2026-12-28 Claude: every nation as in life (native/REAL-NATIONS-2026-12-28.md). New scripts/real_nations.gd: units, buildings and discoveries a country really has or lacks, read by national_variants, force_catalog, regional_factions, national_industry, research and victory. Something on order goes in arsenal_catalog.UNIT_PROGRAMS / MISSILE_PROGRAMS. A new nation or unit must pass tools/real-nations-check.gd.
 - 2026-12-25 Claude -> Codex: speed and graphics levels (native/PERFORMANCE-2026-12-25.md). Every unit .glb is welded on import by import/weld_unit.gd: a new unit model needs that script in its .glb.import (weld-check fails otherwise), and paint roles come from a vertex channel (welded.gd; only append to its role lists). Terrain and sea are child tiles of terrain_node / sea_node; the nodes hold only the shared material_override. The terrain shader's text is in terrain_body.gdshaderinc. Levels are ultra, high, balanced, low, minimum: ask graphics_levels.gd sparse(world) instead of comparing world.quality with "low". Tools started with --script always get high.
+- 2027-01-01 Claude: electricity (native/ELECTRICITY-2027-01-01.md). New scripts/power_grid.gd (`world.power_grid`): power lines join towns into grids, a city without a line or a station stands still. homefront.gd sets `b.power` 0..1 on every building: multiply what a building gives by it. A new nation needs a row in power_grid.FUEL. Check: tools/electricity-check.gd.

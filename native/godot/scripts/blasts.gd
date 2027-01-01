@@ -595,6 +595,7 @@ func _reach_out(at: Vector3, ctx: Dictionary) -> void:
 				preload("res://scripts/motion.gd").shove(u, at, 0.45 * minf(g, 2.0) * (1.0 - d / reach))
 	if size < 0.8:
 		return
+	preload("res://scripts/dead_weight.gd").blast(w, at, reach, g)
 	if ctx.ground and size >= 1.0:
 		_topple(w, at, 2.2 + 2.2 * g)
 	if ctx.body:
@@ -658,7 +659,7 @@ func _topple(w: Node, at: Vector3, reach: float) -> void:
 		for cz in range(floori((at.z - reach) / c), floori((at.z + reach) / c) + 1):
 			for k: Vector2 in grid.get(Vector2i(cx, cz), []):
 				var d := k.distance_to(Vector2(at.x, at.z))
-				if d > reach or _falling.size() >= 16 or _down.has(k) or w.tree_parts[k].is_empty():
+				if d > reach or _falling.size() >= 16 or _down.has(k) or w.tree_parts[k].is_empty() or not _is_tree(w, k):
 					continue
 				_down[k] = true
 				var out := Vector3(k.x - at.x, 0, k.y - at.z)
@@ -669,6 +670,29 @@ func _topple(w: Node, at: Vector3, reach: float) -> void:
 				for part in w.tree_parts[k]:
 					was.append((part[0] as MultiMesh).get_instance_transform(part[1]))
 				_falling.append({"key": k, "parts": w.tree_parts[k], "was": was, "axis": Vector3.UP.cross(out).normalized(), "t": -d / WAVE_SPEED, "end": randf_range(1.36, 1.5), "slow": randf_range(0.8, 1.2)})
+
+static func _is_tree(w: Node, k: Vector2) -> bool:
+	return w.tree_parts[k][0][0].get_meta("stands", "") == "tree"   # (boulders and shrubs are kept in the same book)
+
+## A hull drives into what grows at `k`, going `way`: a tree goes over ahead of it, a shrub is pressed flat. Returns true for a tree.
+func push_over(w: Node, k: Vector2, way: Vector3) -> bool:
+	var parts: Array = w.tree_parts.get(k, [])
+	if parts.is_empty() or _down.has(k):
+		return false
+	var tree := _is_tree(w, k)
+	if not tree and not parts[0][0].has_meta("bush"):
+		return false
+	_down[k] = true
+	var was := []
+	for part in parts:
+		was.append((part[0] as MultiMesh).get_instance_transform(part[1]))
+	if not tree:
+		for j in range(parts.size()):
+			var flat: Transform3D = was[j]
+			(parts[j][0] as MultiMesh).set_instance_transform(parts[j][1], Transform3D(Basis.from_scale(Vector3(1.15, 0.22, 1.15)) * flat.basis, flat.origin))
+		return false
+	_falling.append({"key": k, "parts": parts, "was": was, "axis": Vector3.UP.cross(way).normalized(), "t": 0.0, "end": randf_range(1.42, 1.53), "slow": randf_range(0.75, 1.0)})
+	return true
 
 ## The way a tree at `foot` can fall, as near to `out` as may be, without lying across a vehicle or a building; ZERO: none.
 const TREE_LIES := 11.0
@@ -741,8 +765,14 @@ func _smoke_for(palette: String, rise: float, density: float) -> ParticleProcess
 	var m: ParticleProcessMaterial = fx._particle_material(Vector3.UP, 35.0, 0.6 + 1.2 * rise, 1.6 + 2.6 * rise, Vector3(0, 0.9 * rise, 0), 1.3,
 		[Color(soot, 0.0), Color(soot, 0.85 * density), Color(aged, 0.5 * density), Color(aged, 0.0)],
 		[0.0, 0.08, 0.5, 1.0], 1.0, 2.0, [0.5, 1.6, 3.0])
+	m.gravity += Vector3(_wind.x, 0, _wind.z) * 0.5
 	_smokes[key] = m
 	return m
+
+var _wind := Vector3.ZERO
+func set_wind(wind: Vector3) -> void:
+	_wind = wind
+	for m in _smokes.values(): m.gravity = Vector3(wind.x * 0.5, m.gravity.y, wind.z * 0.5)
 
 ## Advances the pressure waves and the delayed layers (effects._physics_process calls it).
 func step(delta: float) -> void:

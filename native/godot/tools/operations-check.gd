@@ -138,7 +138,8 @@ func _run() -> void:
 	var r: Dictionary = w.towns.of(hall)
 	for u in w.units: if int(u.owner) == 2: u.dead = true
 	w.units = w.units.filter(func(u): return not u.dead)
-	w.spawn_unit("tank", w.divisions._ground(hall.root.position + Vector3(9, 0, 0)), 0)
+	var taker: Dictionary = w.spawn_unit("tank", w.divisions._ground(hall.root.position + Vector3(9, 0, 0)), 0)
+	w.towns.orders.mark([taker], hall)
 	for i in range(80): w.towns._siege(hall, 1.0)
 	ok(int(hall.owner) == 2 and float(r.held) <= 0.0, "no town changes hands in an operation")
 	d.declare_war(0, 2)

@@ -129,6 +129,7 @@ void fragment() {
 	w /= max(dot(w,vec4(1.0)),.001);
 	vec3 albedo = vec3(0.0);
 	vec3 wn = vec3(0.0);
+	float grass_light = 0.0;
 	const vec3 X = vec3(1, 0, 0);
 	const vec3 Z = vec3(0, 0, 1);
 	if (w.x > 0.01) {
@@ -147,6 +148,7 @@ void fragment() {
 		sn.xy = vec2(sn.x * .8 + sn.y * .6, -sn.x * .6 + sn.y * .8);
 #endif
 		albedo += blades * w.x;
+		grass_light = dot(blades, vec3(.24,.66,.10));
 		wn += to_world(normalize(vec3(bn.xy * .75 * own + sn.xy * .5, 1.)), n, X, Z) * w.x;
 	}
 	if (w.y > 0.01) { albedo += two_scale(dirt_albedo, p, nd) * w.y; wn += to_world(two_scale_normal(dirt_normal, p, nd), n, X, Z) * w.y; }
@@ -159,10 +161,30 @@ void fragment() {
 		vec3 rn = to_world(two_scale_normal(rock_normal, world_pos.zy, nd), n, Z, vec3(0, 1, 0)) * blend.x
 			+ to_world(two_scale_normal(rock_normal, p, nd), n, X, Z) * blend.y
 			+ to_world(two_scale_normal(rock_normal, world_pos.xy, nd), n, X, vec3(0, 1, 0)) * blend.z;
-		// Hillsides read as pale, warm stone, not as a dark smudge from above: the photograph is darkened by its
-		// own shading, so it is lifted and drawn toward a limestone tone (rock faces away from the sun stay readable).
-		vec3 stone = rock * mix(vec3(1.28,1.37,1.48),vec3(1.85,1.47,1.1),smoothstep(.21,.76,brush));
-		stone *= .82+.31*smoothstep(.34,.66,macro+edge*.29);
+		// The photograph is darkened by its own shading, so it is lifted and drawn toward grey granite and warm limestone in turn.
+		float grain = dot(rock, vec3(.3,.59,.11));
+		vec3 stone = mix(rock, vec3(grain), .35) * mix(vec3(1.62,1.70,1.80),vec3(2.20,1.90,1.55),smoothstep(.30,.70,brush));
+		stone = pow(stone, vec3(1.08)) * 1.32;
+		// Beds of rock: bands of uneven thickness that dip and break, each with its own shade, seen on the walls and not on the ledges.
+		float wall = smoothstep(.10,.34,1.0-n.y);
+		float dip = world_pos.y + dot(p,vec2(.10,-.07)) + edge*2.6;
+		float bed = texture(noise_tex,vec2(dip*.021,macro*.11)).r;
+		float seam = abs(texture(noise_tex,vec2(dip*.060,.37+macro*.13)).r-.5);
+		stone *= mix(1.0, .70+.62*smoothstep(.34,.66,bed), wall);
+		stone *= 1.0-.34*wall*(1.0-smoothstep(.012,.05,seam));
+		// Gullies and cracks run down the walls; loose, paler scree lies where they ease off.
+		vec2 face = abs(n.x)>abs(n.z) ? world_pos.zy : world_pos.xy;
+		face += vec2(edge*5.0+brush*9.0, 0.);
+		float crack = abs(texture(noise_tex,face*vec2(.031,.011)).r-.5);
+		float broken = smoothstep(.40,.60,texture(noise_tex,world_pos.xz*.017+world_pos.y*.02).r);      // (whole walls between the gullied ones)
+		stone *= 1.0-(.12+.30*broken)*wall*(1.0-smoothstep(.01,.075,crack));
+		float scree = (1.0-wall)*smoothstep(.42,.62,texture(noise_tex,p*.043).r);
+		stone = mix(stone, vec3(.235,.215,.185)*(.55+3.2*grain), scree*.6);
+#ifndef LITE
+		float crack_by = abs(texture(noise_tex,(face+vec2(.9,0.))*vec2(.031,.011)).r-.5);
+		vec3 sideways = abs(n.x)>abs(n.z) ? Z : X;
+		rn = normalize(rn) - sideways*clamp((crack_by-crack)*8.0,-.6,.6)*wall*(.35+.65*broken) + vec3(0.,(bed-.5)*1.1*wall,0.);
+#endif
 		albedo += stone * w.w;
 		wn += rn * w.w;
 	}
@@ -180,7 +202,8 @@ void fragment() {
 	float lightness = dot(albedo,vec3(.24,.66,.10));
 	// Olive in the damp hollows, straw on the open ground, and the tips of the stalks always yellower than their feet.
 	vec3 meadow = mix(vec3(.088,.097,.026),vec3(.292,.198,.043),arid);
-	float stalk = pow(clamp(lightness*10.5/max(w.x,.05),0.,2.6),1.35);
+	// (from the grass alone: with the stone or sand beside it in the sum, every edge of a meadow burned yellow)
+	float stalk = pow(clamp(grass_light*10.5,0.,2.6),1.35);
 	// Spring's young grass, and the red-brown of the dying year on the heights first.
 	meadow = mix(meadow,vec3(.080,.128,.024),season_look.y*(.30+.35*damp)*(1.-.6*relief.w));
 	float rust = leaf_season(world_pos.y,brush)*smoothstep(.30,.72,brush+edge*.4);
@@ -198,7 +221,8 @@ void fragment() {
 		albedo = mix(albedo,petal,head*step(.52,dice.x)*bed*w.x*season_look.y*nd*(1.-relief.w*.7));
 	}
 #endif
-	albedo *= mix(vec3(1),vec3(1.42,1.08,.72),w.z);
+	// A northern beach is pale and grey-gold; the desert's sand is warm.
+	albedo *= mix(vec3(1),mix(vec3(1.10,1.0,.86),vec3(1.42,1.08,.72),smoothstep(.45,.85,relief.w)),w.z);
 	albedo *= mix(.80,1.10,smoothstep(.15,.83,macro*.58+brush*.42));
 #ifndef LITE
 	// Wind ripples on dry sand, and long low drifts under them.
@@ -242,12 +266,8 @@ void fragment() {
 	float h = world_pos.y - sea_level;
 	float wet = 1.0 - smoothstep(.04,.51,h + edge*.17);
 	float lip = (1.0-smoothstep(.45,1.28,h))*w.z;
-	albedo = mix(albedo,vec3(.60,.445,.251)*(.38+1.55*lightness+edge*.19),lip*.71);
-	albedo *= mix(1.0, 0.48, wet);
-	// Restrained mineral strata on steep stone, using existing macro/noise.
-	float strata = sin(world_pos.y * 2.8 + macro * 6.0 + edge*.65) * 0.5 + 0.5;
-	albedo *= 1.0 - w.w * (.06 + .24*(1.0 - n.y)) * strata;
-
+	albedo = mix(albedo,mix(vec3(.50,.43,.315),vec3(.60,.445,.251),smoothstep(.45,.85,relief.w))*(.38+1.55*lightness+edge*.19),lip*.71);
+	albedo *= mix(1.0, 0.52, wet);
 	// Winter: snow on flat ground above the shore, patchy at first, then whole. It lies under the territory
 	// and building overlays below, so the borders and the verdicts stay readable in snow.
 	float snow = snow_line(world_pos.y,north);
@@ -259,9 +279,13 @@ void fragment() {
 		float luma = dot(albedo, vec3(0.3, 0.59, 0.11));
 		albedo = mix(albedo, vec3(luma) * vec3(1.0, 0.98, 0.94) + vec3(0.03, 0.025, 0.02), snow * 0.4);
 		// Deep winter lies white and whole, and only the tips of the grass, the ruts and the steep ground show through it.
-		float depth = snow * 1.5 - 0.62 * (1.0 - smoothstep(0.2, 0.75, patch)) - 1.1 * clamp(luma - 0.12, 0.0, 0.4);
-		float cover = flat_ground * smoothstep(0.02, 0.34, depth) * smoothstep(0.12, 0.5, world_pos.y - sea_level);
-		vec3 snow_tone = vec3(0.80, 0.84, 0.90) * (0.86 + 0.16 * patch + 0.10 * edge);
+		// Where it lies thin it is a crust in the hollows with the grass standing through, and the earth round it is wet from the thaw.
+		float speck = texture(noise_tex, p * 0.41).r - 0.5;
+		float depth = snow * 1.5 - 0.62 * (1.0 - smoothstep(0.2, 0.75, patch)) - 1.1 * clamp(luma - 0.12, 0.0, 0.4) + speck * 0.42 * (1.0 - snow * 0.6);
+		float cover = flat_ground * smoothstep(0.04, 0.52, depth) * smoothstep(0.12, 0.5, world_pos.y - sea_level);
+		albedo *= 1.0 - 0.30 * smoothstep(-0.22, 0.10, depth) * (1.0 - cover) * flat_ground;
+		// Its light keeps below white, so that drifts, tracks and shadows can be read in it.
+		vec3 snow_tone = vec3(0.63, 0.665, 0.715) * (0.86 + 0.18 * patch + 0.10 * edge + 0.07 * speck);
 		albedo = mix(albedo, snow_tone, cover * 0.94);
 #ifndef LITE
 		vec2 lay = vec2(texture(noise_tex, p * 0.052 + 0.013).r, texture(noise_tex, p * 0.052 + vec2(0.31, 0.7)).r) - 0.5;

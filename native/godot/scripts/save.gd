@@ -168,6 +168,8 @@ func capture() -> Dictionary:
 				var operation := _landing_operation(u, unit_ids, building_ids)
 				if not operation.is_empty():
 					orders.landing_operation = operation
+		if u.get("order_goal") is Vector3: orders.goal = _v(u.order_goal)   # where they were sent, and the town they are to take (town_orders.gd)
+		if u.has("taking"): orders.taking = u.taking
 		units.append({
 			"orders": orders,
 			"key": u.key, "owner": u.owner, "pos": _v(u.node.position), "heading": u.heading, "hp": u.hp,
@@ -238,6 +240,7 @@ func capture() -> Dictionary:
 		"tests": world.tests.capture() if world.tests != null else {},
 		"directorate": world.directorate.capture() if world.directorate != null else {},
 		"war_tools": preload("res://scripts/war_tools.gd").capture(world),   # minefields
+		"grid": world.power_grid.capture() if world.get("power_grid") != null else [],
 		"homefront": world.homefront.capture() if world.get("homefront") != null else {},
 		"fortifications": world.fortifications.export_state() if world.get("fortifications") != null else [],
 		"field_works": world.field_works.capture() if world.get("field_works") != null else {},   # who is taking what down
@@ -452,6 +455,8 @@ func _keep_bad(slot: String) -> void:
 		DirAccess.copy_absolute(from, path_of(slot + ".bad"))
 
 func _restore_secondary_orders(u: Dictionary, orders: Dictionary, restored_units: Array) -> void:
+	if orders.get("goal") != null: u.order_goal = _p(orders.goal)
+	if orders.has("taking"): u.taking = str(orders.taking)
 	var passenger_target := int(orders.get("board", -1))
 	if passenger_target >= 0 and passenger_target < restored_units.size():
 		var transport: Dictionary = restored_units[passenger_target][1]
@@ -581,6 +586,7 @@ func restore(data: Dictionary) -> void:
 		world.logistics.edges[world.logistics.edge_key(a, bb, int(e.owner), str(e.get("kind", "road")))] = {
 			"a": a, "b": bb, "owner": int(e.owner), "kind": kind, "hp": minf(half[0], half[1]), "max_hp": hp, "half": half, "lane": bool(e.get("lane", false)),
 		}
+	if world.get("power_grid") != null: world.power_grid.restore(data.get("grid"))
 	world.refresh_streets()
 	world.rebuild_walk_grid()
 	# Units.

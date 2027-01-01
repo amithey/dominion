@@ -2,7 +2,7 @@ extends Node3D
 const Daylight := preload("res://scripts/daylight.gd")
 ## Local visual effects use campaign seconds, independent of the simulation RNG.
 const MOON_ENERGY := 1.05
-const NIGHT_AMBIENT := 1.10     # the night sky is dark: what is left of its light is turned up, so the field stays readable
+const NIGHT_AMBIENT := 2.00     # the night sky is dark: what is left of its light is turned up, so the field stays readable
 var w: Node
 # The OpenGL renderer adds light in sRGB, where the same faint sky comes out much darker.
 var dim_renderer := 3.0 if RenderingServer.get_current_rendering_method()=="gl_compatibility" else 1.0
@@ -16,6 +16,8 @@ var sky_options := 0
 var state := Vector4.ZERO
 var night := 0.0
 var wet := 0.0
+var snow_lies := 0.0      # how much of the ground is under snow
+var wind_told := -100.0
 var haze := 0.0
 var clock_s := 0.0
 var swell := 0.32   # height of the sea's waves (sea_swell.gd)
@@ -58,6 +60,14 @@ func _player(stream: AudioStreamWAV) -> AudioStreamPlayer:
 	add_child(p)
 	return p
 
+## The wind over the field in m/s: the way the gas drifts (wmd.gd), veering slowly, a breeze on a fair day and a gale in a storm.
+func wind(t: float) -> Vector3:
+	var way := Vector2(0.9,0.44)
+	if w.wmd != null and w.wmd.wind.length() > .01:
+		way = w.wmd.wind.normalized()
+	way = way.rotated(.45*sin(t*TAU/210.0))*(.45+3.4*state.w)
+	return Vector3(way.x,0,way.y)
+
 static func pulse(t: float, begin: float, end: float, ramp: float) -> float:
 	return smoothstep(begin,begin+ramp,t)*(1.0-smoothstep(end-ramp,end,t))
 
@@ -95,6 +105,10 @@ func apply(t: float) -> void:
 	var values := sample(t,w.climate,int(w.map.get("mapSeed",7)))
 	state = values.state if w.weather_enabled else Vector4.ZERO
 	wet = values.wet if w.weather_enabled else 0.0
+	snow_lies = clampf(Daylight.season(mark).x,0.0,1.0)*smoothstep(.38,.88,w.climate.y) if w.weather_enabled else 0.0
+	if absf(t-wind_told) > 1.5:
+		wind_told = t
+		w.effects.set_wind(wind(t))
 	haze = values.haze if w.weather_enabled else 0.0
 	night = values.night if w.night_enabled else 0.0
 	var season: Vector4 = values.season
@@ -109,10 +123,10 @@ func apply(t: float) -> void:
 	RenderingServer.global_shader_parameter_set("growing_season",season)
 	var storm := maxf(state.x,maxf(state.y,state.z))
 	var heat := float(values.heat) if w.weather_enabled else 0.0
-	var mist := heat*.00034+haze*.00185+state.z*.0032+storm*.00074
+	var mist := heat*.00030+haze*.00120+state.z*.0015+storm*.00045
 	# (seen from the height of the world view the same air would hide the ground)
-	w.env.fog_density = (.00036+mist*(1.0-.65*smoothstep(120,335,w.cam_dist)))*clampf(pow(520.0/maxf(w.cam_dist,1.0),2.0),.02,1.0)
-	w.env.fog_light_color = Color("b3c7d3").lerp(Color("dcc0a4"),gold*.6).lerp(Color("d7ae7c"),maxf(state.z,heat*.33)).lerp(Color("8d7a8c"),dusk*.6).lerp(Color("33415f"),night)
+	w.env.fog_density = (.00032+mist*(1.0-.82*smoothstep(75,300,w.cam_dist)))*clampf(pow(290.0/maxf(w.cam_dist,1.0),2.0),.02,1.0)
+	w.env.fog_light_color = Color("b3c7d3").lerp(Color("dcc0a4"),gold*.6).lerp(Color("d7ae7c"),maxf(state.z,heat*.33)*(1.0-.7*smoothstep(75,300,w.cam_dist))).lerp(Color("8d7a8c"),dusk*.6).lerp(Color("33415f"),night)
 	# Mist lies in the hollows and over the water before sunrise: it thickens with the depth of the valley, whatever the distance.
 	var vale := Daylight.valley_mist(mark,w.climate) if w.weather_enabled and w.night_enabled else 0.0
 	vale *= 1.0-smoothstep(150,360,w.cam_dist)

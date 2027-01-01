@@ -78,24 +78,53 @@ func _tabs(items: Array, selected: String, on_pick: Callable) -> void:
 
 func diplomacy() -> void:
 	var d: Node = hud.world.diplomacy
-	var wars := 0
-	for id in range(1, d.n):
-		if not d.defeated(id) and d.at_war(0, id):
-			wars += 1
-	_tabs([["Nations", "nations"], ["Relations", "world"], ["Statistics", "stats"], ["Orders", "orders"]], diplomacy_tab, func(v): diplomacy_tab = v)
+	_tabs([["Nations", "nations"], ["Your nation", "own"], ["Relations", "world"], ["Blocs", "blocs"], ["Peace", "peace"], ["Statistics", "stats"], ["Orders", "orders"]], diplomacy_tab, func(v): diplomacy_tab = v)
 	match diplomacy_tab:
+		"own":
+			_power_card()
 		"world":
 			_world_chart()
+		"blocs":
+			preload("res://scripts/peace_panel.gd").blocs(hud)
+		"peace":
+			preload("res://scripts/peace_panel.gd").peace(hud)
 		"stats":
 			preload("res://scripts/stats_view.gd").draw(self)
 		"orders":
 			hud._standing_orders()
 		_:
-			var line := "%d nations · %s" % [d.n - 1, ("at war with %d" % wars) if wars > 0 else "at peace with all"]
-			hud._side_rows.add_child(hud._text(line, 13, hud.UI.MUTED))
-			_power_card()
-			for id in range(1, d.n):
-				_nation_card(id)
+			_nations(d)
+
+## Every nation in two short columns, and the card of the chosen one: the same rows and the same card as at the world level
+## (world_view.gd).
+func _nations(d: Node) -> void:
+	var view: Node = hud.world.world_view
+	var id := nation_shown()
+	var rows := GridContainer.new()
+	rows.columns = 2
+	rows.add_theme_constant_override("h_separation", 4)
+	rows.add_theme_constant_override("v_separation", 2)
+	hud._side_rows.add_child(rows)
+	for i in range(1, d.n):
+		view.nation_row(i, rows, id)
+		rows.get_child(-1).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if id > 0:
+		var card := VBoxContainer.new()
+		card.name = "NationCard"
+		card.add_theme_constant_override("separation", 6)
+		hud._side_rows.add_child(card)
+		view.nation_card(id, card)
+
+## Whose card the window shows: the one chosen, else the one you quarrel with most.
+func nation_shown() -> int:
+	var d: Node = hud.world.diplomacy
+	var picked: int = hud.world.world_view.picked
+	if picked > 0: return picked
+	var out := -1
+	for i in range(1, d.n):
+		if d.defeated(i): continue
+		if out < 0 or hud.world.disputes != null and hud.world.disputes.heat(0, i) > maxf(hud.world.disputes.heat(0, out), hud.world.disputes.TENSE): out = i
+	return out
 
 func _portrait(id: int, size: float) -> Control:
 	var frame := PanelContainer.new()
@@ -117,111 +146,6 @@ func _portrait(id: int, size: float) -> Control:
 		frame.add_child(initial)
 	frame.tooltip_text = leader
 	return frame
-
-func _nation_card(id: int) -> void:
-	var d: Node = hud.world.diplomacy
-	var card: VBoxContainer = hud._card(hud._nation_colour(id))
-	var top: HBoxContainer = hud._row(card, 12)
-	top.add_child(_portrait(id, 74))
-	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 4)
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(info)
-	var head: HBoxContainer = hud._row(info, 6)
-	var name: Label = hud._text(d.name_of(id), 18, hud._nation_colour(id).lightened(0.4), true)
-	name.add_theme_font_size_override("font_size", 18)
-	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(name)
-	if d.defeated(id):
-		hud._pill(head, "DEFEATED", hud.UI.MUTED)
-		return
-	var client: bool = hud.world.espionage.puppets.has(id)
-	if client:
-		var patron: int = int(hud.world.espionage.puppets[id].get("patron", 0))
-		hud._pill(head, "US CLIENT STATE" if patron == 0 else "CLIENT OF %s" % d.name_of(patron), PACT)   # a puppet ruler (regime_change.gd)
-	if d.at_war(0, id):
-		hud._pill(head, "AT WAR", WAR)
-	if d.allied(0, id) and not client:
-		hud._pill(head, "ALLY", ALLY)
-	if d.pact[0][id] and not client:
-		hud._pill(head, "TRADE", PACT)
-	if d.nap[0][id] and not client:
-		hud._pill(head, "NON-AGGRESSION", NAP)
-	if not (client or d.at_war(0, id) or d.allied(0, id) or d.pact[0][id] or d.nap[0][id]):
-		hud._pill(head, "Peace", Color("9aa7ab"))
-	info.add_child(hud._text(hud.world.espionage.person(id, "president"), 13, hud.UI.MUTED))
-	var score: float = d.rel(0, id)
-	var colour := Color("c0564a").lerp(Color("8a9396"), clampf((score + 100.0) / 100.0, 0.0, 1.0)) if score < 0.0 else Color("8a9396").lerp(Color("5fae63"), clampf(score / 100.0, 0.0, 1.0))
-	hud._meter(info, score + 100.0, 200.0, colour, "%+d  ·  %s" % [int(score), hud._relation_word(score)])
-	if hud.world.disputes != null and hud.world.disputes.enabled():   # its policies, and what is between you
-		var Doctrine := preload("res://scripts/national_doctrine.gd")
-		for row in [[Doctrine.of(hud.world, id), "Abroad"], [Doctrine.home(hud.world, id), "At home"]]:
-			var policy: Label = hud._text("%s: %s. %s" % [row[1], row[0].name, row[0].words], 13, hud.UI.TEXT)
-			policy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			card.add_child(policy)
-		if not d.at_war(0, id):
-			var quarrel: Label = hud._text(hud.world.disputes.state_text(id), 13, hud.UI.BAD if hud.world.disputes.heat(0, id) >= hud.world.disputes.TENSE else hud.UI.MUTED)
-			quarrel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			card.add_child(quarrel)
-			if hud.world.disputes.heat(0, id) >= 1.0:
-				var settle: HBoxContainer = hud._row(card, 6)
-				hud._button(settle, "Settle it (%d%%)" % roundi(hud.world.disputes.talks_chance(id) * 100.0), hud.world.disputes.talks.bind(id), hud.world.disputes.talks_blocked(id) == "", "good").tooltip_text = "Talks: %d influence. %s" % [int(hud.world.disputes.TALK_COST), hud.world.disputes.talks_blocked(id)]
-				hud._button(settle, "Give way ($%d)" % int(hud.world.disputes.CONCESSION), hud.world.disputes.concede.bind(id), float(hud.world.economy.res.money) >= hud.world.disputes.CONCESSION)
-	# Whom they fight and whom they stand with, among the other nations.
-	var fights := PackedStringArray()
-	var friends := PackedStringArray()
-	for other in range(1, d.n):
-		if other == id or d.defeated(other):
-			continue
-		if d.at_war(id, other):
-			fights.append(d.name_of(other))
-		elif d.allied(id, other):
-			friends.append(d.name_of(other))
-	var ties := PackedStringArray()
-	if not fights.is_empty():
-		ties.append("At war with " + ", ".join(fights))
-	if not friends.is_empty():
-		ties.append("Allied with " + ", ".join(friends))
-	if not ties.is_empty():
-		card.add_child(hud._text("   ·   ".join(ties), 13, hud.UI.TEXT))
-	# Sanctions and other measures in force against it, and its crises (crisis.gd): what you did shows.
-	for fx in preload("res://scripts/faction_powers.gd").effects_on(hud.world, id):
-		var line: Label = hud._text(("You: " if int(fx[1]) == 0 else "") + str(fx[0]), 13, hud.UI.BAD)
-		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		card.add_child(line)
-	var C: RefCounted = hud.world.get("crisis")
-	var published: Array = hud.world.stats.crises(id) if hud.world.stats != null else []   # (a rival's crises as published: a release late)
-	if C != null and not published.is_empty():
-		var names := PackedStringArray()
-		for k in published: names.append(str(C.KINDS[k].title))
-		var crises: Label = hud._text("In crisis: " + ", ".join(names), 13, Color(0.95, 0.72, 0.4))
-		crises.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		card.add_child(crises)
-	var actions: HBoxContainer = hud._row(card, 6)
-	var contact: Button = hud._button(actions, "Contact", hud.open_diplomatic_contact.bind(id), true, "good")
-	contact.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	contact.tooltip_text = "Open a channel to this government: proposals, firm language, trade."
-	if not d.at_war(0, id) and hud.world.aid != null and hud.world.aid.enabled():
-		hud._button(actions, "Aid", func(): hud.open_works("aid"), true).tooltip_text = "Money, weapons or rebuilding for this nation: Budget (N)."
-	if not d.at_war(0, id):
-		hud._button(actions, "Declare war", hud._declare.bind(id), true, "bad")
-	var P := preload("res://scripts/faction_powers.gd")
-	var power: Dictionary = P.power_of(hud.world, 0)
-	if not power.is_empty() and power.target:
-		var mine: String = P.identity(hud.world, 0)
-		var on: bool = P.Policies.on(hud.world, mine, 0, id)   # in force: the same button lifts it
-		var why: String = "" if on else P.blocked(hud.world, 0, id)
-		var use_power := func() -> String:
-			if on: P.Policies.lift(hud.world, mine, 0, id)
-			else: P.use(hud.world, 0, id)
-			return ""
-		var use: Button = hud._button(actions, ("Lift: " if on else "") + str(power.name), use_power, why == "", "bad" if on else "good")
-		use.tooltip_text = str(power.desc) + ("" if why == "" else "  (" + why + ")")
-	if d.allied(0, id):
-		for enemy in range(1, d.n):
-			if d.at_war(0, enemy) and not d.at_war(id, enemy):
-				hud._button(card, "Call them to war against %s" % d.name_of(enemy), d.request_joint_war.bind(id, enemy))
-	preload("res://scripts/nation_profile_view.gd").append_to(card, str(hud.world.map.nations[id].get("id", "")), func(): hud._fit_window(hud._win_scroll.scroll_vertical))
 
 ## Your nation's political power (faction_powers.gd): what it does, when it is
 ## ready, and a button when it takes no target (the others are on each card).
@@ -555,7 +479,20 @@ func _operations(e: Node, d: Node) -> void:
 	var reason: String = e.blocked_reason(hud.spy_op, hud.spy_target, hud.spy_role if needs_person else "", hud.spy_agent, team)
 	if reason != "":
 		brief.add_child(hud._text(reason, 13, hud.UI.BAD))
-	var go: Button = hud._button(brief, "Authorize operation" if team == 1 else "Authorize operation (team of %d)" % team, func(): return e.run(hud.spy_op, hud.spy_target, hud.spy_role if needs_person else "", hud.spy_agent, -1.0, team), reason == "", "good")
+	# A large operation can be led by hand, in three stages with a choice at each (spy_rings.gd).
+	var rings: RefCounted = hud.world.rings
+	var large: bool = rings != null and rings.enabled() and hud.spy_op in rings.BIG
+	if large:
+		var lead := CheckButton.new()
+		lead.name = "LeadIt"
+		lead.text = "Lead it yourself: choose the way in, the moment to strike and the way out"
+		lead.button_pressed = hud.spy_lead
+		lead.focus_mode = Control.FOCUS_NONE
+		lead.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lead.add_theme_font_size_override("font_size", 15)
+		lead.toggled.connect(func(on: bool): hud.spy_lead = on)
+		brief.add_child(lead)
+	var go: Button = hud._button(brief, "Authorize operation" if team == 1 else "Authorize operation (team of %d)" % team, func(): return rings.begin(hud.spy_op, hud.spy_target, hud.spy_role if needs_person else "", team, hud.spy_agent) if large and hud.spy_lead else e.run(hud.spy_op, hud.spy_target, hud.spy_role if needs_person else "", hud.spy_agent, -1.0, team), reason == "", "good")
 	go.custom_minimum_size.y = 36
 	# Standing orders: agents keep growing the network here and refreshing its
 	# dossier on their own, one job at a time (espionage._standing_orders).
@@ -572,6 +509,7 @@ func _operations(e: Node, d: Node) -> void:
 		else: e.standing.erase(who)
 		hud.notice("Standing orders on %s %s." % [d.name_of(who), "issued: your agents take the next job each time one is free" if on else "withdrawn"]))
 	brief.add_child(standing)
+	_sources(hud.spy_target)
 	# Every operation, grouped, with its cost and odds against this target.
 	var listed := {}
 	for group in OP_GROUPS:
@@ -587,6 +525,33 @@ func _operations(e: Node, d: Node) -> void:
 		hud._heading("Other")
 		for key in rest:
 			_op_row(e, key, agent_bonus)
+
+## The people who tell you things from inside that nation, the operations you lead there, and what you can prove (spy_rings.gd).
+func _sources(id: int) -> void:
+	var r: RefCounted = hud.world.rings
+	if r == null or not r.enabled(): return
+	var e: Node = hud.world.espionage
+	var card: VBoxContainer = hud._card()
+	card.name = "Sources"
+	card.add_child(hud._text("Sources in %s ($%d each)" % [hud.world.diplomacy.name_of(id), int(r.PLACE_COST)], 15, hud.UI.CREAM, true))
+	var row: HBoxContainer = hud._row(card, 6)
+	for f in r.FIELDS:
+		var on: bool = r.has_source(id, f)
+		var working: bool = r.placing.any(func(p): return int(p.nation) == id and p.field == f)
+		var why := "A source reports from here" if on else ("An agent is working on it" if working else ("Build an Intelligence Agency first" if not e.has_agency() else ("No agent is free" if e.ready_agents().is_empty() else "")))
+		var b: Button = hud._button(row, ("● " if on else ("… " if working else "")) + r.FIELDS[f][0], func(): return r.place(id, f), why == "", "good" if on else "")
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.tooltip_text = r.FIELDS[f][2] + ("" if why == "" else ". " + why)
+	for m in r.running.filter(func(x): return int(x.nation) == id):
+		card.add_child(hud._text("You lead: %s, stage %d of 3" % [e.ops()[m.op].name, {"in": 1, "waiting": 2, "strike": 2, "out": 3}.get(m.stage, 1)], 13, hud.GOLD))
+	for file in r.evidence.filter(func(x): return int(x.on) == id):
+		var h: HBoxContainer = hud._row(card, 6)
+		var what: Label = hud._text("Evidence: %s" % file.what, 13, hud.UI.CREAM)
+		what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(what)
+		hud._button(h, "To the UN", func(): return r.use(file, "un"))
+		hud._button(h, "For money", func(): return r.use(file, "money"))
 
 func _op_row(e: Node, key: String, agent_bonus: float) -> void:
 	var op: Dictionary = e.ops()[key]
@@ -1655,7 +1620,12 @@ func _missiles_fire(w: Node, ms: Node, weapon_copy) -> void:
 	var best := ""
 	for r in rows:
 		if goal != null and best == "" and r.worth >= 1000.0: best = r.key
-		_weapon_row(w, ms, weapon_copy, r, goal, r.key == best and best != "")
+	for guarded in [false, true]:
+		var part: Array = rows.filter(func(r): return ms.local_weapon(r.key) == guarded)
+		if part.is_empty(): continue
+		hud._side_rows.add_child(hud._text("Strategic weapons" if guarded else "Ordinary missiles", 15, hud.UI.GOLD if guarded else hud.UI.GOOD, true))
+		_wrap(hud._side_rows, "Nuclear, hypersonic, chemical and biological. Each leaves only from where it lies: its base at home, or a launcher it was moved to." if guarded else "Fired at once from any launcher of yours in reach.", 12, hud.UI.MUTED)
+		for r in part: _weapon_row(w, ms, weapon_copy, r, goal, r.key == best and best != "")
 	if rows.is_empty(): _no_missiles(w, ms)
 
 func _weapon_row(w: Node, ms: Node, weapon_copy, r: Dictionary, goal, best: bool) -> void:
@@ -1681,7 +1651,7 @@ func _weapon_row(w: Node, ms: Node, weapon_copy, r: Dictionary, goal, best: bool
 		state = plan.why
 		tone = hud.UI.BAD if plan.far else hud.UI.MUTED
 	elif int(plan.now) <= 0:
-		state = "In store: loads by itself, about %d s." % ceili(maxf(plan.wait, 1.0))
+		state = ("Not on a launcher that reaches: it must be moved first, about %d s." if ms.local_weapon(key) else "In store: loads by itself, about %d s.") % ceili(maxf(plan.wait, 1.0))
 		tone = hud.UI.GOLD
 	var facts := "Reaches anywhere." if km >= ms.Data.INTERCONTINENTAL else ("Dropped over the target." if km <= 0.0 else "Reaches %s." % ms.Data.Scale.text(km))
 	if goal == null: facts += " " + weapon_copy.role(ms.def_of(key), key)
@@ -1689,6 +1659,7 @@ func _weapon_row(w: Node, ms: Node, weapon_copy, r: Dictionary, goal, best: bool
 		facts = "One does no lasting damage to it." if r.need <= 0 else ("One is enough to destroy it." if r.need == 1 else "About %d to destroy it." % r.need)
 		if r.stop > 0.005: facts += " Its air defences stop %d%%." % roundi(r.stop * 100.0)
 	_wrap(col, facts, 13, hud.UI.TEXT)
+	if ms.local_weapon(key): _wrap(col, "Lies at: %s." % ms.whereabouts(key), 13, hud.UI.TEXT)
 	_wrap(col, state, 13, tone)
 	if goal == null:
 		var aim: Button = hud._button(row, "Choose target", func():
@@ -1703,7 +1674,7 @@ func _weapon_row(w: Node, ms: Node, weapon_copy, r: Dictionary, goal, best: bool
 	fire.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for n in ([1] if nuclear else [1, 2, 4]):
 		if n > 1 and n > can: continue
-		var b: Button = hud._button(fire, "Fire" if n == 1 else "×%d" % n, func():
+		var b: Button = hud._button(fire, ("Move, then fire" if ms.local_weapon(key) and int(plan.now) <= 0 and can > 0 else "Fire") if n == 1 else "×%d" % n, func():
 			w.strike(key, goal.root.position, n, null, str(goal.def.name))
 			hud._mark_side_dirty()
 			return "", can > 0, "bad" if nuclear else "good")

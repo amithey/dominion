@@ -101,13 +101,17 @@ static func build(w: Node) -> void:
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true   # (left out, the OpenGL renderer reads the instance colour as black)
 		mm.mesh = part.mesh
+		if not "scree" in str(key): mm.set_meta("stands", "stone")   # men go round it (squad_figures.gd)
 		mm.instance_count = list.size()
 		for i in range(list.size()):
 			var s: Dictionary = list[i]
 			var yaw := _hash(s.x, s.z, 7.0) * TAU
-			var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * float(s.scale))
-			mm.set_instance_transform(i, Transform3D(basis, Vector3(s.x, w.height_at(s.x, s.z) + 0.1, s.z)) * part.local)
-			mm.set_instance_color(i, Color.WHITE)
+			# Leaning with the slope it lies on, and as grey as the walls round it, no two alike.
+			var lean: Vector3 = Vector3.UP.lerp(w.normal_at(s.x, s.z), 0.55).normalized()
+			var basis := (Basis(Quaternion(Vector3.UP, lean)) * Basis(Vector3.UP, yaw)).scaled(Vector3.ONE * float(s.scale))
+			mm.set_instance_transform(i, Transform3D(basis, Vector3(s.x, w.drawn_height_at(s.x, s.z) + 0.1, s.z)) * part.local)
+			var tone := 0.70 + 0.28 * _hash(s.x, s.z, 8.0)
+			mm.set_instance_color(i, Color(tone * 0.94, tone * 0.99, tone * 1.08))
 			var spot := Vector2(s.x, s.z)
 			if not w.tree_parts.has(spot):
 				w.tree_parts[spot] = []

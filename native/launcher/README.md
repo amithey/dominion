@@ -19,6 +19,13 @@ game files" is the same work with every file read again.
 Measured: 1.3.0 to 1.4.0 is 46 MB instead of the 677 MB installer. Nearly all of that is the random numbers Godot gave to
 1,200 unchanged models; `godot/tools/steady-scenes.gd` removes them, from the first version built with it.
 
+## No playing past an update
+
+While an update is out and not installed there is no way to start the game from the launcher: not while it looks for one, not
+after CANCEL, and not when the update fails. A launcher that has stood open for five minutes looks again when PLAY is pressed.
+Only without a connection, when nobody can know of an update, the installed game can be played.
+So a published release that cannot be installed stops every player: publish only what the Release build has checked.
+
 ## Releasing
 
 Run the **Release build** workflow as before. The draft now also holds `update.json`, `update.index`, `update.pack`,

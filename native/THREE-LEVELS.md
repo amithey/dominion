@@ -6,7 +6,7 @@ The mouse wheel moves between three levels, and the interface and the decisions 
 |---|---|---|---|
 | Battle | up to 240 m | a squad leader | `zoom_battle.gd`: squads (behind a button), six orders with three trays, close minimap |
 | Region | up to the world blend | a general | `zoom_theatre.gd`: your divisions, command table, town or province card |
-| World | beyond | a head of government | `zoom_world.gd`: government desk with its figures, dossier pages in World Affairs, matters that wait |
+| World | beyond | a head of government | `zoom_world.gd`: government desk (folded at first) and the Diplomacy panel with one card for each nation. What waits for an answer stands in What needs you only (CLEAN-SCREEN-2027-01-01.md) |
 
 `zoom_interface.gd` (`hud.zoom_ui`) picks the level with 4% slack, shows and hides panels and owns the keys. The strip of figures and the rail of screens are the same at every level (CLARITY-2026-12-28.md). `zoom_ground.gd` draws on the land: cover, drill plans, division plans, capture rings. `zoom_panel.gd` is the shared panel. Do not give a new panel a fixed place without adding it to `boxes()` in `tools/zoom-interface-check.gd`, which checks for overlaps on four screen sizes.
 

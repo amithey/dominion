@@ -111,7 +111,8 @@ func furnish(b: Dictionary) -> void:
 	_plant(street, b, trees, rng)
 	if not lamps.is_empty():
 		var at: Array = lamps.map(func(l): return Transform3D(Basis(Vector3.UP, l[1]), l[0]))
-		_scatter(street, _lamp(), at, [], 150.0).material_override = _lamp_paint()
+		_scatter(street, _lamp(), at, [], 150.0).name = "Lamps"
+		light(b)
 	if not cars.is_empty():
 		var at: Array = cars.map(func(c): return Transform3D(Basis(Vector3.UP, c[1]).scaled(Vector3.ONE * 0.8), c[0]))
 		_scatter(street, _car(), at, cars.map(func(_c): return Color(PAINT[rng.randi() % PAINT.size()])), 170.0)
@@ -209,6 +210,16 @@ func _lamp() -> ArrayMesh:
 	return _lamp_mesh
 
 ## The lamps burn at night (their light on the street is painted by district.gdshader).
+var _unlit: ShaderMaterial
+func light(b: Dictionary) -> void:
+	var lamps: GeometryInstance3D = b.root.get_node_or_null("Street/Lamps")
+	if lamps == null: return
+	if _unlit == null:
+		_unlit = ShaderMaterial.new()
+		_unlit.shader = preload("res://shaders/street_lamp.gdshader")
+		_unlit.set_shader_parameter("lit", 0.0)
+	lamps.material_override = _unlit if b.get("blackout", false) else _lamp_paint()
+
 func _lamp_paint() -> ShaderMaterial:
 	if _lamp_material == null:
 		_lamp_material = ShaderMaterial.new()

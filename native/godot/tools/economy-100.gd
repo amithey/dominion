@@ -667,15 +667,13 @@ func run() -> void:
 
 func check_domestic_policy() -> void:
 	await load_match({"map": "island", "players": 2, "nation": 0})
-	w.hud.toggle_cabinet()
-	var cabinet = w.hud._cabinet
-	var tile = cabinet.find_child("Tile_civil_policy", true, false)
-	check(tile != null, "the Cabinet offers domestic policy during a match")
+	w.hud.open_works("budget")
+	var tile = w.hud._side_rows
+	check(tile.get_child_count() > 0, "the Budget offers domestic policy during a match")
 	if tile == null: return
 	var regular_tax: float = eco.city_report(hq()).tax
-	for button in tile.find_children("*", "Button", true, false):
-		if button.text == "Low": button.pressed.emit()
-	check(regular_tax > 0 and is_equal_approx(eco.city_report(hq()).tax, regular_tax * 0.8), "tax relief selected in the Cabinet reduces town taxes")
+	tile.find_child("Choice_taxes", true, false).find_child("Less", true, false).pressed.emit()
+	check(regular_tax > 0 and is_equal_approx(eco.city_report(hq()).tax, regular_tax * 0.8), "tax relief selected in the Budget reduces town taxes")
 	eco.tick()
 	var relief_approval: float = eco.happiness
 	eco.tax_policy = "Levy"

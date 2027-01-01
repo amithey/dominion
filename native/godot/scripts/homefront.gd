@@ -31,6 +31,9 @@ const POPULATED_KEYS := [
 	"cityHall", "courthouse", "bank", "stockExchange", "tvStation", "techPark",
 	"museum", "worship", "stadium", "park", "hospital", "policeStation",
 ]
+## What needs nothing from the grid, or makes its own.
+const OWN_POWER := ["powerPlant", "workFusion", "workNuclear", "workDam", "workEnergy", "workSolar", "workFarm", "workMine", "nuclearReactor", "solarFarm", "farm", "park", "mountainMine", "extractor", "offshoreRig", "fishingWharf", "fishingPlatform", "lighthouse"]
+const OUTAGE_POWER := 0.65     # beside a station that was just hit
 const PRIORITY_POWER_KEYS := ["hq", "hospital", "fireStation", "commandCenter", "villageCenter", "cityCenter"]
 
 const ROAD_SPEED := 19.5
@@ -140,17 +143,27 @@ func _update_power_and_casualties(dt: float) -> void:
 	var solar_sites := {}
 	var healthy_plants := {}
 	var damaged_plants := {}
+	var grid: Node = w.get("power_grid")
+	if grid != null:
+		grid.join()
+		for o in grid.nets:
+			for net in grid.nets[o]:
+				if net.capital: net.supply = float(power_supply.get(o, BASE_MUNICIPAL_MW))   # the old municipal station stands in the capital
 	for b in w.buildings:
 		if b.dead or not b.built:
 			continue
 		var o := int(b.owner)
 		var key := str(b.key)
+		var net = grid.of(b) if grid != null else null
 		var hp_share := clampf(float(b.hp) / maxf(float(b.max_hp), 1.0), 0.0, 1.0)
 		var great: bool = w.get("works") != null and w.GreatWorks.is_work(key) and w.GreatWorks.WORKS[key].gives.has("power")   # (a great work that makes power: great_works.gd)
 		if PLANT_MW.has(key) or great:
 			if not w.disabled(b) and float(b.get("fire", 0.0)) < 0.65:
-				var mw: float = (float(PLANT_MW[key]) if not great else w.works.power_of(b)) * hp_share * (1.0 if b.get("supplied", true) or key == "solarFarm" else 0.55)
+				var full: float = w.works.power_of(b) if great else (grid.output(key, o) if grid != null else float(PLANT_MW[key]))
+				var mw: float = full * hp_share * (1.0 if b.get("supplied", true) or key == "solarFarm" else 0.55)
+				b.mw = mw
 				power_supply[o] = float(power_supply.get(o, BASE_MUNICIPAL_MW)) + mw
+				if net != null: net.supply += mw
 				if key == "solarFarm" and hp_share >= 0.45:
 					if not solar_sites.has(o): solar_sites[o] = []
 					solar_sites[o].append(b.root.position)
@@ -161,23 +174,28 @@ func _update_power_and_casualties(dt: float) -> void:
 					if not damaged_plants.has(o): damaged_plants[o] = []
 					damaged_plants[o].append(b.root.position)
 			else:
+				b.mw = 0.0
 				if not damaged_plants.has(o): damaged_plants[o] = []
 				damaged_plants[o].append(b.root.position)
 		else:
 			var req := float(DEMAND_MW.get(key, 6.0 if not b.def.get("water", false) else 2.0))
-			if not b.get("inherited", false): power_demand[o] = float(power_demand.get(o, 0.0)) + req   # (the country a nation began with has its own old grid: homeland.gd)
+			if not b.get("inherited", false):   # (the country a nation began with has its own old grid: homeland.gd)
+				power_demand[o] = float(power_demand.get(o, 0.0)) + req
+				if net != null: net.demand += req
 
 		if key == "hospital" and not w.disabled(b) and not b.get("blackout", false):
 			var mult := (1.25 if b.get("supplied", true) else 0.65) * hp_share
 			hospital_cap[o] = float(hospital_cap.get(o, 0.0)) + 45.0 * mult
+	if grid != null: grid.settle()
 
-	# Determine per-building blackout status and sync window glow materials.
+	# Determine per-building blackout status and sync window glow materials. `power`: how much of its work a building does.
 	for b in w.buildings:
 		if b.dead or not b.built:
 			continue
 		var o := int(b.owner)
 		var key := str(b.key)
-		if key in ["powerPlant", "workFusion", "workNuclear", "workDam", "workEnergy", "workSolar", "workFarm", "workMine", "nuclearReactor", "solarFarm", "farm", "park", "mountainMine", "extractor", "offshoreRig"]:
+		if key in OWN_POWER:
+			b.power = 1.0
 			_set_blackout(b, false)
 			continue
 		var pos: Vector3 = b.root.position
@@ -202,14 +220,15 @@ func _update_power_and_casualties(dt: float) -> void:
 					if (hp_pos as Vector3).distance_to(pos) <= SUBSTATION_SHOCK_RADIUS * 0.75:
 						local_outage = false
 						break
-		var sup := float(power_supply.get(o, BASE_MUNICIPAL_MW))
-		var dem := float(power_demand.get(o, 0.0))
-		var national_deficit := dem > sup and not has_solar_backup
-		var shed_load := false
-		if national_deficit:
-			var ratio := sup / maxf(dem, 1.0)
-			shed_load = ratio < 0.62 or not (key in PRIORITY_POWER_KEYS)
-		_set_blackout(b, local_outage or shed_load or (w.get("towns") != null and (w.towns.holder_of(b) >= 0 or (w.get("townsfolk") != null and b.key in ["cottage", "villageCenter"] and w.townsfolk.empty(w.logistics.settlement_of(b))))))   # (in a block the enemy holds the lights stay out)
+		var net = grid.of(b) if grid != null else null
+		var ratio: float = net.share if net != null else 1.0
+		var power := OUTAGE_POWER if local_outage else 1.0
+		if net != null and net.dark and not has_solar_backup and grid.state(net.halls[0]) != "site":
+			power = grid.ON_GENERATORS if key in grid.GENERATORS else (grid.BY_LAMPLIGHT if _in_village(net, b) else 0.0)
+		elif net != null and not net.dark and ratio < 1.0 and not has_solar_backup and (ratio < 0.62 or not (key in PRIORITY_POWER_KEYS)):
+			power = minf(power, clampf(ratio, 0.35, 0.85))   # districts take turns without power
+		b.power = power
+		_set_blackout(b, power < 1.0 or (w.get("towns") != null and (w.towns.holder_of(b) >= 0 or (w.get("townsfolk") != null and b.key in ["cottage", "villageCenter"] and w.townsfolk.empty(w.logistics.settlement_of(b))))))   # (in a block the enemy holds the lights stay out)
 
 	# Process casualty treatment by hospitals and ambulances.
 	for o in range(n_nations):
@@ -238,12 +257,18 @@ func _update_power_and_casualties(dt: float) -> void:
 			var rate := 8.5 if b.get("ambulance_on_scene", false) else 1.8
 			b.casualty_site = maxf(0.0, float(b.get("casualty_site", 0.0)) - rate * dt)
 
+func _in_village(net: Dictionary, b: Dictionary) -> bool:
+	for h in net.halls:
+		if w.towns.key_of(h) == str(b.get("town_key", "")): return h.key == "villageCenter"
+	return false
+
 func _set_blackout(b: Dictionary, state: bool) -> void:
 	if bool(b.get("blackout", false)) == state:
 		return
 	b.blackout = state
 	if b.get("root") == null or not is_instance_valid(b.root):
 		return
+	if is_instance_valid(b.get("pad")): w.town_light(b)   # its street lamps too
 	var dark_mat := _dark_window_mat()
 	for mi in (b.root as Node3D).find_children("*", "MeshInstance3D", true, false):
 		if mi.name == "DamageProps" or mi.name == "FireVisual" or mi.mesh == null:
@@ -625,19 +650,37 @@ func hud_status(b: Dictionary) -> String:
 	var lines := PackedStringArray()
 	var o := int(b.owner)
 	if b.get("blackout", false):
-		lines.append("POWER OUTAGE — local grid blacked out (-35% output/radar). Repair power plants or add a Solar Farm.")
+		lines.append(_why_dark(b))
 	if float(b.get("casualty_site", 0.0)) > 1.0:
 		lines.append("Casualties on site (%d) — %s" % [ceili(float(b.casualty_site)), "Ambulance crew treating wounded." if b.get("ambulance_on_scene", false) else "awaiting Hospital response."])
 	var key := str(b.key)
-	if key in ["powerPlant", "nuclearReactor", "solarFarm"]:
-		var sup := int(roundf(float(power_supply.get(o, BASE_MUNICIPAL_MW))))
-		var dem := int(roundf(float(power_demand.get(o, 0.0))))
-		lines.append("Power Grid: %d MW supply / %d MW demand (%s)." % [sup, dem, "surplus" if sup >= dem else "DEFICIT — brownouts active"])
+	if PLANT_MW.has(key):
+		var grid: Node = w.get("power_grid")
+		var net = grid.of(b) if grid != null else null
+		if key == "powerPlant" and grid != null: lines.append("%d MW. This station %s." % [int(b.get("mw", 0.0)), grid.KINDS[grid.fuel(w, o)].words])
+		elif key == "solarFarm": lines.append("%d MW now: full by day, batteries by night. What stands close to it keeps its light in any power cut." % int(b.get("mw", 0.0)))
+		else: lines.append("%d MW." % int(b.get("mw", 0.0)))
+		if o == 0 and key == "powerPlant" and grid != null and grid.dry_tanks: lines.append("No fuel, and no money to buy it: it stands still.")
+		if o == 0 and key == "nuclearReactor" and w.economy.reactor_starved: lines.append("No uranium: it makes no power. Mine some, or buy it on the World market.")
+		if net != null: lines.append("Power Grid: %d MW made, %d MW needed in %d town%s%s." % [int(net.supply), int(net.demand), net.halls.size(), "" if net.halls.size() == 1 else "s", "" if net.supply >= net.demand else ". NOT ENOUGH: districts take turns without power"])
 	elif key == "hospital":
 		var cas := int(roundf(float(casualties.get(o, 0.0))))
 		var cap := int(roundf(float(hospital_cap.get(o, 0.0))))
 		lines.append("Medical Service: %d active casualties / %d bed capacity." % [cas, cap])
 	return "\n".join(lines)
+
+## Why a building has no light, and what helps.
+func _why_dark(b: Dictionary) -> String:
+	var grid: Node = w.get("power_grid")
+	var net = grid.of(b) if grid != null else null
+	var does := "nothing works here" if float(b.get("power", 1.0)) <= 0.0 else "works at %d%%" % roundi(float(b.get("power", 1.0)) * 100.0)
+	if net != null and net.dark:
+		return "NO POWER: %s%s. Select the town hall and press Power line, or build a power station in this town." % [does, " on generators" if str(b.key) in grid.GENERATORS else ""]
+	if net != null and net.share < 1.0:
+		return "POWER SHORTAGE: %s. The grid has %d MW and needs %d. Build a power station." % [does, int(net.supply), int(net.demand)]
+	if float(b.get("power", 1.0)) < 1.0:
+		return "POWER OUTAGE: a power station near here was hit, %s. Repair it, or add a Solar Farm." % does
+	return "No light in these windows."
 
 func capture() -> Dictionary:
 	var cas := {}

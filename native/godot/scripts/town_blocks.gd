@@ -1,5 +1,5 @@
 extends RefCounted
-## A town is taken street by street. Troops of one side alone beside a block of an enemy town for TAKE seconds hold it: their
+## A town is taken street by street, by troops who were ordered to take it (town_orders.gd). Those of one side alone beside a block of an enemy town for TAKE seconds hold it: their
 ## flag goes up on it, its people hang white sheets from the windows, its lights stay out, and it works for nobody until it
 ## is won back the same way. Every block held makes the hall fall sooner (`pace`), and with the hall the whole town changes
 ## hands (towns.gd). A block nobody defends stays with whoever took it, so the front runs through the streets.
@@ -41,6 +41,8 @@ func pace(town: Dictionary, by: int) -> float:
 func update(dt: float) -> void:
 	# Who stands in which streets: only where there are troops is there anything to look at.
 	var streets := {}
+	var hall_of := {}
+	var orders: RefCounted = towns.orders
 	for u in w.units:
 		if not towns._fights(u): continue
 		var at: Vector3 = u.node.position
@@ -50,6 +52,11 @@ func update(dt: float) -> void:
 			var b = w.district_hex.get(c)
 			if b == null or b.dead: continue
 			if Vector2(at.x - b.root.position.x, at.z - b.root.position.z).length() <= NEAR:
+				# (an enemy without the order to take it counts for nothing here, but one's own always defend)
+				if int(u.owner) != int(b.owner) and w.hostile(int(u.owner), int(b.owner)):
+					if not orders.at_war(int(u.owner), int(b.owner)): continue
+					if not hall_of.has(c): hall_of[c] = towns.town_of(b)
+					if holder(b) != int(u.owner) and not orders.wants_block(u, b, hall_of[c]): continue
 				streets.get_or_add(c, {})[int(u.owner)] = true
 	var now := 0
 	for b in w.buildings:

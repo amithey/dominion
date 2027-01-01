@@ -153,7 +153,7 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 			world.missiles.deploy_rival_payload(n.id, nuclear)
 			world.missiles.queue_rival_payload(n.id, nuclear)
 	var spies: Node = world.espionage
-	n.money += float(row(n).income) * earns(n) * delta * s * preload("res://scripts/additional_powers.gd").civic_income(world, n, delta) * (spies.income_mult(n.id) if spies else 1.0) * preload("res://scripts/faction_powers.gd").income_mult(world, n.id) * preload("res://scripts/national_profile.gd").ai_income(world, n.id) * (1.0 + 0.05 * floorf(float(n.get("tech", 0.0)))) * (world.support.ai_income_mult(n.id) if world.get("support") != null else 1.0) * (world.events.ai_income_mult(n.id) if world.get("events") != null else 1.0) * (world.wmd.ai_income_mult(n.id) if world.get("wmd") != null else 1.0) * (world.directorate.ai_income_mult(n.id) if world.get("directorate") != null and world.directorate != null else 1.0) * (world.crisis.ai_income_mult(n.id) if world.get("crisis") != null and world.crisis != null else 1.0)   # the home front; world events; sick towns; its AI economy; its crises
+	n.money += float(row(n).income) * earns(n) * delta * s * preload("res://scripts/additional_powers.gd").civic_income(world, n, delta) * (spies.income_mult(n.id) if spies else 1.0) * preload("res://scripts/faction_powers.gd").income_mult(world, n.id) * preload("res://scripts/national_profile.gd").ai_income(world, n.id) * (1.0 + 0.05 * floorf(float(n.get("tech", 0.0)))) * (world.support.ai_income_mult(n.id) if world.get("support") != null else 1.0) * (world.events.ai_income_mult(n.id) if world.get("events") != null else 1.0) * (world.wmd.ai_income_mult(n.id) if world.get("wmd") != null else 1.0) * (world.directorate.ai_income_mult(n.id) if world.get("directorate") != null and world.directorate != null else 1.0) * (world.crisis.ai_income_mult(n.id) if world.get("crisis") != null and world.crisis != null else 1.0) * (world.power_grid.income_mult(n.id) if world.get("power_grid") != null else 1.0)   # the home front; world events; sick towns; its AI economy; its crises
 	var cyber: bool = spies != null and spies.production_down(n.id) or preload("res://scripts/faction_powers.gd").production_blocked(world, n.id)
 	n.age = float(n.get("age", 0.0)) + delta   # (its own clock, for the buildings set aside)
 	n.next_build -= delta * (1.0 + preload("res://scripts/additional_powers.gd").bonus(world, n.id, "buildPct"))
@@ -240,10 +240,11 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 		for ship in preload("res://scripts/ai_navy.gd").transports(world, n.id):
 			aboard += (ship.get("cargo", []) as Array).size()
 		var army_size: int = army.size() + aboard
-		if army_size < int(float(row(n).maxArmy) * (world.standoffs.army_cap(n.id) if world.standoffs != null else 1.0)) or fleet_short:
+		var army_room := mini(int(float(row(n).maxArmy) * (world.standoffs.army_cap(n.id) if world.standoffs != null else 1.0)), world.accords.army_limit(n.id) - 1 if world.accords != null and not at_war(n.id) else 100000)   # (the Arms Limits Treaty: accords.gd)
+		if army_size < army_room or fleet_short:
 			var sites_by_type := {}
 			var options: Array = train_pool.filter(func(k): return not production_sites(n.id, k, sites_by_type).is_empty() and world.unit_allowed(n.id, k) and preload("res://scripts/additional_factions.gd").ai_unlocked(world, n.id, k) and preload("res://scripts/progression.gd").unit_blocked(world, n.id, k) == "")
-			if army_size >= int(row(n).maxArmy):
+			if army_size >= mini(int(row(n).maxArmy), army_room):
 				options = options.filter(func(k): return world.unit_defs[k].get("naval", false))   # only ships, while the land army is full
 			var key: String = preload("res://scripts/war_tools.gd").ai_pick(world, n.id, options)
 			if key != "":
@@ -347,7 +348,7 @@ func missile_strike(n: Dictionary, home: Dictionary, tech: float) -> Dictionary:
 	var foes: Array = world.diplomacy.enemies_of(n.id)
 	if foes.is_empty(): return {}
 	var foe: int = foes[randi() % foes.size()]
-	if foe != 0: kinds = kinds.filter(func(k): return not world.missiles.local_weapon(k))   # (battlefield missiles are few: they are kept for you)
+	if foe != 0: kinds = kinds.filter(func(k): return not world.missiles.local_weapon(k, n.id))   # (battlefield missiles are few: they are kept for you)
 	if kinds.is_empty(): return {}
 	# Only what it has found of the player's (fog_of_war.gd: its capital is known to all).
 	var targets: Array = world.buildings.filter(func(b): return b.owner == foe and (foe == 0 or b.key != "hq") and not b.dead and b.built and b.key in STRIKE_TARGETS and (world.fog == null or world.fog.rival_knows(n.id, b)))
@@ -383,7 +384,7 @@ func missile_strike(n: Dictionary, home: Dictionary, tech: float) -> Dictionary:
 	var m: Dictionary = world.missiles.launch_from(key, target.root.position, n.id, source)
 	if m.has("error"):
 		return {}
-	if not world.missiles.local_weapon(key):
+	if not world.missiles.local_weapon(key, n.id):
 		n.money -= 400.0
 	if m.get("pending", false):
 		return m
@@ -478,6 +479,8 @@ func pick_building(n: Dictionary) -> String:
 		counts[b.key] = int(counts.get(b.key, 0)) + 1
 		if b.def.get("cat", "") == "military":
 			military += 1
+	var station: String = world.power_grid.wanted(n.id) if world.get("power_grid") != null else ""
+	if station != "": return station   # its towns ask for more electricity than it makes
 	var total := maxi(preload("res://scripts/homeland.gd").added(mine), 1)
 	var share := float(military) / total
 	var want_military: float = 0.45 if world.diplomacy != null and not world.diplomacy.enemies_of(n.id).is_empty() else (0.2 + 0.15 * world.disputes.tension(n.id) / 100.0 if world.get("disputes") != null else 0.3)

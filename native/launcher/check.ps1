@@ -68,11 +68,48 @@ try {
     Must ($code -eq 0 -and -not $w.HasExited) 'a second start does not open a second launcher'
     $null = $w.CloseMainWindow(); Must ($w.WaitForExit(10000)) 'it closes when asked'
 
+    # An update is out: no way to play before it is installed.
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    function Buttons($process) {
+        $process.Refresh(); if ($process.MainWindowHandle -eq 0) { return @() }
+        $root = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
+        $kind = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
+        @($root.FindAll('Descendants', $kind) | ForEach-Object { [pscustomobject]@{ Name = $_.Current.Name; On = $_.Current.IsEnabled; It = $_ } })
+    }
+    function Has($process, $name) { [bool](Buttons $process | Where-Object { $_.Name -eq $name -and $_.On }) }
+    function CanPlay($process) { [bool](Buttons $process | Where-Object { $_.Name -like 'PLAY*' -and $_.On }) }
+    function Shut($process) { $null = $process.CloseMainWindow(); if (-not $process.WaitForExit(10000)) { throw 'The launcher did not close.' } }
+    $set = "$game\.launcher\settings.json"
+    '{"updateByItself":false,"stayOpen":false,"tests":false}' | Set-Content $set -Encoding ascii
+    $early = Game '1.1.5' 7
+    Release 'v1.1.5-alpha' '1.1.5' $early $exe $mine
+    $w = Start-Process $mineExe -ArgumentList $common -PassThru
+    Wait-For { Has $w 'UPDATE' } 'an update that waits for a click shows UPDATE'
+    Buttons $w | ForEach-Object { Write-Host "        button '$($_.Name)' on: $($_.On) hidden: $($_.It.Current.IsOffscreen)" }
+    Must (-not (CanPlay $w)) 'and the game cannot be started before it'
+    (Buttons $w | Where-Object Name -eq 'UPDATE').It.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Wait-For { Has $w 'PLAY' } 'after the update the game can be played'
+    Must (Same $early) 'and it is the new one'
+    Shut $w
+    # The update cannot be fetched: still no way around it. (Its list is damaged.)
+    Release 'v1.1.6-alpha' '1.1.6' $two $exe $mine
+    [IO.File]::WriteAllBytes("$source\v1.1.6-alpha\update.index", (New-Object byte[] 100))
+    $w = Start-Process $mineExe -ArgumentList $common -PassThru
+    Wait-For { Has $w 'TRY AGAIN' } 'an update that cannot be fetched says so'
+    Must (-not (CanPlay $w)) 'and the game cannot be started either'
+    Shut $w
+    Remove-Item "$source\v1.1.6-alpha" -Recurse
+    # No connection at all: nobody can know of an update, so the game can be played.
+    $w = Start-Process $mineExe -ArgumentList '--dir', $game, '--source', (Join-Path $work 'nowhere') -PassThru
+    Wait-For { Has $w 'PLAY' } 'without a connection the installed game can be played'
+    Shut $w
+    Remove-Item $set
+
     # The game is open: the file is not touched, and the launcher does not start an update.
     Release 'v1.2.0-alpha' '1.2.0' $three $exe $mine
     $g = Start-Process "$game\DOMINION.exe" -PassThru
     $code = Run $mineExe ($common + '--do', 'update')
-    Must ($code -ne 0 -and (Same $two)) 'an open game is not replaced'
+    Must ($code -ne 0 -and (Same $early)) 'an open game is not replaced'
     $g.WaitForExit()
     $code = Run $mineExe ($common + '--do', 'update')
     Must ($code -eq 0 -and (Same $three)) 'once it is closed, it is'

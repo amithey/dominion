@@ -56,7 +56,7 @@ static func apply(w: Node) -> void:
 	# texts promised approval, public order, culture and education, which the
 	# native game does not have; the military and industrial ones now work).
 	for entry in [
-		["powerPlant", "+15% production and construction speed (stacks up to +30%)."],
+		["powerPlant", "Electricity for the towns its power lines reach: 140 MW from gas, oil or coal, or 120 MW from falling water, whichever your country runs on. Also +15% production and construction speed (stacks up to +30%)."],
 		["ammoDepot", "+5% damage (up to +25%) and 6% faster reloading (up to 18%) for all your units; stores 4 more missiles."],
 		["commandCenter", "+10% health for every unit trained while it stands. Coordinates the war effort; holds the land around it."],
 		["tvStation", "The national broadcaster: needed for the Mass Media research (+4 happiness)."],
@@ -72,8 +72,8 @@ static func apply(w: Node) -> void:
 		# Cards that promised what the game did not do (audit of 18 November): each now says what it does.
 		["oilRefinery", "Refines 0.06 oil a second into +$7 a second while there is oil in store. Needed for the Industrialization research."],
 		["mountainMine", "Digs +0.8 iron a second out of the high rock (more with Advanced Mining). Must be built on mountainous ground."],
-		["nuclearReactor", "+280 MW for the grid. While fuelled (0.04 uranium a second): +$5 a second and +20% production. MELTDOWN if destroyed. Needed for the Nuclear Program research."],
-		["solarFarm", "+65 MW of clean power for the grid, and backup power for buildings near it."],
+		["nuclearReactor", "While fuelled (0.04 uranium a second): +280 MW for the grid, +$5 a second and +20% production. MELTDOWN if destroyed. Needed for the Nuclear Program research."],
+		["solarFarm", "+65 MW of clean power by day, 25 MW from its batteries by night. What stands near it keeps its light in any power cut."],
 		["embassy", "A diplomatic mission: relations with every nation at peace warm by 0.5 every 10 seconds, up to +50 (two embassies count)."],
 		["prison", "Somewhere to hold captured agents: enemy spies are 8% likelier to be caught (two prisons count)."],
 		["worship", "+5 happiness. It takes the look of your nation's faith."],
@@ -82,6 +82,7 @@ static func apply(w: Node) -> void:
 		["bank", "+15% national income; banks add up to +60% together."]]:
 		if w.building_defs.has(entry[0]):
 			w.building_defs[entry[0]].desc = entry[1]
+	w.map.research.eras[3].req.power = 250.0   # an industrial state needs a power station beside the capital's old one (power_grid.gd)
 	w.map.economy.startResources["gas"] = 180.0   # (heats the first winter of a young nation; the second is yours to provide for)
 	w.map.economy.baseCap["gas"] = 400.0
 	w.map.trade.price["gas"] = 3.0

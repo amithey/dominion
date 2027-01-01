@@ -212,6 +212,13 @@ func _particle_material(direction: Vector3, spread: float, v_min: float, v_max: 
 	p.scale_curve = curve_tex
 	return p
 
+## Smoke goes with the wind: what hangs in the air, what rises from a fire, the trails (weather.gd tells it).
+func set_wind(wind: Vector3) -> void:
+	shots.air.set_wind(wind)
+	_smoke.gravity = Vector3(wind.x * 0.55, 0.9, wind.z * 0.55)
+	_puff.gravity = Vector3(wind.x * 0.5, 0.3, wind.z * 0.5)
+	blasts.set_wind(wind)
+
 func _burst(process: ParticleProcessMaterial, mesh: Mesh, at: Vector3, amount: int, lifetime: float, scale := 1.0, box := Vector3.ZERO) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
 	p.process_material = process
@@ -945,11 +952,15 @@ func emp_flash(at: Vector3, size: float) -> void:
 	_burst(_sparks, _spark_mesh, at + Vector3.UP * 2.0, 90, 1.6, 1.4, Vector3(size, 2.0, size) * 0.5)
 
 ## A wreck that keeps burning and smoking for a while.
-func burn(at: Vector3, seconds: float) -> void:
+## `on`: what burns; its fire goes with it when it is pushed aside.
+func burn(at: Vector3, seconds: float, on: Node3D = null) -> void:
 	if books_on():
 		flipbook("fire", at, 2.8, seconds, 0.0, Color.WHITE, true)   # the flames of a wreck, looping while it burns
+		if on != null:
+			_live[-1].on = on
+			_live[-1].off = at - on.position
 	for i in range(int(seconds / 3.0)):
-		_live.append({"node": null, "age": -i * 3.0, "life": 0.0, "kind": "burn", "at": at, "fired": false})
+		_live.append({"node": null, "age": -i * 3.0, "life": 0.0, "kind": "burn", "at": at, "fired": false, "on": on})
 
 # ---------------------------------------------------------------- update
 
@@ -981,6 +992,7 @@ func _physics_process(delta: float) -> void:
 				if e.age < 0.0:
 					continue
 				e.node.visible = true
+				if e.has("on") and is_instance_valid(e.on): e.node.global_position = e.on.position + e.off
 				var progress: float = fposmod(e.age / maxf(e.life, 0.01), 1.0) if e.loop else minf(e.age / maxf(e.life, 0.01), 1.0)
 				if e.loop:
 					progress = fposmod(e.age * 24.0 / float(e.frames), 1.0)   # the loop runs at its own 24 frames a second
@@ -997,6 +1009,7 @@ func _physics_process(delta: float) -> void:
 			"burn":
 				if e.age >= 0.0 and not e.fired:
 					e.fired = true
+					if is_instance_valid(e.on): e.at = e.on.position
 					_burst(_smoke, _smoke_mesh, e.at + Vector3.UP * 1.2, 8, 5.5, 1.1)
 					if not books_on():
 						_burst(_fire, _fire_mesh, e.at + Vector3.UP * 0.8, 5, 1.2, 0.5)

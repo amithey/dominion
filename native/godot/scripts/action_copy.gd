@@ -3,7 +3,7 @@ extends RefCounted
 ## never from a different screen. Costs and blocking reasons remain authoritative.
 const TEXT := {
 	"Build":"Choose a building, then a site on the map.",
-	"Cabinet":"Your nation at a glance: economy, people, army, research.",
+	"Overview":"Your nation at a glance: economy, people, army, research.",
 	"Research":"Open the research tree.",
 	"Diplomacy":"Talk to other nations, sign deals or declare war.",
 	"Market":"Buy and sell resources, or set up trade routes.",
@@ -59,6 +59,7 @@ const TEXT := {
 	"Attack-move":"Pick a spot. Units go there and fight what they meet.",
 	"Bombard":"Pick a spot to fire on.",
 	"Repair":"Repair a damaged vehicle or building. $0.25 per HP, stops in combat.",
+	"Power line":"Join this town to the nearest place with electricity.",
 	"Buy land":"Buy a neighbouring hex: $1000 each, up to four per settlement.",
 	"End this contact":"Finish this contact and see the result.",
 	"Skip the guide":"Close the introduction.",

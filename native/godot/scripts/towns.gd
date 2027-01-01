@@ -1,7 +1,8 @@
 extends RefCounted
 ## Towns and provinces: ground worth taking whole (native/THREE-LEVELS.md, level 2).
 ##
-## Taking a town. The troops of one side alone within CENTRE metres of its hall for HOLD seconds (a capital: longer)
+## Taking a town. Only troops who were ordered to take it do, and only in a war (town_orders.gd, `orders`): others may stand in
+## its streets for ever. The troops of one side alone within CENTRE metres of its hall for HOLD seconds (a capital: longer)
 ## take it, with every building that still stands. A cut-off town falls faster. The hall may also be summoned to
 ## surrender (`summon`): its mayor answers by supply, damage, the garrison and how the town feels. A capital taken
 ## is a nation fallen, as when it is destroyed. Troops do not open fire on a town's buildings by themselves (`spares`):
@@ -19,6 +20,7 @@ extends RefCounted
 
 const TownHall := preload("res://scripts/town_hall.gd")
 const TownBlocks := preload("res://scripts/town_blocks.gd")
+const TownOrders := preload("res://scripts/town_orders.gd")
 const HALLS := ["hq", "cityCenter", "villageCenter"]
 const CENTRE := 28.0
 const HOLD := 45.0
@@ -56,6 +58,7 @@ var w: Node
 var info := {}              # key_of(hall) -> record
 var hall: RefCounted        # town_hall.gd: mayors, groups, decrees, requests
 var blocks: RefCounted      # town_blocks.gd: who holds which block of a town that is fought over
+var orders: RefCounted      # town_orders.gd: who was told to take a town
 var provinces: Array = []   # {name, kind, at, cell, cells, owner, hold: {by, t}}
 var province_of := PackedInt32Array()
 var cut := {}               # nation -> {cell: true}: land no road, coast or neighbour hex joins to a town of its own
@@ -71,6 +74,7 @@ func _init(world: Node) -> void:
 	w = world
 	hall = TownHall.new(world, self)
 	blocks = TownBlocks.new(world, self)
+	orders = TownOrders.new(world, self)
 	_lay_provinces()
 
 var asleep := false         # (checks of other systems)
@@ -144,6 +148,7 @@ var _late := 0.0
 func _slow_work(dt: float) -> void:
 	for b in halls():
 		if occupied(b): _occupation(b, dt)
+	orders.tidy()
 	_count_own()
 	_hold_provinces(dt)
 	_find_cut()
@@ -171,9 +176,11 @@ func _siege(b: Dictionary, dt: float) -> void:
 	var r := of(b)
 	r.owner = int(b.owner)
 	var here := troops_near(b.root.position, CENTRE + float(b.footprint) * 0.3)
-	var foes: Array = here.keys().filter(func(o): return o != b.owner and w.hostile(o, b.owner) and (w.operations == null or not w.operations.active(o, b.owner)))   # (no town changes hands in an operation: military_operations.gd)
+	var near: Array = here.keys().filter(func(o): return o != b.owner and orders.at_war(o, b.owner))   # (no town changes hands in an operation: military_operations.gd)
+	var foes: Array = near.filter(func(o): return here[o].any(func(u): return orders.wants(u, b)))
 	var held: bool = here.keys().any(func(o): return o == b.owner or (not o in foes and w.diplomacy.allied(o, b.owner)))
-	if foes.size() != 1 or held or truce_at(b.root.position):
+	if foes.is_empty() and not held and 0 in near: orders.remind(b)
+	if foes.size() != 1 or held or near.any(func(o): return o != foes[0] and w.hostile(o, foes[0])) or truce_at(b.root.position):
 		r.held = maxf(0.0, float(r.held) - dt * (2.0 if held else 0.5))
 		if float(r.held) <= 0.0: r.by = -1
 		return
@@ -195,6 +202,7 @@ func _siege(b: Dictionary, dt: float) -> void:
 func spares(unit: Dictionary, target: Dictionary) -> bool:
 	if not enabled() or (int(unit.owner) == 0 and not spare) or unit.get("fly", false) or unit.get("naval", false):
 		return false
+	if str(unit.get("taking", "")) == key_of(target): return true   # (a capital counts as military ground, but not to those sent to take it)
 	return not str(target.def.get("cat", "")) in ["military", "defence", "defense"]
 
 ## The town goes over to `by` with what still stands. `quiet` for a surrender or a deal.
@@ -229,6 +237,8 @@ func capture_town(town: Dictionary, by: int, peaceful := false) -> void:
 					t.control[i] = 30.0
 		t._dirty = true
 	_take_roads(town, from, by)
+	for u in w.units:
+		if str(u.get("taking", "")) == key_of(town): u.erase("taking")
 	r.owner = by
 	r.by = -1
 	r.held = 0.0
@@ -307,6 +317,7 @@ func hand_over(b: Dictionary, by: int) -> void:
 func _take_roads(town: Dictionary, from: int, by: int) -> void:
 	var at: Vector2i = w.logistics.world_hex(town.root.position)
 	var reach := int(town.get("rings_now", 2)) + 1
+	if w.get("power_grid") != null: w.power_grid.changed_hands(at, reach, from, by)
 	for e in w.logistics.edges.values():
 		if e.owner == from and mini(w.logistics.hex_distance(e.a, at), w.logistics.hex_distance(e.b, at)) <= reach:
 			e.owner = by
@@ -348,7 +359,7 @@ func surrender_chance(b: Dictionary, by: int) -> float:
 ## Calls on an enemy town to give up. Its garrison leaves under a flag of truce. "" or why not.
 func summon(b: Dictionary, by := 0) -> String:
 	var r := of(b)
-	if b.owner == by or not w.hostile(by, b.owner): return "You are not fighting whoever holds %s." % r.name
+	if b.owner == by or not orders.at_war(by, b.owner): return "You are not at war with whoever holds %s." % r.name
 	if (troops_near(b.root.position, 90.0).get(by, []) as Array).is_empty(): return "No troops of yours stand before %s." % r.name
 	if float(r.get("asked", -999.0)) + 60.0 > w.game_time: return "%s has given its answer. Ask again in %d seconds." % [r.name, int(float(r.asked) + 60.0 - w.game_time)]
 	r.asked = w.game_time
@@ -614,10 +625,13 @@ func _hold_provinces(dt: float) -> void:
 	var t: Node = w.territory
 	if t == null or provinces.is_empty(): return
 	var on := {}
+	var town_land: Dictionary = orders.lands()   # (a town's own land goes with the town)
 	for u in w.units:
 		if not _fights(u): continue
 		var i: int = t.cell_of(u.node.position)
 		var k: int = province_of[i]
+		var hall = town_land.get(i)
+		if hall != null and w.hostile(int(u.owner), int(hall.owner)) and not orders.wants(u, hall): continue
 		if k >= 0 and Vector2(u.node.position.x - provinces[k].at.x, u.node.position.z - provinces[k].at.z).length() < 30.0:
 			on.get_or_add(k, {})[int(u.owner)] = true
 	var changed := false
@@ -626,7 +640,7 @@ func _hold_provinces(dt: float) -> void:
 		var sides: Array = on[k].keys()
 		if sides.size() != 1: continue
 		var by: int = sides[0]
-		var loose: Array = p.cells.filter(func(i): return t.owner_of[i] >= 0 and t.owner_of[i] != by and w.hostile(by, t.owner_of[i]))
+		var loose: Array = p.cells.filter(func(i): return t.owner_of[i] >= 0 and t.owner_of[i] != by and w.hostile(by, t.owner_of[i]) and not town_land.has(i))
 		if loose.is_empty():
 			p.hold = 0.0
 			continue

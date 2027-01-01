@@ -139,7 +139,7 @@ func _happiness() -> Dictionary:
 	var by := {}
 	for b in w.buildings:
 		if b.owner != 0 or not b.built or b.dead or not b.get("supplied", true) or b.has("holder"): continue
-		var give := float(b.def.provides.get("happiness", 0.0))
+		var give := float(b.def.provides.get("happiness", 0.0)) * float(b.get("power", 1.0))
 		if give != 0.0: by[b.def.name] = float(by.get(b.def.name, 0.0)) + give
 	for k in by: _part(c, k, by[k], _signed(by[k], 0))
 	if w.research != null:
@@ -147,6 +147,7 @@ func _happiness() -> Dictionary:
 	for lack in e.shortages:
 		if lack != "winter heating": _part(c, "No %s in the shops" % lack, -e.SHORTAGE_UNREST, _signed(-e.SHORTAGE_UNREST, 0))
 	if e.cold: _part(c, "Cold homes", -e.SHORTAGE_UNREST - e.COLD_UNREST, _signed(-e.SHORTAGE_UNREST - e.COLD_UNREST, 0))
+	if e.dark_unrest() > 0.0: _part(c, "Homes without electricity", -e.dark_unrest(), _signed(-e.dark_unrest(), 0))
 	c.sum = "%d%% of 100" % roundi(e.happiness)
 	_build(c, "park", "Build a Park")
 	_build(c, "stadium", "Build a Stadium")
@@ -162,7 +163,7 @@ func _research() -> Dictionary:
 	var by := {}
 	for b in w.buildings:
 		if b.owner != 0 or not b.built or b.dead or not b.get("supplied", true) or b.has("holder"): continue
-		var give := float(b.def.provides.get("researchRate", 0.0))
+		var give := float(b.def.provides.get("researchRate", 0.0)) * float(b.get("power", 1.0))
 		if give != 0.0: by[b.def.name] = float(by.get(b.def.name, 0.0)) + give
 	for k in by:
 		_part(c, k, by[k], _signed(by[k], 2))
