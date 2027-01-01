@@ -16,6 +16,8 @@ var sky_options := 0
 var state := Vector4.ZERO
 var night := 0.0
 var wet := 0.0
+var snow_lies := 0.0      # how much of the ground is under snow
+var wind_told := -100.0
 var haze := 0.0
 var clock_s := 0.0
 var swell := 0.32   # height of the sea's waves (sea_swell.gd)
@@ -58,6 +60,14 @@ func _player(stream: AudioStream) -> AudioStreamPlayer:
 	add_child(p)
 	return p
 
+## The wind over the field in m/s: the way the gas drifts (wmd.gd), veering slowly, a breeze on a fair day and a gale in a storm.
+func wind(t: float) -> Vector3:
+	var way := Vector2(0.9,0.44)
+	if w.wmd != null and w.wmd.wind.length() > .01:
+		way = w.wmd.wind.normalized()
+	way = way.rotated(.45*sin(t*TAU/210.0))*(.45+3.4*state.w)
+	return Vector3(way.x,0,way.y)
+
 static func pulse(t: float, begin: float, end: float, ramp: float) -> float:
 	return smoothstep(begin,begin+ramp,t)*(1.0-smoothstep(end-ramp,end,t))
 
@@ -95,6 +105,10 @@ func apply(t: float) -> void:
 	var values := sample(t,w.climate,int(w.map.get("mapSeed",7)))
 	state = values.state if w.weather_enabled else Vector4.ZERO
 	wet = values.wet if w.weather_enabled else 0.0
+	snow_lies = clampf(Daylight.season(mark).x,0.0,1.0)*smoothstep(.38,.88,w.climate.y) if w.weather_enabled else 0.0
+	if absf(t-wind_told) > 1.5:
+		wind_told = t
+		w.effects.set_wind(wind(t))
 	haze = values.haze if w.weather_enabled else 0.0
 	night = values.night if w.night_enabled else 0.0
 	var season: Vector4 = values.season

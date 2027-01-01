@@ -203,6 +203,7 @@ static func build(w: Node) -> void:
 				mm.use_colors = true   # (left out, the OpenGL renderer reads the instance colour as black)
 				mm.use_custom_data = true
 				mm.mesh = part.mesh
+				mm.set_meta("stands", "tree")   # men go round it, a hull pushes it over (running_gear.gd)
 				mm.instance_count = list.size()
 				for i in range(list.size()):
 					var t: Dictionary = list[i]

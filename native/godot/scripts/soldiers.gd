@@ -37,6 +37,7 @@ const MAX_WOUNDED := 40
 const SURRENDER_HP := 0.4
 const SURRENDER_REACH := 20.0
 const TREE_CELL := 8.0
+const Gait := preload("res://scripts/gait.gd")
 const Stance := preload("res://scripts/soldier_stance.gd")
 const Vet := preload("res://scripts/veterancy.gd")
 
@@ -45,6 +46,7 @@ var wounded: Array = []          # {unit, left, helper, stage: "wait"|"drag"|"tr
 var prisoners := {}              # captor -> {nation: count}
 var rescued := 0                 # men brought back this match (all sides)
 var _trees := {}                 # cell -> [Vector3]
+var _solid := {}                 # the same, of what really stands in the way: trunks and boulders, not ferns
 var _trees_ready := false
 var _tick := 0.0
 
@@ -144,13 +146,43 @@ func _tree_key(p: Vector3) -> Vector2i:
 func _read_trees() -> void:
 	_trees_ready = true
 	_trees.clear()
+	_solid.clear()
 	for k in w.tree_parts:
 		var at := Vector3(k.x, w.height_at(k.x, k.y), k.y)
 		_trees.get_or_add(_tree_key(at), []).append([at, k])
+		if not w.tree_parts[k].is_empty() and w.tree_parts[k][0][0].has_meta("stands"):
+			_solid.get_or_add(_tree_key(at), []).append([at, k])
 
 ## Things near `at` that stop a bullet: [position, half-width].
 func _screens(u: Dictionary, reach: float) -> Array:
 	return screens_at(u.node.position, int(u.owner), reach)
+
+## What grows round `at`, near enough for a hull there to touch: the keys of world.tree_parts.
+func growth_near(at: Vector3) -> Array:
+	if not _trees_ready:
+		_read_trees()
+	var out := []
+	var c := _tree_key(at)
+	var right := 1 if fposmod(at.x, TREE_CELL) > TREE_CELL * 0.5 else -1
+	var down := 1 if fposmod(at.z, TREE_CELL) > TREE_CELL * 0.5 else -1
+	for cell in [c, c + Vector2i(right, 0), c + Vector2i(0, down), c + Vector2i(right, down)]:
+		for t in _trees.get(cell, []):
+			out.append(t[1])
+	return out
+
+## Trunks and boulders within `reach` of `at`: what a man on foot goes round.
+func trees_near(at: Vector3, reach: float) -> Array:
+	var out := []
+	if not _trees_ready:
+		_read_trees()
+	var span := ceili(reach / TREE_CELL)
+	var c := _tree_key(at)
+	for dz in range(-span, span + 1):
+		for dx in range(-span, span + 1):
+			for t in _solid.get(Vector2i(c.x + dx, c.y + dz), []):
+				if t[0].distance_squared_to(at) < reach * reach and not (w.tree_parts.get(t[1], []) as Array).is_empty():
+					out.append(t[0])
+	return out
 
 func screens_at(at: Vector3, owner: int, reach: float) -> Array:
 	var out := []
@@ -517,6 +549,8 @@ func update(delta: float) -> void:
 		var kneel := 0.0
 		if not u.moving and (in_cover(u) or pinned(u) or (u.has("helping") and u.helping.stage == "treat") or (u.get("garrisoned_in") != null and u.enemy == null)):
 			kneel = 1.0
+		u.dazed = maxf(0.0, float(u.get("dazed", 0.0)) - delta)
+		if Gait.step(w, u, s >= PINNED, delta): kneel = 0.0   # flat on the ground, he does not kneel
 		Stance.hold(u, kneel, s >= PINNED)
 		if not w.thinks(u):
 			continue

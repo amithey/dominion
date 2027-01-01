@@ -1,5 +1,13 @@
 # Working in parallel: Claude and Codex
 
+2027-01-01 Claude (movement of soldiers): squad_figures.gd moves each man as a body (files on the march, a line in a fight, prone under fire,
+thrown by blasts), gait.gd picks the leader's clip, and Motion.coast lets a destroyed vehicle roll on. New tree, rock or bush MultiMeshes
+need the metas `stands` / `bush`. Read native/SOLDIER-MOTION-2027-01-01.md. Check: tools/squad-motion-check.gd.
+
+2027-01-01 Claude (physics): dead_weight.gd moves what nobody steers (thrown turrets, crashed aircraft, sinking ships, wrecks shoved aside);
+w.hulks lists the wrecks of vehicles. Motion.recoil takes the gun's bearing; weather.wind(t) is the one wind, told to effects.set_wind. What is
+only seen draws from its own random numbers, never the battle's. Read native/PHYSICS-2027-01-01.md. Check: tools/dead-weight-check.gd.
+
 2027-01-01 Claude (geopolitics and peacetime): new blocs.gd (w.blocs), accords.gd (w.accords: treaties, mediation) and peace_missions.gd
 (w.missions: calls on the map). Read native/GEOPOLITICS-2027-01-01.md. Their pages are in peace_panel.gd (Diplomacy: Blocs, Peace), what waits
 is in needs_list._peace(). A test that runs w.diplomacy.declare_war may now see a bloc answer. Check: tools/geopolitics-check.gd.
