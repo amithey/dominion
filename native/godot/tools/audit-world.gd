@@ -164,6 +164,9 @@ func run() -> void:
 		w.economy.res.money = 1000000.0
 		var role := ""
 		if key == "assassinate": role = E.cfg.targets.keys()[0] if E.cfg.targets is Dictionary else str(E.cfg.targets[0])
+		if key == "deception" and w.rings.towns_of(1).size() < 2:   # it draws troops from one town to another: give the rival a second
+			var hall: Dictionary = w.buildings.filter(func(b): return b.owner == 1 and b.key == "hq")[0]
+			w.place_building("villageCenter", hall.root.position + Vector3(90, 0, 0), 1, true)
 		if key == "proxyCell" or key == "armRebels":
 			E.proxies.erase(1)
 		if key == "armRebels":

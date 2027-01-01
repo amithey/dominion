@@ -104,6 +104,7 @@ func run() -> void:
 	# and no unit that a nation fields is left without a model of its own, on land, at sea or in the air
 	var bare := []
 	for key in w.unit_defs:
+		if key == "freighter": continue   # a merchant ship, fielded by nobody: its model is route_traffic.freighter_mesh
 		for id in Factions.IDS:
 			w.map.nations[0]["id"] = id
 			if w.unit_allowed(0, key) and VM.path_for(w, 0, key) == "" and preload("res://scripts/craft_models.gd").path_for(w, 0, key) == "" and not preload("res://scripts/people.gd").has(preload("res://scripts/additional_factions.gd").BASE.get(key, key)):

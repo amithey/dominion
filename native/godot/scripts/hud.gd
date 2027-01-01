@@ -1816,7 +1816,7 @@ func _update_selection() -> void:
 		_fill_launch(own_units.filter(func(u): return u.get("fly", false) or u.get("naval", false)))
 		_fill_cargo(own_units)
 		_fill_refits(own_units)
-		if units.size() == 1 and units[0].owner == 0 and world.refits.line(units[0]) != "": _sel_info.text += "\n" + world.refits.line(units[0])
+		if units.size() == 1 and units[0].owner == 0 and world.refits != null and world.refits.line(units[0]) != "": _sel_info.text += "\n" + world.refits.line(units[0])
 		_fill_wing(own_units)
 		if units.size() == 1 and units[0].get("fly",false):
 			var u: Dictionary = units[0]
@@ -2200,7 +2200,7 @@ func _fill_launch(chosen: Array) -> void:
 				var n: int = world.stations.end(chosen)
 				notice("Patrol ended: %d aircraft come home." % n)])
 			signature += "end;"
-	var fleet: Array = chosen.filter(func(u): return world.merchants.fit(u))
+	var fleet: Array = chosen.filter(func(u): return world.merchants.fit(u)) if world.merchants != null else []   # (null before a match has begun)
 	if not fleet.is_empty():
 		signature += "sea;"
 		if not world.diplomacy.enemies_of(0).is_empty():
@@ -2267,7 +2267,7 @@ func _fill_launch(chosen: Array) -> void:
 
 ## One button a kit, for those of the chosen that could have it where they stand.
 func _fill_refits(own: Array) -> void:
-	var offers: Array = world.refits.offers(own)
+	var offers: Array = world.refits.offers(own) if world.refits != null else []
 	var busy: Array = own.filter(func(u): return u.has("refitting"))
 	var sig := "%d;" % busy.size()
 	for o in offers: sig += "%s:%d:%d;" % [o[0], o[1].size(), o[2]]

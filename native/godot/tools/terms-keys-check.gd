@@ -105,7 +105,7 @@ func run() -> void:
 	w.hud.add_child(later)
 	await process_frame
 	ok(later.get_theme_font_size("font_size") == 12, "also those made later")
-	TextSize.apply(w, 1.3)
+	TextSize.apply(w, 1.1)
 	TextSize.apply(w, 1.0)
 	ok(l.get_theme_font_size("font_size") == 15, "and come back to what they were")
 	Sight.kind = 2

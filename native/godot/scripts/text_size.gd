@@ -12,7 +12,7 @@ static func grown(px: float) -> int:
 	return roundi(px * (scale if px < LARGE else 1.0 + (scale - 1.0) * 0.5))
 
 static func apply(w: Node, value: float) -> void:
-	scale = clampf(value, 1.0, 1.4)
+	scale = clampf(value, 1.0, 1.2)
 	var tree := w.get_tree()
 	if scale != 1.0 and not tree.node_added.is_connected(_added): tree.node_added.connect(_added)
 	elif scale == 1.0 and tree.node_added.is_connected(_added): tree.node_added.disconnect(_added)
@@ -38,6 +38,7 @@ static func _later(node) -> void:
 	if is_instance_valid(node): _fit(node)
 
 static func _fit(c: Control) -> void:
+	if c is Button and c.clip_text: return   # a tile of a fixed width: its one word already fills it
 	for kind in KINDS:
 		if not c.has_theme_font_size_override(kind): continue
 		var now := c.get_theme_font_size(kind)

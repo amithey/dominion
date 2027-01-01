@@ -1075,7 +1075,7 @@ func _settings_graphics() -> void:
 	_setting("Interface size", "How large the panels are on the screen. Above 100% they take room from the map.", _segmented([["80%", 0.8], ["90%", 0.9], ["100%", 1.0], ["110%", 1.1], ["120%", 1.2]], world.ui_scale, func(v):
 		world.ui_scale = v
 		world.apply_ui_scale()))
-	_setting("Text size", "Larger words in the same panels.", _segmented([["100%", 1.0], ["110%", 1.1], ["120%", 1.2], ["130%", 1.3]], world.text_scale, func(v):
+	_setting("Text size", "Larger words in the same panels.", _segmented([["100%", 1.0], ["110%", 1.1], ["120%", 1.2]], world.text_scale, func(v):
 		world.text_scale = v
 		world.apply_text_scale()))
 	_setting("Colours for the colour-blind", "Moves the colours you cannot tell apart to ones you can. The nations wear a clear palette from the next match, or when a match is loaded.", _segmented(Sight.KINDS, Sight.wanted(), func(v): sight.show_kind(v)))

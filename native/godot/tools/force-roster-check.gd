@@ -115,7 +115,7 @@ func run() -> void:
 	w.missiles.stock.cruise = 1
 	w.hud._fill_launch([made.missileBoat])
 	await process_frame
-	var launches: Array = w.hud._launch_row.find_children("*", "Button", true, false)
+	var launches: Array = w.hud._launch_row.find_children("*", "Button", true, false).filter(func(b): return not (b.text in ["Raid trade", "End raid or escort"] or b.text.begins_with("Lay sea mines")))   # (a warship's orders against trade stand in the same row)
 	check(launches.size() == 1 and launches[0].text.contains(w.missiles.def_of("antiShip").name), "selected missile boat displays only its national anti-ship launch button")
 	made.missileBoat.selected = false
 	made.mortarTeam.selected = true

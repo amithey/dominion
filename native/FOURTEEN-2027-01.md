@@ -107,3 +107,24 @@ Rivals found companies from what they have above $2,500, and theirs are hit the 
 - What its budget and laws give now counts for its army's damage, its building and its training.
 
 Check: `tools/state-check.gd`.
+
+## 11. Where a match begins (`scripts/start_terms.gd`)
+
+Three more choices on the New Game screen, the same for every nation: the starting era (Founding to Global; every nation then knows the
+discoveries of the eras before), the wealth (half, usual, +$5,000, +$20,000), and alliances:
+
+- Open diplomacy: as before.
+- One ally for you: you and the first rival, to the end.
+- Two blocs: every second nation stands with you. Relations across the blocs stay at +35 at most, so a victory by diplomacy is rarely open.
+- All against you: the rivals are one bloc, at peace with you at first.
+
+A war with one nation of a bloc is a war with all of it. Your own allies join you; you are only asked to join them. A bloc wins together.
+
+## 12. Keys, text and colours (`scripts/keys.gd`, `scripts/text_size.gd`, `scripts/colour_sight.gd`)
+
+- Settings > Controls: 32 keys can be changed. A key in use changes places. The game's code keeps speaking of the standard keys:
+  `Keys.read(event)` and `Keys.down(key)` turn the player's into them, and a Translation rewrites "(M)" in every tooltip and button.
+- Settings > Graphics: interface size to 120%, text size to 120%. At 130% the notices covered the level buttons, so it stops at 120%.
+- Colours for red, green or blue weakness: a shader over the whole picture, and the Okabe and Ito palette for the nations of the next match.
+
+Checks: `tools/terms-keys-check.gd`. Pictures: `tools/comfort-views.gd`.

@@ -18,7 +18,6 @@ func run() -> void:
 	set_meta("match_config", {"map": "continent", "players": 4, "nation": 0, "style": "standard", "opening": "light", "progression": true, "country": true})
 	change_scene_to_file("res://world.tscn")
 	for i in range(40000):
-		RenderingServer.render_loop_enabled = false
 		await process_frame
 		if current_scene != null and current_scene.get("nav_ready") == true and current_scene.get("menu") != null:
 			w = current_scene
@@ -39,8 +38,8 @@ func run() -> void:
 	w.start_match("normal"); w.menu.close(); w.saves.autosave_every = 0
 	w.hud.toggle_panel("works", true)
 	await shot("plain")
-	w.text_scale = 1.3; w.apply_text_scale()
-	await shot("text-130")
+	w.text_scale = 1.2; w.apply_text_scale()
+	await shot("text-120")
 	w.text_scale = 1.0; w.apply_text_scale()
 	w.ui_scale = 1.2; w.apply_ui_scale()
 	await shot("panels-120")
