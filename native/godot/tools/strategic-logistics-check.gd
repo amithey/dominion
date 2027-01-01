@@ -58,18 +58,18 @@ func run() -> void:
 	for site in [silo, complex, shipyard, comm_port, depot, farm, house]:
 		site.supplied = true
 	check(ms.storage_slots(farm) == 0 and not ms.storage_accepts(farm, "nuke"), "farm cannot store nuclear/tactical weapons")
-	check(ms.storage_slots(house) == 0 and not ms.storage_accepts(house, "tactical"), "residential building cannot store weapons")
+	check(ms.storage_slots(house) == 0 and not ms.storage_accepts(house, "hypersonic"), "residential building cannot store weapons")
 	check(ms.storage_slots(comm_port) == 0 and not ms.storage_accepts(comm_port, "nuke"), "commercial port cannot store warheads")
 	check(ms.storage_slots(depot) > 0 and ms.storage_accepts(depot, "nuke") and ms.storage_accepts(depot, "chemical"), "ammoDepot accepts unconventional warheads for storage")
 	check(ms.quick_load_onto(sea_far_sub, "nuke", 1, complex) != "", "open-ocean submarine away from Shipyard cannot load nuclear weapons")
-	var production: String = ms.produce(silo, "tactical")
-	check(production == "", "production queues a tactical missile (%s)" % production)
-	check(ms.local_count(silo, "tactical") == 0, "queued weapon unavailable before completion")
+	var production: String = ms.produce(silo, "hypersonic")
+	check(production == "", "production queues a hypersonic missile (%s)" % production)
+	check(ms.local_count(silo, "hypersonic") == 0, "queued weapon unavailable before completion")
 	silo.queue_prog = 0.999
 	world.update_training(10.0)
-	check(ms.local_count(silo, "tactical") == 1 and ms.total_for("tactical") == 1, "training credits only the producing silo")
-	check(ms.launch_from("tactical", home, 0, ship).has("error"), "empty surface launcher cannot borrow from silo")
-	var transfer: String = ms.start_transfer(silo, shipyard, "tactical")
+	check(ms.local_count(silo, "hypersonic") == 1 and ms.total_for("hypersonic") == 1, "training credits only the producing silo")
+	check(ms.launch_from("hypersonic", home, 0, ship).has("error"), "empty surface launcher cannot borrow from silo")
+	var transfer: String = ms.start_transfer(silo, shipyard, "hypersonic")
 	check(transfer == "", "silo to shipyard transfer starts (%s)" % transfer)
 	if transfer != "":
 		quit(1)
@@ -82,32 +82,32 @@ func run() -> void:
 	check(is_equal_approx(job.remaining, remaining), "cut supply pauses the shipment")
 	shipyard.supplied = true
 	ms._update_transfers(1.0)
-	check(ms.local_count(silo, "tactical") == 0 and ms.local_count(shipyard, "tactical") == 0 and ms.total_for("tactical") == 1, "in-transit weapon counted once")
+	check(ms.local_count(silo, "hypersonic") == 0 and ms.local_count(shipyard, "hypersonic") == 0 and ms.total_for("hypersonic") == 1, "in-transit weapon counted once")
 	remaining = float(job.remaining)
 	var snapshot: Dictionary = JSON.parse_string(JSON.stringify(world.saves.capture()))
 	world.saves.restore(snapshot)
 	ms = world.missiles
 	job = ms.transfer_job(shipment_id)
-	check(is_equal_approx(float(job.remaining), remaining) and ms.total_for("tactical") == 1, "shipment ID, progress and quantity restored")
+	check(is_equal_approx(float(job.remaining), remaining) and ms.total_for("hypersonic") == 1, "shipment ID, progress and quantity restored")
 	silo = job.source
 	shipyard = job.destination
 	shipyard.supplied = true
 	silo.supplied = true
 	ms._update_transfers(120.0)
-	check(ms.local_count(shipyard, "tactical") == 1 and ms.transfers.is_empty(), "shipment delivered to its reserved destination")
+	check(ms.local_count(shipyard, "hypersonic") == 1 and ms.transfers.is_empty(), "shipment delivered to its reserved destination")
 	ship = world.units.filter(func(u): return not u.dead and u.owner == 0 and u.key == "destroyer")[-1]
 	sub = world.units.filter(func(u): return not u.dead and u.owner == 0 and u.key == "nuclearSub" and u.node.position.distance_to(shipyard.node.position) < 60.0)[0]
-	check(ms.start_transfer(shipyard, ship, "tactical") == "", "a stopped compatible ship can load at the shipyard")
+	check(ms.start_transfer(shipyard, ship, "hypersonic") == "", "a stopped compatible ship can load at the shipyard")
 	ship.target = ship.node.position + Vector3(100, 0, 0)
 	ms._update_transfers(2.0)
-	check(ms.transfers.is_empty() and ms.local_count(shipyard, "tactical") == 1 and ms.local_count(ship, "tactical") == 0, "departure during loading returns the weapon to shipyard")
+	check(ms.transfers.is_empty() and ms.local_count(shipyard, "hypersonic") == 1 and ms.local_count(ship, "hypersonic") == 0, "departure during loading returns the weapon to shipyard")
 	ship.target = null
-	check(ms.start_transfer(shipyard, ship, "tactical") == "", "loading can be reissued")
+	check(ms.start_transfer(shipyard, ship, "hypersonic") == "", "loading can be reissued")
 	ms._update_transfers(20.0)
-	check(ms.local_count(ship, "tactical") == 1 and ms.local_count(shipyard, "tactical") == 0, "completed loading moves the weapon onto the ship")
-	var launched: Dictionary = ms.launch_from("tactical", home, 0, ship)
-	check(not launched.has("error") and ms.local_count(ship, "tactical") == 0 and ms.total_for("tactical") == 0, "ship launches exactly one carried missile")
-	check(ms.launch_from("tactical", home, 0, ship).has("error"), "second launch cannot consume the same missile again")
+	check(ms.local_count(ship, "hypersonic") == 1 and ms.local_count(shipyard, "hypersonic") == 0, "completed loading moves the weapon onto the ship")
+	var launched: Dictionary = ms.launch_from("hypersonic", home, 0, ship)
+	check(not launched.has("error") and ms.local_count(ship, "hypersonic") == 0 and ms.total_for("hypersonic") == 0, "ship launches exactly one carried missile")
+	check(ms.launch_from("hypersonic", home, 0, ship).has("error"), "second launch cannot consume the same missile again")
 
 	# Legacy inventory is assigned to facilities first and overflow remains recoverable.
 	ms.restore({"stock": {"nuke": 3}})

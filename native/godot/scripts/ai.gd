@@ -348,7 +348,7 @@ func missile_strike(n: Dictionary, home: Dictionary, tech: float) -> Dictionary:
 	var foes: Array = world.diplomacy.enemies_of(n.id)
 	if foes.is_empty(): return {}
 	var foe: int = foes[randi() % foes.size()]
-	if foe != 0: kinds = kinds.filter(func(k): return not world.missiles.local_weapon(k))   # (battlefield missiles are few: they are kept for you)
+	if foe != 0: kinds = kinds.filter(func(k): return not world.missiles.local_weapon(k, n.id))   # (battlefield missiles are few: they are kept for you)
 	if kinds.is_empty(): return {}
 	# Only what it has found of the player's (fog_of_war.gd: its capital is known to all).
 	var targets: Array = world.buildings.filter(func(b): return b.owner == foe and (foe == 0 or b.key != "hq") and not b.dead and b.built and b.key in STRIKE_TARGETS and (world.fog == null or world.fog.rival_knows(n.id, b)))
@@ -384,7 +384,7 @@ func missile_strike(n: Dictionary, home: Dictionary, tech: float) -> Dictionary:
 	var m: Dictionary = world.missiles.launch_from(key, target.root.position, n.id, source)
 	if m.has("error"):
 		return {}
-	if not world.missiles.local_weapon(key):
+	if not world.missiles.local_weapon(key, n.id):
 		n.money -= 400.0
 	if m.get("pending", false):
 		return m

@@ -13,6 +13,7 @@ var _tick := 0.0
 var _spots: Array = []
 var _plan := {}
 var _at := Vector3.INF
+var _town = null         # the town the order Take town points at
 var _walls = null        # the building whose sections are shown
 
 func setup(interface: Node) -> void:
@@ -34,6 +35,7 @@ func look() -> void:
 	_plan = {}
 	_at = Vector3.INF
 	_walls = _studied()
+	_town = null
 	if world.camera == null or ui.level > 1 or not world.hud.visible or world.photo != null and world.photo.active: return
 	if ui.level == 1 and ui.theatre.aim == "": return
 	if get_viewport().gui_get_hovered_control() != null or world.dragging: return
@@ -57,7 +59,8 @@ func preview(spot: Vector3) -> void:
 	if men.is_empty(): return
 	var mode: String = str(world.order_mode)
 	if world.quarters.lead != null: return
-	if mode.begins_with("drill:"): _plan = world.drills.plan(mode.substr(6), men, spot)
+	if mode == "take": _town = world.towns.orders.pointed(get_viewport().get_mouse_position())
+	elif mode.begins_with("drill:"): _plan = world.drills.plan(mode.substr(6), men, spot)
 	elif mode == "": _spots = world.drills.positions(men.slice(0, PREVIEW_MEN), spot)
 
 func _screen(p: Vector3) -> Vector2:
@@ -152,6 +155,10 @@ func _battle() -> void:
 	for r in world.drills.running:
 		if int(r.owner) == 0: _drill(r, 0.45)
 	if not _plan.is_empty(): _drill(_plan, 0.95)
+	if _town != null and not _town.dead and str(world.order_mode) == "take":
+		ring(_town.root.position, world.towns.orders.centre_of(_town), Color("7fd4ff"), 4.0)
+		var mark := _screen(_town.root.position + Vector3.UP * 22.0)
+		if mark != Vector2.INF: words(mark, "Take %s" % world.towns.name_of(_town), UI.BRIGHT, 15)
 	for u in world.units:
 		if not u.selected or u.dead or u.owner != 0 or not u.has("suppressing"): continue
 		var from := _screen(u.node.position + Vector3.UP * 1.4)

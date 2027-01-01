@@ -91,19 +91,23 @@ static func missile_blocked(w: Node, owner: int, key: String) -> String:
 		return "Needs Future Arsenal programme"
 	return ""
 
+##
+## Two rules (STRATEGIC-2027-01-01.md). An ordinary missile leaves from any place that can launch: a silo, a warship, a strike
+## aircraft (not a ballistic one, too heavy), and the short-ranged ones from a rocket launcher in the field too ("field").
+## A strategic one, nuclear or hypersonic, leaves only from where it lies: its base, or a launcher it was moved to ("guarded").
+const ANYWHERE := {"cruise": "anywhere", "emp": "anywhere", "antiShip": "anywhere", "ballistic": "ground_or_sea", "tactical": "field", "cluster": "field", "hypersonic": "guarded"}
+
 static func platform_kind(w: Node, owner: int, key: String) -> String:
 	var n: Dictionary = w.map.nations[owner]
 	if n.get("missile_platforms", {}).has(key):
 		return str(n.missile_platforms[key])
+	if ANYWHERE.has(key): return ANYWHERE[key]
 	var id: String = Factions.identity(w, owner)
 	if key == "poseidon": return "sub"
 	if key == "riotAgent": return "drone"
-	if (key == "cruise" and id in ["france", "uk"]) or (key == "hypersonic" and id == "russia") or (key == "antiShip" and id in ["france", "brazil", "egypt"]): return "air_or_sea"
-	if key == "antiShip" and id in ["germany", "italy", "netherlands", "uk", "saudi", "australia", "israel", "turkiye", "south_korea", "indonesia"]: return "sea"
 	if id in AIR.get(key, []): return "air"
 	if id in SEA.get(key, []): return "sea"
 	if key in ["nuke", "mirv", "hydrogenBomb", "nuclearEmp"]: return "strategic"
-	if key == "antiShip" or (key == "cruise" and id == "usa"): return "ground_or_sea"
 	return "ground"
 
 static func apply(w: Node) -> void:

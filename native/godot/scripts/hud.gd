@@ -867,10 +867,10 @@ func _build_selection() -> void:
 	commands.add_theme_constant_override("h_separation", 4)
 	commands.add_theme_constant_override("v_separation", 4)
 	_sel_wide.add_child(commands)
-	for action in ["Attack-move","Bombard","Smoke","Fall back","Repair","Dig Trench","Field Dugout","Hedgehog","AT Ditch","Lay Mines","Defence Line","Exit Trench","Take down","Buy land","Demolish"]:
-		var icon_of: Dictionary = {"Attack-move": "attack", "Bombard": "bombard", "Smoke": "smoke", "Fall back": "fallback", "Repair": "repair", "Dig Trench": "trench", "Field Dugout": "dugout", "Hedgehog": "hedgehog", "AT Ditch": "ditch", "Lay Mines": "mines", "Defence Line": "line", "Exit Trench": "shelter", "Take down": "demolish", "Buy land": "buyland", "Demolish": "demolish"}
+	for action in ["Attack-move","Bombard","Smoke","Fall back","Repair","Dig Trench","Field Dugout","Hedgehog","AT Ditch","Lay Mines","Defence Line","Exit Trench","Enter building","Take town","Take down","Buy land","Demolish"]:
+		var icon_of: Dictionary = {"Attack-move": "attack", "Bombard": "bombard", "Smoke": "smoke", "Fall back": "fallback", "Repair": "repair", "Dig Trench": "trench", "Field Dugout": "dugout", "Hedgehog": "hedgehog", "AT Ditch": "ditch", "Lay Mines": "mines", "Defence Line": "line", "Exit Trench": "shelter", "Enter building": "base", "Take town": "town", "Take down": "demolish", "Buy land": "buyland", "Demolish": "demolish"}
 		var button := UI.tile(Button.new(), icon_of[action], ORDER_WORDS.get(action, action), {"Smoke": "V", "Fall back": "X"}.get(action, ""), Vector2(74, 54), 23)
-		button.toggle_mode = action in ["Attack-move", "Bombard", "Lay Mines", "Defence Line", "Take down"]
+		button.toggle_mode = action in ["Attack-move", "Bombard", "Lay Mines", "Defence Line", "Enter building", "Take town", "Take down"]
 		button.tooltip_text = {
 			"Attack-move":"Move to a destination and engage suitable targets along the way. Ctrl + right click.",
 			"Bombard":"Fire at a ground position or infrastructure. Alt + right click. Requires a suitable weapon.",
@@ -884,6 +884,8 @@ func _build_selection() -> void:
 			"Lay Mines":"Click on the battlefield to lay an anti-tank minefield ($30).",
 			"Defence Line":"Click two points on the map to build a defensive line. Click again to cycle type (Hedgehogs, AT Ditch, Trenches, Bunkers, AT/AP Mines).",
 			"Exit Trench":"Into the nearest trench or bunker of yours with room, or out of it. Right-clicking a trench sends them in too.",
+			"Enter building":"Infantry go into one of your buildings and fire from its windows. Press this, then click the building. A plain right click beside or on a building only sends them to that spot.",
+			"Take town":"The selected troops go into a foreign town, hold its centre and capture it. Press this, then click the town. Troops that only stand near a town never capture it.",
 			"Take down":"Your troops take down your own trenches, bunkers, obstacles and minefields. Click one, or drag across several. Half the price comes back.",
 			"Buy land":"Buy free land next to this settlement: $1000 a hex, up to 4 hexes.",
 			"Demolish":DEMOLISH_TIP
@@ -940,6 +942,10 @@ func _build_selection() -> void:
 						notice("Click Demolish again to take down the %s." % _selected.def.name)
 			elif action=="Take down":
 				world.field_works.begin()
+			elif action in ["Enter building", "Take town"]:
+				var wanted: String = {"Enter building": "enter", "Take town": "take"}[action]
+				world.order_mode = "" if world.order_mode == wanted else wanted
+				if world.order_mode != "": notice("Enter building: click one of your buildings. Right-click cancels." if wanted == "enter" else "Take town: click the town they should capture. Right-click cancels.")
 			else:
 				var mode := "bombard" if action=="Bombard" else "attack"
 				if world.order_mode == mode:
@@ -1097,6 +1103,7 @@ func _build_help() -> void:
 			["Unit badges", "Far away: W worker · INF infantry · ARM armour · ART artillery · AA air defence · AIR aircraft · SEA ship. × = how many. Gold frame: selected."],
 			["Cabinet", "Tab: the whole state at a glance, every ministry in its colour"],
 			["Orders", "Right click: move or attack  ·  Ctrl + right click: attack on the way  ·  Shift + right click: add a leg to the route  ·  H stop  ·  V smoke  ·  X retreat in order"],
+			["Towns", "Troops stand where you send them, also beside a town. Take town: press it, then click a foreign town, and they go in and capture it. Enter building (under Fortify): infantry go into one of yours."],
 			["What a figure means", "Click any figure in the strip at the top: what raises it, what lowers it, and what you can do"],
 			["Groups", "Ctrl + 1 to 9: make a group of the selected units  ·  1 to 9: select it, twice to look at it"],
 			["Bombard", "Alt + right click: fire at ground or infrastructure (armed vehicles)"],
@@ -1674,6 +1681,10 @@ func _update_selection() -> void:
 	_commands["Demolish"].visible = building_demolishable and transport_text == ""
 	_commands["Demolish"].disabled = not building_demolishable
 	_commands["Take down"].visible = can_clear and transport_text == ""
+	_commands["Enter building"].visible = transport_text == "" and can_dig
+	_commands["Enter building"].set_pressed_no_signal(world.order_mode == "enter")
+	_commands["Take town"].visible = transport_text == "" and world.towns != null and world.towns.orders.offered(own_units.filter(func(u): return world.towns._fights(u)))
+	_commands["Take town"].set_pressed_no_signal(world.order_mode == "take")
 	_commands["Take down"].set_pressed_no_signal(world.order_mode == "clear")
 	if zoom_ui != null and zoom_ui.made():
 		zoom_ui.battle.lend("Repair", _selected != null)

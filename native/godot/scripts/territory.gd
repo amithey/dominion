@@ -522,13 +522,19 @@ func tick() -> void:
 			presence[i * nations + int(entry.owner)] += 20.0
 			built[i * nations + int(entry.owner)] += 20.0
 			_touched[i] = 1
+	var orders: RefCounted = world.towns.orders if world.towns != null and world.towns.enabled() else null
+	var town_land: Dictionary = orders.lands() if orders != null else {}
 	for u in world.units:
 		if u.dead or u.dmg <= 0.0 or u.get("fly", false) or u.get("naval", false):
 			continue
 		# In another nation's land only a hostile force wears down its hold: a
 		# guest with passage (or a trespasser at peace) takes nothing.
-		var held := owner_of[cell_of(u.node.position)]
+		var here := cell_of(u.node.position)
+		var held := owner_of[here]
 		if held >= 0 and held != u.owner and not world.hostile(u.owner, held):
+			continue
+		# The land of a town goes with the town: only those sent to take it wear it down (town_orders.gd).
+		if held >= 0 and held != u.owner and town_land.has(here) and not orders.wants(u, town_land[here]):
 			continue
 		var stance := 1.2 if u.attack_move else 1.0
 		var w: float = (1.1 + float(world.unit_defs.get(u.key, {}).get("pop", 1)) * 0.55) * stance
