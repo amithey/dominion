@@ -589,7 +589,7 @@ func _check_era() -> void:
 ## The summit is slow to climb: from level 3 each level takes longer than the one before, so a rival's technology victory
 ## (victory.gd) comes after about 45 minutes on hard and close to an hour on normal and easy, not after 37 on all three.
 const RIVAL_LEVEL_CALM := 360.0    # seconds for a level at no aggression, and at full
-const RIVAL_LEVEL_KEEN := 190.0
+const RIVAL_LEVEL_KEEN := 240.0
 const RIVAL_CLIMB_FROM := 3.0
 const RIVAL_CLIMB := 0.12
 

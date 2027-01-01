@@ -8,7 +8,7 @@ extends RefCounted
 
 const CIVIL_HOLD := 180.0
 const PROSPERITY_HOLD := 300.0   # an economy is judged over a longer time than a coalition
-const RESERVES := {"easy": 25000, "normal": 30000, "hard": 45000}   # by the hardest rival still standing
+const RESERVES := {"easy": 20000, "normal": 25000, "hard": 35000}   # by the hardest rival still standing
 const TOWNS := 3
 const SECTORS := {"farm": "Food", "fishingWharf": "Food", "market": "Commerce", "bank": "Commerce",
 	"school": "Education", "university": "Education", "hospital": "Health"}
