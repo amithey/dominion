@@ -138,6 +138,7 @@ func stop(list: Array) -> void:
 	for u in list:
 		w.order_move([u], u.node.position)
 		u.target = null
+		u.erase("taking")   # (told to stay here: no longer to take the town)
 
 # ---------------------------------------------------------------- smoke
 

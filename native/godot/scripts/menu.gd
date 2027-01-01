@@ -56,6 +56,7 @@ const TIPS := [
 	"Air defence only fires at aircraft in the air. Parked aircraft are safe from it, and exposed to everything else.",
 	"Research carries on with the next project when the first one waits for a building or materials.",
 	"The Diplomacy window's Relations tab shows who is at war with whom.",
+	"A foreign town falls only to troops with the order Take town. Troops that stand beside it take nothing.",
 	"Artillery reaches three hexes: keep it behind your armour.",
 ]
 
