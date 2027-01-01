@@ -13,6 +13,7 @@ var hud: Node
 var world: Node
 var folded := false
 var tight := false            # no room beside an open panel: only the title
+var aside := false            # another card stands at the right edge, so this one lies over the land: one thing only
 var items: Array = []         # everything that waits: {key, sev, icon, text, button, do}
 var _shown: Array = []
 var _away := {}               # key -> game time until which it is put away
@@ -78,7 +79,7 @@ func room() -> int:
 	var others := 0.0
 	for c in get_parent().get_children():
 		if c != self and c is Control and c.visible: others += c.get_combined_minimum_size().y + 6.0
-	return clampi(int((get_viewport_rect().size.y - UI.TOP - UI.FOOT - others - 50.0) / 64.0), 1, MOST)
+	return clampi(int((get_viewport_rect().size.y - UI.TOP - UI.FOOT - others - 50.0) / 64.0), 1, 1 if aside else MOST)
 
 func _row(item: Dictionary) -> void:
 	var colour: Color = UI.BAD if item.sev < 20 else (UI.GOLD if item.sev < 50 else UI.EDGE)

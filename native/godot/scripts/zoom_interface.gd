@@ -142,6 +142,7 @@ func _sync() -> void:
 	for p in [battle.roster, theatre.order_of_battle, state.desk]:
 		if p.visible and not p.folded: left = p.position.x + p.size.x + 10.0
 	hud.needs.tight = right_edge() - left < hud._dock.WIDE
+	hud.needs.aside = right_edge() < hud.get_viewport().get_visible_rect().size.x - 20.0
 	if state.desk.visible: state.sync_desk(top, low)
 	_notices()
 	_attention()

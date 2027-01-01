@@ -869,7 +869,7 @@ func nation_card(id: int, into: VBoxContainer) -> void:
 				_action(grid, "End operation", func(): _say(world.operations.stop(ours)), "", ALLY)
 				_action(grid, "Go on 90 s", func(): _say(world.operations.extend(ours)), "" if int(ours.extended) < world.operations.EXTENSIONS else "Extended twice already", UI.GOLD)
 		if not war: _action(grid, "Declare war", func(): _say(hud._declare(id)), "", WAR)
-		if pages == null or not world.politics.enabled: hud.zoom_ui.state._national_power(grid, id)
+		if hud.zoom_ui != null and hud.zoom_ui.state != null and (pages == null or not world.politics.enabled): hud.zoom_ui.state._national_power(grid, id)
 		if d.allied(0, id):
 			for enemy in range(1, d.n):
 				if d.at_war(0, enemy) and not d.at_war(id, enemy): _action(grid, "Call to war on %s" % d.name_of(enemy), func(): _say(str(d.request_joint_war(id, enemy))), "", WAR)

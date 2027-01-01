@@ -1086,7 +1086,7 @@ func _build_help() -> void:
 			["Aircraft", "Limited salvos; empty aircraft return to a supplied airfield / helipad to rearm"],
 			["Build", "B opens the list  ·  pick a building, then a green hex (Shift keeps placing)  ·  workers: right-click a site to build, Shift queues"],
 			["Screens", "Y research  ·  G diplomacy  ·  M market  ·  I intelligence  ·  T territory"],
-			["Game", "F5 quick save  ·  F9 quick load  ·  F11 full screen  ·  Esc cancel / pause menu  ·  L message log  ·  U United Nations  ·  K defence  ·  F1 this help"],
+			["Game", "F5 quick save  ·  F9 quick load  ·  F7 clear view: only the land and the map  ·  F11 full screen  ·  Esc cancel / pause menu  ·  L message log  ·  U United Nations  ·  K defence  ·  F1 this help"],
 			["Speed", "Space: pause  ·  + and -: 1x, 2x, 4x (the buttons beside the era do the same)"],
 			["Windows", "Drag a window by its title to move it; its contents and pending decisions stay open"],
 			["Minimap", "Click or drag on it to jump anywhere on the island"]]:

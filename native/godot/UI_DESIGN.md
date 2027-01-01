@@ -44,3 +44,11 @@ The existing `--ui-test`, `tools/map-picker-check.gd` and
 - Text shown to the player goes through `hud._text` or `UI.calm()`, which take shouted capitals away.
 - What the treasury gains is `budget.gd net()`, never `economy.rates.money`.
 - With the pointer on a panel the wheel never reaches the camera (`world.over_interface()`).
+
+## One place for each thing (2027-01-01)
+
+Read `native/CLEAN-SCREEN-2027-01-01.md` before adding anything to the screen.
+
+- A subject has one home. A nation is `world_view.nation_card()`, spies are the Intel window, money is the Budget window, and what waits for the player is a row in `needs_list.gd`. Another screen may open that home; it does not draw its own copy.
+- A list with living figures is filled through `live.gd` (`Live.page()`, `Live.turn()`). Never free the rows and make them again on a timer.
+- A new panel starts folded, and hides when `hud.clear_view` is on.
