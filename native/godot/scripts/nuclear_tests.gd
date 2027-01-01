@@ -88,6 +88,7 @@ func conduct(owner: int, kind: String) -> String:
 	last[owner] = w.game_time
 	count[owner] = int(count.get(owner, 0)) + 1
 	deterred[owner] = w.game_time + DETERRENCE
+	if w.get("accords") != null: w.accords.tested(owner)   # the Test Ban Treaty (accords.gd)
 	var d: Node = w.diplomacy
 	# The blast.
 	if kind == "atmospheric":
@@ -138,6 +139,7 @@ func update(delta: float) -> void:
 		if fresh: chance = 0.5                        # a new nuclear state proves its bomb
 		elif outsider and tension >= 25.0: chance = 0.03
 		elif tension >= 60.0: chance = 0.005
+		if w.get("accords") != null and w.accords.signed(owner, "tests"): chance *= 0.05
 		if randf() < chance:
 			conduct(owner, "underground")
 

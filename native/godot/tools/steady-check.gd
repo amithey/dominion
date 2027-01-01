@@ -105,6 +105,10 @@ func _run() -> void:
 	var win := func(): return hud._win
 	for m in ["market", "diplomacy", "territory", "defence", "works", "intel", "ordnance", "un"]:
 		await watch(m, win, func(): hud.toggle_panel(m, true))
+	w.missions.strike(2)
+	w.accords.convene(1, "seas")
+	for tab in ["blocs", "peace"]: await watch("diplomacy, " + tab, win, func(): hud.needs.open_peace(tab))
+	hud._panels.diplomacy_tab = "nations"
 	hud._show_side("")
 	await watch("build", func(): return hud._prod, func(): hud.set_production_open(true))
 	await watch("cabinet", func(): return hud._cabinet, func(): hud.toggle_cabinet())

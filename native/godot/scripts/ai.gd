@@ -240,10 +240,11 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 		for ship in preload("res://scripts/ai_navy.gd").transports(world, n.id):
 			aboard += (ship.get("cargo", []) as Array).size()
 		var army_size: int = army.size() + aboard
-		if army_size < int(float(row(n).maxArmy) * (world.standoffs.army_cap(n.id) if world.standoffs != null else 1.0)) or fleet_short:
+		var army_room := mini(int(float(row(n).maxArmy) * (world.standoffs.army_cap(n.id) if world.standoffs != null else 1.0)), world.accords.army_limit(n.id) - 1 if world.accords != null and not at_war(n.id) else 100000)   # (the Arms Limits Treaty: accords.gd)
+		if army_size < army_room or fleet_short:
 			var sites_by_type := {}
 			var options: Array = train_pool.filter(func(k): return not production_sites(n.id, k, sites_by_type).is_empty() and world.unit_allowed(n.id, k) and preload("res://scripts/additional_factions.gd").ai_unlocked(world, n.id, k) and preload("res://scripts/progression.gd").unit_blocked(world, n.id, k) == "")
-			if army_size >= int(row(n).maxArmy):
+			if army_size >= mini(int(row(n).maxArmy), army_room):
 				options = options.filter(func(k): return world.unit_defs[k].get("naval", false))   # only ships, while the land army is full
 			var key: String = preload("res://scripts/war_tools.gd").ai_pick(world, n.id, options)
 			if key != "":

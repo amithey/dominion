@@ -104,6 +104,7 @@ func declare_war(a: int, b: int, reason := "") -> void:
 		world.disputes.war_declared(a, b, reason.contains("ally") or reason.contains("coalition") or reason.contains("client state"))   # over what? (disputes.gd)
 		if broke_nap: world.disputes.note(a, b, "betrayal")
 	if world != null and world.get("operations") != null: world.operations.war_declared(a, b)
+	if world != null and world.get("blocs") != null: world.blocs.war_declared(a, b, reason.contains("ally") or reason.contains("coalition") or reason.contains("client state"))   # an attack on one member (blocs.gd)
 	for grid in [alliance, pact, nap]:
 		set_flag(grid, a, b, false)
 	set_score(a, b, -100.0)
@@ -117,7 +118,7 @@ func declare_war(a: int, b: int, reason := "") -> void:
 					change(0, i, -8.0)
 		# Allies of whoever was attacked may join the war against the aggressor.
 		for i in range(1, n):
-			if i != a and i != b and allied(b, i) and not war[i][a] and not defeated(i) and randf() < 0.5:
+			if i != a and i != b and allied(b, i) and not war[i][a] and not defeated(i) and not (world.get("blocs") != null and world.blocs.together(b, i, "defence")) and randf() < 0.5:   # (a bloc has its own answer)
 				declare_war(i, a, "%s joins the war as an ally of %s!" % [name_of(i), "you" if b == 0 else name_of(b)])
 	else:
 		world.hud.notice("World news: %s declared war on %s." % [name_of(a), name_of(b)])
@@ -233,6 +234,8 @@ func ai_wants_war(id: int, other: int) -> bool:
 		return false   # a French nuclear guarantee over `other` (additional_powers.use_forward_deterrence)
 	if world != null and world.get("standoffs") != null and rel(id, other) > -85.0 and world.standoffs.deters(id, other):
 		return false   # a guarantee or a red line that is believed (standoffs.gd)
+	if world != null and world.get("blocs") != null and rel(id, other) > -85.0 and (world.blocs.deters(id, other) or world.missions.deters(id, other)):
+		return false   # a bloc that stands together, or an army that has just trained with a friend (blocs.gd, peace_missions.gd)
 	if world != null and world.get("disputes") != null and world.disputes.enabled() and world.disputes.cause(id, other) == "":
 		return false   # nobody goes to war for nothing (disputes.gd)
 	return rel(id, other) < -35.0
