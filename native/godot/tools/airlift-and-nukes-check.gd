@@ -103,6 +103,7 @@ func run() -> void:
 
 	# 6. Nuclear warheads loading onto Submarine, Nuclear Submarine, and Destroyer / Cruiser (must be stopped near a Shipyard!)
 	var ms: Node = world.missiles
+	world.map.nations[0].id = "russia"   # (nuclear Kalibrs on her attack submarines and destroyers; sea_launch.gd)
 	var sea = world.water_near(home, 300)
 	check(sea != null, "open sea found for naval nuclear loading")
 	var complex_at = world.test_site("strategicComplex", home)

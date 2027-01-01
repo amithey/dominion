@@ -1659,7 +1659,7 @@ func _weapon_row(w: Node, ms: Node, weapon_copy, r: Dictionary, goal, best: bool
 		facts = "One does no lasting damage to it." if r.need <= 0 else ("One is enough to destroy it." if r.need == 1 else "About %d to destroy it." % r.need)
 		if r.stop > 0.005: facts += " Its air defences stop %d%%." % roundi(r.stop * 100.0)
 	_wrap(col, facts, 13, hud.UI.TEXT)
-	if ms.local_weapon(key): _wrap(col, "Lies at: %s." % ms.whereabouts(key), 13, hud.UI.TEXT)
+	if ms.local_weapon(key): _wrap(col, "Lies at: %s.%s" % [ms.whereabouts(key), " " + ms.Sea.line(w, key) if ms.Sea.guards(w, key) and not key in ms.AIR_ONLY_NUKES else ""], 13, hud.UI.TEXT)
 	_wrap(col, state, 13, tone)
 	if goal == null:
 		var aim: Button = hud._button(row, "Choose target", func():
