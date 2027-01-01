@@ -335,6 +335,8 @@ static func shove(unit: Dictionary, at: Vector3, strength: float) -> void:
 		return
 	var away: Vector3 = unit.node.position - at
 	away.y = 0.0
+	if unit.has("squad"):   # each of his men feels it where he stands (squad_figures.gd)
+		unit.blast = {"at": at, "strength": strength, "far": away.length(), "time": unit.node.get_parent().get("game_time")}
 	away = away.normalized() if away.length() > 0.05 else Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
 	if unit.vehicle:
 		var local := Basis(Vector3.UP, unit.heading).inverse() * away
@@ -348,6 +350,87 @@ static func shove(unit: Dictionary, at: Vector3, strength: float) -> void:
 			unit.fling_base = unit.model.basis
 	else:
 		unit.knock = Vector3(unit.get("knock", Vector3.ZERO)) + away * 4.5 * strength
+		if strength > 0.3:
+			unit.dazed = maxf(float(unit.get("dazed", 0.0)), 0.5 + strength * 1.6)   # he throws himself down (gait.gd)
+
+## A man thrown by the blast that killed him: an arc through the air, limbs flying, a bounce, a slide, and there he lies.
+static func fly_body(w: Node, unit: Dictionary, delta: float) -> void:
+	var v: Vector3 = unit.fling
+	var p: Vector3 = unit.node.position + v * delta
+	var floor_y: float = w.height_at(p.x, p.z)
+	if not unit.has("sliding"):
+		v.y -= 16.0 * delta
+		if unit.get("player") != null and unit.clip != "thrown":
+			var clip: String = w.find_clip(unit.player, ["thrown"])
+			unit.clip = "thrown"
+			if clip != "":
+				unit.player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+				unit.player.speed_scale = 1.0
+				unit.player.play(clip, 0.1)
+		if p.y > floor_y or v.y >= 0.0:
+			var turn := Basis(Vector3.RIGHT, float(unit.get("fling_spin", 3.0)) * delta)
+			unit.model.basis = unit.model.basis * turn
+			unit.fling = v
+			unit.node.position = p
+			return
+		p.y = floor_y
+		w.effects.impact(p)
+		if v.y < -6.5 and not unit.has("bounced"):
+			unit.bounced = true
+			unit.fling = Vector3(v.x * 0.55, -v.y * 0.22, v.z * 0.55)
+			unit.node.position = p
+			return
+		unit.sliding = true
+		unit.model.basis = unit.fling_base
+		if unit.get("player") != null:
+			var lies: String = w.find_clip(unit.player, ["death_front" if randf() < 0.5 else "death"])
+			if lies != "":
+				unit.player.get_animation(lies).loop_mode = Animation.LOOP_NONE
+				unit.player.play(lies, 0.12)
+				unit.player.seek(unit.player.get_animation(lies).length * 0.99, false)
+	v = Vector3(v.x, 0, v.z).move_toward(Vector3.ZERO, 9.0 * delta)
+	p.y = floor_y
+	unit.node.position = p
+	unit.fling = v
+	if v.length() < 0.1:
+		unit.erase("fling")
+		unit.erase("sliding")
+
+## The clip a man dies in: over backwards, on his side, or on his face when he was running or was hit from behind.
+static func way_down(w: Node, unit: Dictionary) -> String:
+	var r := randf()
+	var name := "death"
+	var from = unit.get("hit_from")
+	var facing := 1.0 if from == null else Vector3(sin(unit.heading), 0, cos(unit.heading)).dot((from - unit.node.position).normalized())
+	if unit.has("prone") or facing < -0.2: name = "death_front"
+	elif float(unit.get("cur_speed", 0.0)) > 2.0: name = "death_front" if r < 0.65 else "death_side"
+	elif r < 0.45: name = "death_side"
+	var clip: String = w.find_clip(unit.player, [name])
+	return clip if clip != "" else unit.death_clip
+
+const WRECK_BRAKE := 3.2       # m/s²: a dead hull grinds to a halt, nobody at its brakes
+
+## A vehicle killed on the move does not stop dead: it rolls on, slewing a little, until the ground has taken its speed. True
+## while it still rolls or rocks on its springs.
+static func coast(w: Node, unit: Dictionary, delta: float) -> bool:
+	var v: float = unit.get("cur_speed", 0.0)
+	if v <= 0.05:
+		return false
+	var next := maxf(0.0, v - WRECK_BRAKE * delta)
+	unit.accel = (next - v) / maxf(delta, 0.0001)
+	unit.heading = wrapf(float(unit.heading) + float(unit.coast_turn) * next * delta, -PI, PI)
+	unit.yaw_rate = float(unit.coast_turn) * next
+	unit.cur_speed = next
+	unit.odo = float(unit.get("odo", 0.0)) + next * delta
+	var step := Vector3(sin(unit.heading), 0, cos(unit.heading)) * float(unit.get("gear", 1.0)) * next * delta
+	var to: Vector3 = unit.node.position + step
+	if not w.open_ground(to) or w.height_at(to.x, to.z) < float(w.map.seaLevel) + 0.25 or w.Tactics.hard_push(w, unit, to).dot(step) < 0.0:
+		unit.sus_pitch_v = float(unit.get("sus_pitch_v", 0.0)) + clampf(next * 0.25, 0.0, 1.2)   # into something: its nose goes down
+		unit.cur_speed = 0.0
+		unit.accel = 0.0
+		to = unit.node.position
+	w.place_on_ground(unit, to)
+	return true
 
 ## Slides a shoved soldier along and bleeds the shove off (friction).
 ## Returns the displacement for this frame.

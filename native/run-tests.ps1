@@ -37,6 +37,8 @@ $tests = @(
     @('fish and gold: clickable deposits, construction actions, coastal reach, food / treasury output and supply gating', @('--script', 'res://tools/resource-use-check.gd'), 'RESOURCE_USE PASS', 180),
     @('28 arsenal dossiers, evidence-backed operators, new support / artillery / air-defence roles, production, live combat and save round trip', @('--script', 'res://tools/arsenal-diversity-check.gd'), 'ARSENAL_DIVERSITY PASS', 600),
     @('tools of war: engineers and minefields, mine clearing, field recovery, decoys, counter-battery radar, coastal anti-ship, AEW, electronic attack, submarine hunters, carriers, saves', @('--script', 'res://tools/war-tools-check.gd'), 'WAR_TOOLS PASS', 600),
+    @('how units carry themselves: reverse gear, heavy turns, tracks, lorries, turrets, helicopters, aeroplanes, ships', @('--script', 'res://tools/movement-feel-check.gd'), 'MOVEMENT_FEEL_CHECK PASS', 180),
+    @('soldiers and hulls as bodies: files on the march, round hulls and trees, flat under fire, thrown by a blast, a wreck that rolls on, trees pushed over', @('--script', 'res://tools/squad-motion-check.gd'), 'SQUAD_MOTION_CHECK PASS', 180),
     @('field works: troops in their trenches and bunkers, room by men, taking works down by order, stroke and card, saves', @('--script', 'res://tools/field-works-check.gd'), 'FIELD_WORKS PASS', 300),
     @('hundred matches: workers at great works, ships without a route, the edge of the map, panels at the top centre', @('--script', 'res://tools/hundred-fixes-check.gd'), 'HUNDRED_FIXES PASS', 240),
     @('fortifications: building, cover, obstacles against vehicles, breaching, mine lines, saves', @('--script', 'res://tools/fortifications-check.gd'), ' 0 failed', 300),

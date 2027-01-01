@@ -1856,6 +1856,7 @@ func place_on_ground(unit: Dictionary, at: Vector3) -> void:
 			unit.ground_normal = normal_at(at.x, at.z)
 		node.basis = Motion.body_basis(unit, unit.ground_normal, unit.heading, get_physics_process_delta_time())
 		node.position.y += Motion.ground_clearance(self, unit, node)
+		if unit.get("detail", true): RunningGear.ride(self, unit, get_physics_process_delta_time())
 		if absf(node.position.y - float(unit.get("ground_told", -999.0))) > 0.04:
 			unit.ground_told = node.position.y
 			for mesh_instance in unit.get("meshes", []):
@@ -2630,6 +2631,7 @@ func _physics_process(delta: float) -> void:
 			animate(unit, false)
 			continue
 		place_on_ground(unit, next)
+		if unit.vehicle and thinks(unit): RunningGear.break_through(self, unit)
 		animate(unit, true)
 		spent("  placing", t_place)
 	spent("move", t_move)
@@ -6776,6 +6778,7 @@ func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 	if divisions != null and source.has("key"):
 		amount *= divisions.damage_mult(source) * divisions.taken_mult(unit)   # a prepared attack, an exhausted division, a dug-in one
 	unit["hit_by"] = str(source.get("munition", ""))
+	if source.get("node") is Node3D and is_instance_valid(source.node): unit.hit_from = source.node.position   # which way a man falls (squad_figures.gd)
 	unit.hp -= amount
 	if sitrep != null:
 		sitrep.damaged(unit, amount, source)   # the situation report (sitrep.gd)
@@ -6879,7 +6882,12 @@ func kill(unit: Dictionary, expended := false) -> void:
 	if unit.vehicle:
 		var at: Vector3 = unit.node.position
 		effects.explosion(at + Vector3.UP, 3.2, true)
-		effects.burn(at, 24.0)
+		if float(unit.get("cur_speed", 0.0)) > 0.8:
+			unit.coasting = true   # it rolls on, and burns where it comes to rest (motion.gd)
+			unit.coast_turn = randf_range(-0.16, 0.16)
+		else:
+			unit.cur_speed = 0.0
+			effects.burn(at, 24.0)
 		FieldFinish.stop_wear(unit)
 		if unit.get("wreck") == null:
 			if not charred:
@@ -6915,6 +6923,7 @@ func kill(unit: Dictionary, expended := false) -> void:
 	elif soldiers != null and unit.get("captive", false):
 		return   # he laid down his arms: led away, not shot (soldiers.gd)
 	elif unit.player and unit.get("death_clip", "") != "":
+		unit.death_clip = Motion.way_down(self, unit)
 		unit.player.get_animation(unit.death_clip).loop_mode = Animation.LOOP_NONE
 		unit.player.speed_scale = 1.0
 		unit.player.play(unit.death_clip, 0.1)
@@ -7128,6 +7137,11 @@ func update_dead(unit: Dictionary, delta: float, index: int) -> void:
 			units.remove_at(index)
 		return
 	if unit.vehicle:
+		if unit.get("coasting", false) and not Motion.coast(self, unit, delta):
+			unit.erase("coasting")
+			effects.burn(unit.node.position, 24.0)
+		elif not unit.has("coasting") and unit.dead_time < 6.0:
+			settle(unit)
 		if unit.get("wreck_retiring", false):
 			unit.wreck_cleanup += delta
 			unit.node.position.y -= delta * 1.5
@@ -7156,20 +7170,7 @@ func update_dead(unit: Dictionary, delta: float, index: int) -> void:
 					effects.debris.scatter(piece.global_position, 3, 4.0, 0.25, Color(0.27, 0.22, 0.16))
 		return
 	if unit.has("fling"):
-		# Thrown by the blast that killed him: a ballistic arc, tumbling, then down.
-		var v: Vector3 = unit.fling
-		v.y -= 16.0 * delta
-		var p: Vector3 = unit.node.position + v * delta
-		var floor_y := height_at(p.x, p.z)
-		if p.y <= floor_y and v.y < 0.0:
-			p.y = floor_y
-			unit.erase("fling")
-			unit.model.basis = unit.fling_base  # lands and lies as he fell (the death pose takes over)
-			effects.impact(p)
-		else:
-			unit.fling = v
-			unit.model.rotate_object_local(Vector3.RIGHT, float(unit.get("fling_spin", 3.0)) * delta)
-		unit.node.position = p
+		Motion.fly_body(self, unit, delta)   # thrown by the blast that killed him
 		return
 	if unit.get("captive", false) and unit.dead_time > 6.0:
 		unit.dead_time = 999.0   # led away
@@ -7187,7 +7188,7 @@ func update_dead(unit: Dictionary, delta: float, index: int) -> void:
 		units.remove_at(index)
 
 func set_stance(unit: Dictionary) -> void:
-	if unit.vehicle or unit.player == null or unit.moving:
+	if unit.vehicle or unit.player == null or unit.moving or unit.has("prone"):   # (flat on the ground: gait.gd)
 		return
 	var want: String = unit.shoot_clip if unit.enemy != null and unit.shoot_clip != "" else unit.idle_clip
 	if want != "" and unit.clip != want:

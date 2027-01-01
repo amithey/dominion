@@ -101,6 +101,7 @@ static func build(w: Node) -> void:
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true   # (left out, the OpenGL renderer reads the instance colour as black)
 		mm.mesh = part.mesh
+		if not "scree" in str(key): mm.set_meta("stands", "stone")   # men go round it (squad_figures.gd)
 		mm.instance_count = list.size()
 		for i in range(list.size()):
 			var s: Dictionary = list[i]

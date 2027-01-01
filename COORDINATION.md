@@ -1,5 +1,9 @@
 # Working in parallel: Claude and Codex
 
+2027-01-01 Claude (movement of soldiers): squad_figures.gd moves each man as a body (files on the march, a line in a fight, prone under fire,
+thrown by blasts), gait.gd picks the leader's clip, and Motion.coast lets a destroyed vehicle roll on. New tree, rock or bush MultiMeshes
+need the metas `stands` / `bush`. Read native/SOLDIER-MOTION-2027-01-01.md. Check: tools/squad-motion-check.gd.
+
 2026-12-29 Claude (freezes): the walk map is now a grid (land_navigation.gd, w.land_nav), not a navigation mesh: ask world.path_between.
 After placing or removing a building call world.streets_changed() (one part a frame); refresh_streets() does all at once, for loading and
 tests. A new shader or kind of material first seen during play needs a row in first_sight.gd, and materials are made once, not per object.

@@ -1,6 +1,7 @@
 extends SceneTree
 ## Films how units move, for a before-and-after: a tank told to a place behind it with an enemy in front, a lorry coming about,
-## a mixed group setting off, a helicopter in a fight. Frames go to build/<folder>/<clip>-<n>.jpg, 15 a second.
+## a mixed group setting off, a helicopter in a fight; squads on the march round a parked tank (march), in a fight (fight), under
+## shells (shells), tanks through a wood (wood) and hit on the move (wreck). Frames go to build/<folder>/<clip>-<n>.jpg, 15 a second.
 ## xvfb-run -a -s "-screen 0 960x540x24" godot --path . --rendering-driver opengl3 --resolution 960x540 --fixed-fps 15 --script res://tools/movement-film.gd -- <folder> [clip ...]
 var w: Node
 var folder := "res://build/movement"
@@ -54,8 +55,15 @@ func run() -> void:
 	w.hud.hide()
 	w.info_layer.hide()
 	w.diplomacy.declare_war(0, 1)
+	# A clear summer noon, and the grass mown: one is to see the men.
+	var noon := 230.0
+	for t in range(230, 280):
+		if preload("res://scripts/daylight.gd").sun(t, Vector3.ZERO).x > preload("res://scripts/daylight.gd").sun(noon, Vector3.ZERO).x: noon = t
+	w.game_time = noon
+	for g in w.grass_nodes: g.hide()
+	for d in w.find_children("*", "Label3D", true, false) + w.find_children("*", "Sprite3D", true, false): d.hide()
 	for n in w.find_children("*", "MultiMeshInstance3D", true, false):
-		if n.multimesh != null and n.multimesh.mesh != null and n.multimesh.mesh.get_aabb().size.y > 1.6: n.visible = false
+		if not w.squads.is_ancestor_of(n) and n.multimesh != null and n.multimesh.mesh != null and n.multimesh.mesh.get_aabb().size.y > 1.6 and not "wood" in clips: n.visible = false
 	var best := INF
 	for gx in range(-10, 11):
 		for gz in range(-10, 11):
@@ -103,4 +111,72 @@ func run() -> void:
 				h.air_state = "ready"; h.sortie_left = 9999.0; h.ammo = 999
 				w.order_attack([h], foe)
 				await film(clip, 12.0, func(): return ground + Vector3(0, 9, -5), 46.0, 0.6, 1.1)
+			"march":
+				put("tank", Vector3(1, 0, 6), 0.5)
+				var men := [put("soldier", Vector3(-4, 0, -14), 0.0), put("soldier", Vector3(6, 0, -16), 0.0)]
+				w.order_move(men, ground + Vector3(2, 0, 12))
+				await film(clip, 6.5, func(): return ground + Vector3(0, 1, -1), 22.0, 0.6, 1.0)
+				w.order_move(men, ground + Vector3(-14, 0, 2))
+				await film(clip + "b", 6.5, func(): return ground + Vector3(-5, 1, 5), 22.0, 0.6, 1.0)
+			"fight":
+				var a := put("soldier", Vector3(-3, 0, -10), 0.0)
+				var b := put("soldier", Vector3(2, 0, 7), PI, 1)
+				for u in [a, b]: u.hp = u.max_hp
+				for u in [a, b]: u.dmg = 0.0
+				w.order_attack([a], b)
+				b.enemy = a
+				var at := func(): return ground + Vector3(0, 1, -2)
+				await film(clip, 3.0, at, 19.0, 0.5, 1.3)
+				for i in range(6):
+					w.damage(b, b.max_hp / 9.5, a)
+					w.damage(a, a.max_hp / 12.0, b)
+					w.soldiers.suppress(b, 0.5)
+					await film(clip + str(i), 0.9, at, 19.0, 0.5, 1.3)
+			"shells":
+				var gun := put("artillery", Vector3(0, 0, -60), 0.0, 1)
+				gun.dmg = 0.0
+				var men := [put("soldier", Vector3(-3, 0, -8), 0.0), put("soldier", Vector3(4, 0, -9), 0.0)]
+				for u in men: u.max_hp = 90.0
+				for u in men: u.hp = 90.0
+				w.order_move(men, ground + Vector3(0, 0, 14))
+				var at := func(): return ground + Vector3(0, 1, 1)
+				await film(clip, 1.6, at, 22.0, 0.55, 1.2)
+				for i in range(4):
+					var hit: Vector3 = men[i % 2].node.position + Vector3([2.5, -2.0, 1.0, 1.5][i], 0, [-3.0, 2.0, 1.0, -1.0][i])
+					w.effects.blast("shell", hit, 1.1, {"on_ground": true})
+					for u in men:
+						if u.dead: continue
+						w.damage(u, 26.0, gun)
+						w.Motion.shove(u, hit, 0.85)
+					await film(clip + str(i), 1.9, at, 22.0, 0.55, 1.2)
+			"wood":
+				var best_wood := Vector3.ZERO
+				var least := 99
+				var trees: Array = w.tree_parts.keys().filter(func(k): return not w.tree_parts[k].is_empty() and w.tree_parts[k][0][0].mesh.get_aabb().size.y > 3.0 and Vector2(k.x - ground.x, k.y - ground.z).length() < 260.0)
+				for k in trees:
+					var c := Vector3(k.x, w.height_at(k.x, k.y), k.y + 2.0)
+					if not w.open_ground(c) or not w.clear_line(c - Vector3(0, 0, 18), c + Vector3(0, 0, 18)): continue
+					var struck := 0
+					var round_it := 0
+					for other in trees:
+						if absf(other.x - k.x) < 1.6 and absf(other.y - k.y) < 12.0: struck += 1
+						elif absf(other.x - k.x) < 14.0 and absf(other.y - k.y) < 16.0: round_it += 1
+					if struck >= 2 and round_it < least:
+						least = round_it
+						best_wood = c
+				ground = best_wood
+				print("trees round it: ", least)
+				var t := [put("tank", Vector3(0, 0, -20), 0.0)]
+				w.order_move(t, ground + Vector3(0, 0, 18))
+				await film(clip, 9.0, func(): return ground + Vector3(0, 2, 0), 30.0, 0.5, 1.0)
+			"wreck":
+				var t := [put("tank", Vector3(-3, 0, -16), 0.0), put("ifv", Vector3(5, 0, -18), 0.0)]
+				w.order_move(t, ground + Vector3(0, 0, 22))
+				var at := func(): return ground + Vector3(0, 1, 0)
+				await film(clip, 3.2, at, 30.0, 0.7, 1.1)
+				t[0].hp = 1.0
+				w.kill(t[0])
+				await film(clip + "b", 1.2, at, 30.0, 0.7, 1.1)
+				w.kill(t[1])
+				await film(clip + "c", 3.0, at, 30.0, 0.7, 1.1)
 	quit()

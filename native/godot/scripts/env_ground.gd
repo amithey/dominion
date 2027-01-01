@@ -88,6 +88,7 @@ static func build(w: Node) -> void:
 			mm.use_colors = true   # (left out, the OpenGL renderer reads the instance colour as black)
 			mm.use_custom_data = true
 			mm.mesh = part.mesh
+			if kind in ["shrub", "shrub_flower", "fern", "reed"]: mm.set_meta("bush", true)   # a hull presses it flat
 			mm.instance_count = list.size()
 			for i in range(list.size()):
 				var s: Dictionary = list[i]

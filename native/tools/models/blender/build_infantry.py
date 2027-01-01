@@ -2,8 +2,8 @@
 
 One humanoid rig (bl_rig.py), ten people built on it: rifleman, sniper, commando, rocket (RPG), atgm, manpads, medic, worker, fpv (drone
 operator) and scout. Each is one skinned mesh in a few roles (uniform, pants, gear, boot, glove, skin, metal, wood, banner = the nation's
-colour on the shoulder patches, hivis, red, glass...) that the game dresses per nation, and five baked clips: idle_gun, run_gun, idle_shoot,
-death and interact. Metres, facing +z, standing on y 0, 1.85 m tall; the game scales them to its own readable size.
+colour on the shoulder patches, hivis, red, glass...) that the game dresses per nation, and its baked clips: idle_gun, run_gun, idle_shoot,
+death, interact, walk_gun, run_low, idle_scan, get_down, prone_shoot, thrown, death_front and death_side. Metres, facing +z, standing on y 0, 1.85 m tall; the game scales them to its own readable size.
 
 The soldiers hold their weapon in both hands in every clip: the hands are solved onto the grips of the weapon bone, which swings between
 the low ready (moving, idle) and the shoulder (firing).
@@ -615,6 +615,206 @@ def clip_death(rig, kind, frames=36):
         rig.key_pose("death", f, D, off)
 
 
+# ------------------------------------------------------------------ how a man carries himself (2027-01-01)
+def planted(rig, D, lift=0.0):
+    """The hips offset that leaves the lower foot on the ground in pose D (no flight phase: a walk, a crouched run)."""
+    heads = rig.fk(D, (0, 0, 0))
+    return (0, 0.1 - min(heads["foot_L"].z, heads["foot_R"].z) + lift, 0.0)
+
+
+def carry(rig, kind, D, off, pitch, woff=(0, 0, 0), swing=0.0):
+    """The weapon in both hands at `pitch`, or the arms swinging for a man without one."""
+    w = KIND[kind]["weapon"]
+    if w in LOW_PITCH:
+        hold_pose(rig, kind, D, off, pitch, woff)
+    elif w == "scout":
+        hold_pose(rig, kind, D, off, 55.0 if pitch > 0 else 0.0, woff)
+    else:
+        free_arms(rig, D, off, swing, 0.1)
+    return D
+
+
+def clip_walk(rig, kind, frames=32):
+    """An easy patrol walk, upright, the weapon low: 1.45 m/s in the model's own metres."""
+    low = LOW_PITCH.get(KIND[kind]["weapon"], 30.0)
+    for f in range(frames + 1):
+        phase = f / frames * math.tau
+        D = {"hips": rx(2.0) @ ry(-5.0 * math.sin(phase)) @ rz(2.0 * math.cos(phase)), "spine": rx(4.0),
+             "chest": ry(5.0 * math.sin(phase)) @ rx(6.0), "neck": rx(4.0), "head": ry(4.0 * math.sin(phase)) @ rx(0.0)}
+        legs(D, phase, 25.0, 34.0)
+        off = planted(rig, D)
+        carry(rig, kind, D, off, low + 1.5 * math.sin(2 * phase), swing=0.6 * math.sin(phase))
+        rig.key_pose("walk_gun", f, D, off)
+
+
+def clip_low(rig, kind, frames=22):
+    """Bent double under fire: short quick steps, the back low, the head up. 2.3 m/s in the model's own metres."""
+    low = LOW_PITCH.get(KIND[kind]["weapon"], 30.0)
+    for f in range(frames + 1):
+        phase = f / frames * math.tau
+        D = {"hips": rx(30.0) @ ry(-6.0 * math.sin(phase)), "spine": rx(44.0), "chest": ry(5.0 * math.sin(phase)) @ rx(50.0),
+             "neck": rx(26.0), "head": rx(4.0)}
+        for side, o in (("L", 0.0), ("R", math.pi)):
+            s, c = math.sin(phase + o), math.cos(phase + o)
+            theta = 27.0 + 31.0 * s
+            flex = 52.0 + 34.0 * max(0.0, c) ** 1.4 - 12.0 * s
+            D["thigh_" + side] = rx(-theta)
+            D["shin_" + side] = rx(-theta + flex)
+            D["foot_" + side] = rx(max(-8.0, min(50.0, 0.6 * (-theta + flex) - 8.0)))
+        off = planted(rig, D, 0.015 * (1 + math.cos(2 * phase)))
+        carry(rig, kind, D, off, min(low, 18.0) if low > 0 else low + 14.0, swing=0.5 * math.sin(phase))
+        rig.key_pose("run_low", f, D, off)
+
+
+def ready(rig):
+    D = {"hips": rx(0.0), "spine": rx(0.0), "chest": rx(0.0), "neck": rx(0.0), "head": rx(0.0)}
+    stance(D, 20.0, 4.0, -4.0, 22.0)
+    D["foot_L"] = rx(0.0)
+    D["foot_R"] = rx(0.0)
+    return D, (0, -0.03, 0)
+
+
+def crouched(rig):
+    D = {"hips": rx(24.0), "spine": rx(38.0), "chest": rx(44.0), "neck": rx(26.0), "head": rx(6.0)}
+    D["thigh_L"], D["shin_L"], D["foot_L"] = rx(-82.0), rx(18.0), rx(0.0)
+    D["thigh_R"], D["shin_R"], D["foot_R"] = rx(-8.0), rx(84.0), rx(60.0)
+    heads = rig.fk(D, (0, 0, 0))
+    return D, (0, 0.1 - heads["foot_L"].z, 0.0)
+
+
+def prone(rig, kick=0.0):
+    """On his belly behind the weapon, propped on his elbows, the legs spread behind him."""
+    D = {"hips": rx(87.0), "spine": rx(70.0 - kick), "chest": rx(54.0 - 2.0 * kick), "neck": rx(26.0), "head": rx(4.0)}
+    D["thigh_L"], D["thigh_R"] = rx(90.0) @ rz(-15.0), rx(90.0) @ rz(13.0)
+    D["shin_L"], D["shin_R"] = rx(91.0) @ rz(-17.0), rx(91.0) @ rz(15.0)
+    D["foot_L"], D["foot_R"] = rx(150.0) @ rz(-20.0), rx(150.0) @ rz(20.0)
+    return D, (0, -0.8, -0.25)
+
+
+def flat(rig):
+    """Face down, where a man lies who was hit."""
+    D = {"hips": rx(91.0), "spine": rx(92.0), "chest": rx(91.0) @ ry(6.0), "neck": rx(90.0), "head": rx(86.0) @ ry(38.0)}
+    D["thigh_L"], D["thigh_R"] = rx(91.0) @ rz(-12.0), rx(95.0) @ rz(20.0)
+    D["shin_L"], D["shin_R"] = rx(90.0) @ rz(-10.0), rx(92.0) @ rz(-14.0)
+    D["foot_L"], D["foot_R"] = rx(150.0) @ rz(-25.0), rx(150.0) @ rz(15.0)
+    return D, (0, -0.8, -0.1)
+
+
+def between(a, b, t):
+    """Pose and hips offset a part of the way from a to b, eased."""
+    t = t * t * (3 - 2 * t)
+    D = {}
+    for name in set(a[0]) | set(b[0]):
+        D[name] = a[0].get(name, Quaternion()).slerp(b[0].get(name, Quaternion()), t)
+    return D, tuple(a[1][i] + (b[1][i] - a[1][i]) * t for i in range(3))
+
+
+def along(keys, t):
+    """keys: [(time, pose)]."""
+    for (t0, a), (t1, b) in zip(keys, keys[1:]):
+        if t <= t1:
+            return between(a, b, max(0.0, (t - t0) / (t1 - t0)))
+    return between(keys[-1][1], keys[-1][1], 0.0)
+
+
+def clip_down(rig, kind, frames=20):
+    """To the ground: a crouch, a dive forward on to the elbows. Played backwards he gets up."""
+    low = LOW_PITCH.get(KIND[kind]["weapon"], 30.0)
+    keys = [(0.0, ready(rig)), (0.4, crouched(rig)), (1.0, prone(rig))]
+    for f in range(frames + 1):
+        t = f / frames
+        D, off = along(keys, t)
+        e = min(1.0, t / 0.8)
+        carry(rig, kind, D, off, low * (1 - e) + (-10.0 * e if KIND[kind]["weapon"] == "mortar" else 0.0), (0, 0.09 * e, 0.06 * e))
+        rig.key_pose("get_down", f, D, off)
+
+
+def clip_prone(rig, kind, frames=12):
+    for f in range(frames + 1):
+        kick = max(0.0, 1.0 - f / 4.0) if f < 5 else 0.0
+        D, off = prone(rig, kick)
+        carry(rig, kind, D, off, -10.0 if KIND[kind]["weapon"] == "mortar" else -1.5 * kick, (0, 0.09, 0.06 - 0.03 * kick))
+        rig.key_pose("prone_shoot", f, D, off)
+
+
+def clip_scan(rig, kind, frames=150):
+    """Standing watch: he looks one way and the other, the weapon going with him, and shifts his weight."""
+    low = LOW_PITCH.get(KIND[kind]["weapon"], 30.0)
+    for f in range(0, frames + 1, 3):
+        t = f / frames * math.tau
+        look = 34.0 * math.sin(t) + 9.0 * math.sin(3 * t)
+        D = {"hips": ry(0.12 * look) @ rz(1.6 * math.sin(t)), "spine": ry(0.25 * look), "chest": ry(0.45 * look) @ rx(1.0 + math.sin(2 * t)), "neck": ry(0.7 * look),
+             "head": ry(1.0 * look) @ rx(-1.0)}
+        stance(D, 16.0, 4.0, -4.0, 18.0)
+        off = (0.02 * math.sin(t), -0.025, 0)
+        if KIND[kind]["weapon"] in LOW_PITCH:
+            w = KIND[kind]["weapon"]
+            D["weapon"] = ry(0.45 * look) @ rx(low + 2.0 * math.sin(2 * t))
+            heads = rig.fk(D, off)
+            for side, g in zip(("R", "L"), GRIPS[w]):
+                q = D["weapon"].to_matrix() @ (Vector(P(W[0] + g[0], W[1] + g[1], W[2] + g[2])) - rig.restpos["weapon"])
+                tp = heads["weapon"] + q
+                D.update(rig.solve_arm(side, (tp.x, tp.z, -tp.y), shoulder=heads["upperarm_" + side]))
+                D["hand_" + side] = D["forearm_" + side]
+        else:
+            carry(rig, kind, D, off, low)
+        rig.key_pose("idle_scan", f, D, off)
+
+
+def loose_arms(rig, D, off, right, left):
+    """The wrists at points given from the chest as it stands at rest."""
+    heads = rig.fk(D, off)
+    for side, at in (("R", right), ("L", left)):
+        D.update(rig.solve_arm(side, rig.attach(heads, D, "chest", at), shoulder=heads["upperarm_" + side], pole_out=0.9))
+        D["hand_" + side] = D["forearm_" + side]
+    return D
+
+
+def clip_thrown(rig, kind, frames=18):
+    """In the air, limbs flying. The game turns the whole body over and carries it along its arc."""
+    for f in range(frames + 1):
+        t = f / frames * math.tau
+        s, c = math.sin(t), math.cos(t)
+        D = {"hips": rx(0.0), "spine": rx(-7.0 + 5.0 * s), "chest": rx(-13.0 + 8.0 * s) @ ry(8.0 * c), "neck": rx(-16.0 + 10.0 * s), "head": rx(-20.0 + 14.0 * s)}
+        D["thigh_L"], D["shin_L"] = rx(-28.0 - 24.0 * s) @ rz(-14.0), rx(22.0 - 20.0 * s) @ rz(-10.0)
+        D["thigh_R"], D["shin_R"] = rx(-4.0 + 26.0 * c) @ rz(16.0), rx(44.0 + 18.0 * c) @ rz(10.0)
+        D["foot_L"], D["foot_R"] = rx(40.0), rx(64.0)
+        D["weapon"] = rx(40.0 + 14.0 * c) @ ry(-35.0)
+        loose_arms(rig, D, (0, 0, 0), (-0.52, 1.56 + 0.16 * s, 0.1 + 0.14 * c), (0.5, 1.6 - 0.18 * c, -0.02 + 0.16 * s))
+        rig.key_pose("thrown", f, D, (0, 0, 0))
+
+
+def clip_death_front(rig, kind, frames=34):
+    """Hit on the move or from behind: the knees go, and he pitches on to his face."""
+    knees = ({"hips": rx(18.0), "spine": rx(30.0), "chest": rx(36.0), "neck": rx(44.0), "head": rx(50.0),
+              "thigh_L": rx(-14.0), "thigh_R": rx(4.0), "shin_L": rx(74.0), "shin_R": rx(88.0), "foot_L": rx(70.0), "foot_R": rx(80.0)}, (0, -0.4, 0.05))
+    keys = [(0.0, ready(rig)), (0.42, knees), (0.86, flat(rig)), (1.0, flat(rig))]
+    for f in range(frames + 1):
+        t = f / frames
+        D, off = along(keys, t)
+        e = smooth(0.3, 0.86, t)
+        D["weapon"] = rx(25.0 + 62.0 * e) @ ry(30.0 * e)
+        loose_arms(rig, D, off, (-0.26 - 0.2 * e, 1.18 + 0.42 * e, 0.3 - 0.24 * e), (0.24 + 0.22 * e, 1.15 + 0.1 * e, 0.3 - 0.22 * e))
+        rig.key_pose("death_front", f, D, off)
+
+
+def clip_death_side(rig, kind, frames=32):
+    """Spun round by the hit, he folds up and goes over on his side."""
+    buckle = ({"hips": rx(14.0) @ ry(-24.0), "spine": rx(24.0) @ ry(-34.0) @ rz(10.0), "chest": rx(28.0) @ ry(-44.0) @ rz(14.0), "neck": rx(30.0) @ ry(-40.0), "head": rx(34.0) @ ry(-36.0),
+               "thigh_L": rx(-44.0), "thigh_R": rx(-20.0), "shin_L": rx(34.0), "shin_R": rx(62.0), "foot_L": rx(8.0), "foot_R": rx(40.0)}, (0, -0.25, 0.0))
+    over = ry(-34.0) @ rz(-84.0)
+    side = ({"hips": over, "spine": over @ rx(12.0), "chest": over @ rx(20.0), "neck": over @ rx(26.0), "head": over @ rx(34.0) @ rz(-10.0),
+             "thigh_L": over @ rx(-46.0), "thigh_R": over @ rx(-22.0), "shin_L": over @ rx(28.0), "shin_R": over @ rx(46.0), "foot_L": over @ rx(40.0), "foot_R": over @ rx(60.0)}, (0.12, -0.79, 0.0))
+    keys = [(0.0, ready(rig)), (0.38, buckle), (0.85, side), (1.0, side)]
+    for f in range(frames + 1):
+        t = f / frames
+        D, off = along(keys, t)
+        e = smooth(0.3, 0.85, t)
+        D["weapon"] = ry(-30.0 * e) @ rx(25.0 * (1 - e) + 8.0 * e)
+        loose_arms(rig, D, off, (-0.2, 1.2 + 0.1 * e, 0.3 + 0.06 * e), (0.18, 1.2 + 0.16 * e, 0.32 + 0.04 * e))
+        rig.key_pose("death_side", f, D, off)
+
+
 # ------------------------------------------------------------------ build
 def build(kind):
     rig = Rig("inf_" + kind)
@@ -635,6 +835,15 @@ def build(kind):
     clip_shoot(rig, kind)
     clip_interact(rig, kind)
     clip_death(rig, kind)
+    clip_walk(rig, kind)
+    clip_thrown(rig, kind)
+    clip_death_front(rig, kind)
+    clip_death_side(rig, kind)
+    if kind != "worker":
+        clip_low(rig, kind)
+        clip_scan(rig, kind)
+        clip_down(rig, kind)
+        clip_prone(rig, kind)
     rig.export(os.path.join(out_dir, "inf_%s.glb" % kind))
 
 
