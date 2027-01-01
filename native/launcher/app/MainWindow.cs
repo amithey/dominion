@@ -36,6 +36,9 @@ namespace Dominion.Update
         Plan _plan;
         CancellationTokenSource _stop;
         Mode _mode;
+        bool _behind;                       // an update is out and not installed: the game is not started until it is
+        DateTime _looked;                   // when the list of versions was last asked for
+        static readonly TimeSpan Fresh = TimeSpan.FromMinutes(5);
 
         // ------------------------------------------------------------ the look
         static Color C(string hex) { return (Color)ColorConverter.ConvertFromString(hex); }
@@ -297,9 +300,12 @@ namespace Dominion.Update
             _bar.Visibility = mode == Mode.Working ? Visibility.Visible : Visibility.Hidden;
             _fill.Width = 0;
             _mainText.Text = mode == Mode.Install ? "INSTALL" : mode == Mode.Update ? "UPDATE" : mode == Mode.Playing ? "PLAYING" : mode == Mode.Looking ? "PLAY" : mode == Mode.Working ? "PLAY" : mode == Mode.Play ? "PLAY" : "TRY AGAIN";
-            _main.IsEnabled = mode != Mode.Working && mode != Mode.Playing && (mode != Mode.Looking || game);
-            _second.Visibility = mode == Mode.Working || (game && (mode == Mode.Update || mode == Mode.Failed)) ? Visibility.Visible : Visibility.Collapsed;
+            _main.IsEnabled = mode != Mode.Working && mode != Mode.Playing && mode != Mode.Looking;
+            // After something failed the game can still be played, but never past an update that is out.
+            _second.Visibility = mode == Mode.Working || (game && !_behind && mode == Mode.Failed) ? Visibility.Visible : Visibility.Collapsed;
             _second.Content = mode == Mode.Working ? "CANCEL" : "PLAY " + _home.GameVersion();
+            System.Windows.Automation.AutomationProperties.SetName(_main, _mainText.Text);      // (for screen readers, and check.ps1)
+            System.Windows.Automation.AutomationProperties.SetName(_second, (string)_second.Content);
             _second.IsEnabled = true;
         }
 
@@ -339,8 +345,10 @@ namespace Dominion.Update
         }
 
         // ------------------------------------------------------------ what happens
-        async void Look()
+        /// `play`: the player pressed PLAY, and the game starts if there is nothing newer.
+        async void Look(bool play = false)
         {
+            _behind = false;
             Show(Mode.Looking, "Looking for updates", "");
             try
             {
@@ -349,12 +357,13 @@ namespace Dominion.Update
                 ShowNews();
                 _newest = SourceTools.Newest(_releases, tests);
                 var git = _source as GitHubSource;
-                if (git != null && git.FromCache) { Offline("GitHub did not answer. The launcher will look again next time."); return; }
+                if (git != null && git.FromCache) { Offline("GitHub did not answer. The launcher will look again next time.", play); return; }
+                _looked = DateTime.UtcNow;
                 if (_newest != null && !_renewed && await Renew()) return;
                 string have = _home.GameVersion();
                 if (_newest == null)
                 {
-                    if (have != null) Ready("No version with small updates has been published yet.");
+                    if (have != null) Ready("No version with small updates has been published yet.", play);
                     else Show(Mode.Nothing, "There is no version to install yet", "Try again later.");
                     return;
                 }
@@ -362,7 +371,9 @@ namespace Dominion.Update
                 string tag = _updater.InstalledTag(Home.Game);
                 int older = have == null ? -1 : Versions.Compare(have, _newest.Version);
                 // Of the same version: the final one replaces a test. A game newer than the newest release is left alone.
-                if (have != null && (older > 0 || (older == 0 && (tag == null || tag == _newest.Tag)))) { Ready("The game is up to date."); return; }
+                if (have != null && (older > 0 || (older == 0 && (tag == null || tag == _newest.Tag)))) { Ready("The game is up to date.", play); return; }
+                _behind = have != null;
+
 
                 if (have == null)
                 {
@@ -372,32 +383,39 @@ namespace Dominion.Update
                 }
                 Show(Mode.Looking, "Version " + _newest.Version + " is out", "Comparing with the files that are here");
                 _plan = await Task.Run(() => _updater.Prepare(_newest, false, _home.Older, CancellationToken.None));
-                if (_mode != Mode.Looking) return;      // the player did not wait and plays
                 if (_home.Settings.updateByItself && _home.Running() == null) { Work(false); return; }
-                Show(Mode.Update, "Version " + _newest.Version + " is out", Words.Size(_plan.Download) + " to download. Your saves stay as they are.");
+                Show(Mode.Update, "Update to " + _newest.Version + " to play", Words.Size(_plan.Download) + " to download. Your saves stay as they are.");
             }
             catch (Exception e)
             {
                 _home.Log("LOOK " + e);
-                if (_mode == Mode.Playing) return;
-                if (e is WebException || e is IOException) Offline("There is no connection to the update server."); else Show(Mode.Failed, "The launcher could not look for updates", e.Message, true);
+                bool line = e is WebException || e is IOException;
+                if (_behind) Show(Mode.Failed, "The update to " + _newest.Version + " could not be downloaded", line ? "It is needed to play. Check the connection and try again." : e.Message, true);
+                else if (line) Offline("There is no connection to the update server.", play); else Show(Mode.Failed, "The launcher could not look for updates", e.Message, true);
             }
         }
 
-        void Offline(string why)
+        /// Without a connection nobody can know of an update, so the game that is here can be played.
+        void Offline(string why, bool play)
         {
             if (_releases.Count == 0) ShowNews();
-            if (_home.GameVersion() != null) Show(Mode.Play, "Ready to play", why); else Show(Mode.Failed, "There is no connection", "The game is downloaded once. Connect to the internet and try again.", true);
+            if (_home.GameVersion() != null) Ready(why, play); else Show(Mode.Failed, "There is no connection", "The game is downloaded once. Connect to the internet and try again.", true);
         }
 
-        void Ready(string why) { Show(_home.Running() != null ? Mode.Playing : Mode.Play, "Ready to play", why); if (_mode == Mode.Playing) Watch(_home.Running()); }
+        void Ready(string why, bool play = false)
+        {
+            var open = _home.Running();
+            Show(open != null ? Mode.Playing : Mode.Play, open != null ? "DOMINION is running" : "Ready to play", why);
+            if (open != null) Watch(open); else if (play) Play();
+        }
 
         void Main()
         {
             switch (_mode)
             {
                 case Mode.Install: case Mode.Update: Work(false); break;
-                case Mode.Play: case Mode.Looking: Play(); break;
+                // A launcher that has stood open for a while looks again first: an update may have come out since.
+                case Mode.Play: if (DateTime.UtcNow - _looked > Fresh) Look(true); else Play(); break;
                 case Mode.Nothing: case Mode.Failed: _plan = null; Look(); break;
             }
         }
@@ -431,9 +449,15 @@ namespace Dominion.Update
                     _home.Log("INSTALLED " + target.Tag + ", downloaded " + Words.Size(plan.Download));
                 });
                 clock.Stop();
+                _behind = false;
                 Ready(check ? (wrong ? "The files that were wrong have been mended." : "Every file is as it should be.") : first ? "The game is installed." : "The game is up to date.");
             }
-            catch (OperationCanceledException) { clock.Stop(); Show(first ? Mode.Install : Mode.Update, check ? "The check was stopped" : "Stopped", "What has arrived is kept; it goes on from there."); }
+            catch (OperationCanceledException)
+            {
+                clock.Stop();
+                if (check && !_behind && !first) Ready("The check was stopped.");
+                else Show(first ? Mode.Install : Mode.Update, first ? "Stopped" : "Update to " + _newest.Version + " to play", "Stopped. What has arrived is kept; it goes on from there.");
+            }
             catch (Exception e)
             {
                 clock.Stop();
@@ -509,13 +533,12 @@ namespace Dominion.Update
             switch (state)
             {
                 case "install": w.Show(Mode.Install, "DOMINION 1.5.0 is ready to install", "840 MB to download, 1.13 GB on the disk. Later updates are small."); break;
-                case "update": w.Show(Mode.Update, "Version 1.5.0 is out", "46.0 MB to download. Your saves stay as they are."); break;
+                case "update": w.Show(Mode.Update, "Update to 1.5.0 to play", "46.0 MB to download. Your saves stay as they are."); break;
                 case "work": w.Show(Mode.Working, "Updating to 1.5.0", ""); break;
                 case "failed": w.Show(Mode.Failed, "The update did not finish", "The download stopped: The connection was cut. What has arrived is kept.", true); break;
                 default: w.Show(Mode.Play, "Ready to play", "The game is up to date."); break;
             }
             if (state != "install") w._right.Text = "Installed: 1.4.0";
-            if (state == "update" || state == "failed") { w._second.Visibility = Visibility.Visible; w._second.Content = "PLAY 1.4.0"; }
             w.Loaded += (s, e) => w.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
             {
                 if (state == "work") { w.Say(new Progress { Stage = Stage.Downloading, Done = 28400000, Total = 46000000 }); w._right.Text = "7.2 MB/s,  2 s left"; w.UpdateLayout(); }
