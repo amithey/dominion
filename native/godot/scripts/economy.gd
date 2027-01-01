@@ -302,6 +302,10 @@ func tick() -> void:
 	if growth > 0.0:
 		growth *= preload("res://scripts/national_profile.gd").growth(world, 0)   # a young or an ageing population
 	_enter("citizens", "More births than deaths" if growth > 0.0 else "People leave: they are unhappy", growth)
+	if not starving and not cold:
+		var movers := newcomers(civilians, civ_cap, happiness)
+		growth += movers
+		_enter("citizens", "People move into your empty homes", movers)
 	if starving:
 		growth -= civilians * 0.005
 		_enter("citizens", "Hunger", -civilians * 0.005)
@@ -426,6 +430,13 @@ func tick() -> void:
 			world.hud.notice("%s programme completed." % civil_programme)
 			civil_programme = ""
 	changed.emit()
+
+## A young nation draws people to its empty homes: fast while it is small, not at all past YOUNG citizens, and never to a place where
+## people are unhappy. Without it a start from one small city stayed at 300 citizens for a quarter of an hour (BALANCE-2027-01-01.md).
+const YOUNG := 1500.0
+const MOVE_IN := 0.002
+static func newcomers(people: float, homes: float, happy: float) -> float:
+	return maxf(homes - people, 0.0) * MOVE_IN * clampf((happy - 45.0) / 50.0, 0.0, 1.0) * clampf(1.0 - people / YOUNG, 0.0, 1.0)
 
 ## What a nation that grew spends on itself (BALANCE-2027-01-01.md): nothing up to GROWN_FROM a second; beyond it every further dollar
 ## leaves less, so that ten times the taxes are not ten times the army. 100 a second leave 77, 200 leave 104, 400 leave 132.
