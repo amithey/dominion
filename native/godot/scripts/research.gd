@@ -569,6 +569,7 @@ func _check_era() -> void:
 		if r[1] < r[2]:
 			return
 	era += 1
+	if world.get("chronicle") != null: world.chronicle.new_era(eras[era].name)
 	var reward: Dictionary = eras[era].reward
 	world.economy.res.money += float(reward.get("money", 0))
 	points += float(reward.get("research", 0))

@@ -177,8 +177,11 @@ var politics: RefCounted = null   # home_politics.gd: blocs, ministers, laws, bu
 var standoffs: RefCounted = null  # standoffs.gd: crises, peace terms, influence, credibility
 var rings: RefCounted = null      # spy_rings.gd: sources, staged operations, evidence, double agents
 ## The systems of the theatre and world levels, in the order they are made, saved and restored.
-const LEVEL_SYSTEMS := {"quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups", "operations": "military_operations", "works": "great_works", "recovery": "recovery", "aid": "foreign_aid", "townsfolk": "townsfolk", "regions": "regions", "staff": "high_command"}
+const LEVEL_SYSTEMS := {"conditions": "conditions", "chronicle": "chronicle", "stations": "air_stations", "quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups", "operations": "military_operations", "works": "great_works", "recovery": "recovery", "aid": "foreign_aid", "townsfolk": "townsfolk", "regions": "regions", "staff": "high_command"}
 var reach: RefCounted = null     # projection.gd: divisions by sea and air, bases abroad, blockades
+var conditions: RefCounted = null   # conditions.gd: night, weather and mud in a fight
+var chronicle: RefCounted = null    # chronicle.gd: what the report at the end tells
+var stations: RefCounted = null     # air_stations.gd: standing air patrols
 var disputes: RefCounted = null  # disputes.gd: why nations fall out, and what comes before a war
 var operations: RefCounted = null   # military_operations.gd: force with one aim, short of war
 var works: RefCounted = null     # great_works.gd: high-speed rail, fusion, a spaceport and the rest; the Expo and the Games
@@ -1913,6 +1916,7 @@ func order_attack(selected: Array, enemy: Dictionary) -> void:
 		u.erase("escort")
 		u.erase("payload_order")
 		u.erase("patrol")
+		u.erase("station")
 		# Establish hostility before splash filters run, including the first shell.
 		if u.owner == 0 and enemy.owner > 0 and not hostile(u.owner, enemy.owner):
 			ai.declare_war(enemy.owner, true)
@@ -1987,6 +1991,7 @@ func order_move(selected: Array, point: Vector3, attack := false) -> void:
 		u.erase("escort")
 		u.erase("payload_order")
 		u.erase("patrol")
+		u.erase("station")
 		# A return to base is cancelled by a new order while there is flight time left.
 		if u.get("fly", false) and String(u.get("air_state", "")) in ["returning", "no base"] and float(u.get("sortie_left", 0.0)) > 0.0:
 			u.air_state = "ready"
@@ -2051,26 +2056,11 @@ func _on_map(p: Vector3) -> Vector3:
 	return Vector3(clampf(p.x, -edge, edge), p.y, clampf(p.z, -edge, edge))
 
 func order_patrol(selected: Array, point: Vector3) -> void:
-	var assigned := 0
-	for u in selected:
-		if u.dead or not u.get("fly", false):
-			continue
-		var seconds := AirOperations.patrol_seconds(self, u, point)
-		if seconds < 3.0 or not _air_order_allowed(u, point, 3.0):
-			continue
-		_cancel_airlift_order(u)
-		u.erase("payload_order")
-		u.erase("ground_attack")
-		u.patrol = {"point": point, "remaining": seconds, "on_station": false}
-		if u.air_state in ["returning", "no base"]:
-			u.air_state = "ready"
-		u.target = point
-		u.enemy = null
-		u.egress = null
-		u.attack_move = false
-		u.order_goal = point
-		assigned += 1
-	hud.notice("%d aircraft cleared for patrol." % assigned if assigned > 0 else "No aircraft can patrol there and return with fuel in reserve.")
+	var said: Dictionary = stations.order(selected, point)
+	if int(said.all) == 0: hud.notice("No aircraft can patrol there and return with fuel in reserve.")
+	elif int(said.now) == 0: hud.notice(said.why if said.why != "" else "Standing patrol set: they take off when they are fuelled and armed.")
+	elif int(said.now) == int(said.all): hud.notice("Standing patrol: %d aircraft keep watch there until you order otherwise." % int(said.all))
+	else: hud.notice("Standing patrol: %d go now, %d take turns with them, until you order otherwise." % [int(said.now), int(said.all) - int(said.now)])
 
 func request_bombard(selected: Array, point: Vector3) -> void:
 	var armed := selected.filter(func(u):return can_bombard(u))
@@ -2085,6 +2075,7 @@ func order_bombard(selected: Array, point: Vector3) -> void:
 			continue
 		u.erase("payload_order")
 		u.erase("patrol")
+		u.erase("station")
 		_cancel_airlift_order(u)
 		u.erase("garrison_order")
 		u.erase("entering_fort")
@@ -6838,6 +6829,7 @@ func kill(unit: Dictionary, expended := false) -> void:
 		fortifications.exit_unit(unit)
 	if sitrep != null and not expended:
 		sitrep.unit_lost(unit)
+		if chronicle != null: chronicle.unit_lost(unit)
 	if convoys != null and unit.has("convoy"):
 		convoys.lost(unit)   # its load never reaches the town
 	if support != null:
@@ -6981,6 +6973,7 @@ func destroy_building(b: Dictionary) -> void:
 			aux.queue_free()
 	if sitrep != null:
 		sitrep.building_lost(b)
+	if chronicle != null: chronicle.building_lost(b)
 	if b.key == "nuclearReactor" and wmd != null:
 		wmd.reactor_destroyed(b)   # its core spreads downwind
 	if b.key in ["strategicComplex", "specialLab"] and wmd != null:

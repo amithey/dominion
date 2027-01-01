@@ -177,6 +177,7 @@ func capture() -> Dictionary:
 			"service_left": u.get("service_left", 0.0),
 			"sortie_left": u.get("sortie_left", 90.0),
 			"patrol": {"point": _v(u.patrol.point), "remaining": u.patrol.remaining, "on_station": u.patrol.on_station} if u.has("patrol") else null,
+			"station": {"id": u.station.id, "point": _v(u.station.point)} if u.has("station") else null,
 			"stay": u.get("stay", false), "ferrying": u.get("ferrying", false), "had_base": u.get("had_base", false),
 			"taxi_from": _v(u.get("taxi_from", u.node.position)), "taxi_progress": u.get("taxi_progress", 0.0),
 			"takeoff_roll": u.get("takeoff_roll", 0.0),
@@ -643,6 +644,8 @@ func restore(data: Dictionary) -> void:
 			u.takeoff_roll = float(s.get("takeoff_roll", 0.0))
 			if s.get("departure") != null:
 				u.departure = _p(s.departure)
+			if s.get("station") != null:
+				u.station = {"id": int(s.station.id), "point": _p(s.station.point)}
 			if s.get("patrol") != null:
 				u.patrol = {"point": _p(s.patrol.point), "remaining": float(s.patrol.remaining), "on_station": bool(s.patrol.on_station)}
 				u.orbit = u.patrol.point

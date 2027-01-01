@@ -17,6 +17,9 @@ extends RefCounted
 
 static func quiet(w: Node, keep := []) -> void:
 	w.edge_scroll = false   # headless, the pointer sits in a corner: the view drifted off, and what moves only near the camera stood still
+	if not "weather" in keep and w.get("conditions") != null:
+		w.conditions.asleep = true   # night, mud and storms (conditions.gd)
+		w.conditions.read()
 	if not "fog" in keep and w.get("fog") != null:
 		w.fog.enabled = false
 		RenderingServer.global_shader_parameter_set("fog_on", false)

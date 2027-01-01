@@ -258,7 +258,7 @@ func capture_town(town: Dictionary, by: int, peaceful := false) -> void:
 		w.hud.notice("%s %s %s%s: %d buildings change hands." % [who, "liberated" if freed else "took", r.name, "" if from == 0 or by == 0 else " from %s" % w.diplomacy.name_of(from), all.size()], town.root.position)
 	else:
 		w.hud.notice("World news: %s took %s from %s." % [who, r.name, w.diplomacy.name_of(from)])
-	for sys in ["politics", "standoffs", "divisions"]:
+	for sys in ["politics", "standoffs", "divisions", "chronicle"]:
 		var s = w.get(sys)
 		if s != null and s.has_method("town_taken"): s.town_taken(town, from, by, freed)
 	if capital:

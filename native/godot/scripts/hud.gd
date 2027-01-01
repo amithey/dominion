@@ -1321,7 +1321,7 @@ func _process(delta: float) -> void:
 	openings.update(real_delta + 0.25)
 	if world.research:
 		_era.text = "%s  ·  Year %d  ·  %s" % [world.research.eras[world.research.era].name, Daylight.year(world.game_time), Daylight.season_name(world.game_time)]
-		_era.tooltip_text = "%s. %s comes in %d min. In winter, homes burn natural gas." % [Daylight.season_name(world.game_time), Daylight.season_name(world.game_time + Daylight.SEASON_LENGTH), ceili(Daylight.season_left(world.game_time) / 60.0)]
+		_era.tooltip_text = "%s. %s comes in %d min. In winter, homes burn natural gas.%s" % [Daylight.season_name(world.game_time), Daylight.season_name(world.game_time + Daylight.SEASON_LENGTH), ceili(Daylight.season_left(world.game_time) / 60.0), "\n" + world.conditions.report() if world.get("conditions") != null else ""]
 	_fps.visible = world.show_fps
 	_fps.text = "%d FPS" % Engine.get_frames_per_second()
 	if _selected != null and _selected.dead:
@@ -1854,6 +1854,9 @@ func _update_selection() -> void:
 				_sel_info.text += ("\n" if _sel_info.text != "" else "") + "Ammo %d/%d - %s" % [u.ammo, world.AirOperations.CAPACITY[u.key], state]
 		elif units.any(func(u): return world.can_bombard(u)):
 			_sel_info.text += ("" if _sel_info.text == "" else "\n") + "Alt + right-click: bombard"
+		for sys in [world.get("stations"), world.get("conditions")]:   # a standing patrol; what night and weather do to them
+			var said: String = sys.line(units) if sys != null else ""
+			if said != "": _sel_info.text += ("" if _sel_info.text == "" else "\n") + said
 		if units.any(func(u): return u.get("repairing", false)):
 			_sel_info.text += "\nRepair ordered"
 		# Why a unit stands idle: no fuel or no ammunition money (war_costs.gd).
@@ -2151,7 +2154,7 @@ func _manage_payload_job(asset: Dictionary, id: int) -> void:
 func _payload_button(label: String, action: Callable) -> void:
 	var button := Button.new()
 	button.text = label
-	button.tooltip_text = "Choose a point to patrol with enough fuel left to return." if label == "Patrol" else label
+	button.tooltip_text = "Choose a place to keep watch over. They take turns there until you order otherwise, and go after the enemy they meet." if label == "Patrol" else label
 	button.add_theme_font_size_override("font_size", 15)
 	button.focus_mode = Control.FOCUS_NONE
 	button.pressed.connect(action)
@@ -2184,6 +2187,11 @@ func _fill_launch(chosen: Array) -> void:
 			world.order_mode = "patrol"
 			notice("Click an area to patrol. Right click to cancel.")])
 		signature = "patrol;"
+		if chosen.any(func(u): return u.has("station")):
+			actions.append(["End patrol", func():
+				var n: int = world.stations.end(chosen)
+				notice("Patrol ended: %d aircraft come home." % n)])
+			signature += "end;"
 	for key in ms.types():
 		var local: bool = ms.local_weapon(key) or chosen.any(func(u): return ms.local_count(u, key) > 0)
 		if not local and ms.pooled_available(key) <= 0 and ms.placed(key) <= 0:
@@ -3217,6 +3225,16 @@ func show_end(title: String, subtitle: String) -> void:
 	small.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	small.custom_minimum_size.x = 540
 	column.add_child(small)
+	var Report := preload("res://scripts/end_report.gd")
+	if Report.worth(world):   # how it went (end_report.gd)
+		big.add_theme_font_size_override("font_size", 40)
+		column.add_theme_constant_override("separation", 8)
+		box.offset_left = -450
+		box.offset_right = 450
+		Report.fill(self, column)
+	box.grow_vertical = Control.GROW_DIRECTION_BOTH
+	box.offset_top = 0
+	box.offset_bottom = 0
 	var buttons := _row(column, 10)
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	var menu := Button.new()

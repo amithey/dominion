@@ -82,6 +82,7 @@ static func _wake_transport(w: Node, t: Dictionary, go: Vector3) -> bool:
 	t.board = null
 	t.erase("payload_order")
 	t.erase("patrol")
+	t.erase("station")
 	t.erase("ground_attack")
 	t.enemy = null
 	t.egress = null

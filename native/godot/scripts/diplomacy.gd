@@ -94,6 +94,7 @@ func declare_war(a: int, b: int, reason := "") -> void:
 		return
 	var broke_nap: bool = nap[a][b]
 	set_flag(war, a, b, true)
+	if world != null and world.get("chronicle") != null: world.chronicle.war_declared(a, b)
 	if world != null and world.get("support") != null:
 		world.support.war_declared(a, b)   # the attacked rally; an unprovoked democracy pays
 	if world != null and world.get("un") != null and world.un != null and not (world.get("modes") != null and world.modes.active() and world.modes.enemy in [a, b]):   # (the war a defence or front line match is about is not up for a vote)
@@ -124,6 +125,7 @@ func declare_war(a: int, b: int, reason := "") -> void:
 	changed.emit()
 
 func make_peace(a: int, b: int) -> void:
+	if world != null and world.get("chronicle") != null and war[a][b]: world.chronicle.peace_made(a, b)
 	set_flag(war, a, b, false)
 	if world != null and world.get("engagement") != null:
 		world.engagement.end_between(a, b)

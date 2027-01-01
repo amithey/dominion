@@ -1032,8 +1032,8 @@ func _set_bus_volume(bus: String, v: float) -> void:
 			world.audio.scene_mix.stop_speech()
 
 const ENVIRONMENT_OPTIONS := {
-	"weather_enabled":["Weather","Rain, snow, mist, sand and storm sounds."],
-	"night_enabled":["Night lighting","The sun rises and sets, with moonlight and lit windows at night. Off: steady daylight."],
+	"weather_enabled":["Weather","Rain, snow, mist, sand and storm sounds. They shorten sight, make mud and ground helicopters. Off: none of it, in battle either."],
+	"night_enabled":["Night lighting","The sun rises and sets, with moonlight and lit windows at night. At night armies see less far, those without night sights least. Off: steady daylight, in battle too."],
 	"wildlife_enabled":["Wildlife","Local wildlife and flocks near the camera."]
 }
 
