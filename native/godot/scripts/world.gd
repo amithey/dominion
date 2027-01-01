@@ -73,6 +73,7 @@ const AIR := ["helicopter", "gunship", "jet", "bomber", "drone", "loiterer", "st
 const FIXED_WING := ["jet", "bomber", "drone", "loiterer", "stealthFighter", "raptor", "raider", "shahed", "sixthGen", "wingman", "akinci", "harop", "superTucano", "interceptorDrone", "jf17", "attackJet", "lightFighter"] + preload("res://scripts/war_tools.gd").FIXED_WING
 const AirOperations := preload("res://scripts/air_operations.gd")
 const SeaSwell := preload("res://scripts/sea_swell.gd")
+const DeadWeight := preload("res://scripts/dead_weight.gd")
 const AirLooks := preload("res://scripts/air_looks.gd")
 # (The low flyers clear the tallest trees, about 19 m: helicopters used to fly through the crowns of the woods.)
 const ALTITUDE := {"helicopter": 21.0, "gunship": 20.0, "jet": 26.0, "bomber": 30.0, "drone": 21.0, "loiterer": 20.0, "stealthFighter": 28.0, "raptor": 30.0, "raider": 34.0, "shahed": 19.0, "sixthGen": 31.0, "wingman": 28.0, "akinci": 24.0, "harop": 20.0, "superTucano": 22.0, "interceptorDrone": 21.0, "jf17": 26.0}
@@ -295,6 +296,7 @@ var air_sea: Array = []   # living ships and aircraft (not in the ground grid)
 # The same ground buckets split by side (owner -> cell -> units): a target search
 # reads only its enemies' buckets, not the half of a crowded battle that is its own.
 var side_grid := {}
+var hulks: Array = []          # the wrecks of vehicles that lie about (rebuild_grid)
 var tree_parts := {}       # Vector2(x, z) of a tree -> [[MultiMesh, instance], ...] (site_clearing.gd fells them)
 var site_answers: Array = []  # the answers of the latest site-clearing letter (tests)
 var lod_turn := 0
@@ -1865,6 +1867,7 @@ func place_on_ground(unit: Dictionary, at: Vector3) -> void:
 		node.position = Vector3(at.x, Flight.altitude(self, unit, at, floor_y, fixed_wing) + bob, at.z)
 		unit.alt_set = node.position.y
 		node.basis = Basis(Vector3.UP, unit.heading) * Basis(Vector3.RIGHT, float(unit.get("pitch", 0.0))) * Basis(Vector3.BACK, unit.bank)
+		if unit.has("buffet"): node.basis = node.basis * Flight.buffet(unit, get_physics_process_delta_time())
 		return
 	if unit.get("naval", false):
 		# Ships ride the swell: a gentle heave, pitch and roll.
@@ -1878,7 +1881,7 @@ func place_on_ground(unit: Dictionary, at: Vector3) -> void:
 		var way: float = float(unit.get("sailing_speed", 0.0))
 		var bow := 0.0 if sub else -0.02 * clampf(way / maxf(float(unit.speed) * 0.8, 0.1), 0.0, 1.0) * clampf(12.0 / hull, 0.4, 1.6)
 		var heel_want := 0.0 if sub else clampf(float(unit.get("yaw_rate", 0.0)) * way * 0.035, -0.14, 0.14)
-		unit.heel = lerpf(float(unit.get("heel", 0.0)), heel_want, 1.0 - exp(-3.7 * get_physics_process_delta_time()))
+		DeadWeight.rock(unit, heel_want, hull, get_physics_process_delta_time())
 		var ride := SeaSwell.ride(self, at, unit.heading, hull) * (0.3 if sub else 1.0)
 		node.position = Vector3(at.x, float(map.seaLevel) + ride.x + sin(t * 0.9 * beat + unit.phase) * 0.12 * sway - (0.9 if sub else 0.0), at.z)
 		node.basis = Basis(Vector3.UP, unit.heading) * Basis(Vector3.RIGHT, ride.y + sin(t * 0.7 * beat + unit.phase) * 0.02 * sway + bow) * Basis(Vector3.BACK, ride.z + sin(t * 0.55 * beat + unit.phase * 2.0) * 0.03 * sway + float(unit.heel))
@@ -1896,6 +1899,8 @@ func place_on_ground(unit: Dictionary, at: Vector3) -> void:
 			unit.ground_normal = normal_at(at.x, at.z)
 		node.basis = Motion.body_basis(unit, unit.ground_normal, unit.heading, get_physics_process_delta_time())
 		node.position.y += Motion.ground_clearance(self, unit, node)
+		node.position.y += Motion.bounce(unit, node.position.y, get_physics_process_delta_time())
+		if unit.get("detail", true): RunningGear.ride(self, unit, get_physics_process_delta_time())
 		if absf(node.position.y - float(unit.get("ground_told", -999.0))) > 0.04:
 			unit.ground_told = node.position.y
 			for mesh_instance in unit.get("meshes", []):
@@ -2196,8 +2201,10 @@ func rebuild_grid() -> void:
 	grid.clear()
 	air_sea.clear()
 	side_grid.clear()
+	hulks.clear()
 	for u in units:
 		if u.dead:
+			if u.vehicle and not u.get("fly", false) and not u.get("naval", false) and not u.get("stowed", false): hulks.append(u)
 			continue
 		if u.get("fly", false) or u.get("naval", false):
 			air_sea.append(u)
@@ -2672,6 +2679,9 @@ func _physics_process(delta: float) -> void:
 			animate(unit, false)
 			continue
 		place_on_ground(unit, next)
+		if unit.vehicle:
+			if thinks(unit): RunningGear.break_through(self, unit)
+			if not hulks.is_empty(): DeadWeight.shoulder(self, unit, delta)
 		animate(unit, true)
 		spent("  placing", t_place)
 	spent("move", t_move)
@@ -2804,7 +2814,7 @@ func thinks(unit: Dictionary) -> bool:
 
 # A parked vehicle keeps rocking on its springs until they come to rest.
 func settle(unit: Dictionary) -> void:
-	if unit.vehicle and absf(unit.get("sus_pitch", 0.0)) + absf(unit.get("sus_pitch_v", 0.0)) + absf(unit.get("sus_roll", 0.0)) + absf(unit.get("sus_roll_v", 0.0)) > 0.006:
+	if unit.vehicle and absf(unit.get("sus_pitch", 0.0)) + absf(unit.get("sus_pitch_v", 0.0)) + absf(unit.get("sus_roll", 0.0)) + absf(unit.get("sus_roll_v", 0.0)) + absf(unit.get("bounce", 0.0)) > 0.006:
 		place_on_ground(unit, unit.node.position)
 	elif not unit.vehicle and unit.get("lean", Vector2.ZERO) != Vector2.ZERO:
 		place_on_ground(unit, unit.node.position)   # he straightens up
@@ -6604,7 +6614,7 @@ func fire_weapon(unit: Dictionary, enemy: Dictionary, weapon: String) -> bool:
 			var muzzle: Vector3 = unit.turret.global_position + laid * float(unit.get("muzzle", 4.0)) + Vector3.UP * 0.4 if turreted else from + Vector3.UP * 1.5
 			effects.shots.muzzle(Ordnance.GUNS.tank, muzzle, laid + Vector3.UP * 0.8)
 			effects.cannon_blast(muzzle, laid + Vector3.UP * 0.8, 1.3)
-			Motion.recoil(unit, 1.4)
+			Motion.recoil(unit, 1.4, float(unit.get("turret_yaw", 0.0)))
 			unit["gun_kick"] = 1.0
 			effects.projectile("shell_arc", muzzle, landing, func(at): Firepower.detonate(self, unit, "shell_arc", at, dmg))
 		"rocket_salvo":
@@ -6683,7 +6693,7 @@ func _fire_gun(unit: Dictionary, enemy: Dictionary, power := 1.0) -> void:
 	else:
 		var dir := Basis(Vector3.UP, unit.heading + unit.turret_yaw) * Vector3.BACK
 		muzzle = (unit.turret.global_position if unit.turret != null else unit.node.global_position + Vector3.UP * 1.6) + dir * (2.4 if unit.get("naval", false) else float(unit.get("muzzle", 4.2))) + Vector3.UP * 0.4
-		Motion.recoil(unit, 1.4 if unit.key in ["tank", "artillery"] else (0.7 if float(gun.kick) >= 0.7 else float(gun.kick)))
+		Motion.recoil(unit, 1.4 if unit.key in ["tank", "artillery"] else (0.7 if float(gun.kick) >= 0.7 else float(gun.kick)), float(unit.turret_yaw))
 		unit["gun_kick"] = 1.0 if float(gun.kick) >= 0.5 else 0.35
 	# Long shots and moving targets miss more often; point-blank shots rarely do.
 	var miss_chance := 0.12 + 0.3 * clampf(gap_to(unit, enemy) / maxf(unit.range, 1.0), 0.0, 1.0) + (0.15 if enemy.get("moving", false) else 0.0)
@@ -6831,6 +6841,7 @@ func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 	if divisions != null and source.has("key"):
 		amount *= divisions.damage_mult(source) * divisions.taken_mult(unit)   # a prepared attack, an exhausted division, a dug-in one
 	unit["hit_by"] = str(source.get("munition", ""))
+	if source.get("node") is Node3D and is_instance_valid(source.node): unit.hit_from = source.node.position   # which way a man falls (squad_figures.gd)
 	unit.hp -= amount
 	if sitrep != null:
 		sitrep.damaged(unit, amount, source)   # the situation report (sitrep.gd)
@@ -6928,13 +6939,19 @@ func kill(unit: Dictionary, expended := false) -> void:
 	if unit.get("fly", false) or unit.get("naval", false):
 		if not expended:
 			effects.explosion(unit.node.position + Vector3.UP, 2.4, false)
+			if unit.get("fly", false) and not AirOperations.on_ground(unit): DeadWeight.break_up(self, unit)
 		if unit.dust:
 			unit.dust.emitting = false
 		return
 	if unit.vehicle:
 		var at: Vector3 = unit.node.position
 		effects.explosion(at + Vector3.UP, 3.2, true)
-		effects.burn(at, 24.0)
+		if float(unit.get("cur_speed", 0.0)) > 0.8:
+			unit.coasting = true   # it rolls on, and burns where it comes to rest (motion.gd)
+			unit.coast_turn = randf_range(-0.16, 0.16)
+		else:
+			unit.cur_speed = 0.0
+			effects.burn(at, 24.0, unit.node)
 		FieldFinish.stop_wear(unit)
 		if unit.get("wreck") == null:
 			if not charred:
@@ -6970,6 +6987,7 @@ func kill(unit: Dictionary, expended := false) -> void:
 	elif soldiers != null and unit.get("captive", false):
 		return   # he laid down his arms: led away, not shot (soldiers.gd)
 	elif unit.player and unit.get("death_clip", "") != "":
+		unit.death_clip = Motion.way_down(self, unit)
 		unit.player.get_animation(unit.death_clip).loop_mode = Animation.LOOP_NONE
 		unit.player.speed_scale = 1.0
 		unit.player.play(unit.death_clip, 0.1)
@@ -7147,42 +7165,29 @@ func update_dead(unit: Dictionary, delta: float, index: int) -> void:
 		return
 	unit.dead_time += delta
 	if unit.get("fly", false):
-		# Spiral down trailing smoke, then burn where it hits.
+		# It arcs down trailing smoke (flight.gd), strikes, ploughs on and burns where it stops (dead_weight.gd).
 		var node: Node3D = unit.node
 		var floor_y := maxf(height_at(node.position.x, node.position.z), float(map.seaLevel))
-		if Flight.fall(self, unit, floor_y, delta):   # it keeps the speed it had and arcs down under gravity (flight.gd)
-			if randf() < delta * 10.0:
-				effects.impact(node.position)
-		elif not unit.get("crashed", false):
-			unit.crashed = true
-			var on_land := floor_y > float(map.seaLevel)
-			effects.explosion(node.position, 2.6, on_land)
-			if on_land:
-				effects.burn(node.position, 16.0)
-				if unit.get("wreck") != null and unit.get("model") != null:
-					for lod_name in ["LOD0", "LOD1"]:
-						var lod: Node3D = unit.model.get_node_or_null(lod_name) as Node3D
-						if lod != null:
-							lod.visible = false
-					node.position.y = floor_y
-					node.rotation = Vector3(0.0, unit.heading, 0.0)
-					unit.wreck.visible = true
-		elif floor_y <= float(map.seaLevel):
-			node.position.y -= delta * 1.2
+		var was := node.position
+		if unit.get("crashed", false): DeadWeight.wreckage(self, unit, delta)
+		elif Flight.fall(self, unit, floor_y, delta): DeadWeight.smoke(self, unit, was, delta)
+		else: DeadWeight.crash(self, unit, floor_y)
 		if unit.dead_time > 14.0:
 			node.queue_free()
 			units.remove_at(index)
 		return
 	if unit.get("naval", false):
-		# She settles by the stern and lists, slowly at first, then goes down fast.
-		unit.node.position.y -= delta * (0.25 + 0.09 * float(unit.dead_time))
-		unit.node.rotate_object_local(Vector3.RIGHT, -delta * 0.035)
-		unit.node.rotate_object_local(Vector3.BACK, delta * 0.05 * (1.0 if fposmod(float(unit.phase), 2.0) < 1.0 else -1.0))
+		DeadWeight.sink(self, unit, delta)
 		if unit.dead_time > 12.0:
 			unit.node.queue_free()
 			units.remove_at(index)
 		return
 	if unit.vehicle:
+		if unit.get("coasting", false) and not Motion.coast(self, unit, delta):
+			unit.erase("coasting")
+			effects.burn(unit.node.position, 24.0, unit.node)
+		elif not unit.has("coasting") and (unit.dead_time < 6.0 or unit.has("rocked")):
+			settle(unit)
 		if unit.get("wreck_retiring", false):
 			unit.wreck_cleanup += delta
 			unit.node.position.y -= delta * 1.5
@@ -7193,41 +7198,15 @@ func update_dead(unit: Dictionary, delta: float, index: int) -> void:
 				units.remove_at(index)
 			return
 		if unit.has("toss") and not unit.toss.rest:
-			var toss: Dictionary = unit.toss
-			var piece: Node3D = toss.node
-			toss.vel.y -= 16.0 * delta
-			piece.global_position += toss.vel * delta
-			if toss.spin.length() > 0.01:
-				piece.global_transform.basis = Basis(toss.spin.normalized(), toss.spin.length() * delta) * piece.global_transform.basis
-			var floor_y := height_at(piece.global_position.x, piece.global_position.z) + 0.3
-			if piece.global_position.y < floor_y and toss.vel.y < 0.0:
-				piece.global_position.y = floor_y
-				if toss.vel.y > -3.0:
-					toss.rest = true  # it lands and stays, a marker of how the tank died
-				else:
-					toss.vel = Vector3(toss.vel.x * 0.5, -toss.vel.y * 0.3, toss.vel.z * 0.5)
-					toss.spin *= 0.4
-					effects.impact(piece.global_position)
-					effects.debris.scatter(piece.global_position, 3, 4.0, 0.25, Color(0.27, 0.22, 0.16))
+			DeadWeight.toss(self, unit, delta)
 		return
 	if unit.has("fling"):
-		# Thrown by the blast that killed him: a ballistic arc, tumbling, then down.
-		var v: Vector3 = unit.fling
-		v.y -= 16.0 * delta
-		var p: Vector3 = unit.node.position + v * delta
-		var floor_y := height_at(p.x, p.z)
-		if p.y <= floor_y and v.y < 0.0:
-			p.y = floor_y
-			unit.erase("fling")
-			unit.model.basis = unit.fling_base  # lands and lies as he fell (the death pose takes over)
-			effects.impact(p)
-		else:
-			unit.fling = v
-			unit.model.rotate_object_local(Vector3.RIGHT, float(unit.get("fling_spin", 3.0)) * delta)
-		unit.node.position = p
+		Motion.fly_body(self, unit, delta)   # thrown by the blast that killed him
 		return
 	if unit.get("captive", false) and unit.dead_time > 6.0:
 		unit.dead_time = 999.0   # led away
+	if unit.dead_time > 0.4 and unit.dead_time < 2.0 and not unit.get("captive", false):   # he lies along the slope, not level in it
+		unit.node.basis = DeadWeight.laid(unit.node.basis, normal_at(unit.node.position.x, unit.node.position.z), minf(1.0, delta * 6.0))
 	if unit.get("casualty", false):
 		unit.dead_time = minf(unit.dead_time, 1.0)   # wounded: he lies where he fell until help comes (soldiers.gd)
 	if unit.has("fall"):
@@ -7242,7 +7221,7 @@ func update_dead(unit: Dictionary, delta: float, index: int) -> void:
 		units.remove_at(index)
 
 func set_stance(unit: Dictionary) -> void:
-	if unit.vehicle or unit.player == null or unit.moving:
+	if unit.vehicle or unit.player == null or unit.moving or unit.has("prone"):   # (flat on the ground: gait.gd)
 		return
 	var want: String = unit.shoot_clip if unit.enemy != null and unit.shoot_clip != "" else unit.idle_clip
 	if want != "" and unit.clip != want:

@@ -106,6 +106,42 @@ func scatter(at: Vector3, count: int, speed: float, size: float, color: Color, u
 		launch(shape, at + Vector3(_rng.randf_range(-0.4, 0.4), _rng.randf_range(0.0, 0.5), _rng.randf_range(-0.4, 0.4)), dir * speed * _rng.randf_range(0.45, 1.0),
 			size * _rng.randf_range(0.5, 1.2), color, opts)
 
+## A burst at `at` throws what lies within `reach` of it up again.
+func kick(at: Vector3, reach: float, force: float) -> void:
+	for i in range(POOL):
+		if _age[i] < 0.0 or _rest[i] <= 0.0 or _rest[i] >= _stay[i]: continue
+		var away := _pos[i] - at
+		var d := away.length()
+		if d > reach: continue
+		var k := force * (1.0 - d / reach) / maxf(sqrt(_size[i]), 0.5)
+		if k < 1.5: continue
+		_vel[i] = Vector3(away.x, 0, away.z).normalized() * k * _rng.randf_range(0.5, 1.0) + Vector3.UP * k * _rng.randf_range(0.7, 1.2)
+		_spin[i] = _rng.randf_range(3.0, 9.0)
+		_rest[i] = 0.0
+		_pos[i].y += 0.05
+
+const CELL := 12.0
+var _walls := {}             # cell -> [[middle, half its width, its top]] of the buildings that stand there
+var _walls_at := -10.0
+## The building whose wall a piece going from `was` to `now` runs into, or an empty array.
+func _wall(was: Vector3, now: Vector3) -> Array:
+	for b in _walls.get(Vector2i(floori(now.x / CELL), floori(now.z / CELL)), []):
+		if now.y < b[2] and Vector2(now.x - b[0].x, now.z - b[0].z).length() < b[1] and Vector2(was.x - b[0].x, was.z - b[0].z).length() >= b[1]: return b
+	return []
+
+func _learn_walls() -> void:
+	_walls.clear()
+	for b in world.buildings:
+		if b.dead or not b.get("built", true) or not is_instance_valid(b.root): continue
+		var half: float = float(b.footprint) * 0.38
+		var at: Vector3 = b.root.position
+		var entry := [at, half, at.y + half * 1.1]
+		for x in range(floori((at.x - half) / CELL), floori((at.x + half) / CELL) + 1):
+			for z in range(floori((at.z - half) / CELL), floori((at.z + half) / CELL) + 1):
+				var cell := Vector2i(x, z)
+				if not _walls.has(cell): _walls[cell] = []
+				_walls[cell].append(entry)
+
 ## One piece of shape number `shape` leaves `at` with velocity `vel`. opts: stay (seconds it lies), yard and yard_reach
 ## (a paved ground above the terrain, at yard.y, round yard), response (SOIL, MASONRY or ARMOUR; by its shape when left
 ## out). Returns its slot.
@@ -138,6 +174,9 @@ func _physics_process(delta: float) -> void:
 	if _alive == 0 or world == null:
 		return
 	var sea: float = float(world.map.seaLevel)
+	if world.get("game_time") != null and world.get("buildings") != null and absf(world.game_time - _walls_at) > 2.0:
+		_walls_at = world.game_time
+		_learn_walls()
 	for i in range(POOL):
 		if _age[i] < 0.0:
 			continue
@@ -158,6 +197,16 @@ func _physics_process(delta: float) -> void:
 		else:
 			v.y -= GRAVITY * delta
 			p += v * delta
+			if v.x * v.x + v.z * v.z > 4.0:
+				var wall := _wall(_pos[i], p)
+				if not wall.is_empty():   # it strikes a wall, and falls at its foot
+					var out := Vector3(_pos[i].x - wall[0].x, 0, _pos[i].z - wall[0].z).normalized()
+					var hard := minf(v.dot(out), 0.0)
+					v = (v - out * hard) * _response[i].x - out * hard * _response[i].y
+					_spin[i] *= 0.7
+					p = _pos[i]
+			if p.y < sea and _pos[i].y >= sea and world.height_at(p.x, p.z) < sea and _size[i] > 0.3 and world.get("effects") != null:
+				world.effects.shots.air.puff(Vector3(p.x, sea + 0.1, p.z), Vector3.UP * minf(-v.y * 0.4, 5.0), Color(0.82, 0.88, 0.9), {"life": 0.8, "s0": 0.2, "s1": 0.7 + _size[i], "drag": 2.0, "rise": -1.5, "density": 0.4})
 			# The ground where it arrives, not where it was: a fast piece does not bury itself in a rising slope.
 			var floor_y: float = world.height_at(p.x, p.z)
 			var paved := false

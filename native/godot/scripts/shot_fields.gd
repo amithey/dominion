@@ -90,6 +90,10 @@ func set_daylight(light: Vector3) -> void:
 	_puff_mat.set_shader_parameter("daylight", light)
 	_ribbon_mat.set_shader_parameter("daylight", light)
 
+func set_wind(wind: Vector3) -> void:
+	_puff_mat.set_shader_parameter("wind", wind)
+	_ribbon_mat.set_shader_parameter("wind", wind)
+
 ## Where the sun stands (the way to it).
 func set_sun(way: Vector3) -> void:
 	_ribbon_mat.set_shader_parameter("sun", way)

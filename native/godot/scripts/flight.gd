@@ -198,6 +198,18 @@ static func attitude(unit: Dictionary, fixed: bool, delta: float) -> void:
 		unit.pitch = move_toward(float(unit.get("pitch", 0.0)), pitch_want, 1.4 * delta)
 	unit.bank = move_toward(float(unit.get("bank", 0.0)), bank_want, float(c[2]) * delta)
 
+## A burst close by throws an aircraft about: `unit.buffet` is its pitch and roll off the course and how fast they change. It rights itself.
+static func buffet(unit: Dictionary, delta: float) -> Basis:
+	var b: Vector4 = unit.buffet
+	delta = minf(delta, 0.05)
+	b.z += (-b.x * 26.0 - b.z * 4.0) * delta
+	b.w += (-b.y * 26.0 - b.w * 4.0) * delta
+	b.x = clampf(b.x + b.z * delta, -0.3, 0.3)
+	b.y = clampf(b.y + b.w * delta, -0.5, 0.5)
+	if b.length() < 0.01: unit.erase("buffet")
+	else: unit.buffet = b
+	return Basis(Vector3.RIGHT, b.x) * Basis(Vector3.BACK, b.y)
+
 ## A helicopter's step toward a goal `to` metres away (flat): its velocity is pulled toward the one wanted.
 static func hover_step(unit: Dictionary, to: Vector3, delta: float, pace := 1.0) -> Vector3:
 	var v: Vector3 = unit.get("air_vel", Vector3.ZERO)

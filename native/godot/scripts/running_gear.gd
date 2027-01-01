@@ -72,6 +72,38 @@ static func run(unit: Dictionary, delta: float) -> void:
 			unit[key] = fposmod(float(unit.get(key, 0.0)) - (v - yaw * t[1]) * delta / loop, 1.0)
 		t[0].set_instance_shader_parameter("track_u", unit[key])
 
+const TRAVEL := 0.13        # m a wheel moves up and down on its spring
+
+## Each wheel of a wheeled vehicle keeps to the ground under it, up into its arch and down into a dip, while the hull rides level above.
+static func ride(w: Node, unit: Dictionary, delta: float) -> void:
+	var g := _parts(unit)
+	if not g.tracks.is_empty() or g.wheels.is_empty(): return
+	var part := 1.0 - exp(-18.0 * delta)
+	for p in g.wheels:
+		var node: Node3D = p[0]
+		if p[2] == 0.0 or not is_instance_valid(node): continue
+		if p.size() < 7: p.append_array([node.position.y, 0.0])   # where it hangs at rest; how far it has moved
+		var holder := node.get_parent() as Node3D
+		var size: float = maxf(holder.global_basis.y.length(), 0.01)
+		var at: Vector3 = unit.node.transform * (unit.node.global_transform.affine_inverse() * (holder.global_transform * Vector3(node.position.x, p[5], node.position.z)))
+		var want := clampf(w.height_at(at.x, at.z) - (at.y - float(p[1]) * size), -TRAVEL, TRAVEL)
+		p[6] = lerpf(p[6], want, part)
+		node.position.y = p[5] + p[6] / size
+
+## A hull drives into trees and shrubs instead of through them: they go over ahead of it, and it feels the blow.
+static func break_through(w: Node, unit: Dictionary) -> void:
+	var speed: float = unit.get("cur_speed", 0.0)
+	if speed < 0.6 or w.soldiers == null or w.effects.blasts == null: return
+	var at: Vector3 = unit.node.position
+	var way := Vector3(sin(unit.heading), 0, cos(unit.heading)) * float(unit.get("gear", 1.0))
+	for t in w.soldiers.growth_near(at + way * 2.0):
+		var rel: Vector3 = Vector3(t.x, 0, t.y) - Vector3(at.x, 0, at.z)
+		if absf(rel.dot(Vector3(way.z, 0, -way.x))) > 1.75 or absf(rel.dot(way)) > 3.6: continue
+		if not w.effects.blasts.push_over(w, t, way): continue
+		var heavy: bool = float(w.Motion.profile(unit).turn) <= 1.0
+		unit.cur_speed = speed * (0.82 if heavy else 0.5)
+		unit.sus_pitch_v = float(unit.get("sus_pitch_v", 0.0)) + (0.45 if heavy else 0.8) * float(unit.get("gear", 1.0))
+
 ## Turns the turret toward `aim` (radians from the hull's nose).
 static func lay_turret(unit: Dictionary, aim: float, now: float, delta: float) -> void:
 	var hull: float = unit.heading

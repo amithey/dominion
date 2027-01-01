@@ -627,6 +627,11 @@ func collapse(b: Dictionary) -> void:
 	var box := bounds(b)
 	var foot: float = b.root.global_position.y
 	var tall := maxf(box.end.y - foot, 1.0)
+	# It goes over toward the side that was shot away.
+	var weak := Vector3.ZERO
+	for wound in b.get("wounds", []):
+		weak += b.root.global_basis * Vector3(wound.normal.x, 0, wound.normal.z) * float(wound.r)
+	var lean := weak.limit_length(3.0) / 3.0 if weak.length() > 0.4 else Vector3.ZERO
 	b._ruin = Vector4(box.end.y + 1.5, clampf(tall * 0.12, 0.3, 1.1), 0.25, foot)
 	redress(b)
 	var stuffs := {}
@@ -635,6 +640,9 @@ func collapse(b: Dictionary) -> void:
 	var probe := meet(b, b.root.global_position + Vector3(float(b.footprint), tall * 0.4, 0.0), Vector3.LEFT)
 	var stuff: String = stuff_of(probe) if not probe.is_empty() else "masonry"
 	var on_land: bool = not b.def.get("water", false)
+	var standing := []
+	for mi: MeshInstance3D in b.get("_wounded", []):
+		if is_instance_valid(mi): standing.append([mi, mi.global_transform])
 	var reach := clampf(maxf(box.size.x, box.size.z) * 0.36, 1.5, 8.0)
 	if on_land:
 		var heap := MeshInstance3D.new()
@@ -647,7 +655,7 @@ func collapse(b: Dictionary) -> void:
 		b.root.add_child(heap)
 		b._heap = heap
 	_falling.append({"b": b, "t": 0.0, "time": COLLAPSE_TIME * clampf(0.7 + tall * 0.035, 0.75, 1.5), "top": box.end.y + 1.0, "end": foot + clampf(tall * 0.2, 0.5, 2.6), "reach": reach,
-		"heap": clampf(tall * 0.42, 1.0, reach * 1.1), "stuff": stuff, "owed": 0.0, "dust": 0.0, "land": on_land})
+		"heap": clampf(tall * 0.42, 1.0, reach * 1.1), "stuff": stuff, "owed": 0.0, "dust": 0.0, "land": on_land, "lean": lean, "standing": standing, "tip": 0.11 * clampf(tall / 9.0, 0.3, 1.0), "foot": b.root.global_position})
 
 func _come_down(f: Dictionary, delta: float) -> bool:
 	var b: Dictionary = f.b
@@ -662,7 +670,13 @@ func _come_down(f: Dictionary, delta: float) -> bool:
 	for mi: MeshInstance3D in b.get("_wounded", []):
 		if is_instance_valid(mi):
 			_tell(mi, "ruin", b._ruin)
+	if f.lean != Vector3.ZERO:
+		var axis := Vector3.UP.cross(f.lean).normalized()
+		var tip := Basis(axis, float(f.tip) * f.lean.length() * k * k)
+		for part in f.standing:
+			if is_instance_valid(part[0]): part[0].global_transform = Transform3D(tip * part[1].basis, f.foot + tip * (part[1].origin - f.foot))
 	if b.has("_heap") and is_instance_valid(b._heap):
+		if f.lean != Vector3.ZERO: b._heap.global_position = f.foot + f.lean * f.reach * 0.3 * k + Vector3.UP * 0.05
 		b._heap.scale.y = lerpf(0.02, f.heap, smoothstep(0.35, 1.0, k))
 	if w.get("effects") == null:
 		return k >= 1.0
@@ -673,10 +687,10 @@ func _come_down(f: Dictionary, delta: float) -> bool:
 	while f.owed >= 1.0:
 		f.owed -= 1.0
 		var a := rng.randf() * TAU
-		var out := Vector3(cos(a), 0, sin(a))
+		var out: Vector3 = (Vector3(cos(a), 0, sin(a)) + f.lean * 0.9).normalized()
 		var at: Vector3 = b.root.global_position + out * f.reach * rng.randf_range(0.4, 0.95)
 		at.y = top + rng.randf_range(-0.3, 0.4)
-		w.effects.debris.launch(int(shapes[rng.randi() % shapes.size()]), at, out * rng.randf_range(0.4, 3.6) + Vector3.UP * rng.randf_range(-3.0, 3.0),
+		w.effects.debris.launch(int(shapes[rng.randi() % shapes.size()]), at, out * rng.randf_range(0.4, 3.6) * (1.0 + f.lean.length() * k) + Vector3.UP * rng.randf_range(-3.0, 3.0),
 			lerpf(0.25, 1.15, pow(rng.randf(), 2.5)) * clampf(f.reach / 3.5, 0.8, 1.6), _colour(b, f.stuff), opts)
 	f.dust -= delta
 	if f.dust <= 0.0:

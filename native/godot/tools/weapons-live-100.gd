@@ -254,6 +254,7 @@ func run() -> void:
 	cleanup()
 
 	# ---------------------------------------------------------------- air defence against drones
+	seed(20261005)   # dice of its own: what was drawn before (a wreck's slide, a puff of smoke) must not decide this
 	var laser: Dictionary = mk("laserAD", near(Vector3.ZERO), 0)
 	var drone: Dictionary = mk("drone", near(Vector3(40, 0, 0)), 1)
 	var hut: Dictionary = building("barracks", field + Vector3(-10, 0, -16), 0)
@@ -495,6 +496,7 @@ func run() -> void:
 	var jammed_harm: float = hut_hp - jam_hut.hp
 	check(open_harm > 0.0 and jammed_harm < open_harm * 0.7, "an EW vehicle blunts a drone's guns (%d harm jammed vs %d)" % [int(jammed_harm), int(open_harm)])
 	cleanup()
+	seed(20261005)   # dice of its own: what was drawn before (a wreck's slide, a puff of smoke) must not decide this
 	var lm_target: Dictionary = mk("tank", near(Vector3.ZERO), 0)
 	lm_target.max_hp = 3000.0
 	lm_target.hp = 3000.0
