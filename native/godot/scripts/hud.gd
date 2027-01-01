@@ -15,6 +15,7 @@ extends CanvasLayer
 const Prices := preload("res://scripts/prices.gd")
 const Daylight := preload("res://scripts/daylight.gd")
 const UI := preload("res://scripts/ui_theme.gd")
+const Live := preload("res://scripts/live.gd")
 const NewsDesk := preload("res://scripts/news_desk.gd")
 const BUILD_MENU := {
 	"Economy": ["villageCenter", "cityCenter", "farm", "cottage", "apartments", "luxuryVillas", "housing", "residential", "workerHouse", "warehouse", "foodDepot", "extractor", "offshoreRig", "fishingPlatform", "fishingWharf", "mountainMine", "market", "railwayStation", "stockExchange", "lighthouse", "port", "bank", "oilRefinery", "powerPlant", "solarFarm"],
@@ -2742,10 +2743,9 @@ func refresh_side() -> void:
 	_side_scroll_pending = keep
 	_side_revision += 1
 	_side_scroll_applying = true
-	for child in _side_rows.get_children():
-		_side_rows.remove_child(child)
-		child.queue_free()
-	_side_scroll_applying = false
+	# The rows are written on a page nobody sees, and only what differs is carried over (live.gd): nothing flickers.
+	var shown := _side_rows
+	_side_rows = Live.page(shown)
 	_panels_ready()
 	match side_mode:
 		"diplomacy":
@@ -2765,8 +2765,13 @@ func refresh_side() -> void:
 			_panels.ordnance()  # side_panels.gd: missiles, nuclear warheads, storage sites, transfers
 		"un":
 			_panels.united_nations()  # side_panels.gd: the Council, the Assembly, the record
-	preload("res://scripts/ministry_brief.gd").fill(self, _win_brief, side_mode)
 	_dress_window()
+	var stands := Live.turn(shown, _side_rows)
+	_side_rows = shown
+	for item in _intel_progress:
+		item.bar = stands.get(item.bar, item.bar)
+		item.label = stands.get(item.label, item.label)
+	_side_scroll_applying = false
 	_fit_window.call_deferred(keep, _side_revision)
 
 ## The window's contents in its ministry's colour: the tab row along the top;

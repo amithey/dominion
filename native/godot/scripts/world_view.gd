@@ -8,6 +8,7 @@ extends Control
 ##             between capitals, and the World Affairs panel deals with their governments.
 ## Wheel up dives to whatever is under the cursor; Z jumps between the battle and the world. The simulation is the
 ## same one throughout: nothing pauses and nothing is simplified when the view is far.
+const Live := preload("res://scripts/live.gd")
 const UI := preload("res://scripts/ui_theme.gd")
 const Overlay := preload("res://scripts/unit_overlay.gd")
 const THEATRE := 240.0          ## camera distance where the battle ends
@@ -669,10 +670,9 @@ func _sync_panel() -> void:
 	if signature == _signature or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		return
 	_signature = signature
-	for box in [_list, _card]:
-		for child in box.get_children():
-			box.remove_child(child)
-			child.queue_free()
+	var shown := [_list, _card]
+	_list = Live.page(_list)
+	_card = Live.page(_card)
 	for id in range(d.n):
 		# With a card open only that nation, the wars and the allies stay listed: the dossier needs the room.
 		if picked >= 0 and id != picked and not standing(id) in (["You", "At war", "Ally"] if d.n > 6 or picked == 0 else ["At war", "Ally"]):
@@ -680,6 +680,10 @@ func _sync_panel() -> void:
 		_nation_row(id)
 	if picked >= 0:
 		_nation_card(picked)
+	Live.turn(shown[0], _list)
+	Live.turn(shown[1], _card)
+	_list = shown[0]
+	_card = shown[1]
 	_fit_panel()
 
 ## As tall as its rows, but never over the card of the units selected below it: then it scrolls.

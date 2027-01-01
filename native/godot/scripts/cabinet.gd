@@ -8,6 +8,7 @@ extends Control
 
 const Budget := preload("res://scripts/budget.gd")
 const BudgetPanel := preload("res://scripts/budget_panel.gd")
+const Live := preload("res://scripts/live.gd")
 const UI := preload("res://scripts/ui_theme.gd")
 const Gallery := preload("res://scripts/leader_gallery.gd")
 const Factions := preload("res://scripts/factions.gd")
@@ -249,8 +250,9 @@ func _rate(v: float) -> String:
 func refresh() -> void:
 	if world == null or world.economy == null:
 		return
-	for c in _head.get_children(): c.queue_free()
-	for c in _grid.get_children(): c.queue_free()
+	var shown := [_head, _grid]
+	_head = Live.page(_head)
+	_grid = Live.page(_grid)
 	var width: float = get_viewport().get_visible_rect().size.x
 	_grid.columns = 4 if width >= 1500.0 else (3 if width >= 1100.0 else 2)
 	_header()
@@ -266,6 +268,11 @@ func refresh() -> void:
 	_territory()
 	_intelligence()
 	_power()
+	shown[1].columns = _grid.columns
+	Live.turn(shown[0], _head)
+	Live.turn(shown[1], _grid)
+	_head = shown[0]
+	_grid = shown[1]
 
 func _header() -> void:
 	var me: Dictionary = world.map.nations[0]
