@@ -413,7 +413,7 @@ func add_engine(parent: Node3D, kind := "vehicle") -> AudioStreamPlayer3D:
 		"tank":
 			p.unit_size = 11.0
 			p.max_distance = 190.0
-			p.volume_db = -16.0
+			p.volume_db = -15.0
 		_:
 			p.unit_size = 10.0
 			p.max_distance = 180.0

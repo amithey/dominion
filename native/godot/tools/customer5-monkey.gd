@@ -69,7 +69,15 @@ func frames(n := 2) -> void:
 	for i in range(n): await process_frame
 
 ## One random action; returns what it was, in words, so a failure can be replayed.
+var in_photo := 0
+
 func do_event() -> String:
+	# The photo mode has the keys and the mouse to itself: after a few pictures a customer presses F6 and plays on.
+	in_photo = in_photo + 1 if w.get("photo") != null and w.photo.active else 0
+	if in_photo > 25:
+		in_photo = 0
+		w.photo.leave()
+		return "leave the photo mode"
 	var r := randi() % 100
 	if r < 38:
 		var code: int

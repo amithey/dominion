@@ -424,8 +424,6 @@ func is_front(i: int) -> bool:
 ## Adds `owner`'s authority to every hex within `spread` rings of `at`,
 ## weaker with each ring.
 func _presence(presence: PackedFloat32Array, at: Vector3, owner: int, weight: float, spread: int, nations: int) -> void:
-	if owner < 0 or world.diplomacy.defeated(owner):
-		return
 	var h := hex_at(at)
 	for dq in range(-spread, spread + 1):
 		for dr in range(maxi(-spread, -dq - spread), mini(spread, -dq + spread) + 1):
@@ -487,8 +485,6 @@ func tick() -> void:
 	fallen.resize(nations)
 	for n in range(nations):
 		fallen[n] = 1 if world.diplomacy.defeated(n) else 0
-	var presence := PackedFloat32Array()
-	presence.resize(cols * rows * nations)
 	# Authority from buildings alone: land they claim is free; land that only
 	# troops stand on, unclaimed by anyone, has to be bought.
 	var built := PackedFloat32Array()
@@ -512,16 +508,15 @@ func tick() -> void:
 			if reach > was:
 				world.hud.notice("%s has grown to %d residents: its land spreads one ring further." % [b.def.name, int(population.get(b.root.get_instance_id(), 0.0))])
 			b.rings_told = reach
-		_presence(presence, b.root.position, b.owner, w, reach, nations)
-		_presence(built, b.root.position, b.owner, w, reach, nations)
+		if b.owner >= 0 and fallen[b.owner] == 0: _presence(built, b.root.position, b.owner, w, reach, nations)
 	# Land bought at a town hall is held as firmly as a building's own hex.
 	for key in purchased:
 		var entry: Dictionary = purchased[key]
 		var i: int = int(key)
 		if i >= 0 and i < owner_of.size() and int(entry.owner) < nations and fallen[int(entry.owner)] == 0:
-			presence[i * nations + int(entry.owner)] += 20.0
 			built[i * nations + int(entry.owner)] += 20.0
 			_touched[i] = 1
+	var presence := built.duplicate()   # (what the buildings hold, then the troops on top)
 	var orders: RefCounted = world.towns.orders if world.towns != null and world.towns.enabled() else null
 	var town_land: Dictionary = orders.lands() if orders != null else {}
 	for u in world.units:
@@ -540,7 +535,7 @@ func tick() -> void:
 		var w: float = (1.1 + float(world.unit_defs.get(u.key, {}).get("pop", 1)) * 0.55) * stance
 		if world.occupation != null:
 			w *= world.occupation.weight(u)  # troops inside their own operational zone count double
-		_presence(presence, u.node.position, u.owner, w, 0, nations)
+		if u.owner >= 0 and fallen[u.owner] == 0: _presence(presence, u.node.position, u.owner, w, 0, nations)
 	var flipped := false
 	for i in range(cols * rows):
 		if terrain[i] == Terrain.WATER:

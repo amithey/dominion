@@ -230,7 +230,8 @@ func _plot(key: String, hall: Dictionary):
 		for s in range(maxi(-3, -q - 3), mini(3, -q + 3) + 1):
 			var h := centre + Vector2i(q, s)
 			if not w.logistics.DIRECTIONS.any(func(d): return w.district_hex.has(h + d) and not w.district_hex[h + d].dead and w.district_hex[h + d].owner == owner): continue
-			if w.site_problem(key, w.logistics.hex_center(h), owner) == "": options.append(h)
+			var there = w.district_hex.get(h)
+			if there == null or there.dead: options.append(h)
 	if options.is_empty(): return null
 	return CityPlanner.best(w, owner, key, options)
 
@@ -244,20 +245,32 @@ func rival_rate(n: Dictionary) -> float:
 func _rivals(dt: float) -> void:
 	if w.ai == null or w.ai.nations.is_empty(): return
 	_rivals_t += dt
-	if _rivals_t < EVERY: return
+	if _rivals_t < EVERY:
+		if not _waiting.is_empty(): _rival(_waiting.pop_front())   # (one nation a second: all at once was a jolt)
+		return
 	var span := _rivals_t
 	_rivals_t = 0.0
 	var turn := int(w.game_time / EVERY)
-	for i in range(w.ai.nations.size()):
+	while not _waiting.is_empty(): _rival(_waiting.pop_front())   # (with very many rivals the rest go together)
+	for i in range(w.ai.nations.size()): _waiting.append([i, turn, span])
+	_rival(_waiting.pop_front())
+
+var _waiting: Array = []
+
+func _rival(row: Array) -> void:
+	var i: int = row[0]
+	var turn: int = row[1]
+	var span: float = row[2]
+	if i < w.ai.nations.size():
 		var n: Dictionary = w.ai.nations[i]
-		if n.defeated: continue
+		if n.defeated: return
 		var id := int(n.id)
 		var all := list(id) if (turn + i) % 4 == 0 or float(_rival_days.get(id, 0.0)) + span >= TERM else []
 		_rival_days[id] = float(_rival_days.get(id, 0.0)) + span
 		var put: float = minf(w.politics._gross(id) * rival_rate(n) * span, float(n.money)) if w.get("politics") != null else 0.0
 		n.money -= put
 		n.regional = float(n.get("regional", 0.0)) + put
-		if all.size() < 1 or w.towns.halls(id).size() < 2: continue
+		if all.size() < 1 or w.towns.halls(id).size() < 2: return
 		for r in all:
 			var p := plan(r.key)
 			p.owner = id

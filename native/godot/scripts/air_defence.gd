@@ -2,10 +2,13 @@ extends RefCounted
 const Data := preload("res://scripts/missile_data.gd")
 ## Batteries share a cooldown between aircraft defence and missile interception.
 static func update(w: Node, delta: float) -> void:
+	var flying = null   # who is in the air: looked up once, not by every battery
 	for b in w.buildings:
-		if b.dead or not b.built or b.key != "samSite" or w.disabled(b) or not b.get("supplied", true): continue
+		if b.key != "samSite" or b.dead or not b.built or w.disabled(b) or not b.get("supplied", true): continue
 		b["aa_reload"] = maxf(0.0, float(b.get("aa_reload", 0.0)) - delta)
 		if b.aa_reload > 0.0: continue
+		if flying == null: flying = w.units.filter(func(u): return not u.dead and w.airborne(u))
+		if flying.is_empty(): continue
 		var ADS := preload("res://scripts/air_defence_systems.gd")
 		var enemy = null
 		var reach := ADS.reach(w, int(b.owner))   # the nation's own system
@@ -13,8 +16,8 @@ static func update(w: Node, delta: float) -> void:
 		var nearest := reach
 		# AI battle management: batteries share targets, no two shots at one aircraft (ai_directorate.gd).
 		var shared: bool = w.get("directorate") != null and w.directorate != null and w.directorate.coordinated(int(b.owner))
-		for u in w.units:
-			if u.dead or not w.airborne(u) or not w.hostile(b.owner, u.owner) or (w.get("operations") != null and w.operations.barred(int(b.owner), u)): continue  # only aircraft in flight
+		for u in flying:
+			if u.dead or not w.hostile(b.owner, u.owner) or (w.get("operations") != null and w.operations.barred(int(b.owner), u)): continue  # only aircraft in flight
 			if shared and float(u.get("aa_claimed_until", 0.0)) > w.game_time and int(u.get("aa_claimed_by", -1)) == int(b.owner): continue
 			var gap: float = w.flat_distance(b, u)
 			if preload("res://scripts/modern_warfare.gd").hidden(w, u, gap, reach): continue  # stealth

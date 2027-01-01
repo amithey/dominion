@@ -14,7 +14,11 @@ static func request(w: Node, entities: Array) -> void:
 		return
 	w.hud.notice("Repair ordered for %d assets. $0.25 per HP; pauses while moving or under attack." % count)
 static func update(w: Node, delta: float) -> void:
-	for e in w.units+w.buildings:
+	_mend(w, w.units, delta)
+	_mend(w, w.buildings, delta)
+
+static func _mend(w: Node, list: Array, delta: float) -> void:
+	for e in list:
 		if not e.get("repairing",false) or e.dead:
 			continue
 		if e.hp>=e.max_hp:

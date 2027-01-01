@@ -172,6 +172,7 @@ func _update_power_and_casualties(dt: float) -> void:
 			hospital_cap[o] = float(hospital_cap.get(o, 0.0)) + 45.0 * mult
 
 	# Determine per-building blackout status and sync window glow materials.
+	var halls: Dictionary = w.logistics.towns_by_owner()
 	for b in w.buildings:
 		if b.dead or not b.built:
 			continue
@@ -209,7 +210,7 @@ func _update_power_and_casualties(dt: float) -> void:
 		if national_deficit:
 			var ratio := sup / maxf(dem, 1.0)
 			shed_load = ratio < 0.62 or not (key in PRIORITY_POWER_KEYS)
-		_set_blackout(b, local_outage or shed_load or (w.get("towns") != null and (w.towns.holder_of(b) >= 0 or (w.get("townsfolk") != null and b.key in ["cottage", "villageCenter"] and w.townsfolk.empty(w.logistics.settlement_of(b))))))   # (in a block the enemy holds the lights stay out)
+		_set_blackout(b, local_outage or shed_load or (w.get("towns") != null and (w.towns.holder_of(b) >= 0 or (w.get("townsfolk") != null and b.key in ["cottage", "villageCenter"] and w.townsfolk.empty(w.logistics.settlement_of(b, halls))))))   # (in a block the enemy holds the lights stay out)
 
 	# Process casualty treatment by hospitals and ambulances.
 	for o in range(n_nations):

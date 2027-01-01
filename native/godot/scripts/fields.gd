@@ -20,19 +20,32 @@ func _init(world: Node) -> void:
 ## After any change to the districts or the roads (world.refresh_streets).
 ## With `most`, at most that many villages are sown at a time; true when more are waiting.
 func refresh(most := 1000000) -> bool:
-	for b in w.buildings:
+	if most >= 1000:
+		if not _job.is_empty(): _job.b.erase("_fields")
+		_job = {}
+	elif not _job.is_empty():
+		_job_step()
+		return true
+	var t0 := Time.get_ticks_usec()
+	if most >= 1000: from = 0
+	for i in range(from, w.buildings.size()):
+		var b: Dictionary = w.buildings[i]
 		if b.key != "villageCenter" or b.dead or not b.built or not is_instance_valid(b.root): continue
+		if most < 1000 and Time.get_ticks_usec() - t0 > 3000:
+			from = i
+			return true      # (the villages after this one in the next frame)
 		var near := _taken(b.root.position)
 		if b.get("_fields", null) == near: continue
-		if most <= 0: return true
-		most -= 1
 		b._fields = near
-		var old: Node = b.root.get_node_or_null("Fields")
-		if old != null:
-			b.root.remove_child(old)
-			old.queue_free()
-		_sow(b, near)
+		_job = _begin(b, near)
+		if most < 1000:
+			from = i + 1
+			return true      # (in play: a strip of land a frame, the old fields stay until the new ones are ready)
+		while not _job.is_empty(): _job_step()
+	from = 0
 	return false
+
+var from := 0        # where the look over the villages goes on (world.gd sets it back when the streets change again)
 
 ## The hexes about a village that hold a building or a road: {hex: true}
 func _taken(at: Vector3) -> Dictionary:
@@ -49,28 +62,50 @@ func _taken(at: Vector3) -> Dictionary:
 			out[e.b] = true
 	return out
 
-func _sow(b: Dictionary, taken: Dictionary) -> void:
+var _job := {}       # the village whose fields are being laid out
+
+func _begin(b: Dictionary, taken: Dictionary) -> Dictionary:
 	var centre: Vector3 = b.root.position
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector2i(roundi(centre.x), roundi(centre.z)))
 	var along := Vector2.from_angle(rng.randf() * PI)
-	var across := Vector2(-along.y, along.x)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var laid := 0
-	for i in range(-5, 6):
+	return {"b": b, "taken": taken, "rng": rng, "along": along, "st": st, "strip": -5, "laid": 0}
+
+## One strip of land; after the last, the fields are shown.
+func _job_step() -> void:
+	var j := _job
+	var b: Dictionary = j.b
+	if b.dead or not is_instance_valid(b.root):
+		_job = {}
+		return
+	var centre: Vector3 = b.root.position
+	var rng: RandomNumberGenerator = j.rng
+	var along: Vector2 = j.along
+	var across := Vector2(-along.y, along.x)
+	var st: SurfaceTool = j.st
+	var i: int = j.strip
+	if i <= 5:
 		var shift := rng.randf_range(-0.5, 0.5) * PARCEL.y      # (each strip of land starts where it likes)
-		for j in range(-3, 4):
+		for k in range(-3, 4):
 			var kind: int = KINDS[rng.randi() % KINDS.size()]
 			var tone := rng.randf()
 			var fallow := rng.randf() < 0.14
 			var size := Vector2(PARCEL.x - LANE, PARCEL.y * rng.randf_range(0.7, 1.0) - LANE)
-			var middle := along * (i * PARCEL.x) + across * (j * PARCEL.y + shift)
+			var middle := along * (i * PARCEL.x) + across * (k * PARCEL.y + shift)
 			if fallow or middle.length() > REACH + rng.randf_range(-9.0, 3.0): continue
-			if not _free(centre, middle, along, across, size, taken): continue
+			if not _free(centre, middle, along, across, size, j.taken): continue
 			_parcel(st, centre, middle, along, across, size, kind, tone)
-			laid += 1
-	if laid == 0: return
+			j.laid += 1
+		j.strip = i + 1
+		return
+	_job = {}
+	var old: Node = b.root.get_node_or_null("Fields")
+	if old != null:
+		b.root.remove_child(old)
+		old.queue_free()
+	if j.laid == 0: return
 	var node := MeshInstance3D.new()
 	node.name = "Fields"
 	node.mesh = st.commit()

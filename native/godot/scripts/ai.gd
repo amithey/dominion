@@ -604,6 +604,7 @@ func find_spot(n: Dictionary, home: Dictionary, key: String):
 		var towns: Array = world.buildings.filter(func(b): return b.owner == n.id and not b.dead and b.key in ["hq", "cityCenter", "villageCenter"])
 		towns.shuffle()
 		var coast: bool = n.get("wants_coast", false)
+		var others: Array = world.buildings.filter(func(b): return not b.dead and b.def.get("settlement") != null).map(func(b): return Vector2(b.root.position.x, b.root.position.z))
 		for town in towns:
 			var origin: Vector2i = world.logistics.world_hex(town.root.position)
 			for ring in range(4, 9 if coast else 7):
@@ -614,6 +615,7 @@ func find_spot(n: Dictionary, home: Dictionary, key: String):
 					var side: Vector2i = world.logistics.DIRECTIONS[(world.logistics.DIRECTIONS.find(step) + 2) % 6]
 					for distance in range(ring):
 						var at: Vector3 = world.logistics.hex_center(corner + side * distance)
+						if others.any(func(o): return o.distance_to(Vector2(at.x, at.z)) < 70.0): continue   # (too close to a town: the quick question before the long one)
 						if coast and not world.coast_near(at, world.logistics.radius * 2.6):
 							continue
 						if world.site_problem(key, at, n.id) == "":

@@ -75,11 +75,15 @@ func ground_at(b: Dictionary, p: Vector2) -> float:
 # ---------------------------------------------------------------- trees, lamps and parked cars
 
 ## After any change to the districts.
-func refresh() -> void:
+## `budget`: microseconds after which the rest waits for the next frame. Returns whether more is waiting.
+func refresh(budget := 0) -> bool:
+	var t0 := Time.get_ticks_usec()
 	for hex in world.district_hex:
 		var b: Dictionary = world.district_hex[hex]
 		if is_instance_valid(b.root):
 			furnish(b)
+			if budget > 0 and Time.get_ticks_usec() - t0 > budget: return true
+	return false
 
 func furnish(b: Dictionary) -> void:
 	var stamp := "%d %s %s" % [int(b.get("streets", 0)) & ~63, b.built, b.dead]

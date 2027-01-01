@@ -1399,9 +1399,11 @@ func _streets_step() -> void:
 		return
 	var t := clock()
 	match _streets_due:
-		0: _join_streets()
+		0:
+			_join_streets()
+			if fields != null: fields.from = 0
 		1:
-			if town != null: town.refresh()
+			if town != null and town.refresh(4000): _streets_due -= 1     # (the rest in the next frames)
 		2:
 			if fields == null: fields = preload("res://scripts/fields.gd").new(self)
 			if fields.refresh(1): _streets_due -= 1     # (more villages to see to: again in the next frame)
@@ -2267,7 +2269,7 @@ func _physics_process(delta: float) -> void:
 		engagement.update()
 		tb = lap("  engagement", tb)
 	if economy != null:
-		Repairs.update(self,delta)
+		if sim_tick % 3 == 1: Repairs.update(self, delta * 3.0)   # (ten times a second is enough)
 		tb = lap("  repairs", tb)
 	if economy:
 		update_construction(delta)
@@ -6299,6 +6301,7 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 	unit.search -= delta
 	# Decisions run every six physics ticks (five times a second at 30 Hz);
 	# aiming and firing below still run every frame.
+	var t_look := clock()
 	if unit.enemy != null and thinks(unit) and not Tactics.keep_target(self, unit, delta * THINK_EVERY):
 		set_stance(unit)
 	# Units on a plain move order ignore the enemy; idle or attack-moving units engage.
@@ -6321,6 +6324,7 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 				unit.search = 0.35 + 0.14 * float(unit.idle_scans)
 			else:
 				unit.idle_scans = 0
+	spent("    choosing targets", t_look)
 	if unit.enemy == null or unit.reload > 0.0:
 		return
 	var enemy: Dictionary = unit.enemy
@@ -6772,6 +6776,11 @@ func shell_hit(shooter: Dictionary, at: Vector3, share := 1.0, foe = null) -> vo
 	Firepower.detonate(self, shooter, "shell", at, float(shooter.dmg) * share, {} if burst == "shell" else Firepower.profile(burst))
 
 func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
+	var t_hit := clock()
+	_damage(unit, amount, source)
+	spent("    hits", t_hit)
+
+func _damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 	if unit.dead or amount <= 0.0:
 		return
 	# Striking a nation at peace starts a war with it (not a deniable covert act:

@@ -14,7 +14,7 @@ const ACTIONS := {
 	KEY_R: "Assault; division: hold a line", KEY_C: "Breach; division: raid", KEY_BRACKETLEFT: "Ammunition; division: by sea", KEY_BRACKETRIGHT: "Remote control; division: by air",
 	KEY_B: "Build list", KEY_G: "Diplomacy", KEY_M: "Market", KEY_I: "Intelligence", KEY_T: "Territory", KEY_Y: "Research",
 	KEY_N: "Budget and works; troops: rules of fire", KEY_K: "Defence", KEY_P: "Missiles; troops: run", KEY_U: "United Nations",
-	KEY_L: "Situation report", KEY_O: "Mark an operational zone", KEY_TAB: "Cabinet",
+	KEY_L: "Situation report", KEY_O: "Mark an operational zone", KEY_TAB: "Overview",
 	KEY_SPACE: "Pause or resume", KEY_F5: "Quick save", KEY_F9: "Quick load",
 }
 ## Keys that keep their meaning: closing, groups, modifiers, the mouse's helpers.

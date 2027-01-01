@@ -103,10 +103,19 @@ func town_hall_at(h: Vector2i):
 ## through a rival nation's settlement district.
 ## Whether an intact road or railway (of any nation) runs through hex `h`.
 func road_through(h: Vector2i) -> bool:
-	for e in edges.values():
-		if e.hp > 0.0 and (e.a == h or e.b == h):
-			return true
-	return false
+	# The hexes with a road, listed once a frame (a planner asks about fifty places one after the other).
+	var stamp := [Engine.get_process_frames(), Engine.get_physics_frames(), edges.size(), dirty]
+	if stamp != _roads_stamp:
+		_roads_stamp = stamp
+		_roads_at.clear()
+		for e in edges.values():
+			if e.hp > 0.0:
+				_roads_at[e.a] = true
+				_roads_at[e.b] = true
+	return _roads_at.has(h)
+
+var _roads_at := {}
+var _roads_stamp := []
 
 const LANE_VERGE := Color("75683f")
 const LANE_EARTH := Color("8a7050")
@@ -295,16 +304,38 @@ func build(route: Array, kind: String, owner: int) -> bool:
 
 # ---------------------------------------------------------------- supply
 
+var _home_of := {}        # building's root id -> its settlement, as long as nothing it hangs on has changed
+var _homes_stamp := []
+var _homes_frame := Vector2i(-1, -1)    # when that was last looked at
+
+## The settlements that stand, by owner. Also forgets which building belongs to which town when a town came, went, changed
+## hands or land, or a road was joined or cut: seven systems ask it for every building, several times a second.
 func towns_by_owner() -> Dictionary:
 	var towns := {}
+	var stamp := [world.territory.purchased.size() if world.territory != null else 0]
 	for s in world.buildings:
 		if not s.dead and s.built and s.def.get("settlement") != null:
 			towns.get_or_add(s.owner, []).append(s)
+			stamp.append_array([s.root.get_instance_id(), s.owner, int(s.get("rings_now", 2)), reachable.get(s.owner, {}).has(world_hex(s.root.position))])
+	_homes_frame = Vector2i(Engine.get_process_frames(), Engine.get_physics_frames())
+	if stamp != _homes_stamp:
+		_homes_stamp = stamp
+		_home_of.clear()
 	return towns
 
+## `towns`: what towns_by_owner() has just given. Without it the answer is at most a frame old.
 func settlement_of(b: Dictionary, towns: Variant = null):
 	if b.def.get("settlement") != null:
 		return b
+	if towns == null and _homes_frame != Vector2i(Engine.get_process_frames(), Engine.get_physics_frames()): towns = towns_by_owner()
+	var id: int = b.root.get_instance_id()
+	var known = _home_of.get(id)
+	if known != null and known[0] == b.owner and known[1] != null and known[1].owner == b.owner and not known[1].dead: return known[1]
+	var s = _settlement(b, towns)
+	_home_of[id] = [b.owner, s]
+	return s
+
+func _settlement(b: Dictionary, towns: Variant):
 	var best = null
 	var best_d := INF
 	var bh := world_hex(b.root.position)
@@ -337,12 +368,22 @@ func settlement_of(b: Dictionary, towns: Variant = null):
 	return best
 
 func reach_from(owner: int, rail_only: bool) -> Dictionary:
-	var graph := {}
+	return _reach(owner, _graphs().get(owner, [{}, {}])[1 if rail_only else 0])
+
+## The links that carry, by owner: {owner: [every link, railways only]}, each {hex: [its neighbours]}.
+func _graphs() -> Dictionary:
+	var out := {}
 	for e in edges.values():
-		if e.owner != owner or e.hp <= 0.0 or (rail_only and e.kind != "rail"):
-			continue
-		graph.get_or_add(e.a, []).append(e.b)
-		graph.get_or_add(e.b, []).append(e.a)
+		if e.hp <= 0.0: continue
+		var two: Array = out.get_or_add(e.owner, [{}, {}])
+		two[0].get_or_add(e.a, []).append(e.b)
+		two[0].get_or_add(e.b, []).append(e.a)
+		if e.kind == "rail":
+			two[1].get_or_add(e.a, []).append(e.b)
+			two[1].get_or_add(e.b, []).append(e.a)
+	return out
+
+func _reach(owner: int, graph: Dictionary) -> Dictionary:
 	var reached := {}
 	var queue := []
 	for b in world.buildings:
@@ -362,9 +403,13 @@ func update_supply() -> void:
 	var owners := {}
 	for b in world.buildings:
 		owners[b.owner] = true
+	var t0: int = world.clock()
+	var graphs := _graphs()
 	for owner in owners:
-		reachable[owner] = reach_from(owner, false)
-		rail_reachable[owner] = reach_from(owner, true)
+		var two: Array = graphs.get(owner, [{}, {}])
+		reachable[owner] = _reach(owner, two[0])
+		rail_reachable[owner] = _reach(owner, two[1])
+	world.spent("    supply reach", t0)
 	dirty = false
 	var towns := towns_by_owner()
 	for b in world.buildings:
@@ -416,7 +461,9 @@ func connect_isolated(owner: int) -> void:
 		if b.owner == owner and not b.dead and b.built and b.def.get("settlement") != null and b != capital and not b.get("supplied", true) and world.game_time >= float(b.get("road_search", -1.0)):
 			b.road_search = world.game_time + 60.0   # (one search at a time, and not the same town again at once: most often the sea lies between)
 			_ai_timer[owner] = 5.0
+			var t0: int = world.clock()
 			var route := plan(world_hex(capital.root.position), world_hex(b.root.position), owner, "road")
+			world.spent("    road search", t0)
 			if not route.is_empty() and not build(route, "road", owner): b.road_search = world.game_time + 20.0   # (it could not pay)
 			return
 
