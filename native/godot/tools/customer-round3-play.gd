@@ -219,7 +219,7 @@ func run() -> void:
 	await shot("research-queued")
 	await key(KEY_ESCAPE)
 	# Every ministry.
-	for item in [["Cabinet", "cabinet"], ["Diplomacy", "diplomacy"], ["Market", "market"], ["Intel", "intel"], ["Defence", "defence"], ["UN", "un"], ["Territory", "territory"], ["Log", "log"]]:
+	for item in [["Overview", "cabinet"], ["Diplomacy", "diplomacy"], ["Market", "market"], ["Intel", "intel"], ["Defence", "defence"], ["UN", "un"], ["Territory", "territory"], ["Log", "log"]]:
 		await click_text(item[0], null, true)
 		await shot(item[1])
 		await key(KEY_ESCAPE)
