@@ -329,14 +329,14 @@ func tick() -> void:
 				if sabotaged > 0 and not r.get("overland", false):
 					sabotaged -= 1
 					r.shipment = null
-					world.merchants.founder(r)
+					if world.merchants != null: world.merchants.founder(r)
 					lost += 1
 					r.status = "Sunk by saboteurs — reloading"
 					world.hud.notice("SABOTAGE: the %s cargo on the %s route was sunk. It never arrived." % [r.res, d.name_of(r.nation)])
 					continue
 				if randf() < (0.02 if r.get("overland", false) else risk()):  # bandits on the road; storms and pirates at sea
 					r.shipment = null
-					if not r.get("overland", false): world.merchants.founder(r)
+					if not r.get("overland", false) and world.merchants != null: world.merchants.founder(r)
 					lost += 1
 					r.status = "Shipment lost — reloading"
 					world.hud.notice("A %s shipment on the %s route was lost at sea. Warships reduce this risk." % [r.res, d.name_of(r.nation)])
