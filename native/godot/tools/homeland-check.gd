@@ -85,7 +85,7 @@ func one_city(w: Node, label: String) -> void:
 				if h + d in hexes and not h + d in joined: joined.append(h + d)
 		if joined.size() != hexes.size() or hexes.any(func(h): return w.logistics.hex_distance(home, h) > 2): apart += 1
 	check(halls.all(func(n): return n == 1), "%s: every nation has one city and no other town %s" % [label, halls])
-	check(sizes.min() >= 6 and sizes.max() <= sizes.min() + 2, "%s: small cities of a like size %s" % [label, sizes])
+	check(sizes.min() == 4 and sizes.max() == 4, "%s: a hall, two rows of homes and a farm for everyone %s" % [label, sizes])
 	check(apart == 0, "%s: each city is one block (%d are not)" % [label, apart])
 	w.logistics.update_supply()
 	check(w.buildings.all(func(b): return b.get("supplied", true)), "%s: every quarter is linked to its hall" % label)
@@ -95,6 +95,18 @@ func one_city(w: Node, label: String) -> void:
 	check(w.economy.rates.money > 0.3 and w.economy.rates.money < 4.5, "%s: a small city's purse ($%.1f a second)" % [label, w.economy.rates.money])
 	check(w.economy.rates.food > -0.5, "%s: it feeds itself (%.1f a second)" % [label, w.economy.rates.food])
 	check(w.regions.rate() == 0.0, "%s: nothing goes to regions it does not have" % label)
+	w.homefront._update_power_and_casualties(0.5)
+	check(not w.buildings.any(func(b): return b.get("blackout", false)), "%s: the lights are on" % label)
+	# The way on is open: the first buildings can be paid for and have ground to stand on.
+	for key in ["barracks", "market", "farm", "cottage"]:
+		var cost: Dictionary = w.building_defs[key].cost
+		check(cost.keys().all(func(k): return float(w.economy.res.get(k, 0.0)) >= float(cost[k])) and preload("res://scripts/progression.gd").building_blocked(w, 0, key) == "", "%s: a %s can be paid for at once" % [label, key])
+	var hall: Vector2i = w.logistics.world_hex(w.towns.halls(0)[0].root.position)
+	var free := 0
+	for q in range(-4, 5):
+		for r in range(-4, 5):
+			if w.site_problem("cottage", w.logistics.hex_center(hall + Vector2i(q, r)), 0) == "": free += 1
+	check(free >= 8, "%s: there is ground of its own to grow on (%d hexes)" % [label, free])
 	w.homefront.power_supply.clear()
 	for era in [1, 2, 3]:
 		var met: Array = w.research.era_requirements(era).filter(func(r): return r[1] >= r[2])

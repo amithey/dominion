@@ -1,8 +1,8 @@
 extends RefCounted
 ## The country a nation starts with (match_config "country"): its capital, cities and villages under their real names
 ## (gazetteer.gd), joined by roads, instead of one town hall on empty land.
-## New Game offers three starts (match_config): "One city" (start "city", the default) founds only the capital, a small city
-## with everything in one place (`found_city`); "Whole country" (country) is the rest of this file; "From scratch" neither.
+## New Game offers three starts (match_config): "One city" (start "city", the default) founds only the capital: a hall, a
+## few homes and a farm in one place (`found_city`); "Whole country" (country) is the rest of this file; "From scratch" neither.
 ##
 ## Where. Each hex of dry land belongs to the capital from which it is reached soonest by land. A city or village
 ## lies from the capital in the direction it lies in life, near or far in proportion, on the best ground there is.
@@ -31,7 +31,7 @@ const LAND_SPENT := 0.8      # of what the first land pays
 const FULL := 0.7            # how full the homes are on the first day
 ## Quarters in the order they are laid, from the centre outward.
 const CAPITAL := ["ministry", "park", "ministry", "market", "apartments", "worship", "apartments", "residential", "school", "residential", "workerHouse", "warehouse", "cottage", "cottage"]
-const FIRST_CITY := ["cottage", "market", "residential", "warehouse", "workerHouse", "farm"]   # the one city of a match that begins with one
+const FIRST_CITY := ["cottage", "cottage", "farm"]   # the one city of a match that begins with one: homes and bread, and money for the first choices
 const CITY := ["apartments", "residential", "workerHouse", "cottage"]
 const VILLAGE := ["cottage", "farm"]
 
@@ -107,8 +107,8 @@ func raise() -> void:
 		for hall in plans[owner].villages: _quarters(hall, VILLAGE.slice(1) if plans[owner].size.capital < 9 else VILLAGE, mine, roads, 1)
 	_count()
 
-## The start with one city: every nation the same small capital, its quarters wall to wall round the hall. What a nation has
-## already (the map gives the player a few quarters) is not laid twice.
+## The start with one city: every nation the same few quarters, wall to wall round the hall (match_setup.gd leaves out what the
+## map gives the player besides).
 func found_city() -> void:
 	var capitals := {}
 	for b in w.buildings:
@@ -117,8 +117,7 @@ func found_city() -> void:
 	for owner in capitals:
 		var id: String = Factions.identity(w, owner)
 		if Gazetteer.PLACES.has(id) and not capitals[owner].has("place"): _name(capitals[owner], Gazetteer.PLACES[id].cities[0])
-		var have: Array = w.buildings.filter(func(b): return b.owner == owner).map(func(b): return b.key)
-		_quarters(capitals[owner], FIRST_CITY.filter(func(key): return not key in have), lands[owner], {}, 2, true)
+		_quarters(capitals[owner], FIRST_CITY, lands[owner], {}, 2, true)
 	_count()
 
 func _size(land: float, roof: float) -> Dictionary:

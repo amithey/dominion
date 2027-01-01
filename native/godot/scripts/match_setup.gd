@@ -208,6 +208,8 @@ static func apply(data: Dictionary, options: Dictionary) -> void:
 			for entry in data[group]:
 				if str(options.get("opening", "")) == "light" and not in_opening(str(entry.key)):
 					continue   # every nation opens the same way: a town, workers and a small guard
+				if group == "buildings" and str(options.get("start", "")) == "city" and str(entry.key) != "hq":
+					continue   # one city: homeland.gd lays the same few quarters for everyone
 				if int(entry.owner) == order[owner]:
 					var copy: Dictionary = entry.duplicate(true)
 					copy.owner = owner
