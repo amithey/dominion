@@ -78,12 +78,16 @@ func _tabs(items: Array, selected: String, on_pick: Callable) -> void:
 
 func diplomacy() -> void:
 	var d: Node = hud.world.diplomacy
-	_tabs([["Nations", "nations"], ["Your nation", "own"], ["Relations", "world"], ["Statistics", "stats"], ["Orders", "orders"]], diplomacy_tab, func(v): diplomacy_tab = v)
+	_tabs([["Nations", "nations"], ["Your nation", "own"], ["Relations", "world"], ["Blocs", "blocs"], ["Peace", "peace"], ["Statistics", "stats"], ["Orders", "orders"]], diplomacy_tab, func(v): diplomacy_tab = v)
 	match diplomacy_tab:
 		"own":
 			_power_card()
 		"world":
 			_world_chart()
+		"blocs":
+			preload("res://scripts/peace_panel.gd").blocs(hud)
+		"peace":
+			preload("res://scripts/peace_panel.gd").peace(hud)
 		"stats":
 			preload("res://scripts/stats_view.gd").draw(self)
 		"orders":

@@ -51,6 +51,7 @@ func run() -> void:
 	ok(not w.research.done(w.research.discoveries.keys().filter(func(k): return w.research.era_of(k) == 2)[0]), "but not what belongs to it")
 	ok(w.ai.nations.all(func(n): return n.tech >= 4.0), "the rivals too")
 	ok(d.allied(0, 2) and d.allied(1, 3) and not d.allied(0, 1), "two blocs stand")
+	ok(w.blocs.objection({"kind": "defence", "members": [0]}, 0, 1) != "" and not 1 in w.blocs.partners(0, "defence"), "and no defence pact is signed between them")
 	d.set_score(0, 1, 90.0)
 	ok(d.rel(0, 1) <= 35.0 and d.propose_alliance(1).contains("other bloc"), "no friendship across them")
 	d.declare_war(0, 2)

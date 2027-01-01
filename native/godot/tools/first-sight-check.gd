@@ -98,5 +98,8 @@ func run() -> void:
 		w.spawn_unit(key, at, 0)
 		for i in 3: await process_frame
 		scan(w, key)
+	w.missions.accept(w.missions._add("relief", at, 1, "here", "quake"))   # the camp of a peace mission
+	for i in 3: await process_frame
+	scan(w, "peace camp")
 	print("FIRST_SIGHT %s: %d kinds of picture learnt while loading, %d first seen in play" % ["PASS" if late == 0 and known > 60 else "FAIL", known, late])
 	quit(0 if late == 0 and known > 60 else 1)

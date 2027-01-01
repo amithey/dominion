@@ -182,7 +182,7 @@ var politics: RefCounted = null   # home_politics.gd: blocs, ministers, laws, bu
 var standoffs: RefCounted = null  # standoffs.gd: crises, peace terms, influence, credibility
 var rings: RefCounted = null      # spy_rings.gd: sources, staged operations, evidence, double agents
 ## The systems of the theatre and world levels, in the order they are made, saved and restored.
-const LEVEL_SYSTEMS := {"conditions": "conditions", "chronicle": "chronicle", "stations": "air_stations", "merchants": "merchants", "refits": "refits", "ministers": "ministers", "companies": "companies", "quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups", "operations": "military_operations", "works": "great_works", "recovery": "recovery", "aid": "foreign_aid", "townsfolk": "townsfolk", "regions": "regions", "staff": "high_command"}
+const LEVEL_SYSTEMS := {"conditions": "conditions", "chronicle": "chronicle", "stations": "air_stations", "merchants": "merchants", "refits": "refits", "ministers": "ministers", "companies": "companies", "quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups", "operations": "military_operations", "works": "great_works", "recovery": "recovery", "aid": "foreign_aid", "townsfolk": "townsfolk", "regions": "regions", "staff": "high_command", "blocs": "blocs", "accords": "accords", "missions": "peace_missions"}
 var reach: RefCounted = null     # projection.gd: divisions by sea and air, bases abroad, blockades
 var conditions: RefCounted = null   # conditions.gd: night, weather and mud in a fight
 var chronicle: RefCounted = null    # chronicle.gd: what the report at the end tells
@@ -196,6 +196,9 @@ var operations: RefCounted = null   # military_operations.gd: force with one aim
 var works: RefCounted = null     # great_works.gd: high-speed rail, fusion, a spaceport and the rest; the Expo and the Games
 var recovery: RefCounted = null  # recovery.gd: what was destroyed, and towns rebuilt after a war
 var staff: RefCounted = null     # high_command.gd: who runs the war, and what the government is told
+var blocs: RefCounted = null     # blocs.gd: defence pacts and trade communities of several nations
+var accords: RefCounted = null   # accords.gd: treaties of many nations, and peace made between others
+var missions: RefCounted = null  # peace_missions.gd: what an army does in peacetime
 var aid: RefCounted = null       # foreign_aid.gd: money, weapons and rebuilding for other nations
 var cells: RefCounted = null     # armed_groups.gd: armed groups, more violent than any state
 var joint: RefCounted = null     # joint_command.gd: an ally's troops under your orders
@@ -3159,6 +3162,7 @@ func clear_match() -> void:
 		quarters.clear()
 	if reach != null:
 		reach.clear()
+		missions.clear()
 	line_draw = {}
 	if wounds != null:
 		wounds.clear()

@@ -46,9 +46,10 @@ const DEEDS := {               # [weight, seconds it is remembered, words, what 
 	"wmd": [45.0, 1440.0, "the use of forbidden weapons", "demilitarise"],
 	"arming": [22.0, 720.0, "weapons for its enemies", "reparations"],
 	"insult": [12.0, 480.0, "a demand refused", "reparations"],
+	"treaty": [26.0, 720.0, "a broken treaty", "reparations"],
 }
 ## What sours a quarrel, but is not worth a war by itself: there has to be something it is about.
-const THIN := ["tariffs", "fishing", "sanctions", "incident", "insult", "enmity", "power"]
+const THIN := ["tariffs", "fishing", "sanctions", "incident", "insult", "enmity", "power", "treaty"]
 const FRICTION := ["border", "ore", "minority", "claim", "shipping", "fishing", "tariffs"]
 const STANDING := {            # words, what is demanded for it
 	"sanctions": ["sanctions", "sanctions"], "blockade": ["a blockade", "sanctions"], "troops": ["troops on its soil", "demilitarise"],
@@ -67,7 +68,7 @@ const SAYS := {
 	"insult": ["You refused what they demanded.", "They refused what you demanded.", "A demand was refused."], "sanctions": ["You hold sanctions against them.", "They hold sanctions against you.", "There are sanctions."],
 	"blockade": ["You closed their sea.", "They closed your sea.", "There is a blockade."], "troops": ["Your troops stand on their land.", "Their troops stand on your land.", "Troops stand on foreign land."],
 	"towns": ["You hold towns that were theirs.", "They hold towns that were yours.", "Towns changed hands."], "ally": ["You attacked a friend of theirs.", "They attacked a friend of yours.", "A friend was attacked."],
-	"power": ["They fear how strong you have grown.", "You fear how strong they have grown.", "One of you has grown very strong."], "enmity": ["", "", "You are old enemies."],
+	"power": ["They fear how strong you have grown.", "You fear how strong they have grown.", "One of you has grown very strong."], "treaty": ["You broke a treaty.", "They broke a treaty.", "A treaty was broken."], "enmity": ["", "", "You are old enemies."],
 }
 const PROGRAMME_COST := 900.0
 const SCIENCE := 0.06            # of a technology level, for the smallest science programme; the last levels cost more (research.gd)
@@ -202,7 +203,7 @@ func _standing() -> void:
 			if a == b or d.at_war(a, b): continue
 			if a < b and float(base.get(key(a, b), 0.0)) < -28.0: _stand(_open(a, b), "enmity", -1, minf(24.0, -float(base[key(a, b)]) * 0.42))
 			var others: float = (total - strength[a]) / maxf(alive.size() - 1.0, 1.0)
-			if w.game_time > SEASON and alive.size() > 2 and d.rel(a, b) < 15.0 and strength[a] > others * 1.9 and strength[a] > 20.0: _stand(_open(a, b), "power", a, clampf((strength[a] / others - 1.9) * 12.0 + 8.0, 8.0, 20.0))
+			if w.game_time > SEASON and alive.size() > 2 and d.rel(a, b) < 15.0 and strength[a] > others * 1.9 and strength[a] > 20.0 and not (w.accords != null and w.accords.both(a, b, "arms")): _stand(_open(a, b), "power", a, clampf((strength[a] / others - 1.9) * 12.0 + 8.0, 8.0, 20.0))
 			for friend in alive:
 				if friend in [a, b] or not d.at_war(a, friend) or not (d.allied(b, friend) or d.rel(b, friend) >= 45.0): continue
 				if w.support != null and w.support.defending.has("%d:%d" % [friend, a]): _stand(_open(a, b), "ally", a, 32.0 if d.allied(b, friend) else 18.0)
@@ -356,6 +357,7 @@ func quarrel(a: int, b: int, kind := "") -> void:
 	if kind == "":
 		var near: bool = at != null and w.deposits.any(func(x): return x.pos.distance_to(at) < 90.0)
 		kind = (["border", "border", "minority"] + (["ore", "ore"] if near else [])).pick_random() if at != null else (["shipping", "shipping", "claim"] if Doctrine.movement(w, a) or Doctrine.movement(w, b) else ["claim", "claim", "tariffs", "fishing"]).pick_random()
+	if kind in ["shipping", "fishing"] and w.accords != null and w.accords.both(a, b, "seas"): kind = "tariffs"   # (they signed for free seas)
 	var place := _place(at) if at != null else ""
 	if kind == "claim":
 		place = _no_mans_land(a, b)
@@ -429,6 +431,7 @@ func _first(id: int) -> float:
 	return float(FIRST_WAR.get(str(w.ai.level_name(id)), 900.0)) * (0.6 if Doctrine.movement(w, id) else 1.0)
 
 func incident(a: int, b: int) -> void:
+	if w.missions != null and w.missions.buffered(a, b): return   # peacekeepers stand between them (peace_missions.gd)
 	note(a, b, "incident", "", -1)
 	w.diplomacy.change(a, b, -6.0)
 	var where: String = _place(_touching[key(a, b)]) if _touching.has(key(a, b)) else ""

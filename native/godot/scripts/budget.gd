@@ -37,6 +37,8 @@ static func paid(w: Node) -> Array:
 		add.call("Set aside for great works", -float(w.works.month["in"]))
 		if not w.works.idle.get(0, false): add.call("Running your great works", -w.works.running(0))
 		add.call("Paying back loans", -w.works.instalments(0))
+	if w.get("blocs") != null: add.call("Your trade community", w.blocs.income(0))
+	if w.get("accords") != null: add.call("The treaties you signed", w.accords.income(0))
 	if w.get("espionage") != null and w.espionage.clock < w.espionage.scandal_until: add.call("The spy scandal", -w.espionage.SCANDAL)
 	if w.get("towns") != null and w.towns.enabled() and w.towns.hall != null:
 		var towns := 0.0

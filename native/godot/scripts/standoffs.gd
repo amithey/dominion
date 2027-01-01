@@ -312,7 +312,7 @@ func _call(sides: Dictionary, from: int, to: int) -> void:
 	for i in sides:
 		var id := int(i)
 		if randf() > 0.7: continue
-		if sides[i] == "from" and id != to: w.diplomacy.declare_war(id, to, "%s joins the coalition as an ally." % w.diplomacy.name_of(id))
+		if sides[i] == "from" and id != to and not (w.blocs != null and w.blocs.together(id, from, "defence")): w.diplomacy.declare_war(id, to, "%s joins the coalition as an ally." % w.diplomacy.name_of(id))
 		elif sides[i] == "to" and id != from: w.diplomacy.declare_war(id, from, "%s stands by its ally." % w.diplomacy.name_of(id))
 
 func _settle(how: String) -> void:

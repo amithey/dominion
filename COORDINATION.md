@@ -1,5 +1,9 @@
 # Working in parallel: Claude and Codex
 
+2027-01-01 Claude (geopolitics and peacetime): new blocs.gd (w.blocs), accords.gd (w.accords: treaties, mediation) and peace_missions.gd
+(w.missions: calls on the map). Read native/GEOPOLITICS-2027-01-01.md. Their pages are in peace_panel.gd (Diplomacy: Blocs, Peace), what waits
+is in needs_list._peace(). A test that runs w.diplomacy.declare_war may now see a bloc answer. Check: tools/geopolitics-check.gd.
+
 2027-01-01 Claude (towns fall only to an order): new town_orders.gd (world.towns.orders). The player's troops take a town only with the order
 Take town (u.taking); code that sends them to capture one calls orders.take or mark. Orders by mouse use world.foe_under/struck_building (the
 walls), not building_under (the whole plot). Read native/TOWN-ORDERS-2027-01-01.md. Check: tools/town-orders-check.gd.
