@@ -183,6 +183,11 @@ func train() -> void:
 	var keep: float = 0.0 if men < (8 if war else 5) else float(w.building_defs.get(planned, {"cost": {}}).cost.get("money", 0.0))
 	if w.modes.active(): keep = minf(keep, 200.0)
 	if eco.pop_used >= eco.pop_cap: return
+	# Strong enough for anybody: the money goes to the country and to the reserve, as a person would do.
+	var strongest := 0
+	for i in range(1, w.diplomacy.n):
+		if not w.diplomacy.defeated(i): strongest = maxi(strongest, int(w.diplomacy.army_strength(i)))
+	if men >= 40 and men > strongest * 1.6: return
 	for b in mine():
 		if not b.built or b.queue.size() > 0 or is_same(b, home) or not b.get("supplied", true): continue
 		var can: Array = b.def.get("trains", []).filter(func(k): return k != "worker" and float(w.unit_defs[k].dmg) > 0.0 and w.unit_allowed(0, k) and w.research.unit_locked(k) == "" and Ladder.unit_blocked(w, 0, k) == "")

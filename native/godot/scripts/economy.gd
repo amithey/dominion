@@ -302,7 +302,7 @@ func tick() -> void:
 	if growth > 0.0:
 		growth *= preload("res://scripts/national_profile.gd").growth(world, 0)   # a young or an ageing population
 	_enter("citizens", "More births than deaths" if growth > 0.0 else "People leave: they are unhappy", growth)
-	if not starving and not cold:
+	if open_homes and not starving and not cold:
 		var movers := newcomers(civilians, civ_cap, happiness)
 		growth += movers
 		_enter("citizens", "People move into your empty homes", movers)
@@ -443,6 +443,7 @@ const HOMELESS_LEAVE := 0.004
 ## people are unhappy. Without it a start from one small city stayed at 300 citizens for a quarter of an hour (BALANCE-2027-01-01.md).
 const YOUNG := 1500.0
 const MOVE_IN := 0.002
+var open_homes := true   # a test that weighs one thing between two seconds turns it off
 static func newcomers(people: float, homes: float, happy: float) -> float:
 	return maxf(homes - people, 0.0) * MOVE_IN * clampf((happy - 45.0) / 50.0, 0.0, 1.0) * clampf(1.0 - people / YOUNG, 0.0, 1.0)
 
