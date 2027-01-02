@@ -173,3 +173,8 @@ What it was, and the rule for new code:
 
 Check: `tools/late-speed-check.gd` (the short ways give the same answers as the long ones). Left as it was: the save every three minutes takes about
 30 ms to gather; a building that falls costs up to 15 ms. Not measured on a player's computer with a real graphics card.
+
+## 3. Balance and difficulty
+
+From series of automatic matches, after the other works of the day were joined: `BALANCE-2027-01-01.md`.
+Easy 4 of 4, normal 4 of 4 and hard 2 of 4 won by the bot, from the start with one city. Check: `young-nation-check`.
