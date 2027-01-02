@@ -46,6 +46,8 @@ static func summary(w: Node, key: String) -> String:
 	if def.is_empty(): return "Unavailable weapon."
 	var kind: String = preload("res://scripts/arsenal_catalog.gd").platform_kind(w, 0, key)
 	var lines: Array[String] = [role(def, key), "Launch from: " + w.missiles.launchers_text(key) + "."]
+	var later: PackedStringArray = w.missiles.Sea.ships(w, 0, key, true)
+	if not later.is_empty(): lines.append("After Future Arsenal also from %s." % " or ".join(later))
 	var special: String = str(def.get("special", ""))
 	if special in ["emp", "hemp"]:
 		lines.append("Radius %d m. No blast damage." % int(def.get("radius", 0)))

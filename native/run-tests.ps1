@@ -62,6 +62,7 @@ $tests = @(
     @('rival towns: compact, no gaps or lone arms after fourteen minutes of building', @('--script', 'res://tools/ai-city-check.gd'), 'AI_CITY PASS', 900),
     @('order marks: the flag where units were sent, one per group, green red amber, going when they arrive', @('--script', 'res://tools/order-marks-check.gd'), 'ORDER_MARKS PASS', 300),
     @('a strike in one step: a weapon in store loads and fires by itself, called off, saved, too far in words, the Missiles window, what a silo or a battery reaches', @('--script', 'res://tools/strike-check.gd'), 'STRIKE_CHECK PASS', 300),
+    @('which ship of which nation fires a nuclear or a hypersonic missile: now, after Future Arsenal, by rivals, loaded and fired', @('--script', 'res://tools/sea-launch-check.gd'), 'SEA_LAUNCH_CHECK PASS', 300),
     @('messages: urgent ones open a card, the rest join one icon a subject, small news only in the log, cards take turns, the Everything setting', @('--script', 'res://tools/messages-check.gd'), 'MESSAGES PASS', 300),
     @('situation report: merged hits and losses, warnings only from intelligence, banner, window, unread count, battle report', @('--script', 'res://tools/sitrep-check.gd'), 'SITREP PASS', 300),
     @('national statistics: releases, exact own figures, estimates with an error that shrinks with intelligence, ranking, headline, tab, saves', @('--script', 'res://tools/stats-check.gd'), 'STATS PASS', 900),
