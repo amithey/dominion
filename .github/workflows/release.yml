@@ -143,6 +143,37 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+      - name: The launcher players have now takes them to this version
+        shell: pwsh
+        run: |
+          # The way of a real player: the newest published game with its own launcher, opened as a window. It replaces itself
+          # when this version has a newer launcher, and then updates the game without a click.
+          $dir = "$env:RUNNER_TEMP\player"; $from = "$env:RUNNER_TEMP\player-source"
+          New-Item -ItemType Directory -Force $dir, $from | Out-Null
+          $tag = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=30" --jq '[.[]|select(.draft|not)][0].tag_name'
+          gh release download $tag --pattern DOMINION-Launcher.exe --dir $dir
+          if ($LASTEXITCODE -ne 0) { throw "$tag has no launcher to start from." }
+          Copy-Item "$env:RUNNER_TEMP\published.exe" "$dir\DOMINION.exe"
+          Copy-Item dist\update\* $from -Recurse
+          Get-ChildItem $from -Directory | ForEach-Object { Copy-Item dist\DOMINION-Launcher.exe $_.FullName }
+          function Launcher-Version { (Get-Item "$dir\DOMINION-Launcher.exe").VersionInfo.FileVersion }
+          "$tag, launcher $(Launcher-Version), game $((Get-Item "$dir\DOMINION.exe").VersionInfo.FileVersion)"
+          $game = (Get-FileHash dist\DOMINION.exe).Hash; $launcher = (Get-FileHash dist\DOMINION-Launcher.exe).Hash
+          $newer = [version](Get-Item dist\DOMINION-Launcher.exe).VersionInfo.FileVersion -gt [version](Launcher-Version)
+          Start-Process "$dir\DOMINION-Launcher.exe" -ArgumentList '--dir', $dir, '--source', $from
+          $done = $false
+          for ($i = 0; $i -lt 120 -and -not $done; $i++) {
+            Start-Sleep 5
+            try { $done = (Get-Item "$dir\DOMINION.exe").Length -eq (Get-Item dist\DOMINION.exe).Length -and (Get-FileHash "$dir\DOMINION.exe").Hash -eq $game } catch { }
+          }
+          Get-ChildItem $dir -Recurse -Force -Filter launcher.log | ForEach-Object { Get-Content $_.FullName }
+          Get-Process DOMINION-Launcher -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir*" } | Stop-Process -Force
+          if (-not $done) { throw "The launcher of $tag did not bring the game to this version." }
+          if ($newer -and (Get-FileHash "$dir\DOMINION-Launcher.exe").Hash -ne $launcher) { throw "The launcher of $tag did not replace itself." }
+          "From $tag as a player: launcher $(Launcher-Version), game $((Get-Item "$dir\DOMINION.exe").VersionInfo.FileVersion)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+        env:
+          GH_TOKEN: ${{ github.token }}
+
       - name: Manifest
         shell: pwsh
         run: |

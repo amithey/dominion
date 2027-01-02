@@ -6,7 +6,7 @@ DOMINION is a real-time strategy game of nations for Windows: cities, supply, re
 It is built with Godot 4.7 in `native/godot`. Steam is the intended distribution target; this repository does not claim a
 published Steam release.
 
-**Current version: 1.5.0 ALPHA.** Playable start to finish, but little tested: expect rough edges.
+**Current version: 1.6.0 ALPHA.** Playable start to finish, but little tested: expect rough edges.
 
 ## Play
 
@@ -23,16 +23,16 @@ victory or defeat. If something goes wrong, use **Report a problem** (About, Esc
 
 From a source checkout on Windows, double-click `Start-Game.bat`, or run `dist/DOMINION.exe` after a release build.
 
-## What is new in 1.5.0 ALPHA
+## What is new in 1.6.0 ALPHA
 
-- **Freezes fixed** when building on a big map, in large wars, with ships or during the automatic save.
-- **Battle sounds from real recordings:** explosions, cannon, artillery, gunfire and engines.
-- **Missiles in one step:** choose the target and the weapon; loading happens by itself. Missiles and aircraft reach much
-  farther, and you choose where each missile waits.
-- **Divisions and commanders together:** select units, form a division and choose who commands it.
-- **Artificial intelligence that says what it does** for the army, foreign policy, politics, science and weapons.
-- **One Budget window** with the true income, clearer letters, and a mouse wheel that stays in its list.
-- **Days and seasons four times longer.**
+- **A match begins with one small city,** for you and for every rival. A whole country is still a choice.
+- **Electricity:** power stations, lines between towns, and cities that stand still without power.
+- **A living peace:** blocs, treaties, mediation, and calls for your army such as disaster relief.
+- **Towns fall only to an order,** and troops stand where you send them.
+- **New explosions, missile trails and movement** of soldiers, vehicles, ships and wrecks.
+- **Night, weather and mud in battle,** trade and mines at sea, refits, national companies, and a report at the end.
+- **A cleaner screen:** no flicker, one place for each subject, fewer panels.
+- **The launcher** lets you play only after an available update is installed.
 
 Earlier versions are described in [native/README.md](native/README.md) and on the
 [releases page](https://github.com/amithey/dominion/releases).
