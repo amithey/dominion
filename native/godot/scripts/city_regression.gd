@@ -101,6 +101,27 @@ static func run(w: Node) -> void:
 			failures.append("armour did not reach the city centre")
 		for u in group:
 			w.kill(u)
+	# On foot past a parked tank, with a house plot on the other side: whichever side a man steps round by, he gets past.
+	var parked: Dictionary = w.spawn_unit("tank", home + Vector3(15.35, 0, 30.73), 0)
+	var tight: Vector3 = home + Vector3(17.7, 0, 30.43)
+	var pressed := 0
+	for k in range(8):
+		parked.node.position = home + Vector3(15.35, 0, 30.73)
+		parked.heading = (k / 2) * PI / 4.0
+		parked.target = null
+		var walker: Dictionary = w.spawn_unit("worker", tight, 0)
+		walker.node.position = tight
+		walker.phase = float(k % 2) + 0.5
+		w.order_move([walker], home + Vector3(2.0, 0, 62.0))
+		for f in range(60 * 15):
+			step(w)
+			if walker.node.position.distance_to(tight) > 12.0: break
+		if walker.node.position.distance_to(tight) <= 12.0: pressed += 1
+		w.kill(walker)
+	w.kill(parked)
+	print("CITY on foot past a parked tank by a house: %d of 8 stuck" % pressed)
+	if pressed > 0:
+		failures.append("a man on foot runs on the spot between a parked tank and a house")
 	# Construction: a site with nobody on it gets a worker.
 	var site_at: Vector3 = home + Vector3(0, 0, hex_w * 3.0)
 	site_at = w.logistics.hex_center(w.logistics.world_hex(site_at))

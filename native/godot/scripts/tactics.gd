@@ -300,13 +300,15 @@ static func formation(selected: Array, point: Vector3) -> Array:
 ## When the crowd pushes straight back against where a unit is going, it
 ## steps round the obstruction instead (always to the same side for the
 ## same unit, so two units facing each other pass rather than dance).
+## A man who stalls there tries the other side: beside a parked tank with a house wall behind him, his one side could be the
+## side where the push, the wall and his own step cancel out, and he ran on the spot until he gave the march up.
 static func sidestep(unit: Dictionary, travel: Vector3, push: Vector3) -> Vector3:
 	if travel.length_squared() < 0.000001 or push.length_squared() < 0.000001:
 		return push
 	var along := push.dot(travel.normalized())
 	if along >= -0.3 * push.length():
 		return push
-	var side := Vector3(-travel.z, 0, travel.x).normalized() * (1.0 if fposmod(float(unit.phase), 2.0) < 1.0 else -1.0)
+	var side := Vector3(-travel.z, 0, travel.x).normalized() * (1.0 if fposmod(float(unit.phase) + int(unit.get("stuck", 0)), 2.0) < 1.0 else -1.0)
 	return push + side * push.length() * 0.9
 
 ## A chasing unit that has not got anywhere for a moment takes a new bearing
