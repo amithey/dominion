@@ -420,9 +420,11 @@ func Tactics_target(u: Dictionary):
 	return t
 
 ## Share of `trials` missiles of `type` fired by `owner` that the defences near `defender` stop.
+## The dice have a seed of their own: with free ones an unlucky run of 500 rolls fell outside the margin (CI, 2027-01-02: 0.46 for 0.55).
 func rate(defender: Dictionary, type: String, owner: int, trials: int) -> float:
 	var at: Vector3 = (defender.root.position if defender.has("root") else defender.node.position) + Vector3(10, 30, 0)
 	var stopped := 0
+	seed(hash(type) + trials)
 	for i in range(trials):
 		var m := {"type": type, "owner": owner, "arc": w.missiles.def_of(type).get("arc", false)}
 		var hit := false
@@ -434,5 +436,6 @@ func rate(defender: Dictionary, type: String, owner: int, trials: int) -> float:
 				hit = true
 				break
 		if hit: stopped += 1
+	randomize()
 	w.intercepts.clear()
 	return float(stopped) / trials
