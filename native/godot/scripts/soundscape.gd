@@ -50,7 +50,8 @@ func _ready() -> void:
 			var key := "%s_%d" % [motif, i]
 			bank[key] = load("res://audio/atlas/%s.wav" % key)
 	for key in LOOPS:
-		var stream: AudioStreamWAV = load("res://audio/atlas/%s.wav" % key)
+		var real := "res://audio/places/%s.ogg" % key   # (tools/compose_places.py)
+		var stream: AudioStream = load(real if ResourceLoader.exists(real) else "res://audio/atlas/%s.wav" % key)
 		ensure_loop(stream)
 		bank[key] = stream
 	for key in SCORE:
@@ -284,7 +285,7 @@ func scan() -> void:
 			if u.moving and pos.distance_squared_to(focus)<3600:
 				collect(groups,surface(pos),pos,"Footsteps",-14,pitch,9)
 		else:
-			collect(groups,key,pos,"Vehicles",-13 if u.moving else -24,pitch*(1.09 if u.moving else .84),10 if u.moving else 2)
+			collect(groups,key,pos,"Vehicles",(-11.0 if key == "tank" else -13.0) if u.moving else -24.0,pitch*(1.09 if u.moving else .84),10 if u.moving else 2)
 	selected_id = picked
 	if zoom > 0:
 		for b in w.buildings:

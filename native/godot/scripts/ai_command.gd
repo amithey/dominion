@@ -37,7 +37,7 @@ static func skill(n: Dictionary) -> float:
 static func wanted_army(w: Node, ai: Node, n: Dictionary) -> int:
 	var grown := clampf(float(w.game_time) * float(n.speed) / FULL_ARMY_AT, 0.0, 1.0)
 	var share: float = lerpf(0.4, 1.0, grown) if not w.diplomacy.enemies_of(n.id).is_empty() else lerpf(0.2, 0.55, grown) * (float(Doctrine.of(w, n.id).arms) * (0.8 + w.disputes.tension(n.id) / 140.0) if w.get("disputes") != null else 1.0)   # it arms as a quarrel grows
-	return ceili(float(ai.row(n).maxArmy) * share * lerpf(0.75, 1.0, skill(n)))
+	return ceili(float(ai.most_army(n)) * share * lerpf(0.75, 1.0, skill(n)))
 
 ## Whether this unit may be bought with the money that was being kept for the next building.
 static func arms_first(w: Node, ai: Node, n: Dictionary, army: int) -> bool:
@@ -135,7 +135,7 @@ static func wave(w: Node, ai: Node, n: Dictionary, home: Dictionary) -> bool:
 		var soft := prey(w, owner, squad, from)
 		if not soft.is_empty(): return w.divisions.ai_attack(owner, squad, soft, "raid")
 		n.held_back = int(n.get("held_back", 0)) + 1
-		if int(n.held_back) <= PATIENCE and army.size() < int(ai.row(n).maxArmy): return true
+		if int(n.held_back) <= PATIENCE and army.size() < ai.most_army(n): return true
 	n.held_back = 0
 	var kind := "encircle" if squad.size() >= 8 and float(goal.odds) > GOOD_ODDS and randf() < 0.45 * skill(n) else "attack"
 	if float(goal.odds) > 0.7 and squad.size() < 14 and squad.size() >= 6 and randf() < 0.25 * skill(n) and drop(w, owner, squad, goal.hall): return true
@@ -205,6 +205,8 @@ static func same(a, b) -> bool:
 
 ## The town of `owner` nearest to enemy troops, or to an enemy town while none are about.
 static func threatened(w: Node, owner: int):
+	var told = w.rings.believes(owner) if w.get("rings") != null else null   # false plans in its hands (spy_rings.gd)
+	if told != null: return told
 	var best = null
 	var best_d := INF
 	var foes: Array = w.units.filter(func(u): return not u.dead and u.dmg > 0.0 and not u.get("fly", false) and not u.get("naval", false) and w.diplomacy.at_war(owner, int(u.owner))).map(func(u): return u.node.position)

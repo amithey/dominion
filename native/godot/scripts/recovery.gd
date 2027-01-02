@@ -67,15 +67,35 @@ func lots(town: Dictionary, halls: Array = []) -> Array:
 		out.append(e)
 	return out
 
-func damaged(town: Dictionary) -> Array:
-	return w.towns.buildings_of(town).filter(func(b): return b.built and b.hp < b.max_hp * 0.99)
+## The same for every town at once: {its root's id: [lots]}. (Town by town it took a third of a second late in a long war.)
+func _lots_by_town(halls: Array) -> Dictionary:
+	var out := {}
+	for e in lost:
+		if w.game_time - float(e.t) > FORGET: continue
+		var at := _at(e)
+		var near = null
+		var gap := REACH
+		for h in halls:
+			var d := _flat(h.root.position, at)
+			if d <= gap:
+				gap = d
+				near = h
+		if near != null and _empty(e): out.get_or_add(near.root.get_instance_id(), []).append(e)
+	return out
 
-func _broken_roads(town: Dictionary) -> Array:
-	return w.logistics.edges.values().filter(func(e): return minf(e.half[0], e.half[1]) < float(e.max_hp) * 0.99 and _flat(w.logistics.hex_center(e.a), town.root.position) <= ROADS)
+func damaged(town: Dictionary) -> Array:
+	var halls: Dictionary = w.logistics.towns_by_owner()
+	return w.buildings.filter(func(b): return b.hp < b.max_hp * 0.99 and b.built and not b.dead and b.owner == town.owner and is_same(w.logistics.settlement_of(b, halls), town))
+
+func _all_broken() -> Array:
+	return w.logistics.edges.values().filter(func(e): return minf(e.half[0], e.half[1]) < float(e.max_hp) * 0.99)
+
+func _broken_roads(town: Dictionary, broken = null) -> Array:
+	return (_all_broken() if broken == null else broken).filter(func(e): return _flat(w.logistics.hex_center(e.a), town.root.position) <= ROADS)
 
 ## What rebuilding this town takes: {cost, lots, damaged, roads}.
-func survey(town: Dictionary, halls: Array = []) -> Dictionary:
-	var out := {"lots": lots(town, halls), "damaged": damaged(town), "roads": _broken_roads(town), "cost": 0.0}
+func survey(town: Dictionary, known = null, broken = null) -> Dictionary:
+	var out := {"lots": lots(town) if known == null else known, "damaged": damaged(town), "roads": _broken_roads(town, broken), "cost": 0.0}
 	var sum := 0.0
 	for e in out.lots: sum += _worth(e.key)
 	for b in out.damaged: sum += (_worth(b.key) if not w.GreatWorks.is_work(b.key) else w.works.cost(b.owner, b.key)) * (1.0 - float(b.hp) / float(b.max_hp)) * 0.4
@@ -86,9 +106,11 @@ func survey(town: Dictionary, halls: Array = []) -> Dictionary:
 func needs(owner: int) -> Array:
 	var out := []
 	var halls: Array = w.towns.halls()
+	var by_town := _lots_by_town(halls)
+	var broken := _all_broken()
 	for town in halls:
 		if town.owner != owner or not job_of(town).is_empty(): continue
-		var s := survey(town, halls)
+		var s := survey(town, by_town.get(town.root.get_instance_id(), []), broken)
 		if float(s.cost) < LEAST: continue
 		s.town = town
 		out.append(s)

@@ -68,7 +68,7 @@ const DISTRICT_NAV_SIZE := 4.5
 const Districts := preload("res://scripts/districts.gd")
 const INFANTRY := ["soldier", "sniper", "commando", "rocketSoldier", "worker", "fpvTeam", "atgmTeam", "manpads", "medic", "machineGunTeam", "mortarTeam", "scoutTeam", "recoillessTeam"]
 const VEHICLES := ["tank", "apc", "artillery", "aaVehicle", "mlrs", "samLauncher", "himars", "ewVehicle", "laserAD", "abmLauncher", "df17", "shahedLauncher", "irisT", "hpmVehicle", "tos1a", "brahmos", "k9", "saudiThaad", "heavyRocket", "bushmaster", "ifv", "heavyAPC", "reconVehicle", "directFire", "towedHowitzer", "wheeledHowitzer", "shortRangeSAM"] + preload("res://scripts/war_tools.gd").VEHICLES
-const NAVAL := ["gunboat", "corvette", "destroyer", "submarine", "nuclearSub", "seaDrone", "railgunShip", "orca", "aegisCruiser", "type45", "kcr60", "missileBoat"] + preload("res://scripts/war_tools.gd").NAVAL
+const NAVAL := ["gunboat", "corvette", "destroyer", "submarine", "nuclearSub", "seaDrone", "railgunShip", "orca", "aegisCruiser", "type45", "kcr60", "missileBoat", "freighter"] + preload("res://scripts/war_tools.gd").NAVAL
 const AIR := ["helicopter", "gunship", "jet", "bomber", "drone", "loiterer", "stealthFighter", "raptor", "raider", "shahed", "sixthGen", "wingman", "akinci", "harop", "superTucano", "interceptorDrone", "jf17", "attackJet", "lightFighter", "scoutHelicopter"] + preload("res://scripts/war_tools.gd").AIR
 const FIXED_WING := ["jet", "bomber", "drone", "loiterer", "stealthFighter", "raptor", "raider", "shahed", "sixthGen", "wingman", "akinci", "harop", "superTucano", "interceptorDrone", "jf17", "attackJet", "lightFighter"] + preload("res://scripts/war_tools.gd").FIXED_WING
 const AirOperations := preload("res://scripts/air_operations.gd")
@@ -77,7 +77,7 @@ const DeadWeight := preload("res://scripts/dead_weight.gd")
 const AirLooks := preload("res://scripts/air_looks.gd")
 # (The low flyers clear the tallest trees, about 19 m: helicopters used to fly through the crowns of the woods.)
 const ALTITUDE := {"helicopter": 21.0, "gunship": 20.0, "jet": 26.0, "bomber": 30.0, "drone": 21.0, "loiterer": 20.0, "stealthFighter": 28.0, "raptor": 30.0, "raider": 34.0, "shahed": 19.0, "sixthGen": 31.0, "wingman": 28.0, "akinci": 24.0, "harop": 20.0, "superTucano": 22.0, "interceptorDrone": 21.0, "jf17": 26.0}
-const SHIP_LENGTH := {"gunboat": 7.5, "corvette": 10.5, "destroyer": 15.0, "submarine": 11.0, "nuclearSub": 14.0, "seaDrone": 4.5, "railgunShip": 16.5, "orca": 9.0, "aegisCruiser": 17.0, "type45": 15.0, "kcr60": 10.5}
+const SHIP_LENGTH := {"gunboat": 7.5, "corvette": 10.5, "destroyer": 15.0, "submarine": 11.0, "nuclearSub": 14.0, "seaDrone": 4.5, "railgunShip": 16.5, "orca": 9.0, "aegisCruiser": 17.0, "type45": 15.0, "kcr60": 10.5, "freighter": 17.0}
 const DEEP := -1.2   # water at least this deep (below sea level) carries a ship
 
 var map: Dictionary
@@ -154,9 +154,14 @@ var space: RefCounted = null   # space.gd: satellites and anti-satellite weapons
 ## The interface's size: the panels are laid out for 1280x800 and stretch with
 ## the screen, so on a large monitor they grow; this scales them back (menu settings).
 var ui_scale := 1.0
+var text_scale := 1.0          # larger words, panels as they are (text_size.gd)
+const Keys := preload("res://scripts/keys.gd")
 
 func apply_ui_scale() -> void:
 	get_tree().root.content_scale_factor = ui_scale
+
+func apply_text_scale() -> void:
+	preload("res://scripts/text_size.gd").apply(self, text_scale)
 var generals: RefCounted = null   # generals.gd: the commanders of divisions, air wings and fleets
 var defcon: RefCounted = null   # defcon.gd: the nuclear escalation ladder
 var wmd: RefCounted = null   # wmd.gd: fallout, gas, disease; who used what
@@ -178,8 +183,15 @@ var politics: RefCounted = null   # home_politics.gd: blocs, ministers, laws, bu
 var standoffs: RefCounted = null  # standoffs.gd: crises, peace terms, influence, credibility
 var rings: RefCounted = null      # spy_rings.gd: sources, staged operations, evidence, double agents
 ## The systems of the theatre and world levels, in the order they are made, saved and restored.
-const LEVEL_SYSTEMS := {"quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups", "operations": "military_operations", "works": "great_works", "recovery": "recovery", "aid": "foreign_aid", "townsfolk": "townsfolk", "regions": "regions", "staff": "high_command", "blocs": "blocs", "accords": "accords", "missions": "peace_missions"}
+const LEVEL_SYSTEMS := {"conditions": "conditions", "chronicle": "chronicle", "stations": "air_stations", "merchants": "merchants", "refits": "refits", "ministers": "ministers", "companies": "companies", "quarters": "close_quarters", "politics": "home_politics", "towns": "towns", "divisions": "divisions", "standoffs": "standoffs", "rings": "spy_rings", "reach": "projection", "joint": "joint_command", "disputes": "disputes", "cells": "armed_groups", "operations": "military_operations", "works": "great_works", "recovery": "recovery", "aid": "foreign_aid", "townsfolk": "townsfolk", "regions": "regions", "staff": "high_command", "blocs": "blocs", "accords": "accords", "missions": "peace_missions"}
 var reach: RefCounted = null     # projection.gd: divisions by sea and air, bases abroad, blockades
+var conditions: RefCounted = null   # conditions.gd: night, weather and mud in a fight
+var chronicle: RefCounted = null    # chronicle.gd: what the report at the end tells
+var stations: RefCounted = null     # air_stations.gd: standing air patrols
+var ministers: RefCounted = null    # ministers.gd: research, trade and repairs handed over
+var companies: RefCounted = null    # companies.gd: national companies, yours and theirs
+var refits: RefCounted = null       # refits.gd: kits for units already in service
+var merchants: RefCounted = null    # merchants.gd: freighters that can be sunk, raiders and escorts
 var disputes: RefCounted = null  # disputes.gd: why nations fall out, and what comes before a war
 var operations: RefCounted = null   # military_operations.gd: force with one aim, short of war
 var works: RefCounted = null     # great_works.gd: high-speed rail, fusion, a spaceport and the rest; the Expo and the Games
@@ -216,6 +228,8 @@ var shake_strength := 0.0
 var battle_started := false
 var building_spots: Array[Vector3] = []  # x, footprint, z
 var buildings: Array[Dictionary] = []
+var old_ruins: Array[Dictionary] = []     # what fell more than RUIN_KEPT seconds ago: it lies there, and no system looks at it any more
+const RUIN_KEPT := 75.0
 var deposits: Array[Dictionary] = []
 var building_defs := {}
 var economy: Node
@@ -286,6 +300,7 @@ const GRID := 8.0
 const ForceCatalog := preload("res://scripts/force_catalog.gd")
 const WarCosts := preload("res://scripts/war_costs.gd")
 const Squads := preload("res://scripts/squads.gd")
+const Refits := preload("res://scripts/refits.gd")
 const WarTools := preload("res://scripts/war_tools.gd")
 const Bunker := preload("res://scripts/bunker.gd")
 const AdditionalPowers := preload("res://scripts/additional_powers.gd")
@@ -1398,9 +1413,11 @@ func _streets_step() -> void:
 		return
 	var t := clock()
 	match _streets_due:
-		0: _join_streets()
+		0:
+			_join_streets()
+			if fields != null: fields.from = 0
 		1:
-			if town != null: town.refresh()
+			if town != null and town.refresh(4000): _streets_due -= 1     # (the rest in the next frames)
 		2:
 			if fields == null: fields = preload("res://scripts/fields.gd").new(self)
 			if fields.refresh(1): _streets_due -= 1     # (more villages to see to: again in the next frame)
@@ -1960,6 +1977,9 @@ func order_attack(selected: Array, enemy: Dictionary) -> void:
 		u.erase("escort")
 		u.erase("payload_order")
 		u.erase("patrol")
+		u.erase("station")
+		u.erase("trade")
+		u.erase("mine_run")
 		# Establish hostility before splash filters run, including the first shell.
 		if u.owner == 0 and enemy.owner > 0 and not hostile(u.owner, enemy.owner):
 			ai.declare_war(enemy.owner, true)
@@ -2035,6 +2055,9 @@ func order_move(selected: Array, point: Vector3, attack := false) -> void:
 		u.erase("escort")
 		u.erase("payload_order")
 		u.erase("patrol")
+		u.erase("station")
+		u.erase("trade")
+		u.erase("mine_run")
 		# A return to base is cancelled by a new order while there is flight time left.
 		if u.get("fly", false) and String(u.get("air_state", "")) in ["returning", "no base"] and float(u.get("sortie_left", 0.0)) > 0.0:
 			u.air_state = "ready"
@@ -2100,26 +2123,11 @@ func _on_map(p: Vector3) -> Vector3:
 	return Vector3(clampf(p.x, -edge, edge), p.y, clampf(p.z, -edge, edge))
 
 func order_patrol(selected: Array, point: Vector3) -> void:
-	var assigned := 0
-	for u in selected:
-		if u.dead or not u.get("fly", false):
-			continue
-		var seconds := AirOperations.patrol_seconds(self, u, point)
-		if seconds < 3.0 or not _air_order_allowed(u, point, 3.0):
-			continue
-		_cancel_airlift_order(u)
-		u.erase("payload_order")
-		u.erase("ground_attack")
-		u.patrol = {"point": point, "remaining": seconds, "on_station": false}
-		if u.air_state in ["returning", "no base"]:
-			u.air_state = "ready"
-		u.target = point
-		u.enemy = null
-		u.egress = null
-		u.attack_move = false
-		u.order_goal = point
-		assigned += 1
-	hud.notice("%d aircraft cleared for patrol." % assigned if assigned > 0 else "No aircraft can patrol there and return with fuel in reserve.")
+	var said: Dictionary = stations.order(selected, point)
+	if int(said.all) == 0: hud.notice("No aircraft can patrol there and return with fuel in reserve.")
+	elif int(said.now) == 0: hud.notice(said.why if said.why != "" else "Standing patrol set: they take off when they are fuelled and armed.")
+	elif int(said.now) == int(said.all): hud.notice("Standing patrol: %d aircraft keep watch there until you order otherwise." % int(said.all))
+	else: hud.notice("Standing patrol: %d go now, %d take turns with them, until you order otherwise." % [int(said.now), int(said.all) - int(said.now)])
 
 func request_bombard(selected: Array, point: Vector3) -> void:
 	var armed := selected.filter(func(u):return can_bombard(u))
@@ -2134,6 +2142,9 @@ func order_bombard(selected: Array, point: Vector3) -> void:
 			continue
 		u.erase("payload_order")
 		u.erase("patrol")
+		u.erase("station")
+		u.erase("trade")
+		u.erase("mine_run")
 		_cancel_airlift_order(u)
 		u.erase("garrison_order")
 		u.erase("entering_fort")
@@ -2270,6 +2281,7 @@ func _physics_process(delta: float) -> void:
 	if _wreck_elapsed >= 1.0:
 		_wreck_elapsed = 0.0
 		trim_wrecks()
+		_lay_old_ruins_aside()
 	var now := game_time
 	var t0 := clock()
 	var tb := t0
@@ -2282,7 +2294,7 @@ func _physics_process(delta: float) -> void:
 		engagement.update()
 		tb = lap("  engagement", tb)
 	if economy != null:
-		Repairs.update(self,delta)
+		if sim_tick % 3 == 1: Repairs.update(self, delta * 3.0)   # (ten times a second is enough)
 		tb = lap("  repairs", tb)
 	if economy:
 		update_construction(delta)
@@ -2466,6 +2478,8 @@ func _physics_process(delta: float) -> void:
 				unit.gun.position = unit.gun_base
 	spent("combat", t_units)
 	var t_move := clock()
+	_routes_left = maxi(ROUTES_A_STEP, ceili(_routes_waiting / 12.0))
+	_routes_waiting = 0
 	var slot := 0
 	for unit in units:
 		slot += 1
@@ -2480,7 +2494,9 @@ func _physics_process(delta: float) -> void:
 			if unit.target == null:
 				unit.moving = false
 				continue
+			var t_out := clock()
 			UrbanGarrison.exit_unit(self, unit, unit.garrison_building)
+			spent("  leaving a building", t_out)
 		# Inside a trench or forward bunker (fortifications.gd): hold position and fire from cover until given a move order.
 		if unit.get("garrisoned_in") != null:
 			if unit.target == null and unit.has("settling"):
@@ -2501,7 +2517,9 @@ func _physics_process(delta: float) -> void:
 			unit.moving = false
 			continue
 		if unit.get("fly", false) or unit.get("naval", false):
+			var t_craft := clock()
 			move_craft(unit, delta)
+			spent("  aircraft and ships", t_craft)
 			continue
 		var node: Node3D = unit.node
 		var t_pre := clock()
@@ -2573,11 +2591,14 @@ func _physics_process(delta: float) -> void:
 			# Hulls steer at a point further along the route and give way to
 			# each other like traffic (tactics.gd), instead of being shoved.
 			var aim: Vector3 = Tactics.look_ahead(unit, 7.0) if not unit.path.is_empty() else waypoint
+			var t_line := clock()
 			if not clear_line(node.position, aim): aim = waypoint
+			t_line = lap("  clear line", t_line)
 			to = aim - node.position
 			to.y = 0
 			if thinks(unit) or not unit.has("traffic"):
 				unit.traffic = Tactics.traffic(self, unit, to, Vector2(end.x - node.position.x, end.z - node.position.z).length() if not chasing else INF)
+			spent("  traffic", t_line)
 			var steer: Vector3 = unit.traffic.dir
 			var swing := steer.signed_angle_to(to.normalized(), Vector3.UP) if to.length() > 0.001 else 0.0
 			to = to.rotated(Vector3.UP, -swing) if absf(swing) > 0.001 else to
@@ -3031,6 +3052,7 @@ func start_match(difficulty: String) -> void:
 	if ai != null:
 		ai._hq_cache.clear()
 	preload("res://scripts/war_tools.gd").restore(self, {})
+	preload("res://scripts/start_terms.gd").begin(self)
 	hud.notice("%s difficulty. Build your economy, link your towns, and hold your capital." % difficulty.capitalize())
 	spread_clocks()
 	if modes == null:
@@ -3113,6 +3135,8 @@ func clear_match() -> void:
 	select_building(null)
 	for b in buildings:
 		b.root.queue_free()
+	for b in old_ruins: b.root.queue_free()
+	old_ruins.clear()
 	for u in units:
 		if is_instance_valid(u.get("bombard_marker")):
 			u.bombard_marker.queue_free()
@@ -3380,11 +3404,21 @@ func _cut_spur(unit: Dictionary, pos: Vector3) -> void:
 		from = next
 
 # Next point to head for; plans (and re-plans while chasing) the route.
+## New routes are planned a few in a step: an army of ninety sent off at once took 220 ms to plan them together. It sets off
+## over half a second instead, rank after rank.
+const ROUTES_A_STEP := 6
+var _routes_left := ROUTES_A_STEP
+var _routes_waiting := 0
+
 func steer_point(unit: Dictionary, goal: Vector3, chasing: bool, delta: float) -> Vector3:
 	unit.repath -= delta
 	var drift: float = unit.path_goal.distance_to(goal) if unit.path_goal != Vector3.INF else INF
 	if unit.path.is_empty() or drift > (4.0 if chasing else 0.5):
 		if unit.repath <= 0.0 or drift > (4.0 if chasing else 0.5):
+			if _routes_left <= 0:
+				_routes_waiting += 1   # (its turn comes in one of the next steps; until then it goes by the route it has, or stands)
+				return unit.path[0] if not unit.path.is_empty() else unit.node.position
+			_routes_left -= 1
 			unit.path = path_between(unit.node.position, goal)
 			unit.path_goal = goal
 			unit.repath = 0.8
@@ -6310,6 +6344,20 @@ func reach_of(unit: Dictionary, target: Dictionary) -> float:
 		return unit.range * seen
 	return minf(unit.range, MissileData.horizon()) if unit.key == "samLauncher" and target.key in MissileData.LOW_FLYERS and not MissileData.radar_aloft(self, int(unit.owner), unit.node.position) else float(unit.range)
 
+## A few dozen units look for a target in one step, the rest in the next: a whole army that looked at once, the moment its fight
+## ended or its order came, cost 56 ms.
+const LOOKS_A_STEP := 16
+var _looks := [-1, 0, 0]      # the step, how many more may look in it, how many were sent away
+
+func _may_look() -> bool:
+	if _looks[0] != sim_tick:
+		_looks = [sim_tick, maxi(LOOKS_A_STEP, ceili(_looks[2] / 4.0)), 0]
+	if _looks[1] > 0:
+		_looks[1] -= 1
+		return true
+	_looks[2] += 1
+	return false
+
 func update_combat(unit: Dictionary, delta: float) -> void:
 	if unit.has("payload_order") or unit.has("patrol") or unit.get("unload_go") != null or unit.get("pickup_go") != null:
 		return
@@ -6329,11 +6377,12 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 	unit.search -= delta
 	# Decisions run every six physics ticks (five times a second at 30 Hz);
 	# aiming and firing below still run every frame.
+	var t_look := clock()
 	if unit.enemy != null and thinks(unit) and not Tactics.keep_target(self, unit, delta * THINK_EVERY):
 		set_stance(unit)
 	# Units on a plain move order ignore the enemy; idle or attack-moving units engage.
 	# They look as far as their weapon reaches (artillery outranges its own eyes otherwise).
-	if unit.enemy == null and unit.search <= 0.0 and not unit.has("led"):
+	if unit.enemy == null and unit.search <= 0.0 and not unit.has("led") and _may_look():
 		unit.search = 0.35
 		if unit.target == null or unit.attack_move or unit.key in ["aaVehicle", "samLauncher", "shortRangeSAM", "manpads", "laserAD", "irisT"]:
 			unit.enemy = Tactics.pick_target(self, unit, maxf(unit.aggro, unit.range * TacticsTerrain.range_mult(self, unit)))
@@ -6351,6 +6400,7 @@ func update_combat(unit: Dictionary, delta: float) -> void:
 				unit.search = 0.35 + 0.14 * float(unit.idle_scans)
 			else:
 				unit.idle_scans = 0
+	spent("    choosing targets", t_look)
 	if unit.enemy == null or unit.reload > 0.0:
 		return
 	var enemy: Dictionary = unit.enemy
@@ -6802,6 +6852,11 @@ func shell_hit(shooter: Dictionary, at: Vector3, share := 1.0, foe = null) -> vo
 	Firepower.detonate(self, shooter, "shell", at, float(shooter.dmg) * share, {} if burst == "shell" else Firepower.profile(burst))
 
 func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
+	var t_hit := clock()
+	_damage(unit, amount, source)
+	spent("    hits", t_hit)
+
+func _damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 	if unit.dead or amount <= 0.0:
 		return
 	# Striking a nation at peace starts a war with it (not a deniable covert act:
@@ -6818,6 +6873,7 @@ func damage(unit: Dictionary, amount: float, source: Dictionary) -> void:
 	if fortifications != null:
 		amount *= fortifications.cover(unit, source)  # infantry-dug trenches & dugouts
 	amount *= AdditionalFactions.explosive_armor(unit.key, str(source.get("key", "")))
+	amount *= Refits.damage_mult(source) * Refits.taken_mult(unit, source)   # kits fitted in service (refits.gd)
 	amount *= Vet.damage_mult(source) * Vet.taken_mult(unit)  # veterans (veterancy.gd)
 	if source.has("owner"):
 		unit.last_by = int(source.owner)   # who struck last (a reactor's ruin is laid at their door: wmd.gd)
@@ -6906,7 +6962,10 @@ func kill(unit: Dictionary, expended := false) -> void:
 		fortifications.exit_unit(unit)
 	if sitrep != null and not expended:
 		sitrep.unit_lost(unit)
-	if convoys != null and unit.has("convoy"):
+		if chronicle != null: chronicle.unit_lost(unit)
+	if merchants != null and unit.has("merchant"):
+		merchants.lost(unit)
+	elif convoys != null and unit.has("convoy"):
 		convoys.lost(unit)   # its load never reaches the town
 	if support != null:
 		support.lost(unit)   # the home front mourns (war_support.gd)
@@ -7014,8 +7073,25 @@ func clear_ruins(key: String, at: Vector3) -> int:
 	var reach := footprint_of(key)
 	var hex: Vector2i = logistics.world_hex(at)
 	var cleared := 0
+	for list: Array in [buildings, old_ruins]:
+		cleared += _clear_ruins(list, key, at, reach, hex)
+	if cleared > 0 and is_district(key):
+		streets_changed()
+	return cleared
+
+## Once a second: a ruin that has burnt out leaves the list of buildings, that some forty systems walk through. After a long war
+## nine in ten of them were ruins.
+func _lay_old_ruins_aside() -> void:
 	for i in range(buildings.size() - 1, -1, -1):
 		var b: Dictionary = buildings[i]
+		if b.dead and b.root.visible and game_time - float(b.get("fell_at", game_time)) > RUIN_KEPT:
+			buildings.remove_at(i)
+			old_ruins.append(b)
+
+func _clear_ruins(list: Array, key: String, at: Vector3, reach: float, hex: Vector2i) -> int:
+	var cleared := 0
+	for i in range(list.size() - 1, -1, -1):
+		var b: Dictionary = list[i]
 		if not b.dead:
 			continue
 		var gap := Vector2(b.root.position.x - at.x, b.root.position.z - at.z).length()
@@ -7031,10 +7107,8 @@ func clear_ruins(key: String, at: Vector3) -> int:
 		if is_instance_valid(b.get("damage_label")):
 			b.damage_label.queue_free()
 		b.root.queue_free()
-		buildings.remove_at(i)
+		list.remove_at(i)
 		cleared += 1
-	if cleared > 0 and is_district(key):
-		streets_changed()
 	return cleared
 
 # A destroyed building collapses into charred rubble that burns for a while.
@@ -7043,6 +7117,7 @@ func destroy_building(b: Dictionary) -> void:
 		return   # already a ruin: not crushed, burnt and announced again
 	b.destroyed = true
 	b.dead = true
+	b.fell_at = game_time
 	_notify_traffic()
 	b.fire = 0.0
 	b.fire_crews = 0
@@ -7056,6 +7131,8 @@ func destroy_building(b: Dictionary) -> void:
 			aux.queue_free()
 	if sitrep != null:
 		sitrep.building_lost(b)
+	if chronicle != null: chronicle.building_lost(b)
+	if companies != null: companies.building_lost(b)
 	if b.key == "nuclearReactor" and wmd != null:
 		wmd.reactor_destroyed(b)   # its core spreads downwind
 	if b.key in ["strategicComplex", "specialLab"] and wmd != null:
@@ -7139,9 +7216,9 @@ func check_game_over() -> void:
 		game_over = "defeat"
 		hud.show_end("DEFEAT", "Your capital has fallen.")
 		return
-	if ai and not ai.nations.is_empty() and not buildings.any(func(b): return b.owner > 0 and b.key == "hq" and not b.dead):
+	if ai and not ai.nations.is_empty() and preload("res://scripts/start_terms.gd").won(self):
 		game_over = "victory"
-		hud.show_end("VICTORY", "Every rival capital has fallen.")
+		hud.show_end("VICTORY", "Every rival capital has fallen." if not match_config.has("blocs") else "Every capital against you has fallen.")
 
 ## Decorative wrecks must not accumulate forever or bury a live battlefield.
 ## Keep recent explosions intact; retain a few of the newest wrecks per area.
@@ -7423,10 +7500,10 @@ func pan_camera(delta: float) -> void:
 	var forward := Vector3(-sin(view_yaw), 0, -cos(view_yaw))
 	var right := Vector3(cos(view_yaw), 0, -sin(view_yaw))
 	var move := Vector2.ZERO
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP): move.y += 1.0
-	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN): move.y -= 1.0
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT): move.x += 1.0
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT): move.x -= 1.0
+	if Keys.down(KEY_W) or Input.is_physical_key_pressed(KEY_UP): move.y += 1.0
+	if Keys.down(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN): move.y -= 1.0
+	if Keys.down(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT): move.x += 1.0
+	if Keys.down(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT): move.x -= 1.0
 	# Edge scrolling, only while the game window has the focus and nothing is
 	# being dragged.
 	if edge_scroll and not dragging and not middle_drag and DisplayServer.window_is_focused():
@@ -7614,6 +7691,8 @@ func _unhandled_input(event: InputEvent) -> void:
 						order_patrol(selected, point)
 					elif order_mode == "mine" or order_mode == "apMine":
 						preload("res://scripts/war_tools.gd").order_lay_mine(self, selected, point, "ap" if order_mode == "apMine" else "at")
+					elif order_mode == "seaMine":
+						preload("res://scripts/war_tools.gd").order_sea_mine(self, selected, point)
 					elif order_mode == "clear":
 						field_works.from = point   # letting go of the button gives the order
 					elif order_mode.begins_with("line:"):
@@ -7770,6 +7849,8 @@ func _unhandled_input(event: InputEvent) -> void:
 						{"at": target.node.position, "building": target if target.get("is_building", false) else null, "unit": target, "target": str(target.def.name) if target.get("is_building", false) else ("its warships" if target.get("naval", false) else "its troops at the border")})   # that side, that floor
 			elif target == null and convoys != null and convoys.under(event.position) != null and convoys.order_escort(selected, convoys.under(event.position)) > 0:
 				pass   # troops onto one of your supply lorries: they guard its road
+			elif target == null and merchants != null and merchants.under(event.position) != null and merchants.order_escort(selected, merchants.under(event.position)) > 0:
+				pass   # warships onto one of your freighters: they escort it
 			elif event.shift_pressed and field_command != null and ground_point(event.position) != null:
 				var leg: Vector3 = ground_point(event.position)
 				passage.check_order(selected, leg, func(): field_command.add_leg(selected, leg, event.ctrl_pressed))   # one more leg on the route
@@ -7859,6 +7940,7 @@ func enemy_under(screen: Vector2) -> Variant:
 	return best
 
 func _input(event: InputEvent) -> void:
+	event = Keys.read(event)   # the player's own keys (keys.gd)
 	# Modal buttons keep keyboard navigation; campaign shortcuts wait until closed.
 	if hud != null and hud.modal_input_active():
 		return

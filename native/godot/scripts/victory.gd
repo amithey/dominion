@@ -8,7 +8,7 @@ extends RefCounted
 
 const CIVIL_HOLD := 180.0
 const PROSPERITY_HOLD := 300.0   # an economy is judged over a longer time than a coalition
-const RESERVES := {"easy": 25000, "normal": 30000, "hard": 45000}   # by the hardest rival still standing
+const RESERVES := {"easy": 20000, "normal": 25000, "hard": 35000}   # by the hardest rival still standing
 const TOWNS := 3
 const SECTORS := {"farm": "Food", "fishingWharf": "Food", "market": "Commerce", "bank": "Commerce",
 	"school": "Education", "university": "Education", "hospital": "Health"}
@@ -173,7 +173,10 @@ func _win(owner: int, path: String) -> void:
 	if w.game_over != "":
 		return
 	var d: Node = w.diplomacy
-	if owner == 0:
+	if owner > 0 and d.Terms.together(w.match_config, 0, owner):
+		w.game_over = "victory"
+		w.hud.show_end("VICTORY", "Your ally %s won a %s victory, and your bloc with it." % [d.name_of(owner), path])
+	elif owner == 0:
 		w.game_over = "victory"
 		var reasons := {"dominance": "You maintained control of the land.", "technology": "You reached the summit of the Future era.",
 			"economic": "Your towns sustained a diverse civilian economy and a treasury reserve.",

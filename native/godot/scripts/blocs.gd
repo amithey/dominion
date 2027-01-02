@@ -101,6 +101,7 @@ func title(nation: int, kind: String) -> String:
 func objection(bloc: Dictionary, m: int, id: int) -> String:
 	var d: Node = w.diplomacy
 	if d.at_war(m, id): return "at war with it"
+	if bloc.kind == "defence" and d.Terms.across(w.match_config, m, id): return "stands on the other side"   # (the blocs chosen in New Game: start_terms.gd)
 	if w.disputes.heat(m, id) >= w.disputes.TENSE: return "in a quarrel with it"
 	if bloc.kind == "defence" and not d.enemies_of(id).is_empty(): return "will not be drawn into its war"
 	if Doctrine.movement(w, id) and not d.allied(m, id): return "does not sign with an armed movement"

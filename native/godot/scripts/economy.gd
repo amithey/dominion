@@ -302,13 +302,22 @@ func tick() -> void:
 	if growth > 0.0:
 		growth *= preload("res://scripts/national_profile.gd").growth(world, 0)   # a young or an ageing population
 	_enter("citizens", "More births than deaths" if growth > 0.0 else "People leave: they are unhappy", growth)
+	if open_homes and not starving and not cold:
+		var movers := newcomers(civilians, civ_cap, happiness)
+		growth += movers
+		_enter("citizens", "People move into your empty homes", movers)
 	if starving:
 		growth -= civilians * 0.005
 		_enter("citizens", "Hunger", -civilians * 0.005)
 	if cold:
 		growth -= civilians * COLD_DEATHS   # the cold takes the old and the ill
 		_enter("citizens", "Cold homes", -civilians * COLD_DEATHS)
-	civilians = clampf(civilians + growth, 20.0, civ_cap)
+	if civilians > civ_cap:   # a road cut for a moment, a street bombed: people without homes leave one by one, they do not vanish
+		var homeless := (civilians - civ_cap) * HOMELESS_LEAVE
+		_enter("citizens", "No homes for them: bombed, or cut off from supply", -homeless)
+		civilians = maxf(civilians + minf(growth, 0.0) - homeless, 20.0)
+	else:
+		civilians = clampf(civilians + growth, 20.0, maxf(civ_cap, 20.0))
 	# Taxes reach only settlements the supply network connects (config.js
 	# supplyCoverage, weighted by how many people each settlement houses).
 	# Markets and ports add a share of income (config.js incomePct).
@@ -323,6 +332,9 @@ func tick() -> void:
 	rates.money += world.homeland.land_due(0, float(land.money)) if world.get("homeland") != null else float(land.money)
 	_enter("money", "Schools, pensions and roads", -running)
 	_enter("money", "Your land", rates.money - (plain * (1.0 + income_pct() + (r.bonus("incomePct") if r else 0.0)) - running))
+	var services := grown(rates.money)
+	rates.money -= services
+	_enter("money", "Clinics, schools and roads for a nation that grew", -services)
 	var calm: float = rates.money
 	rates.money *= preload("res://scripts/faction_powers.gd").income_mult(world, 0)   # sanctions, sabotage, a closed strait
 	_enter("money", "Sanctions, sabotage and closed trade" if rates.money < calm else "Trade with your friends", rates.money - calm)
@@ -423,6 +435,23 @@ func tick() -> void:
 			world.hud.notice("%s programme completed." % civil_programme)
 			civil_programme = ""
 	changed.emit()
+
+## The share of those without a home who leave each second: a town cut off for half a minute loses a tenth of them, not all at once.
+const HOMELESS_LEAVE := 0.004
+
+## A young nation draws people to its empty homes: fast while it is small, not at all past YOUNG citizens, and never to a place where
+## people are unhappy. Without it a start from one small city stayed at 300 citizens for a quarter of an hour (BALANCE-2027-01-01.md).
+const YOUNG := 1500.0
+const MOVE_IN := 0.002
+var open_homes := true   # a test that weighs one thing between two seconds turns it off
+static func newcomers(people: float, homes: float, happy: float) -> float:
+	return maxf(homes - people, 0.0) * MOVE_IN * clampf((happy - 45.0) / 50.0, 0.0, 1.0) * clampf(1.0 - people / YOUNG, 0.0, 1.0)
+
+## What a nation that grew spends on itself (BALANCE-2027-01-01.md): nothing up to GROWN_FROM a second; beyond it every further dollar
+## leaves less, so that ten times the taxes are not ten times the army. 100 a second leave 77, 200 leave 104, 400 leave 132.
+const GROWN_FROM := 40.0
+static func grown(income: float) -> float:
+	return income - GROWN_FROM * (1.0 + log(income / GROWN_FROM)) if income > GROWN_FROM else 0.0
 
 const OIL_PER_PERSON := 0.0012     ## oil a second for each person past 150
 const CHIPS_PER_PERSON := 0.0006   ## silicon a second for each person past 400

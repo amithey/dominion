@@ -34,5 +34,5 @@ func run() -> void:
 	print("STEP %s: %d units, %d buildings, %d steps for %.0f s of the match in %.0f s: %.1f ms a step (33 is all there is)" % [args[0], w.units.size(), w.buildings.size(), w.prof_frames, seconds, took / 1000.0, took / w.prof_frames])
 	var keys: Array = w.prof.keys()
 	keys.sort_custom(func(a, b): return w.prof[a] > w.prof[b])
-	for k in keys.slice(0, 40): print("STEP  %-28s %7.2f ms   longest %6.0f ms" % [k, w.prof[k] / w.prof_frames / 1000.0, float(w.prof_worst.get(k, 0.0)) / 1000.0])
+	for k in keys.slice(0, 80): print("STEP  %-28s %7.2f ms   longest %6.0f ms" % [k, w.prof[k] / w.prof_frames / 1000.0, float(w.prof_worst.get(k, 0.0)) / 1000.0])
 	quit()

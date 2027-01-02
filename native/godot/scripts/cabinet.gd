@@ -1,13 +1,9 @@
 extends Control
-## The Cabinet (Tab, or the Cabinet button): the whole state at a glance, as a
-## head of government sees it at the morning briefing. Each ministry has a
-## large tile in its own colour (ui_theme.gd MINISTRY): the Treasury, the
-## People, the Armed Forces, Research, Foreign Affairs, Territory,
-## Intelligence and the National Power. A tile's button opens its ministry.
-## Figures refresh every half second while the Cabinet is open.
+## Overview (Tab): what has no window of its own. How the nation stands on every path to victory, how its people are, what moves the
+## world's markets, and its trade deals and town investments. Money, army, research, relations, borders and spies each have one
+## window, so they are not repeated here (CLEAN-SCREEN-2027-01-01.md). It is as wide as the other windows and leaves the land in
+## sight. Figures refresh every half second while it is open.
 
-const Budget := preload("res://scripts/budget.gd")
-const BudgetPanel := preload("res://scripts/budget_panel.gd")
 const Live := preload("res://scripts/live.gd")
 const UI := preload("res://scripts/ui_theme.gd")
 const Gallery := preload("res://scripts/leader_gallery.gd")
@@ -62,18 +58,22 @@ func setup(hud_node: Node) -> void:
 	hud = hud_node
 	world = hud.world
 	name = "Cabinet"
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	anchor_bottom = 1.0
+	offset_left = UI.LEFT
+	offset_right = UI.LEFT + 560
+	offset_top = UI.TOP
+	offset_bottom = -16
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var shade := ColorRect.new()
-	shade.color = Color(0.045, 0.050, 0.050, 0.985)
+	var shade := PanelContainer.new()
+	shade.add_theme_stylebox_override("panel", UI.plate(UI.PANEL_TOP, UI.PANEL_LOW, UI.TRIM, 0.0, UI.LIFT, Color(0, 0, 0, 0), 0, 9))
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 36)
-	margin.add_theme_constant_override("margin_right", 52)   # clear of the scroll bar
-	margin.add_theme_constant_override("margin_top", 64)
-	margin.add_theme_constant_override("margin_bottom", 24)
+	margin.add_theme_constant_override("margin_left", 14)
+	margin.add_theme_constant_override("margin_right", 8)
+	margin.add_theme_constant_override("margin_top", 12)
+	margin.add_theme_constant_override("margin_bottom", 12)
 	add_child(margin)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -126,7 +126,7 @@ func _tile(key: String, title: String, icon: String, action_text: String, action
 	var tile := PanelContainer.new()
 	tile.name = "Tile_" + key
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tile.custom_minimum_size = Vector2(330, 250)
+	tile.custom_minimum_size = Vector2(300, 0)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(Color("272d2c"), 0.97)
 	style.border_color = accent
@@ -242,30 +242,18 @@ func _gauge(parent: Control, caption: String, value: float, most: float, colour:
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	n.autowrap_mode = TextServer.AUTOWRAP_OFF
 
-func _rate(v: float) -> String:
-	return "%s%.1f/s" % ["+" if v >= 0.0 else "", v]
-
-# ---------------------------------------------------------------- the briefing
-
 func refresh() -> void:
 	if world == null or world.economy == null:
 		return
 	var shown := [_head, _grid]
 	_head = Live.page(_head)
 	_grid = Live.page(_grid)
-	var width: float = get_viewport().get_visible_rect().size.x
-	_grid.columns = 4 if width >= 1500.0 else (3 if width >= 1100.0 else 2)
+	_grid.columns = 1
 	_header()
-	_treasury()
-	_people()
-	_civil_affairs()
-	_world()   # world news: the crises that reach your economy
 	_victory()   # paths to victory
-	_forces()
-	_research()
-	_foreign()
-	_territory()
-	_intelligence()
+	_people()
+	_world()   # world news: the crises that reach your economy
+	_civil_affairs()
 	shown[1].columns = _grid.columns
 	Live.turn(shown[0], _head)
 	Live.turn(shown[1], _grid)
@@ -285,7 +273,7 @@ func _header() -> void:
 	frame.add_theme_stylebox_override("panel", ring)
 	_head.add_child(frame)
 	var face := TextureRect.new()
-	face.custom_minimum_size = Vector2(112, 112)
+	face.custom_minimum_size = Vector2(64, 64)
 	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	var leader: String = str(me.get("people", {}).get("president", ""))
@@ -296,30 +284,12 @@ func _header() -> void:
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_head.add_child(names)
 	_label(names, "Overview", 14, UI.GOLD, true)
-	var n := _label(names, str(me.get("name", "")).split(" · ")[0], 40, colour.lightened(0.35), true)
+	var n := _label(names, str(me.get("name", "")).split(" · ")[0], 26, colour.lightened(0.35), true)
 	n.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_label(names, leader, 17, UI.CREAM)
+	_label(names, leader, 15, UI.CREAM)
 	var r: Node = world.research
 	if r != null:
 		_label(names, "%s  ·  year %d  ·  %s" % [r.eras[r.era].name, preload("res://scripts/daylight.gd").year(world.game_time), preload("res://scripts/daylight.gd").season_name(world.game_time)], 14, UI.MUTED)
-	var eco: Node = world.economy
-	var chips := HBoxContainer.new()
-	chips.add_theme_constant_override("separation", 12)
-	chips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_head.add_child(chips)
-	for c in [["Treasury", "$" + hud.compact_number(eco.res.get("money", 0.0)), "economy"], ["Income", BudgetPanel.dollars(Budget.net(world)), "economy"],
-			["Happiness", "%d%%" % int(eco.happiness), "people"], ["Army", "%d / %d" % [eco.pop_used, eco.pop_cap], "military"]]:
-		var chip := PanelContainer.new()
-		chip.add_theme_stylebox_override("panel", UI.box(Color(UI.ministry(c[2]), 0.14), Color(UI.ministry(c[2]), 0.75), 1, 8, 12.0))
-		chips.add_child(chip)
-		var box := VBoxContainer.new()
-		box.add_theme_constant_override("separation", -2)
-		chip.add_child(box)
-		var v := _label(box, c[1], 26, UI.CREAM, true)
-		v.autowrap_mode = TextServer.AUTOWRAP_OFF
-		var cap := _label(box, c[0], 12, UI.ministry(c[2]).lightened(0.3))
-		cap.autowrap_mode = TextServer.AUTOWRAP_OFF
-		_asks_why(chip, {"Treasury": "money", "Income": "money", "Happiness": "happiness", "Army": "army"}[c[0]])
 	var shut := Button.new()
 	shut.name = "CloseCabinet"
 	shut.text = "Close  (Tab)"
@@ -328,19 +298,6 @@ func _header() -> void:
 	shut.custom_minimum_size = Vector2(120, 44)
 	shut.pressed.connect(close)
 	_head.add_child(shut)
-
-func _treasury() -> void:
-	var eco: Node = world.economy
-	var col := _tile("economy", "Treasury", "money", "Budget", func(): hud.open_works("budget"))
-	var row := _figures(col)
-	_figure(row, "$" + hud.compact_number(eco.res.get("money", 0.0)), "in the treasury", UI.ministry("economy").lightened(0.4))
-	var rate: float = Budget.net(world)
-	_figure(row, BudgetPanel.dollars(rate), "left each second", UI.GOOD if rate >= 0.0 else UI.BAD)
-	_spark(col, "money", UI.ministry("economy"), "Treasury")
-	for r in [["food", "Food", Color("8fd16a")], ["iron", "Iron", Color("a9b8c8")], ["oil", "Oil", Color("4fb3a8")], ["silicon", "Silicon", Color("7fd3f0")], ["gas", "Gas", Color("f0a65a")]]:
-		var cap: float = float(eco.caps.get(r[0], 0.0))
-		if cap > 0.0:
-			_gauge(col, r[1], float(eco.res.get(r[0], 0.0)), cap, r[2], "%s  %s" % [hud.compact_number(eco.res.get(r[0], 0.0)), _rate(eco.rates.get(r[0], 0.0))])
 
 var civil_page := "Trade"
 var civil_partner := 1
@@ -443,7 +400,6 @@ func _people() -> void:
 				break)
 	var row := _figures(col)
 	_figure(row, hud.compact_number(eco.civilians), "citizens, room for %s" % hud.compact_number(eco.civ_cap))
-	_figure(row, _rate(eco.rates.get("food", 0.0)), "food", UI.GOOD if eco.rates.get("food", 0.0) >= 0.0 else UI.BAD)
 	_spark(col, "citizens", UI.ministry("people"), "Citizens")
 	_gauge(col, "Happiness", eco.happiness, 100.0, Color("f0c25a") if eco.happiness >= 50.0 else UI.BAD, "%d%%" % int(eco.happiness))
 	_gauge(col, "Health", eco.health, 100.0, Color("6ad0a0") if eco.health >= 50.0 else UI.BAD, "%d%%" % int(eco.health))
@@ -452,129 +408,6 @@ func _people() -> void:
 	if front != null:
 		var mood: String = front.tier(0)
 		_gauge(col, "War support", front.value(0), 100.0, UI.GOOD if mood == "Rallied" else (Color("f0c25a") if mood in ["Steady", "Weary"] else UI.BAD), "%d%%  %s" % [roundi(front.value(0)), mood])
-
-func _forces() -> void:
-	var eco: Node = world.economy
-	var col := _tile("military", "Armed Forces", "army", "Build", func(): hud.set_production_open(true))
-	var mine: Array = world.units.filter(func(u): return u.owner == 0 and not u.dead and u.key != "worker")
-	var counts := {"Infantry": 0, "Armour": 0, "Aircraft": 0, "Warships": 0}
-	for u in mine:
-		if u.get("fly", false): counts.Aircraft += 1
-		elif u.get("naval", false): counts.Warships += 1
-		elif u.get("vehicle", false): counts.Armour += 1
-		else: counts.Infantry += 1
-	var row := _figures(col)
-	_figure(row, str(mine.size()), "units in service")
-	var wars: Array = []
-	for i in range(1, world.diplomacy.n):
-		if world.diplomacy.at_war(0, i) and not world.diplomacy.defeated(i): wars.append(world.diplomacy.name_of(i).split(" · ")[0])
-	_figure(row, str(wars.size()), "at war" if wars.size() != 1 else "war", UI.BAD if not wars.is_empty() else UI.GOOD)
-	_spark(col, "army", UI.ministry("military"), "Units in service")
-	_gauge(col, "Manpower", eco.pop_used, eco.pop_cap, UI.ministry("military"))
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 14)
-	col.add_child(line)
-	for k in counts:
-		var c := _label(line, "%s %d" % [k, counts[k]], 13, UI.TEXT)
-		c.autowrap_mode = TextServer.AUTOWRAP_OFF
-	if not wars.is_empty():
-		_label(col, "At war with " + ", ".join(PackedStringArray(wars)), 13, UI.BAD)
-
-func _research() -> void:
-	var r: Node = world.research
-	if r == null: return
-	var col := _tile("research", "Research", "research", "Research tree", func(): hud.toggle_research())
-	var row := _figures(col)
-	_figure(row, str(r.completed_count()), "discoveries made", UI.ministry("research").lightened(0.4))
-	_figure(row, "+%.1f" % r.rate, "points a second")
-	_label(col, "Now: " + (r.status_of(r.queue[0]) if not r.queue.is_empty() else "nothing in development"), 13, UI.CREAM)
-	_spark(col, "research", UI.ministry("research"), "Discoveries")
-	if r.era + 1 < r.eras.size():
-		_label(col, "Towards the %s:" % r.eras[r.era + 1].name, 13, UI.MUTED)
-		for need in r.era_requirements(r.era + 1).slice(0, 3):
-			_gauge(col, str(need[0]), float(need[1]), float(need[2]), UI.ministry("research"), ("%d%%" % int(float(need[1]) * 100.0)) if float(need[2]) <= 1.0 else "")
-	else:
-		_label(col, "The last era is reached.", 13, UI.GOOD)
-
-func _foreign() -> void:
-	var d: Node = world.diplomacy
-	var col := _tile("diplomacy", "Foreign Affairs", "diplomacy", "Diplomacy", func(): hud.toggle_panel("diplomacy", true))
-	for i in range(1, d.n):
-		if d.defeated(i): continue
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		col.add_child(row)
-		var dot := ColorRect.new()
-		dot.color = Color(world.map.nations[i].color)
-		dot.custom_minimum_size = Vector2(12, 12)
-		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(dot)
-		var name := _label(row, d.name_of(i).split(" · ")[0], 14, UI.CREAM)
-		name.custom_minimum_size = Vector2(120, 0)
-		name.autowrap_mode = TextServer.AUTOWRAP_OFF
-		name.clip_text = true
-		name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		name.tooltip_text = name.text
-		name.mouse_filter = Control.MOUSE_FILTER_PASS
-		var score: float = d.rel(0, i)
-		var tag := "WAR" if d.at_war(0, i) else ("ALLY" if d.allied(0, i) else ("PACT" if d.pact[0][i] else ""))
-		var tone: Color = UI.BAD if tag == "WAR" else (UI.GOOD if score >= 25.0 else (UI.MUTED if score > -25.0 else Color("e0a05f")))
-		var bar := ProgressBar.new()
-		bar.show_percentage = false
-		bar.min_value = -100.0
-		bar.max_value = 100.0
-		bar.value = score
-		bar.custom_minimum_size = Vector2(0, 10)
-		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var bg := StyleBoxFlat.new()
-		bg.bg_color = Color("181b1b")
-		bg.set_corner_radius_all(1)
-		var fill := StyleBoxFlat.new()
-		fill.bg_color = tone
-		fill.set_corner_radius_all(1)
-		bar.add_theme_stylebox_override("background", bg)
-		bar.add_theme_stylebox_override("fill", fill)
-		row.add_child(bar)
-		var n := _label(row, ("%s  " % tag if tag != "" else "") + "%+d" % int(score), 13, tone)
-		n.custom_minimum_size = Vector2(76, 0)
-		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		n.autowrap_mode = TextServer.AUTOWRAP_OFF
-
-func _territory() -> void:
-	var t: Node = world.territory
-	if t == null: return
-	var col := _tile("territory", "Territory", "land", "Borders", func(): hud.toggle_panel("territory", true))
-	var cells: int = int(t.yields(0).cells)
-	var share: float = float(cells) / maxf(float(t.land_cells()), 1.0)
-	var row := _figures(col)
-	_figure(row, str(cells), "hexes held", UI.ministry("territory").lightened(0.4))
-	_figure(row, "%d%%" % roundi(share * 100.0), "of the land")
-	var towns: int = world.buildings.filter(func(b): return b.owner == 0 and not b.dead and b.key in ["hq", "cityCenter", "villageCenter"]).size()
-	_label(col, "%d settlement%s" % [towns, "" if towns == 1 else "s"], 14, UI.CREAM)
-	var others := []
-	for i in range(1, world.diplomacy.n):
-		others.append([int(t.yields(i).cells), i])
-	others.sort_custom(func(a, b): return a[0] > b[0])
-	for o in others.slice(0, 3):
-		_gauge(col, world.diplomacy.name_of(o[1]).split(" · ")[0], float(o[0]), float(maxi(cells, others[0][0])), Color(world.map.nations[o[1]].color), str(o[0]))
-
-func _intelligence() -> void:
-	var e: Node = world.espionage
-	if e == null: return
-	var col := _tile("intel", "Intelligence", "intel", "Intelligence", func(): hud.toggle_panel("intel", true))
-	var row := _figures(col)
-	_figure(row, str(e.agents.size()), "agents", UI.ministry("intel").lightened(0.4))
-	_figure(row, str(e.missions.size()), "operations under way")
-	var best := []
-	for k in e.network:
-		best.append([float(e.network[k]), int(k)])
-	best.sort_custom(func(a, b): return a[0] > b[0])
-	for b in best.slice(0, 3):
-		if b[1] >= 0 and b[1] < world.diplomacy.n:
-			_gauge(col, world.diplomacy.name_of(b[1]).split(" · ")[0], b[0], 100.0, UI.ministry("intel"), "network %d" % int(b[0]))
-	if not e.reports.is_empty():
-		_label(col, "Latest: " + str(e.reports[0].get("text", "")).substr(0, 110), 12, UI.MUTED)
 
 ## World news: each event in force (world_events.gd), why, and what it does to you.
 func _world() -> void:

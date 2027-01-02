@@ -36,7 +36,7 @@ func _init(world: Node) -> void:
 	w = world
 
 static func is_lorry(u: Dictionary) -> bool:
-	return u.has("convoy")
+	return u.has("convoy") and not u.has("merchant")   # (freighters: merchants.gd)
 
 static func store(town: Dictionary) -> int:
 	return int(town.get("store", FULL))
@@ -49,7 +49,7 @@ func at_war(owner: int) -> bool:
 	return w.diplomacy != null and not w.diplomacy.enemies_of(owner).is_empty()
 
 func lorries(owner := -1) -> Array:
-	return w.units.filter(func(u): return u.has("convoy") and not u.dead and (owner < 0 or int(u.owner) == owner))
+	return w.units.filter(func(u): return is_lorry(u) and not u.dead and (owner < 0 or int(u.owner) == owner))
 
 func _towns() -> Array:
 	return w.buildings.filter(func(b): return not b.dead and b.built and b.def.get("settlement") != null and b.key != "hq")
@@ -227,7 +227,7 @@ func _escorts() -> void:
 			continue
 		var lorry = null
 		for l in w.units:
-			if l.has("convoy") and not l.dead and is_same(l.convoy, town):
+			if is_lorry(l) and not l.dead and is_same(l.convoy, town):
 				lorry = l
 				break
 		if lorry == null:

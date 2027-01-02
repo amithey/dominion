@@ -896,7 +896,9 @@ func _move_projectiles(delta: float) -> void:
 			_motor(p, false)
 			node.queue_free()
 			_projectiles.remove_at(i)
+			var t_hit: int = world_ref.clock() if world_ref != null else 0
 			p.hit.call(p.to)
+			if world_ref != null: world_ref.spent("    a round going off", t_hit)
 
 ## A round destroyed on its way never arrives.
 func shoot_down(p: Dictionary) -> void:
@@ -966,18 +968,23 @@ func burn(at: Vector3, seconds: float, on: Node3D = null) -> void:
 
 func _physics_process(delta: float) -> void:
 	var clock: int = world_ref.clock() if world_ref != null else 0
+	var t := clock
 	shots.air.advance(delta)
 	shots.air.thin = 0.5 if preload("res://scripts/graphics_levels.gd").sparse(world_ref) else 1.0
+	if world_ref != null: t = world_ref.lap("  trails", t)
 	_move_projectiles(delta)
+	if world_ref != null: t = world_ref.lap("  projectiles", t)
 	_follow_sun()
 	_thumps = maxf(0.0, _thumps - delta * 6.0)
 	blasts.step(delta)
+	if world_ref != null: t = world_ref.lap("  blasts", t)
 	for i in range(_shells.size() - 1, -1, -1):
 		var s: Dictionary = _shells[i]
 		s.t += delta
 		if s.t >= s.time:
 			_shells.remove_at(i)
 			s.hit.call(s.to)
+	if world_ref != null: t = world_ref.lap("  shells landing", t)
 	for i in range(_live.size() - 1, -1, -1):
 		var e: Dictionary = _live[i]
 		e.age += delta

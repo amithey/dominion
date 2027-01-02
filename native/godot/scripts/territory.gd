@@ -316,7 +316,7 @@ func _waters() -> bool:
 	owner_w.fill(-1)
 	var ctrl := PackedFloat32Array()
 	ctrl.resize(cols * rows)
-	var frontier: Array[int] = []
+	var found := {}
 	for i in range(owner_of.size()):
 		if terrain[i] != Terrain.WATER and owner_of[i] >= 0:
 			for j in neighbours(i):
@@ -324,19 +324,18 @@ func _waters() -> bool:
 					dist[j] = 1
 					owner_w[j] = owner_of[i]
 					ctrl[j] = control[i]
-					if not j in frontier:
-						frontier.append(j)
+					found[j] = true
+	var frontier: Array = found.keys()
 	for ring in range(2, WATERS + 1):
-		var next: Array[int] = []
+		var next := {}
 		for i in frontier:
 			for j in neighbours(i):
 				if terrain[j] == Terrain.WATER and dist[j] > ring - 1 and (dist[j] > ring or ctrl[i] > ctrl[j]):
 					dist[j] = ring
 					owner_w[j] = owner_w[i]
 					ctrl[j] = ctrl[i]
-					if not j in next:
-						next.append(j)
-		frontier = next
+					next[j] = true
+		frontier = next.keys()
 	var changed := false
 	for i in range(owner_of.size()):
 		if terrain[i] != Terrain.WATER:
@@ -424,8 +423,6 @@ func is_front(i: int) -> bool:
 ## Adds `owner`'s authority to every hex within `spread` rings of `at`,
 ## weaker with each ring.
 func _presence(presence: PackedFloat32Array, at: Vector3, owner: int, weight: float, spread: int, nations: int) -> void:
-	if owner < 0 or world.diplomacy.defeated(owner):
-		return
 	var h := hex_at(at)
 	for dq in range(-spread, spread + 1):
 		for dr in range(maxi(-spread, -dq - spread), mini(spread, -dq + spread) + 1):
@@ -441,10 +438,13 @@ func _process(delta: float) -> void:
 	if world == null or world.economy == null or world.match_stopped():
 		return
 	_tick += delta
-	if _tick >= TICK:
+	var clock: int = world.clock()
+	if _half:
+		_settle_borders()   # (the frame after: the two halves together were a jolt late in a match)
+		world.spent("territory", clock)
+	elif _tick >= TICK:
 		_tick -= TICK
-		var clock: int = world.clock()
-		tick()
+		_weigh_land()
 		world.spent("territory", clock)
 
 var _ticks := 0
@@ -480,6 +480,14 @@ func _town_population() -> Dictionary:
 	return counts
 
 func tick() -> void:
+	_weigh_land()
+	_settle_borders()
+
+var _half := false       # the land has been weighed, the borders not yet settled
+var _flipped := false
+
+## The first half: who holds each hex.
+func _weigh_land() -> void:
 	var nations: int = world.map.nations.size()
 	_ticks += 1
 	# Which nations have fallen, looked up once (it used to be asked per hex).
@@ -487,8 +495,6 @@ func tick() -> void:
 	fallen.resize(nations)
 	for n in range(nations):
 		fallen[n] = 1 if world.diplomacy.defeated(n) else 0
-	var presence := PackedFloat32Array()
-	presence.resize(cols * rows * nations)
 	# Authority from buildings alone: land they claim is free; land that only
 	# troops stand on, unclaimed by anyone, has to be bought.
 	var built := PackedFloat32Array()
@@ -512,16 +518,15 @@ func tick() -> void:
 			if reach > was:
 				world.hud.notice("%s has grown to %d residents: its land spreads one ring further." % [b.def.name, int(population.get(b.root.get_instance_id(), 0.0))])
 			b.rings_told = reach
-		_presence(presence, b.root.position, b.owner, w, reach, nations)
-		_presence(built, b.root.position, b.owner, w, reach, nations)
+		if b.owner >= 0 and fallen[b.owner] == 0: _presence(built, b.root.position, b.owner, w, reach, nations)
 	# Land bought at a town hall is held as firmly as a building's own hex.
 	for key in purchased:
 		var entry: Dictionary = purchased[key]
 		var i: int = int(key)
 		if i >= 0 and i < owner_of.size() and int(entry.owner) < nations and fallen[int(entry.owner)] == 0:
-			presence[i * nations + int(entry.owner)] += 20.0
 			built[i * nations + int(entry.owner)] += 20.0
 			_touched[i] = 1
+	var presence := built.duplicate()   # (what the buildings hold, then the troops on top)
 	var orders: RefCounted = world.towns.orders if world.towns != null and world.towns.enabled() else null
 	var town_land: Dictionary = orders.lands() if orders != null else {}
 	for u in world.units:
@@ -540,7 +545,7 @@ func tick() -> void:
 		var w: float = (1.1 + float(world.unit_defs.get(u.key, {}).get("pop", 1)) * 0.55) * stance
 		if world.occupation != null:
 			w *= world.occupation.weight(u)  # troops inside their own operational zone count double
-		_presence(presence, u.node.position, u.owner, w, 0, nations)
+		if u.owner >= 0 and fallen[u.owner] == 0: _presence(presence, u.node.position, u.owner, w, 0, nations)
 	var flipped := false
 	for i in range(cols * rows):
 		if terrain[i] == Terrain.WATER:
@@ -554,7 +559,7 @@ func tick() -> void:
 		var best := -1
 		var best_w := 0.0
 		var second_w := 0.0
-		for n in range(nations):
+		for n in (nations if _touched[i] != 0 else 0):
 			var w := presence[i * nations + n]
 			if w > best_w:
 				second_w = best_w
@@ -590,6 +595,15 @@ func tick() -> void:
 				if lost_by == 0 or best == 0:
 					var c := center(i)
 					world.hud.notice("Territory %s near (%d, %d)." % ["lost to %s" % world.diplomacy.name_of(best) if lost_by == 0 else "taken from %s" % world.diplomacy.name_of(lost_by), int(c.x), int(c.z)])
+	_flipped = _flipped or flipped
+	_half = true
+
+## The second: the waters, the fronts, what the land pays, the map.
+func _settle_borders() -> void:
+	_half = false
+	var flipped := _flipped
+	_flipped = false
+	var nations: int = world.map.nations.size()
 	# Territorial waters and the count of front hexes change only with the
 	# borders (waters follow control too: every third tick regardless).
 	if (flipped or _ticks % 3 == 0) and _waters():

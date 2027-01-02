@@ -345,6 +345,8 @@ static func _own_fuel(world: Node, u: Dictionary, point: Vector3, action_seconds
 		return ""
 	if u.get("ferrying", false) or u.get("air_state") in ["landing", "rollout", "taxi_in"]:
 		return "Aircraft is committed to landing or transfer."
+	if on_ground(u) and world.get("conditions") != null and world.conditions.grounded(u) != "":
+		return world.conditions.grounded(u)
 	var from: Vector3 = u.node.position
 	var leg := distance(from, point)
 	var release := from.lerp(point, maxf(0.0, 1.0 - release_range / maxf(leg, 0.001)))
@@ -437,6 +439,7 @@ static func order_land(world: Node, u: Dictionary, b: Dictionary) -> bool:
 	if same_base and grounded:
 		u.erase("payload_order")
 		u.erase("patrol")
+		u.erase("station")
 		u.stay = true
 		u.target = null
 		u.enemy = null
@@ -459,6 +462,7 @@ static func order_land(world: Node, u: Dictionary, b: Dictionary) -> bool:
 		assign(world, u, b, slot)
 	u.erase("payload_order")
 	u.erase("patrol")
+	u.erase("station")
 	u.stay = true
 	u.target = null
 	u.enemy = null
@@ -1036,6 +1040,8 @@ static func sortie_price(u: Dictionary) -> float:
 	return Costs.sortie_fuel(u) * float(u.get("fuel_due", 1.0))
 
 static func _taxi_out(world: Node, u: Dictionary) -> bool:
+	if world.get("conditions") != null and world.conditions.grounded(u) != "":
+		return false   # the storm has to pass; the order stands
 	if not Costs.pay(world, int(u.owner), 0.0, sortie_price(u)):
 		Costs.blocked(world, u, "aviation fuel")
 		return false

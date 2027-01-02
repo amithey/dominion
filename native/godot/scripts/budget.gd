@@ -32,6 +32,7 @@ static func paid(w: Node) -> Array:
 		add.call("Interest on your debt", -float(p.state[0].debt) * p.INTEREST)
 		if float(p.state[0].debt) > 0.0 and w.economy.res.money > 600.0: add.call("Paying back your debt", -p.PAY_BACK)
 	if w.get("regions") != null and w.regions.active(): add.call("Your regions", -w.regions.income)
+	if w.get("companies") != null: add.call("Your national companies", w.companies.income(0))
 	if w.get("works") != null and w.works.enabled():
 		add.call("Set aside for great works", -float(w.works.month["in"]))
 		if not w.works.idle.get(0, false): add.call("Running your great works", -w.works.running(0))

@@ -42,6 +42,7 @@ func load_match(cfg: Dictionary, difficulty := "normal") -> void:
 	for node in [w.economy, w.research, w.territory, w.market, w.diplomacy, w.espionage]:
 		node.set_process(false)
 	eco = w.economy
+	eco.open_homes = false   # (weighed second by second here; young-nation-check watches the newcomers)
 	m = w.market
 	d = w.diplomacy
 

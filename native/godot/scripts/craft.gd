@@ -55,6 +55,12 @@ func material_for(owner: int, finish: String) -> ShaderMaterial:
 
 ## Returns {root, rotor, radar, turret}; unused parts are null.
 func build(key: String, owner: int) -> Dictionary:
+	if key == "freighter":
+		var hull := MeshInstance3D.new()
+		hull.mesh = world.traffic_ctrl.freighter_mesh(owner % 3)
+		var at_sea := Node3D.new()
+		at_sea.add_child(hull)
+		return {"root": at_sea, "rotor": null, "radar": null, "turret": null}
 	if world != null:
 		var from_file: Dictionary = preload("res://scripts/craft_models.gd").build(world, key, owner)
 		if not from_file.is_empty():

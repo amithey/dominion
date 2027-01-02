@@ -15,6 +15,7 @@ static func elevation_above_sea(w: Node, pos: Vector3) -> float:
 ## Sight multiplier for fog_of_war.gd (1.0 on flat lowlands, up to 1.22 on high ridges; +20% if garrisoned).
 static func sight_mult(w: Node, u: Dictionary) -> float:
 	var mult := 1.20 if u.get("garrison_building") != null else 1.0
+	if w.get("conditions") != null: mult *= w.conditions.sight_mult(u)   # night, fog and storms
 	if u.get("fly", false) or u.get("naval", false):
 		return mult
 	var now: float = w.game_time

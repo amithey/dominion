@@ -75,6 +75,7 @@ static func best(w: Node, owner: int, key: String, options: Array) -> Variant:
 		"home": sector_dir = (fwd * 0.18 + side * 0.98).normalized()
 		"civic": sector_dir = (fwd * 0.25 + side * 0.35).normalized()
 	var seen := {}
+	var own_land: bool = w.territory != null and key != "forwardBase" and not w.building_defs[key].get("water", false) and w.building_defs[key].get("settlement") == null
 	var scored := []
 	for hex in options:
 		if seen.has(hex):
@@ -82,6 +83,7 @@ static func best(w: Node, owner: int, key: String, options: Array) -> Variant:
 		seen[hex] = true
 		var occupant = w.district_hex.get(hex)
 		if occupant != null and not occupant.dead: continue
+		if own_land and w.territory.owner_at(w.logistics.hex_center(hex)) != owner: continue   # (site_problem would say no: a nation with full land asked it about every hex round it, 150 ms)
 		# The nearest town centre, and where the hex lies from it.
 		var c: Vector2i = centres[0]
 		var d := ring(hex, c)

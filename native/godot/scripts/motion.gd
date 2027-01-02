@@ -196,6 +196,8 @@ static func drive(w: Node, unit: Dictionary, to: Vector3, remaining: float, chas
 	var top: float = minf(minf(unit.speed, pace) * (2.6 if unit.has("rail") else 1.0), float(unit.get("traffic_cap", INF))) * slope * align
 	if w.game_time < float(unit.get("mine_slow_until", -1.0)):
 		top *= 0.32   # crippled track / shrapnel wound from a minefield blast
+	if w.get("conditions") != null:
+		top *= w.conditions.pace_mult(unit)   # mud and snow off the road (conditions.gd)
 	if not vehicle and w.get("soldiers") != null and w.soldiers.pinned(unit):
 		top *= w.soldiers.PINNED_PACE   # crawling under fire (soldiers.gd)
 	if float(unit.gear) < 0.0:

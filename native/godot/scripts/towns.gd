@@ -136,8 +136,10 @@ func update(delta: float) -> void:
 	_t = 0.0
 	truces = truces.filter(func(t): return float(t.until) > w.game_time)
 	blocks.update(dt)
+	_sort_fighters()
 	for b in halls():
 		_siege(b, dt)
+	_cells = {}
 	_slow += dt
 	if _slow >= 2.0:
 		_late = _slow   # (in the step after this one: the two together were a jolt)
@@ -158,8 +160,23 @@ func _slow_work(dt: float) -> void:
 static func _fights(u: Dictionary) -> bool:
 	return not u.dead and float(u.dmg) > 0.0 and not u.get("fly", false) and not u.get("naval", false) and not u.get("captive", false) and not u.has("retreating")
 
+var _cells := {}         # who can fight, by squares of CELL metres, while the sieges are counted: {square: [units]}
+const CELL := 48.0
+
+func _sort_fighters() -> void:
+	_cells = {"sorted": true}
+	for u in w.units:
+		if _fights(u): _cells.get_or_add(Vector2i(floori(u.node.position.x / CELL), floori(u.node.position.z / CELL)), []).append(u)
+
 func troops_near(at: Vector3, radius: float) -> Dictionary:
 	var out := {}
+	if not _cells.is_empty():
+		for x in range(floori((at.x - radius) / CELL), floori((at.x + radius) / CELL) + 1):
+			for z in range(floori((at.z - radius) / CELL), floori((at.z + radius) / CELL) + 1):
+				for u in _cells.get(Vector2i(x, z), []):
+					if not u.dead and Vector2(u.node.position.x - at.x, u.node.position.z - at.z).length() <= radius:
+						out.get_or_add(int(u.owner), []).append(u)
+		return out
 	for u in w.units:
 		if _fights(u) and Vector2(u.node.position.x - at.x, u.node.position.z - at.z).length() <= radius:
 			out.get_or_add(int(u.owner), []).append(u)
@@ -268,7 +285,7 @@ func capture_town(town: Dictionary, by: int, peaceful := false) -> void:
 		w.hud.notice("%s %s %s%s: %d buildings change hands." % [who, "liberated" if freed else "took", r.name, "" if from == 0 or by == 0 else " from %s" % w.diplomacy.name_of(from), all.size()], town.root.position)
 	else:
 		w.hud.notice("World news: %s took %s from %s." % [who, r.name, w.diplomacy.name_of(from)])
-	for sys in ["politics", "standoffs", "divisions"]:
+	for sys in ["politics", "standoffs", "divisions", "chronicle"]:
 		var s = w.get(sys)
 		if s != null and s.has_method("town_taken"): s.town_taken(town, from, by, freed)
 	if capital:

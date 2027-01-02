@@ -14,7 +14,7 @@ const VERSUS := {"infantry": 1.0, "light": 0.7, "armor": 0.25, "naval": 0.3, "bu
 
 static func update(w: Node, delta: float) -> void:
 	for b in w.buildings:
-		if b.dead or not b.built or b.key != "bunker" or w.disabled(b):
+		if b.key != "bunker" or b.dead or not b.built or w.disabled(b):
 			continue
 		b["mg_reload"] = maxf(0.0, float(b.get("mg_reload", 0.0)) - delta)
 		if b.mg_reload > 0.0:
@@ -38,6 +38,7 @@ static func update(w: Node, delta: float) -> void:
 						nearest = gap
 						enemy = u
 		if enemy == null:
+			b.mg_reload = 0.15   # (the gunners look again in a moment)
 			continue
 		b.mg_reload = RELOAD
 		var from: Vector3 = b.root.position + Vector3.UP * 1.4

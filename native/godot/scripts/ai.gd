@@ -67,6 +67,12 @@ func setup(world_node: Node, ai: Dictionary, difficulty: String, speed := 1.0) -
 func row(n: Dictionary) -> Dictionary:
 	return levels.get(str(n.get("level", "")), cfg)
 
+## The largest land army of `n`: that of its difficulty, and more as its industry grows past the third level of technology, as yours
+## does. On easy it stays as it is (BALANCE-2027-01-01.md).
+const ARMY_GROWS := {"normal": 0.06, "hard": 0.12}
+func most_army(n: Dictionary) -> int:
+	return int(float(row(n).maxArmy) * (1.0 + float(ARMY_GROWS.get(str(n.get("level", "")), 0.0)) * maxf(0.0, floorf(float(n.get("tech", 0.0))) - 3.0)))
+
 func row_of(id: int) -> Dictionary:
 	for n in nations:
 		if n.id == id:
@@ -156,8 +162,8 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 	n.money += float(row(n).income) * earns(n) * delta * s * preload("res://scripts/additional_powers.gd").civic_income(world, n, delta) * (spies.income_mult(n.id) if spies else 1.0) * preload("res://scripts/faction_powers.gd").income_mult(world, n.id) * preload("res://scripts/national_profile.gd").ai_income(world, n.id) * (1.0 + 0.05 * floorf(float(n.get("tech", 0.0)))) * (world.support.ai_income_mult(n.id) if world.get("support") != null else 1.0) * (world.events.ai_income_mult(n.id) if world.get("events") != null else 1.0) * (world.wmd.ai_income_mult(n.id) if world.get("wmd") != null else 1.0) * (world.directorate.ai_income_mult(n.id) if world.get("directorate") != null and world.directorate != null else 1.0) * (world.crisis.ai_income_mult(n.id) if world.get("crisis") != null and world.crisis != null else 1.0) * (world.power_grid.income_mult(n.id) if world.get("power_grid") != null else 1.0)   # the home front; world events; sick towns; its AI economy; its crises
 	var cyber: bool = spies != null and spies.production_down(n.id) or preload("res://scripts/faction_powers.gd").production_blocked(world, n.id)
 	n.age = float(n.get("age", 0.0)) + delta   # (its own clock, for the buildings set aside)
-	n.next_build -= delta * (1.0 + preload("res://scripts/additional_powers.gd").bonus(world, n.id, "buildPct"))
-	n.next_train -= delta * preload("res://scripts/faction_powers.gd").production_mult(world, n.id) * (world.un.production_mult(n.id) if world.get("un") != null and world.un != null else 1.0) * maxf(0.1, 1.0 + float(preload("res://scripts/additional_factions.gd").profile(world, n.id).get("bonus", {}).get("prodPct", 0.0)) + preload("res://scripts/additional_powers.gd").bonus(world, n.id, "prodPct") + (world.staff.value(n.id, "trainPct") if world.get("staff") != null else 0.0))
+	n.next_build -= delta * (1.0 + preload("res://scripts/additional_powers.gd").bonus(world, n.id, "buildPct") + (world.politics.edge(n.id, "buildPct") if world.get("politics") != null else 0.0))
+	n.next_train -= delta * (1.0 + (world.politics.edge(n.id, "trainPct") if world.get("politics") != null else 0.0)) * preload("res://scripts/faction_powers.gd").production_mult(world, n.id) * (world.un.production_mult(n.id) if world.get("un") != null and world.un != null else 1.0) * maxf(0.1, 1.0 + float(preload("res://scripts/additional_factions.gd").profile(world, n.id).get("bonus", {}).get("prodPct", 0.0)) + preload("res://scripts/additional_powers.gd").bonus(world, n.id, "prodPct") + (world.staff.value(n.id, "trainPct") if world.get("staff") != null else 0.0))
 	n.next_attack -= delta
 	if world.get("disputes") != null: n.money += float(row(n).income) * world.disputes.income_bonus(n.id) * earns(n) * delta * s   # what it built in years of peace
 	n.next_defend -= delta
@@ -240,11 +246,11 @@ func think(n: Dictionary, home: Dictionary, delta: float, sites = null) -> void:
 		for ship in preload("res://scripts/ai_navy.gd").transports(world, n.id):
 			aboard += (ship.get("cargo", []) as Array).size()
 		var army_size: int = army.size() + aboard
-		var army_room := mini(int(float(row(n).maxArmy) * (world.standoffs.army_cap(n.id) if world.standoffs != null else 1.0)), world.accords.army_limit(n.id) - 1 if world.accords != null and not at_war(n.id) else 100000)   # (the Arms Limits Treaty: accords.gd)
+		var army_room := mini(int(float(most_army(n)) * (world.standoffs.army_cap(n.id) if world.standoffs != null else 1.0)), world.accords.army_limit(n.id) - 1 if world.accords != null and not at_war(n.id) else 100000)   # (the Arms Limits Treaty: accords.gd)
 		if army_size < army_room or fleet_short:
 			var sites_by_type := {}
 			var options: Array = train_pool.filter(func(k): return not production_sites(n.id, k, sites_by_type).is_empty() and world.unit_allowed(n.id, k) and preload("res://scripts/additional_factions.gd").ai_unlocked(world, n.id, k) and preload("res://scripts/progression.gd").unit_blocked(world, n.id, k) == "")
-			if army_size >= mini(int(row(n).maxArmy), army_room):
+			if army_size >= mini(most_army(n), army_room):
 				options = options.filter(func(k): return world.unit_defs[k].get("naval", false))   # only ships, while the land army is full
 			var key: String = preload("res://scripts/war_tools.gd").ai_pick(world, n.id, options)
 			if key != "":
@@ -607,6 +613,7 @@ func find_spot(n: Dictionary, home: Dictionary, key: String):
 		var towns: Array = world.buildings.filter(func(b): return b.owner == n.id and not b.dead and b.key in ["hq", "cityCenter", "villageCenter"])
 		towns.shuffle()
 		var coast: bool = n.get("wants_coast", false)
+		var others: Array = world.buildings.filter(func(b): return not b.dead and b.def.get("settlement") != null).map(func(b): return Vector2(b.root.position.x, b.root.position.z))
 		for town in towns:
 			var origin: Vector2i = world.logistics.world_hex(town.root.position)
 			for ring in range(4, 9 if coast else 7):
@@ -617,6 +624,7 @@ func find_spot(n: Dictionary, home: Dictionary, key: String):
 					var side: Vector2i = world.logistics.DIRECTIONS[(world.logistics.DIRECTIONS.find(step) + 2) % 6]
 					for distance in range(ring):
 						var at: Vector3 = world.logistics.hex_center(corner + side * distance)
+						if others.any(func(o): return o.distance_to(Vector2(at.x, at.z)) < 70.0): continue   # (too close to a town: the quick question before the long one)
 						if coast and not world.coast_near(at, world.logistics.radius * 2.6):
 							continue
 						if world.site_problem(key, at, n.id) == "":

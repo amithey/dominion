@@ -327,10 +327,10 @@ func release() -> void:
 ## The way the keys push, seen from the camera.
 func _push() -> Vector3:
 	var push := Vector2.ZERO
-	if Input.is_physical_key_pressed(KEY_W): push.y += 1.0
-	if Input.is_physical_key_pressed(KEY_S): push.y -= 1.0
-	if Input.is_physical_key_pressed(KEY_D): push.x += 1.0
-	if Input.is_physical_key_pressed(KEY_A): push.x -= 1.0
+	if preload("res://scripts/keys.gd").down(KEY_W): push.y += 1.0
+	if preload("res://scripts/keys.gd").down(KEY_S): push.y -= 1.0
+	if preload("res://scripts/keys.gd").down(KEY_D): push.x += 1.0
+	if preload("res://scripts/keys.gd").down(KEY_A): push.x -= 1.0
 	return Vector3(cos(w.view_yaw), 0, -sin(w.view_yaw)) * push.x + Vector3(-sin(w.view_yaw), 0, -cos(w.view_yaw)) * push.y
 
 func drive(way: Vector3) -> void:

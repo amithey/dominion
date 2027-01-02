@@ -275,8 +275,8 @@ func _recompute() -> void:
 		for stat in news:
 			_add(stat, float(news[stat]))
 	# Poisoned and sick towns (wmd.gd), and UN sanctions (un.gd).
-	for sys in ["wmd", "un", "directorate", "crisis", "politics", "staff"]:   # (directorate: the AI economy pool, ai_directorate.gd)
-		_from = {"wmd": "Poison and sickness", "un": "UN measures", "directorate": "Artificial intelligence", "crisis": "Crises at home", "politics": "Laws, budget and ministers", "staff": "Your generals"}[sys]
+	for sys in ["wmd", "un", "directorate", "crisis", "politics", "staff", "companies"]:   # (directorate: the AI economy pool, ai_directorate.gd)
+		_from = {"wmd": "Poison and sickness", "un": "UN measures", "directorate": "Artificial intelligence", "crisis": "Crises at home", "politics": "Laws, budget and ministers", "staff": "Your generals", "companies": "National companies"}[sys]
 		if world != null and world.get(sys) != null:
 			var fx: Dictionary = world.get(sys).bonuses()
 			for stat in fx:
@@ -569,6 +569,7 @@ func _check_era() -> void:
 		if r[1] < r[2]:
 			return
 	era += 1
+	if world.get("chronicle") != null: world.chronicle.new_era(eras[era].name)
 	var reward: Dictionary = eras[era].reward
 	world.economy.res.money += float(reward.get("money", 0))
 	points += float(reward.get("research", 0))
@@ -586,9 +587,9 @@ func _check_era() -> void:
 ## Rival nations gain a tech level every few minutes (faster on harder
 ## difficulties); each level adds 5% income and 3% damage and armour.
 ## The summit is slow to climb: from level 3 each level takes longer than the one before, so a rival's technology victory
-## (victory.gd) comes after about 45 minutes on hard and close to an hour on normal and easy, not after 37 on all three.
+## (victory.gd) comes after about 54 minutes on hard and over an hour on normal and easy (it was 45 on hard: BALANCE-2027-01-01.md).
 const RIVAL_LEVEL_CALM := 360.0    # seconds for a level at no aggression, and at full
-const RIVAL_LEVEL_KEEN := 190.0
+const RIVAL_LEVEL_KEEN := 240.0
 const RIVAL_CLIMB_FROM := 3.0
 const RIVAL_CLIMB := 0.12
 
@@ -622,7 +623,7 @@ const DRONE_ROLES := ["drone", "loiterer", "fpvTeam", "seaDrone", "shahed", "har
 func damage_mult(unit: Dictionary) -> float:
 	var doctrine: Dictionary = preload("res://scripts/factions.gd").for_unit(world, unit)
 	if unit.owner > 0:
-		return (1.0 + 0.03 * ai_tech(unit.owner)) * float(doctrine.damage) * preload("res://scripts/national_profile.gd").ai_damage(world, unit)
+		return (1.0 + 0.03 * ai_tech(unit.owner) + (world.politics.edge(int(unit.owner), "dmgAll") if world.get("politics") != null else 0.0)) * float(doctrine.damage) * preload("res://scripts/national_profile.gd").ai_damage(world, unit)
 	var m: float = 1.0 + bonus("dmgAll") + (float(world.economy.depot_damage()) if world.economy != null else 0.0)   # ammo depots
 	var key: String = preload("res://scripts/additional_factions.gd").base(str(unit.get("key", "")))
 	if key in world.infantry_keys:

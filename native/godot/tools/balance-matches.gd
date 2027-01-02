@@ -69,6 +69,8 @@ func next_building() -> String:
 	if learning < 0.4 * float(w.towns.halls(0).size()):   # a state that wants the next era pays for its schools
 		for key in ["university", "techPark", "library", "school"]:
 			if open.call(key) and mine(key).size() < w.towns.halls(0).size(): return key
+	var station: String = w.power_grid.wanted(0) if w.get("power_grid") != null else ""   # a capital short of light
+	if station != "" and open.call(station): return station
 	for r in w.research.era_requirements(w.research.era + 1):
 		if float(r[1]) >= float(r[2]): continue
 		var want: String = {"Village Centres": "villageCenter", "City Centres": "cityCenter", "Chip Fabs": "chipFab", "Universities": "university"}.get(str(r[0]), "")
@@ -158,6 +160,7 @@ func spend_wealth() -> void:
 		if not w.diplomacy.defeated(i) and w.diplomacy.rel(0, i) > 10.0 and w.aid.blocked(0, i, "package") == "" and spare > 9000.0: w.aid.package(0, i)
 
 func link_towns() -> void:
+	if w.get("power_grid") != null: w.power_grid.connect_isolated(0)   # a dark town: the cheapest line, as its button does
 	var home = w.ai.hq(0)
 	if home == null: return
 	for b in mine():
@@ -180,6 +183,11 @@ func train() -> void:
 	var keep: float = 0.0 if men < (8 if war else 5) else float(w.building_defs.get(planned, {"cost": {}}).cost.get("money", 0.0))
 	if w.modes.active(): keep = minf(keep, 200.0)
 	if eco.pop_used >= eco.pop_cap: return
+	# Strong enough for anybody: the money goes to the country and to the reserve, as a person would do.
+	var strongest := 0
+	for i in range(1, w.diplomacy.n):
+		if not w.diplomacy.defeated(i): strongest = maxi(strongest, int(w.diplomacy.army_strength(i)))
+	if men >= 40 and men > strongest * 1.6: return
 	for b in mine():
 		if not b.built or b.queue.size() > 0 or is_same(b, home) or not b.get("supplied", true): continue
 		var can: Array = b.def.get("trains", []).filter(func(k): return k != "worker" and float(w.unit_defs[k].dmg) > 0.0 and w.unit_allowed(0, k) and w.research.unit_locked(k) == "" and Ladder.unit_blocked(w, 0, k) == "")
@@ -386,7 +394,7 @@ func row() -> Dictionary:
 			r.merge({"approval": snappedf(w.politics.approval(id), 0.1), "mood": s.mood.values().map(func(v): return int(v)), "politics_income": snappedf(w.politics.income_mult(id), 0.01),
 				"won": s.won, "fell": s.lost, "plot": int(s.plot), "laws": s.laws.values(), "capital": int(s.capital), "debt": int(s.debt)})
 		if w.standoffs != null: r.merge({"credibility": int(w.standoffs.credibility_of(id)), "influence": int(w.standoffs.influence[id])})
-		if id == 0: r.merge({"rate": snappedf(w.economy.rates.money, 0.01), "food": snappedf(w.economy.rates.food, 0.01), "citizens": int(w.economy.civilians), "happiness": int(w.economy.happiness), "discoveries": w.research.completed_count(), "research": snappedf(w.research.rate, 0.01), "pop": [w.economy.pop_used, w.economy.pop_cap], "res": w.economy.res.duplicate()})
+		if id == 0: r.merge({"rate": snappedf(w.economy.rates.money, 0.01), "ledger": w.economy.ledger.get("money", []).duplicate(true), "food": snappedf(w.economy.rates.food, 0.01), "citizens": int(w.economy.civilians), "happiness": int(w.economy.happiness), "discoveries": w.research.completed_count(), "research": snappedf(w.research.rate, 0.01), "pop": [w.economy.pop_used, w.economy.pop_cap], "res": w.economy.res.duplicate()})
 		out.nations.append(r)
 	if w.modes.active(): out.mode = {"wave": w.modes.wave, "attackers": w.modes.alive().size() if w.modes.style == "defence" else 0, "held": w.modes.held(0), "theirs": w.modes.held(w.modes.enemy)}
 	return out

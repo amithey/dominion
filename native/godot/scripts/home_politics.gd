@@ -79,6 +79,7 @@ var state := {}               # nation -> {mood, push, laws, budget, ministers, 
 var history: Array = []       # the player's: [game time, words]
 var _t := 0.0
 var _told := ""
+var _edges := {}              # rival -> its bonuses
 
 func _init(world: Node) -> void:
 	w = world
@@ -233,7 +234,13 @@ func budget_cost(id := 0) -> float:
 	return steps * LINE_COST * maxf(8.0, _gross(id))
 
 func _gross(id: int) -> float:
-	return maxf(0.0, float(w.economy.civilians) * float(w.economy.cfg.taxPerCivilian) + 4.0) if id == 0 else 12.0
+	if id == 0: return maxf(0.0, float(w.economy.civilians) * float(w.economy.cfg.taxPerCivilian) + 4.0)
+	var n = w.market.ai_nation(id) if w.market != null else null
+	return 12.0 if n == null else float(w.ai.row(n).income) * float(n.speed)
+
+## What a rival's laws, budget and ministers give it in one matter, as of its last second (its army, its builders and its yards).
+func edge(id: int, stat: String) -> float:
+	return float(_edges.get(id, {}).get(stat, 0.0)) if enabled else 0.0
 
 func delegated(role: String) -> bool:
 	return enabled and bool(state[0].delegate.get(role, false))
@@ -267,6 +274,9 @@ func _live(id: int, dt: float) -> void:
 		m.loyalty = clampf(move_toward(float(m.loyalty), float(s.mood[m.bloc]), dt * 0.05), 0.0, 100.0)
 		if float(m.loyalty) < 30.0 and float(m.ambition) > 55.0 and randf() < dt / 150.0: _resign(id, role)
 	if id == 0: _treasury(s, dt)
+	else:
+		_rival_treasury(id, s, dt)
+		_edges[id] = bonuses(id)
 	if not s.bill.is_empty() and w.game_time >= float(s.bill.next): _reading(id)
 	var kind := regime(id)
 	if kind == "autocracy":
@@ -293,6 +303,35 @@ func _treasury(s: Dictionary, dt: float) -> void:
 	else:
 		s.debt = minf(6000.0, float(s.debt) + due - w.economy.res.money)
 		w.economy.res.money = 0.0
+
+## A rival pays for its state budget and its debts as you do, and looks it over about every ninety seconds: less of something when the
+## money is short, more of what the times ask for when there is enough.
+func _rival_treasury(id: int, s: Dictionary, dt: float) -> void:
+	var n = w.market.ai_nation(id)
+	if n == null or n.defeated: return
+	var due := budget_cost(id) * dt + float(s.debt) * INTEREST * dt
+	if due <= float(n.money):
+		n.money -= due
+		if float(s.debt) > 0.0 and float(n.money) > 600.0:
+			var back: float = minf(float(s.debt), minf(PAY_BACK * dt, float(n.money) - 600.0))
+			n.money -= back
+			s.debt = float(s.debt) - back
+	else:
+		s.debt = minf(6000.0, float(s.debt) + due - float(n.money))
+		n.money = 0.0
+	if randf() > dt / 90.0: return
+	var war: bool = not w.diplomacy.enemies_of(id).is_empty()
+	if float(s.debt) > 50.0 or float(n.money) < 200.0:
+		for l in ["aid", "intelligence", "infrastructure", "research", "welfare", "army"]:
+			if int(s.budget[l]) > (0 if l in ["welfare", "army"] else -1):
+				set_budget(l, int(s.budget[l]) - 1, id)
+				return
+	elif float(n.money) > 2200.0:
+		var order: Array = ["army", "intelligence", "welfare"] if war else (["welfare", "infrastructure"] if approval(id) < 50.0 else []) + [Doctrine.home(w, id).budget, "research", "infrastructure", "welfare"]
+		for l in order:
+			if s.budget.has(l) and int(s.budget[l]) < 2:
+				set_budget(l, int(s.budget[l]) + 1, id)
+				return
 
 ## The player's bonuses change with the laws and the blocs: recomputed only when they do.
 func _follow_player() -> void:

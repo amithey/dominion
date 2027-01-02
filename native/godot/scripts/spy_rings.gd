@@ -11,13 +11,15 @@ extends RefCounted
 const Spy := preload("res://scripts/espionage.gd")
 const FIELDS := {
 	"government": ["Government", ["assassinate", "cyberAttack", "falseFlag"], "Its fears and its next crisis"],
-	"army": ["Army", ["sabotage", "armRebels", "proxyCell"], "Its attack plans, drawn on the Region map"],
+	"army": ["Army", ["sabotage", "armRebels", "proxyCell", "deception"], "Its attack plans, drawn on the Region map"],
 	"industry": ["Industry", ["stealFunds", "stealTech", "shipping"], "Its treasury and its laboratories"],
 	"media": ["Media", ["influence"], "Its people's mood; your evidence travels further"],
 }
 const PLACE_COST := 220.0
 const PLACE_TIME := 50.0
-const BIG := ["influence", "cyberAttack", "stealFunds", "stealTech", "sabotage", "shipping", "proxyCell", "armRebels", "falseFlag", "assassinate"]
+const BIG := ["influence", "cyberAttack", "stealFunds", "stealTech", "sabotage", "shipping", "proxyCell", "armRebels", "falseFlag", "deception", "assassinate"]
+const LURE := 180.0            # seconds a deceived army believes it
+const LURE_ASK := 30.0         # and how long it waits for you to name the town
 const WAY_IN := {"quiet": ["Quietly", 0.10, 1.5, "+10% success, half as long again"], "fast": ["Quickly", -0.06, 0.55, "Nearly twice as fast, -6%"], "bribe": ["With money", 0.08, 1.0, "$180, +8%, and a paper trail"]}
 const WAY_OUT := {"clean": ["By the back door", 0.55, 0.55, "Slow and safe"], "burn": ["Burn the network", 0.15, 0.8, "Network -15; the agents come home"], "blame": ["Leave a false trail", 0.9, 0.35, "The other side may blame a third nation"]}
 
@@ -31,6 +33,8 @@ var moles := {}              # nation -> true: it reads your army's plans
 var held: Array = []         # foreign agents in your prison: {of, t}
 var doubles := {}            # nation -> misled attempts left
 var turned := {}             # your agent id -> the nation that owns them now
+var lured := {}              # nation -> {at: [x, y, z], until}: it expects you there (ai_command.threatened)
+var luring := {}             # nation -> when the staff names the town itself
 var _t := 0.0
 
 func _init(world: Node) -> void:
@@ -184,6 +188,11 @@ func update(delta: float) -> void:
 	if _t < 0.5: return
 	_t = 0.0
 	var now: float = w.espionage.clock
+	for nation in luring.keys():
+		if w.game_time >= float(luring[nation]):   # no answer: the town farthest from your troops
+			var towns := _far_first(nation)
+			if towns.is_empty(): luring.erase(nation)
+			else: lure(nation, towns[0])
 	for p in placing.duplicate():
 		if now >= float(p.ends):
 			placing.erase(p)
@@ -280,6 +289,61 @@ func _free(nation: int) -> void:
 			held.erase(h)
 			return
 
+# ---------------------------------------------------------------- deception
+
+func towns_of(nation: int) -> Array:
+	return w.towns.halls(nation) if w.get("towns") != null else []
+
+## The false plans are in their hands (espionage._succeed): which town are they to believe in?
+func deceived(nation: int) -> String:
+	var name: String = w.diplomacy.name_of(nation)
+	var towns := _far_first(nation)
+	if towns.is_empty(): return "%s has the false plans, but nothing left to guard." % name
+	luring[nation] = w.game_time + LURE_ASK
+	w.hud.choose("DECEPTION · %s" % name.to_upper(), "Their staff is reading our false plans. Which town should they expect us at? Their guard and reserves will go there for three minutes.",
+		towns.slice(0, 4).map(func(b): return [town_name(b), "", func(): lure(nation, b), "%d m from your nearest troops" % roundi(_from_us(b))]))
+	return "%s believes the false plans. Choose the town it is to guard." % name
+
+func town_name(b: Dictionary) -> String:
+	return w.towns.name_of(b)
+
+func _from_us(b: Dictionary) -> float:
+	var near := INF
+	for u in w.units:
+		if int(u.owner) == 0 and not u.dead and u.dmg > 0.0 and not u.get("fly", false): near = minf(near, u.node.position.distance_to(b.root.position))
+	return near if near < INF else w.start.distance_to(b.root.position)
+
+func _far_first(nation: int) -> Array:
+	var towns: Array = towns_of(nation).duplicate()
+	var far := {}
+	for b in towns: far[b.node] = _from_us(b)
+	towns.sort_custom(func(a, b): return far[a.node] > far[b.node])
+	return towns
+
+## From now on `nation` expects you at `town`: its guard (ai_command.guard) and half of its idle troops go there.
+func lure(nation: int, town: Dictionary) -> int:
+	if not luring.has(nation) or town.dead: return 0
+	luring.erase(nation)
+	var at: Vector3 = town.root.position
+	lured[nation] = {"at": [at.x, at.y, at.z], "until": w.game_time + LURE}
+	var idle: Array = w.units.filter(func(u): return int(u.owner) == nation and w.divisions.fit(u) and u.dmg > 0.0 and w.ai.available(u) and u.target == null and u.get("enemy") == null and not u.has("division") and u.node.position.distance_to(at) > 60.0)
+	idle.sort_custom(func(a, b): return a.node.position.distance_squared_to(at) < b.node.position.distance_squared_to(at))
+	var go := idle.slice(0, ceili(idle.size() / 2.0))
+	if not go.is_empty(): w.order_move(go, w.divisions._ground(at), true)
+	w.hud.notice("%s moves %d units to %s, where it expects you. You have three minutes." % [w.diplomacy.name_of(nation), go.size(), town_name(town)], at)
+	return go.size()
+
+## The town where `nation` expects an attack because you told it so, or null.
+func believes(nation: int) -> Variant:
+	if not lured.has(nation): return null
+	if w.game_time >= float(lured[nation].until):
+		lured.erase(nation)
+		return null
+	var a: Array = lured[nation].at
+	for b in towns_of(nation):
+		if Vector2(b.root.position.x - a[0], b.root.position.z - a[2]).length() < 2.0: return b
+	return null
+
 ## A hostile service's attempt meets your double agent first. True when it comes to nothing.
 func misled(nation: int) -> bool:
 	if int(doubles.get(nation, 0)) <= 0: return false
@@ -304,7 +368,7 @@ func planted(nation: int, quality: String) -> float:
 	return [0.5, 1.7][randi() % 2]
 
 func capture() -> Dictionary:
-	return {"sources": sources, "placing": placing, "running": running, "evidence": evidence, "against": against, "moles": moles, "held": held, "doubles": doubles, "turned": turned}.duplicate(true)
+	return {"sources": sources, "placing": placing, "running": running, "evidence": evidence, "against": against, "moles": moles, "held": held, "doubles": doubles, "turned": turned, "lured": lured, "luring": luring}.duplicate(true)
 
 func restore(data: Dictionary) -> void:
 	for f in ["placing", "running", "evidence", "against", "held"]: set(f, data.get(f, []).duplicate(true))
@@ -314,6 +378,10 @@ func restore(data: Dictionary) -> void:
 		for k in data.get(f, {}):
 			var v = data[f][k]
 			into[int(k)] = v.duplicate(true) if v is Dictionary else (int(v) if f != "moles" else true)
+	lured.clear()
+	luring.clear()
+	for k in data.get("lured", {}): lured[int(k)] = data.lured[k].duplicate(true)
+	for k in data.get("luring", {}): luring[int(k)] = w.game_time + 2.0   # (the letter was not saved: the staff chooses)
 	for list in [placing, running]:
 		for x in list:
 			x.nation = int(x.nation)

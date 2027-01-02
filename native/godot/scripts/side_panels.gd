@@ -33,7 +33,7 @@ const NAP := Color("6fa6d8")
 const OP_GROUPS := [
 	["Intelligence", ["openSources", "buildNetwork", "reconDossier", "counterSweep", "withdrawNetwork"]],
 	["Economic warfare", ["stealFunds", "stealTech", "cyberAttack", "shipping"]],
-	["Sabotage and subversion", ["sabotage", "influence", "proxyCell", "armRebels", "falseFlag"]],
+	["Sabotage and subversion", ["sabotage", "influence", "proxyCell", "armRebels", "falseFlag", "deception"]],
 	["Leadership", ["assassinate", "decapitationRaid"]],
 ]
 
@@ -902,7 +902,7 @@ func _routes(m: Node) -> void:
 	var stats: HBoxContainer = hud._row(hud._side_rows, 6)
 	_stat(stats, "%d" % m.ports(), "ports", hud.UI.CREAM)
 	_stat(stats, "%d / %d" % [m.routes.size(), m.route_cap()], "routes in use", hud.UI.CREAM)
-	_stat(stats, "%d%%" % roundi(m.risk() * 100), "loss at sea", DOWN if m.risk() > 0.05 else hud.GOLD)
+	_stat(stats, "%d%%" % roundi(m.risk() * 100), "lost to storms and pirates", DOWN if m.risk() > 0.025 else hud.GOLD)
 	_stat(stats, "%d" % m.delivered, "delivered", UP)
 	_stat(stats, "%d" % m.lost, "lost", DOWN if m.lost > 0 else hud.UI.MUTED)
 	if m.ports() == 0 and m.land_links() == 0:

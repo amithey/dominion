@@ -17,6 +17,9 @@ extends RefCounted
 
 static func quiet(w: Node, keep := []) -> void:
 	w.edge_scroll = false   # headless, the pointer sits in a corner: the view drifted off, and what moves only near the camera stood still
+	if not "weather" in keep and w.get("conditions") != null:
+		w.conditions.asleep = true   # night, mud and storms (conditions.gd)
+		w.conditions.read()
 	if not "fog" in keep and w.get("fog") != null:
 		w.fog.enabled = false
 		RenderingServer.global_shader_parameter_set("fog_on", false)
@@ -28,6 +31,9 @@ static func quiet(w: Node, keep := []) -> void:
 	if not "levels" in keep and w.get("towns") != null:   # towns changing hands, town moods, home politics, crises (three levels)
 		w.towns.asleep = true
 		w.politics.enabled = false
+	if not "trade ships" in keep and w.get("merchants") != null: w.merchants.asleep = true   # (your own routes still have theirs)
+	if not "companies" in keep and w.get("companies") != null: w.companies.asleep = true
+	if not "refits" in keep and w.get("refits") != null: w.refits.asleep = true
 	if not "events" in keep:
 		w.events = null
 	if not "victory" in keep:

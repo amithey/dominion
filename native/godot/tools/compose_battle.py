@@ -612,7 +612,7 @@ if __name__ == "__main__":
             variant = i
             rng = np.random.default_rng(zlib.crc32(("%s %d" % (name, i)).encode()))
             save("%s_%d" % (name, i), recipe(), rate=rate)
-    for name in ("tank_loop", "engine_loop", "ship_loop", "heli_loop", "jet_loop"):
+    for name in ():   # engines are real recordings since 2027-01: tools/compose_places.py
         if not ONLY or name in ONLY:
             rng = np.random.default_rng(zlib.crc32(name.encode()))
             save(name, engine(name), 0.8, 32000)

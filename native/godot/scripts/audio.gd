@@ -44,14 +44,12 @@ var _bird_wait := 4.0
 
 func _ready() -> void:
 	_setup_buses()
-	for name in [
-		"siren_short", "wind_loop", "surf_loop", "crow", "gull", "ui_click"
-	]:
+	for name in ["siren_short", "ui_click"]:
 		var path := "res://audio/%s.wav" % name
 		if ResourceLoader.exists(path):
 			_streams[name] = load(path)
-	for name in ["engine_loop", "tank_loop", "jet_loop", "heli_loop", "ship_loop"]:
-		_streams[name] = load("res://audio/battle/%s.ogg" % name)
+	for name in ["engine_loop", "tank_loop", "jet_loop", "heli_loop", "ship_loop", "wind_loop", "surf_loop", "crow", "gull"]:
+		_streams[name] = load("res://audio/places/%s.ogg" % name)   # real recordings (tools/compose_places.py)
 	for name in Battle.TAKES:
 		var takes := []
 		for i in int(Battle.TAKES[name]):
@@ -415,7 +413,7 @@ func add_engine(parent: Node3D, kind := "vehicle") -> AudioStreamPlayer3D:
 		"tank":
 			p.unit_size = 11.0
 			p.max_distance = 190.0
-			p.volume_db = -16.0
+			p.volume_db = -15.0
 		_:
 			p.unit_size = 10.0
 			p.max_distance = 180.0

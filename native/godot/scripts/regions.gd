@@ -10,6 +10,8 @@ extends RefCounted
 ## budget as it is. A region that got what it asked for is happier for it, one that did not less. With regions to speak for
 ## them, the towns send no requests in between (town_hall.gd).
 ##
+## Rivals govern the same way (native/FOURTEEN-2027-01.md, 10): the same share, prices, limits and budget days, without the letters.
+##
 ## The seat of government. A nation whose capital falls and that still holds a city governs from the largest one
 ## (`capital_fell`); it falls with its last city. The capital it lost becomes a city like any other.
 
@@ -47,6 +49,8 @@ var _t := 0.0
 var _turn := 0
 var _map: Array = []
 var _map_at := -99.0
+var _rivals_t := 0.0
+var _rival_days := {}        # nation -> seconds of its season gone by
 
 func _init(world: Node) -> void:
 	w = world
@@ -102,6 +106,7 @@ func update(delta: float) -> void:
 	var dt := _t
 	_t = 0.0
 	income = 0.0
+	_rivals(dt)
 	if not active(): return
 	var all := list()
 	_pay(all, dt)
@@ -117,7 +122,7 @@ func update(delta: float) -> void:
 func _pay(all: Array, dt: float) -> void:
 	# What a lost city had saved goes back to the capital's region.
 	for k in plans.keys():
-		if not all.any(func(r): return r.key == k):
+		if int(plans[k].get("owner", 0)) == 0 and not all.any(func(r): return r.key == k):
 			plan(all[0].key).fund = float(plan(all[0].key).fund) + float(plans[k].fund)
 			plans.erase(k)
 	var part := rate()
@@ -136,30 +141,33 @@ func _pay(all: Array, dt: float) -> void:
 
 ## What a region lacks most: a key of AIMS.
 func lacks(r: Dictionary) -> String:
+	var owner := int(r.centre.owner)
 	if float(r.people) > float(r.room) * 0.93: return "homes"
-	if float(w.economy.rates.get("food", 0.0)) < 0.0 and r.towns.any(func(h): return h.key == "villageCenter"): return "food"
+	var hungry: bool = float(w.economy.rates.get("food", 0.0)) < 0.0 if owner == 0 else float(w.market.ai_stock.get(str(owner), {}).get("food", 100.0)) < 70.0
+	if hungry and r.towns.any(func(h): return h.key == "villageCenter"): return "food"
 	var have := _have(r)
-	if SERVICES.slice(0, 4).any(func(k): return not have.has(k) and _may(k)): return "services"
-	if not have.has("market") and _may("market"): return "trade"
+	if SERVICES.slice(0, 4).any(func(k): return not have.has(k) and _may(k, owner)): return "services"
+	if not have.has("market") and _may("market", owner): return "trade"
 	return "homes" if float(r.people) > float(r.room) * 0.8 else ("services" if have.has("bank") else "trade")
 
 func _have(r: Dictionary) -> Dictionary:
 	var out := {}
 	var halls: Dictionary = w.logistics.towns_by_owner()
 	for b in w.buildings:
-		if b.owner != 0 or b.dead: continue
+		if b.owner != int(r.centre.owner) or b.dead: continue
 		var town = w.logistics.settlement_of(b, halls)
 		if r.towns.any(func(h): return is_same(h, town)): out[b.key] = int(out.get(b.key, 0)) + 1
 	return out
 
-func _may(key: String) -> bool:
-	return w.building_defs.has(key) and preload("res://scripts/progression.gd").building_blocked(w, 0, key) == "" and preload("res://scripts/national_variants.gd").builds(w, 0, key)
+func _may(key: String, owner := 0) -> bool:
+	return w.building_defs.has(key) and preload("res://scripts/progression.gd").building_blocked(w, owner, key) == "" and preload("res://scripts/national_variants.gd").builds(w, owner, key)
 
 func price(key: String) -> float:
 	return roundf(w.ai.weighted_cost(w.building_defs[key].cost) * CONTRACT)
 
 ## The building the region's mayor is saving for: [key, hall], or [].
 func choice(r: Dictionary) -> Array:
+	var owner := int(r.centre.owner)
 	var aim: String = plan(r.key).aim
 	if aim == "any": aim = lacks(r)
 	var city: Dictionary = r.centre
@@ -170,7 +178,7 @@ func choice(r: Dictionary) -> Array:
 	match aim:
 		"homes":
 			if not villages.is_empty() and _full(villages[0]) > _full(city): return ["cottage", villages[0]]
-			var kinds: Array = ["residential", "apartments"].filter(_may)
+			var kinds: Array = ["residential", "apartments"].filter(func(k): return _may(k, owner))
 			if kinds.is_empty(): return ["cottage", villages[0] if not villages.is_empty() else city]
 			kinds.sort_custom(func(a, b): return int(have.get(a, 0)) < int(have.get(b, 0)))
 			return [kinds[0], city]
@@ -180,7 +188,7 @@ func choice(r: Dictionary) -> Array:
 	var keys: Array = SERVICES if aim == "services" else TRADE
 	var best := ""
 	for k in keys:
-		if _may(k) and (best == "" or int(have.get(k, 0)) < int(have.get(best, 0))): best = k
+		if _may(k, owner) and (best == "" or int(have.get(k, 0)) < int(have.get(best, 0))): best = k
 	return [best, city] if best != "" else []
 
 func _full(h: Dictionary) -> float:
@@ -190,19 +198,21 @@ func _full(h: Dictionary) -> float:
 func _build(r: Dictionary) -> void:
 	var p := plan(r.key)
 	if float(p.fund) < 120.0 or w.towns.occupied(r.centre): return
-	if w.buildings.filter(func(b): return b.owner == 0 and b.get("mayor", false) and not b.built and not b.dead).size() >= 3: return
+	var owner := int(r.centre.owner)
+	if w.buildings.filter(func(b): return b.owner == owner and b.get("mayor", false) and not b.built and not b.dead).size() >= 3: return
 	var t0: int = w.clock()
 	var want := choice(r)
 	w.spent("    region choice", t0)
-	if want.is_empty() or not _may(want[0]) or float(p.fund) < price(want[0]): return
+	if want.is_empty() or not _may(want[0], owner) or float(p.fund) < price(want[0]): return
 	for hall in [want[1]] + r.towns.filter(func(h): return not is_same(h, want[1])):
 		t0 = w.clock()
 		var at = _plot(want[0], hall)
 		w.spent("    region plot", t0)
 		if at == null: continue
-		var b: Dictionary = w.place_building(want[0], at, 0, false)
+		var b: Dictionary = w.place_building(want[0], at, owner, false)
 		b.contract = true   # (contractors: world.update_construction)
 		b.mayor = true
+		if owner > 0: b.ai_build = true
 		w.close_navigation(b.root.position, w.DISTRICT_NAV_SIZE if w.is_district(b.key) else b.footprint)
 		w.streets_changed()
 		p.fund = float(p.fund) - price(want[0])
@@ -213,17 +223,78 @@ func _build(r: Dictionary) -> void:
 
 func _plot(key: String, hall: Dictionary):
 	if w.towns.occupied(hall) or not hall.get("supplied", true): return null
+	var owner := int(hall.owner)
 	var centre: Vector2i = w.logistics.world_hex(hall.root.position)
 	var options := []
 	for q in range(-3, 4):
 		for s in range(maxi(-3, -q - 3), mini(3, -q + 3) + 1):
 			var h := centre + Vector2i(q, s)
-			if not w.logistics.DIRECTIONS.any(func(d): return w.district_hex.has(h + d) and not w.district_hex[h + d].dead and w.district_hex[h + d].owner == 0): continue
-			if w.site_problem(key, w.logistics.hex_center(h), 0) == "": options.append(h)
+			if not w.logistics.DIRECTIONS.any(func(d): return w.district_hex.has(h + d) and not w.district_hex[h + d].dead and w.district_hex[h + d].owner == owner): continue
+			var there = w.district_hex.get(h)
+			if there == null or there.dead: options.append(h)
 	if options.is_empty(): return null
-	return CityPlanner.best(w, 0, key, options)
+	return CityPlanner.best(w, owner, key, options)
+
+# ---------------------------------------------------------------- the rivals
+
+## The part of its income rival `id` gives its regions: a fifth, more in a rich peace, none with an empty treasury.
+func rival_rate(n: Dictionary) -> float:
+	if float(n.money) < 250.0: return 0.0
+	return 0.1 if not w.diplomacy.enemies_of(int(n.id)).is_empty() else (0.3 if float(n.money) > 3000.0 else 0.2)
+
+func _rivals(dt: float) -> void:
+	if w.ai == null or w.ai.nations.is_empty(): return
+	_rivals_t += dt
+	if _rivals_t < EVERY:
+		if not _waiting.is_empty(): _rival(_waiting.pop_front())   # (one nation a second: all at once was a jolt)
+		return
+	var span := _rivals_t
+	_rivals_t = 0.0
+	var turn := int(w.game_time / EVERY)
+	while not _waiting.is_empty(): _rival(_waiting.pop_front())   # (with very many rivals the rest go together)
+	for i in range(w.ai.nations.size()): _waiting.append([i, turn, span])
+	_rival(_waiting.pop_front())
+
+var _waiting: Array = []
+
+func _rival(row: Array) -> void:
+	var i: int = row[0]
+	var turn: int = row[1]
+	var span: float = row[2]
+	if i < w.ai.nations.size():
+		var n: Dictionary = w.ai.nations[i]
+		if n.defeated: return
+		var id := int(n.id)
+		var all := list(id) if (turn + i) % 4 == 0 or float(_rival_days.get(id, 0.0)) + span >= TERM else []
+		_rival_days[id] = float(_rival_days.get(id, 0.0)) + span
+		var put: float = minf(w.politics._gross(id) * rival_rate(n) * span, float(n.money)) if w.get("politics") != null else 0.0
+		n.money -= put
+		n.regional = float(n.get("regional", 0.0)) + put
+		if all.size() < 1 or w.towns.halls(id).size() < 2: return
+		for r in all:
+			var p := plan(r.key)
+			p.owner = id
+			if p.ask == "": _open_term(r)
+			p.fund = minf(FUND_LIMIT, float(p.fund) + float(n.regional) / all.size())
+		n.regional = 0.0
+		_build(all[(turn / 4) % all.size()])
+		if _rival_days[id] >= TERM:
+			_rival_days[id] = 0.0
+			for r in all:
+				_answer(r)
+				_open_term(r)
 
 # ---------------------------------------------------------------- budget day
+
+## Whether a region got what it asked for, and how its towns take it.
+func _answer(r: Dictionary) -> bool:
+	var p := plan(r.key)
+	var got: bool = p.built.any(func(k): return serves(k) == p.ask)
+	if p.ask != "":
+		for h in r.towns:
+			var t: Dictionary = w.towns.of(h)
+			for g in ["residents", "merchants" if p.ask == "trade" else "workers"]: t.groups[g] = clampf(float(t.groups[g]) + (12.0 if got else -6.0), 0.0, 100.0)
+	return got
 
 func _open_term(r: Dictionary) -> void:
 	var p := plan(r.key)
@@ -245,11 +316,7 @@ func budget_day() -> void:
 	var built := 0
 	for r in all:
 		var p := plan(r.key)
-		var got: bool = p.built.any(func(k): return serves(k) == p.ask)
-		if p.ask != "":
-			for h in r.towns:
-				var t: Dictionary = w.towns.of(h)
-				for g in ["residents", "merchants" if p.ask == "trade" else "workers"]: t.groups[g] = clampf(float(t.groups[g]) + (12.0 if got else -6.0), 0.0, 100.0)
+		var got := _answer(r)
 		people += float(r.people)
 		was += float(p.people_was) if float(p.people_was) >= 0.0 else float(r.people)
 		spent += float(p.spent)
@@ -314,7 +381,7 @@ func _set_hall(b: Dictionary, key: String) -> void:
 	if w.ai != null: w.ai._hq_cache.clear()
 
 func capture() -> Dictionary:
-	return {"share": share, "plans": plans, "year": year, "day": _day, "last": last, "seats": seats,
+	return {"share": share, "plans": plans, "year": year, "day": _day, "last": last, "seats": seats, "rival_days": _rival_days,
 		"sites": w.buildings.filter(func(b): return b.get("mayor", false) and not b.built and not b.dead).map(func(b): return w.towns.key_of(b))}.duplicate(true)
 
 func restore(data: Dictionary) -> void:
@@ -324,6 +391,9 @@ func restore(data: Dictionary) -> void:
 	_day = float(data.get("day", 0.0))
 	last = data.get("last", {}).duplicate(true)
 	seats = data.get("seats", []).duplicate()
+	_rival_days.clear()
+	for k in data.get("rival_days", {}): _rival_days[int(k)] = float(data.rival_days[k])
+	for k in plans: plans[k].owner = int(plans[k].get("owner", 0))
 	_map_at = -99.0
 	var sites: Array = data.get("sites", [])
 	for b in w.buildings:

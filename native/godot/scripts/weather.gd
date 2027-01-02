@@ -48,12 +48,12 @@ func _ready() -> void:
 	mat.shader = preload("res://shaders/precipitation.gdshader")
 	precipitation.material_override = mat
 	add_child(precipitation)
-	rain = _player(preload("res://audio/shower.wav"))
-	thunder = _player(preload("res://audio/thunder.wav"))
+	rain = _player(preload("res://audio/places/shower.ogg"))
+	thunder = _player(preload("res://audio/places/thunder.ogg"))
 	preload("res://scripts/soundscape.gd").ensure_loop(rain.stream)
 	apply(0.0)
 
-func _player(stream: AudioStreamWAV) -> AudioStreamPlayer:
+func _player(stream: AudioStream) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	p.bus = "Environment"
 	p.stream = stream

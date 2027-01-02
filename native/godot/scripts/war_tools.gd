@@ -48,6 +48,16 @@ const MINE_DAMAGE := 260.0
 const AP_MINE_CHARGES := 7
 const AP_MINE_DAMAGE := 68.0
 const MINE_COST := 30.0
+## Mines at sea: laid by a warship where it is sent, for every enemy hull that comes over them, warship or freighter. Small ships and
+## naval helicopters find them and sweep them.
+const SEA_MINE_CHARGES := 3
+const SEA_MINE_DAMAGE := 420.0
+const SEA_MINE_COST := 90.0
+const SEA_FIELDS := 8
+const SEA_LAYERS := ["gunboat", "missileBoat", "kcr60", "corvette", "asFrigate", "destroyer", "submarine", "nuclearSub"]
+const SWEEPERS := ["gunboat", "corvette", "asFrigate", "navalHelicopter"]
+const SWEEP_REACH := 42.0        # found this far off (a field is 11.5 m across its middle)
+const SWEEP_TIME := 9.0
 const LAY_AFTER := 6.0       # seconds halted before an engineer lays a field
 const LAY_COOLDOWN := 45.0
 const FIELDS_PER_NATION := 36
@@ -131,6 +141,8 @@ static func update(w: Node, delta: float) -> void:
 			"recoveryVehicle": _repair(w, u, dt)
 			"supplyTruck": _resupply_column(w, u, dt)
 			"logisticsUGV": _evacuate(w, u, dt)
+		if u.has("mine_run"): _run_mines(w, u)
+		if u.key in SWEEPERS and not s.fields.is_empty(): _sweep(w, s, u, dt)
 		if w.profiling and u.key in ["carrier", "mineLayer", "mineClearer", "recoveryVehicle", "logisticsUGV"]:
 			w.spent("      wt " + str(u.key), t_handler)
 	t_lap = w.lap("    wt unit tools", t_lap)
@@ -152,7 +164,7 @@ static func _engineer(w: Node, s: Dictionary, u: Dictionary, dt: float) -> void:
 	u.tool_idle = float(u.get("tool_idle", 0.0)) + dt
 	if float(u.tool_idle) < LAY_AFTER or w.game_time < float(u.get("tool_ready", 0.0)):
 		return
-	var own: Array = s.fields.filter(func(f): return int(f.owner) == int(u.owner))
+	var own: Array = s.fields.filter(func(f): return int(f.owner) == int(u.owner) and f.get("kind", "") != "sea")
 	if own.size() >= FIELDS_PER_NATION or own.any(func(f): return Vector2(f.at.x - at.x, f.at.z - at.z).length() < MINE_RADIUS * 1.5):
 		return
 	lay(w, int(u.owner), at)
@@ -161,7 +173,7 @@ static func _engineer(w: Node, s: Dictionary, u: Dictionary, dt: float) -> void:
 ## A field of mines (`"at"` anti-vehicle or `"ap"` anti-personnel) at `at`, laid by `owner`.
 static func lay(w: Node, owner: int, at: Vector3, kind := "at") -> Dictionary:
 	var s := state(w)
-	var charges := AP_MINE_CHARGES if kind == "ap" else MINE_CHARGES
+	var charges := charges_of(kind)
 	var f := {"id": int(s.next_id), "owner": owner, "at": at, "kind": kind, "charges": charges, "hits": {}, "clearing": 0.0, "mesh": null}
 	s.next_id = int(s.next_id) + 1
 	s.fields.append(f)
@@ -172,6 +184,76 @@ static func lay(w: Node, owner: int, at: Vector3, kind := "at") -> Dictionary:
 		else:
 			w.hud.notice("ENGINEERS: a minefield is laid. Enemy vehicles that drive into it will be struck; infantry walks through anti-vehicle mines.")
 	return f
+
+# ---------------------------------------------------------------- mines at sea
+
+static func charges_of(kind: String) -> int:
+	return {"ap": AP_MINE_CHARGES, "sea": SEA_MINE_CHARGES}.get(kind, MINE_CHARGES)
+
+static func can_mine_sea(u: Dictionary) -> bool:
+	return _alive(u) and u.key in SEA_LAYERS
+
+static func sea_fields(w: Node, owner: int) -> int:
+	return state(w).fields.filter(func(f): return int(f.owner) == owner and f.get("kind", "") == "sea").size()
+
+## The nearest of the chosen ships goes to `at` and lays a field there.
+static func order_sea_mine(w: Node, selected: Array, at: Vector3) -> bool:
+	var able := selected.filter(func(u): return int(u.owner) == 0 and can_mine_sea(u))
+	var why := ""
+	if able.is_empty(): why = "Select a warship that lays mines: a gunboat, a corvette, a frigate, a destroyer or a submarine."
+	elif not w.is_water(at): why = "Sea mines need open water."
+	elif sea_fields(w, 0) >= SEA_FIELDS: why = "Sea minefield limit reached (%d)." % SEA_FIELDS
+	elif float(w.economy.res.get("money", 0.0)) < SEA_MINE_COST: why = "Need $%d for a sea minefield." % int(SEA_MINE_COST)
+	if why != "":
+		w.hud.notice(why)
+		return false
+	able.sort_custom(func(a, b): return a.node.position.distance_squared_to(at) < b.node.position.distance_squared_to(at))
+	w.order_move([able[0]], at)
+	able[0].mine_run = at
+	w.hud.notice("Your %s sails to lay mines there." % w.unit_defs[able[0].key].name)
+	return true
+
+static func _run_mines(w: Node, u: Dictionary) -> void:
+	var at: Vector3 = u.mine_run
+	if Vector2(u.node.position.x - at.x, u.node.position.z - at.z).length() > 12.0:
+		if u.get("target") == null: u.erase("mine_run")   # she cannot get there
+		return
+	u.erase("mine_run")
+	if sea_fields(w, int(u.owner)) >= SEA_FIELDS: return
+	if int(u.owner) == 0:
+		if float(w.economy.res.get("money", 0.0)) < SEA_MINE_COST: return
+		w.economy.res.money -= SEA_MINE_COST
+		w.hud.notice("A sea minefield is laid. Every enemy ship that sails over it is struck.", at)
+	lay_quiet(w, int(u.owner), at, "sea")
+
+## A rival's task force leaves mines off the coast or on the lane it came to fight for. True when that is settled for this sortie.
+static func mine_his_waters(w: Node, n: Dictionary, ships: Array, target: Dictionary) -> bool:
+	if float(n.money) < SEA_MINE_COST * 3.0 or sea_fields(w, int(n.id)) >= 3: return true
+	var goal: Vector3 = target.root.position if target.get("is_building", false) else target.node.position if is_instance_valid(target.node) else Vector3.INF
+	for u in ships:
+		if can_mine_sea(u) and u.node.position.distance_to(goal) < 110.0 and w.is_water(u.node.position):
+			n.money -= SEA_MINE_COST
+			lay_quiet(w, int(n.id), Vector3(u.node.position.x, 0, u.node.position.z), "sea")
+			return true
+	return false
+
+static func _sweep(w: Node, s: Dictionary, u: Dictionary, dt: float) -> void:
+	for f in s.fields.duplicate():
+		if f.get("kind", "") != "sea" or not w.hostile(int(u.owner), int(f.owner)): continue
+		if Vector2(f.at.x - u.node.position.x, f.at.z - u.node.position.z).length() > SWEEP_REACH: continue
+		if int(u.owner) == 0 and not f.get("revealed", false):
+			f.revealed = true
+			_dress(w, f)
+			w.hud.notice("Sea mines ahead. Your %s is sweeping them." % w.unit_defs[u.key].name, f.at)
+			if u.get("target") != null and not u.get("fly", false):
+				u.target = null   # she stops short of them
+				u.path = PackedVector3Array()
+		f.clearing = float(f.clearing) + dt
+		if float(f.clearing) < SWEEP_TIME: continue
+		_remove(s, f)
+		if w.get("effects") != null: w.effects.explosion(Vector3(f.at.x, float(w.map.seaLevel) + 0.5, f.at.z), 1.6, false)
+		if int(u.owner) == 0: w.hud.notice("The sea minefield is swept.", f.at)
+		elif int(f.owner) == 0: w.hud.notice("An enemy ship swept one of your sea minefields.", f.at)
 
 static func _can_lay_mine(u: Dictionary) -> bool:
 	return _alive(u) and not u.get("fly", false) and not u.get("naval", false) and (not u.get("vehicle", false) or str(u.get("key", "")) in ["mineLayer", "worker"])
@@ -245,7 +327,9 @@ static func _dress(w: Node, f: Dictionary) -> void:
 	if int(f.owner) != 0 and not f.get("revealed", false):
 		return
 	var root := Node3D.new()
-	var y: float = w.height_at(float(f.at.x), float(f.at.z)) if w.has_method("height_at") else float(f.at.y)
+	var at_sea: bool = f.get("kind", "at") == "sea"
+	var sea := float(w.map.seaLevel) + 0.1
+	var y: float = sea if at_sea else (w.height_at(float(f.at.x), float(f.at.z)) if w.has_method("height_at") else float(f.at.y))
 	root.position = Vector3(f.at.x, y, f.at.z)
 	var is_ap := str(f.get("kind", "at")) == "ap"
 	var mi := MeshInstance3D.new()
@@ -273,7 +357,7 @@ static func _dress(w: Node, f: Dictionary) -> void:
 	for off in offsets:
 		var wx: float = float(f.at.x) + off.x
 		var wz: float = float(f.at.z) + off.y
-		var wy: float = w.height_at(wx, wz) if w.has_method("height_at") else y
+		var wy: float = sea if at_sea else w.height_at(wx, wz) if w.has_method("height_at") else y
 		var puck := MeshInstance3D.new()
 		var cyl := CylinderMesh.new()
 		cyl.top_radius = 0.34 if is_ap else 0.48
@@ -313,7 +397,7 @@ static func _trigger(w: Node, s: Dictionary) -> void:
 		var o := int(f.owner)
 		var kind := str(f.get("kind", "at"))
 		for u in w.units:
-			if not _alive(u) or u.get("fly", false) or u.get("naval", false) or int(u.owner) == o:
+			if not _alive(u) or u.get("fly", false) or u.get("naval", false) != (kind == "sea") or int(u.owner) == o:
 				continue
 			if kind == "ap":
 				if u.get("vehicle", false):
@@ -330,13 +414,13 @@ static func _trigger(w: Node, s: Dictionary) -> void:
 			if w.game_time < float(f.hits.get(key, -10.0)) + 1.8:
 				continue
 			f.hits[key] = w.game_time
-			var dmg := AP_MINE_DAMAGE if kind == "ap" else MINE_DAMAGE
+			var dmg := AP_MINE_DAMAGE if kind == "ap" else SEA_MINE_DAMAGE if kind == "sea" else MINE_DAMAGE
 			w.damage(u, dmg, {"owner": o, "key": "mine", "dead": true, "covert": true})
 			u.cur_speed = 0.0
 			u.mine_slow_until = w.game_time + (3.5 if kind == "ap" else 4.5)
 			# Blast shrapnel hits nearby comrades in the same squad/column
 			for other in w.units:
-				if other == u or not _alive(other) or other.get("fly", false) or other.get("naval", false) or not w.hostile(o, int(other.owner)):
+				if other == u or not _alive(other) or other.get("fly", false) or other.get("naval", false) or kind == "sea" or not w.hostile(o, int(other.owner)):
 					continue
 				if kind == "ap" and other.get("vehicle", false):
 					continue
@@ -359,7 +443,7 @@ static func _clear(w: Node, s: Dictionary, u: Dictionary, dt: float) -> void:
 	if w.get("fortifications") != null and w.fortifications != null:
 		w.fortifications.breach_near(u, dt)
 	for f in s.fields.duplicate():
-		if int(f.owner) == int(u.owner) or not w.hostile(int(u.owner), int(f.owner)):
+		if int(f.owner) == int(u.owner) or f.get("kind", "") == "sea" or not w.hostile(int(u.owner), int(f.owner)):
 			continue
 		if Vector2(f.at.x - at.x, f.at.z - at.z).length() > CLEAR_REACH:
 			continue
@@ -619,12 +703,12 @@ static func restore(w: Node, data: Dictionary) -> void:
 	for d in data.get("fields", []):
 		var kind := str(d.get("kind", "at"))
 		var f := lay_quiet(w, int(d.get("owner", 0)), Vector3(float(d.get("x", 0.0)), float(d.get("y", 0.0)), float(d.get("z", 0.0))), kind)
-		var max_c := AP_MINE_CHARGES if kind == "ap" else MINE_CHARGES
+		var max_c := charges_of(kind)
 		f.charges = clampi(int(d.get("charges", max_c)), 1, max_c)
 
 static func lay_quiet(w: Node, owner: int, at: Vector3, kind := "at") -> Dictionary:
 	var s := state(w)
-	var charges := AP_MINE_CHARGES if kind == "ap" else MINE_CHARGES
+	var charges := charges_of(kind)
 	var f := {"id": int(s.next_id), "owner": owner, "at": at, "kind": kind, "charges": charges, "hits": {}, "clearing": 0.0, "mesh": null}
 	s.next_id = int(s.next_id) + 1
 	s.fields.append(f)
@@ -648,6 +732,9 @@ static func apply(w: Node) -> void:
 	drone.merge({"name": WING_AIRCRAFT.get(_id(w, 0), "Carrier Drone") if _id(w, 0) in ["turkiye", "iran"] else "Carrier Drone", "generic": "Carrier Drone", "hp": 120, "dmg": 48, "speed": 26,
 		"desc": "An armed drone of a drone carrier's wing: it takes off from the deck, strikes, and flies back to land and rearm."}, true)
 	w.unit_defs.carrierDrone = drone
+	# The state's merchant fleet (merchants.gd): never trained, sails by itself.
+	w.unit_defs.freighter = {"name": "Freighter", "generic": "Freighter", "hp": 620, "dmg": 0, "range": 0, "cooldown": 1.0, "aggro": 0, "speed": 12, "cost": {}, "fly": false, "naval": true,
+		"desc": "A merchant ship of a trade route. Sink the enemy's: its cargo is lost and another sails only after a minute. Escort your own with warships."}
 	for key in ["carrierJet", "carrierDrone"]:
 		if w.get("damage_profile") != null:
 			w.damage_profile[key] = {"infantry": 1.0, "light": 1.3, "armor": 1.2, "air": 0.9, "naval": 1.5, "building": 1.3}

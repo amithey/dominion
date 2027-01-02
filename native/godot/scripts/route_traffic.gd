@@ -952,8 +952,8 @@ func _ground(p: Vector3) -> float:
 # Every open trade route has its freighter. While a cargo is on the way it
 # sails out from your Commercial Port to the partner's coast and back, timed
 # by the voyage; while the route waits for stock or money it lies moored off
-# the port. It pitches and rolls a little on the swell. A cargo lost at sea
-# (or sunk by saboteurs) takes the ship out of sight until the next loading.
+# the port. She is a real unit (merchants.gd) and can be sunk; this file only
+# steers her. Another sails a minute later. Rivals have theirs too.
 
 ## Freighters sail at a merchant ship's pace (SHIP_SPEED), easing out of port
 ## and slowing to berth, and lie alongside for a while at each end to load
@@ -966,15 +966,14 @@ const SHIP_ACCEL := 0.35     # m/s per second
 const DWELL := 8.0           # seconds alongside at each end
 
 func _move_ships(delta: float) -> void:
-	for key in vehicles:
+	for key in vehicles.keys():
 		var v: Dictionary = vehicles[key]
-		var route = null
-		for r in world.market.routes:
-			if r.id == v.route: route = r
-		if route == null:
-			v.node.visible = false
+		if v.unit.dead or not is_instance_valid(v.node):   # sunk: world.update_dead takes her down
+			vehicles.erase(key)
 			continue
-		v.node.visible = true
+		var route = world.merchants.lane(key)
+		if route == null or world.disabled(v.unit):
+			continue
 		var path: PackedVector3Array = v.path
 		var length: float = v.length
 		var s: float = float(v.get("s", 0.0))
@@ -985,7 +984,7 @@ func _move_ships(delta: float) -> void:
 		if dwell > 0.0:
 			v.dwell = dwell - delta
 			speed = 0.0
-		elif at_home and route.shipment == null:
+		elif at_home and not route.busy:
 			speed = 0.0  # nothing to carry: moored off the port
 		else:
 			var left: float = (length - s) if dir > 0.0 else s
@@ -1015,12 +1014,12 @@ func _move_ships(delta: float) -> void:
 		else:
 			p = _along(path, v.cum, s)
 			ahead = _along(path, v.cum, s + 4.0 * dir)
-		p.y = float(world.map.seaLevel) + 0.05
+		p.y = v.node.position.y   # world.place_on_ground rides the swell
 		var want := atan2(ahead.x - p.x, ahead.z - p.z)
-		var t := elapsed + float(v.berth) * 1.7
 		v.node.position = v.node.position.lerp(p, minf(1.0, delta * 6.0)) if v.node.position.distance_to(p) < 30.0 else p
-		v.yaw = lerp_angle(float(v.yaw), want, minf(1.0, delta * 1.5))
-		v.node.rotation = Vector3(sin(t * 0.9) * 0.018, v.yaw, sin(t * 0.7) * 0.03)
+		v.unit.heading = lerp_angle(float(v.unit.heading), want, minf(1.0, delta * 1.5))
+		v.unit.moving = speed > 0.1
+		if v.unit.dust: v.unit.dust.emitting = v.unit.moving
 
 func _along(path: PackedVector3Array, cum: PackedFloat32Array, s: float) -> Vector3:
 	s = clampf(s, 0.0, cum[cum.size() - 1])
@@ -1033,48 +1032,56 @@ func _along(path: PackedVector3Array, cum: PackedFloat32Array, s: float) -> Vect
 	return path[i - 1].lerp(path[i], (s - cum[i - 1]) / span if span > 0.0001 else 1.0)
 
 func _sync_ships() -> void:
-	if world.market == null:
+	if world.market == null or world.get("merchants") == null:
 		return
+	for key in vehicles.keys():
+		if vehicles[key].unit.dead: vehicles.erase(key)
 	var live := {}
 	var berth := 0
-	for r in world.market.routes:
-		if r.get("overland", false):
-			continue  # goods go by road or rail: the lorries and trains carry them
-		var id := "ship:%d" % r.id
-		live[id] = true
-		berth += 1
-		if vehicles.has(id): continue
-		var port = null
-		for b in world.buildings:
-			if b.owner == 0 and (b.key == "port" or b.get("local_improvement") == "Harbour") and b.built and not b.dead: port = b
+	for l in world.merchants.lanes():   # (overland goods go by road or rail: the lorries and trains carry them)
+		live[l.id] = true
+		if l.owner == 0: berth += 1
+		if vehicles.has(l.id) or l.until > world.game_time: continue
+		var port = world.merchants.harbour(l.owner)
 		if port == null: continue
-		if world.naval_navigation == null:
-			world.naval_navigation = preload("res://scripts/naval_navigation.gd").new()
-			world.naval_navigation.setup(world)
-		var target: Array = world.map.startPositions[r.nation]
-		var path: PackedVector3Array = world.naval_navigation.route(port.root.position, Vector3(target[0], 0, target[1]))
-		if path.size() >= 2: _add_ship(id, path, r.id, berth - 1)
+		var target: Array = world.map.startPositions[l.nation]
+		var path: PackedVector3Array = world.sea_lanes().route(port.root.position, Vector3(target[0], 0, target[1]))
+		if path.size() >= 2: _add_ship(l, path, maxi(0, berth - 1))
 	for key in vehicles.keys():
 		if not live.has(key):
-			vehicles[key].node.queue_free()
+			world.merchants.retire(vehicles[key].unit)
 			vehicles.erase(key)
 
-func _add_ship(id: String, path: PackedVector3Array, route: int, berth: int) -> void:
-	var look := randi() % 3
+func _add_ship(l: Dictionary, path: PackedVector3Array, berth: int) -> void:
+	var unit: Dictionary = world.merchants.launch(l, path[0])
+	var cum := _lengths(path)
+	var v := {"node": unit.node, "unit": unit, "path": path, "cum": cum, "length": cum[cum.size() - 1], "kind": "ship", "berth": berth}
+	var kept: Dictionary = world.merchants.kept(l.id)   # from a save
+	if not kept.is_empty():
+		v.s = clampf(float(kept.s), 0.0, v.length)
+		v.dir = float(kept.dir)
+		unit.hp = clampf(float(kept.hp), 1.0, unit.max_hp)
+		unit.node.position = _along(path, cum, v.s)
+	elif l.owner > 0:
+		v.s = v.length * 0.3   # a rival's trade did not begin this minute
+		unit.node.position = _along(path, cum, v.s)
+	unit.node.reset_physics_interpolation()
+	vehicles[l.id] = v
+
+## A loaded game: every ship is made again, where the save says she was.
+func fleet_anew() -> void:
+	for v in vehicles.values():
+		if is_instance_valid(v.node): world.merchants.retire(v.unit)
+	vehicles.clear()
+	refresh = 0.0
+
+## The freighter's model (craft.gd builds her as it does every other ship).
+func freighter_mesh(look: int) -> Mesh:
 	var name := _model("freighter%d" % look, func(parts): _freighter(parts, look))
 	if not _models[name].has("hull"):
 		_hull_surface(_models[name].mesh, look)
 		_models[name].hull = true
-	var ship := MeshInstance3D.new()
-	ship.mesh = _models[name].mesh
-	if world.craft != null:
-		var wake: GPUParticles3D = world.craft.wake(17.0)
-		wake.emitting = true
-		ship.add_child(wake)
-	ship.position = path[0]
-	add_child(ship)
-	var cum := _lengths(path)
-	vehicles[id] = {"node": ship, "path": path, "cum": cum, "length": cum[cum.size() - 1], "kind": "ship", "route": route, "berth": berth, "yaw": 0.0}
+	return _models[name].mesh
 
 # A real hull under the freighter: craft.gd lofts the warships' hulls (flared
 # bow rising to a raked stem, transom stern, antifouling red below the

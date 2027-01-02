@@ -14,6 +14,7 @@ func check(ok: bool, label: String) -> void:
 func advance_systems() -> void:
 	w.research._process(1.0)
 	w.territory._process(w.territory.TICK)
+	w.territory._process(0.0)   # (the borders settle in the frame after)
 	w.market._process(0.1)
 	w.diplomacy.contacts._process(1.0)
 	w.espionage._process(1.0)
@@ -34,6 +35,7 @@ func fourth_city() -> void:
 		if at == null: return
 		city = w.place_building("cityCenter", at, 0, true)
 	w.territory._process(w.territory.TICK)
+	w.territory._process(0.0)   # (the borders settle in the frame after)
 	check(w.territory.owner_at(city.root.position) == 0, "fourth city claims its territory after victory")
 	var at = free_site("farm", city.root.position)
 	check(at != null, "fourth city has legal room for a farm")

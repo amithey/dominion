@@ -39,6 +39,7 @@ func research_rate() -> float:
 	return w.research.rate
 
 func growth() -> float:
+	w.economy.open_homes = false   # births only
 	w.economy.civilians = 200.0
 	w.economy.res.food = w.economy.caps.food
 	var before: float = w.economy.civilians

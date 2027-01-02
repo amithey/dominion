@@ -71,4 +71,11 @@ func _run() -> void:
 	if hud.clear_view: hud.toggle_clear_view()
 	for m in ["diplomacy", "intel", "works", "defence"]: await shot(m, 95.0, func(): hud.toggle_panel(m, true))
 	await shot("overview", 95.0, func(): hud.toggle_cabinet())
+	await shot("research", 95.0, func(): hud.toggle_research())
+	await shot("companies", 95.0, func(): hud.open_works("companies"))
+	await shot("ministers", far, func():
+		hud.zoom_ui.state.page = "cabinet"
+		hud.zoom_ui.state.desk.fold(false))
+	var fleet := [w.spawn_unit("destroyer", w.start + Vector3(30, 0, 40), 0), w.spawn_unit("tank", w.start + Vector3(20, 0, 40), 0), w.spawn_unit("helicopter", w.start + Vector3(25, 0, 44), 0)]
+	await shot("chosen", 95.0, func(): for u in fleet: u.selected = true)
 	quit()

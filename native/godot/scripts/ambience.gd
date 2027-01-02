@@ -449,7 +449,7 @@ func _load_amb_stream(path: String) -> AudioStream:
 func _setup_soundscape() -> void:
 	var bus := "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
 	_city_player = AudioStreamPlayer.new()
-	_city_player.stream = _load_amb_stream("res://audio/amb_city.wav")
+	_city_player.stream = _load_amb_stream("res://audio/places/amb_city.ogg")
 	_city_player.bus = "Cities"
 	_city_player.volume_db = -80.0
 	add_child(_city_player)
@@ -467,7 +467,7 @@ func _setup_soundscape() -> void:
 	add_child(_strat_player)
 
 	_nature_player = AudioStreamPlayer.new()
-	_nature_player.stream = _load_amb_stream("res://audio/amb_nature.wav")
+	_nature_player.stream = _load_amb_stream("res://audio/places/amb_nature.ogg")
 	_nature_player.bus = "Environment"
 	_nature_player.volume_db = -80.0
 	add_child(_nature_player)

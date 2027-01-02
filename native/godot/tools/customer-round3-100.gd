@@ -169,7 +169,8 @@ func run() -> void:
 	# ---- 37-50: menus and saves
 	var M = load("res://scripts/menu.gd")
 	var now := int(Time.get_unix_time_from_system())
-	check(M.when(now - 60).begins_with("today at"), "A save from a minute ago: 'today at …'", "Menus")
+	var clock := Time.get_datetime_dict_from_system()   # (a minute ago is yesterday in the first minute of a day)
+	check(M.when(now - 60).begins_with("yesterday at" if clock.hour == 0 and clock.minute == 0 else "today at"), "A save from a minute ago: 'today at …'", "Menus")
 	check(M.when(now - 86400).begins_with("yesterday at") or M.when(now - 86400).begins_with("today at"), "Yesterday's save: 'yesterday at …'", "Menus")
 	check(M.when(now - 3 * 86400 - 3600).ends_with("days ago"), "Three days ago: '3 days ago'", "Menus")
 	check(RegEx.create_from_string("^\\d{1,2} [A-Z][a-z]+$").search(M.when(now - 40 * 86400)) != null, "Older saves: day and month (%s)" % M.when(now - 40 * 86400), "Menus")

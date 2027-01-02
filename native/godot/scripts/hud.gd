@@ -99,6 +99,8 @@ var _commands := {}       # every order by its name; those of troops stand in th
 var _card_orders: Container
 var _missile_view := "production"
 var _launch_row: HFlowContainer   # missile buttons when a missile ship is selected
+var _refit_row: HFlowContainer    # kits for units standing by the works that made them (refits.gd)
+var _refit_sig := ""
 var _cargo_row: VBoxContainer     # troop transports: what is aboard, Unload / Land at; or Board for troops near one
 var _cargo_sig := ""
 var _garrison_row: VBoxContainer  # urban garrisons: squads fortified indoors and Evacuate button
@@ -333,7 +335,7 @@ func _build_top_bar() -> void:
 	# so none moves when they join.
 	for b in [["research", "Research", "Y", "Research (Y): discoveries that make everything stronger", func(): toggle_research()],
 			["market", "Market", "M", "World market (M): buy what you lack, sell what you have too much of", func(): toggle_panel("market")],
-			["cabinet", "Overview", "", "Overview (Tab): the whole state at a glance", func(): toggle_cabinet()],
+			["cabinet", "Overview", "", "Overview (Tab): paths to victory, your people, world news and trade deals", func(): toggle_cabinet()],
 			["land", "Territory", "T", "Territory (T): your land, your towns and the borders", func(): toggle_panel("territory")],
 			["diplomacy", "Diplomacy", "G", "Diplomacy (G): friends, enemies, treaties", func(): toggle_diplomacy()],
 			["defence", "Defence", "K", "Defence (K): high command, divisions, veterans and your weapons", func(): toggle_panel("defence")],
@@ -515,7 +517,7 @@ func _dress_face() -> void:
 		s.set_corner_radius_all(20)
 		s.set_content_margin_all(2)
 		_id_face.add_theme_stylebox_override(state, s)
-	_id_face.tooltip_text = "%s · %s\nOverview (Tab): the whole state at a glance." % [str(me.get("name", "")).split(" · ")[0], leader]
+	_id_face.tooltip_text = "%s · %s\nOverview (Tab): paths to victory, your people, world news and trade deals." % [str(me.get("name", "")).split(" · ")[0], leader]
 
 func _build_production() -> void:
 	_prod = PanelContainer.new()
@@ -962,6 +964,9 @@ func _build_selection() -> void:
 	_launch_row.add_theme_constant_override("separation", 4)
 	_launch_row.visible = false
 	_sel_wide.add_child(_launch_row)
+	_refit_row = HFlowContainer.new()
+	_refit_row.visible = false
+	_sel_wide.add_child(_refit_row)
 	_cargo_row = VBoxContainer.new()
 	_cargo_row.add_theme_constant_override("separation", 4)
 	_cargo_row.visible = false
@@ -1087,7 +1092,7 @@ func _build_help() -> void:
 			["The whole world", "Keep rolling the wheel down (or press Z): armies become counters you can select and order, and nations can be clicked to talk, trade, ally or go to war. Roll up over a place, or double click it, to dive back to the battle."],
 			["Select", "Click or drag a box  ·  Shift + click adds or removes  ·  double click: all of that kind on screen"],
 			["Unit badges", "Far away: W worker · INF infantry · ARM armour · ART artillery · AA air defence · AIR aircraft · SEA ship. × = how many. Gold frame: selected."],
-			["Overview", "Tab: the whole state at a glance, every ministry in its colour"],
+			["Overview", "Tab: paths to victory, your people, world news and trade deals"],
 			["Orders", "Right click: move or attack  ·  Ctrl + right click: attack on the way  ·  Shift + right click: add a leg to the route  ·  H stop  ·  V smoke  ·  X retreat in order"],
 			["Towns", "Troops stand where you send them, also beside a town. Take town: press it, then click a foreign town, and they go in and capture it. Enter building (under Fortify): infantry go into one of yours."],
 			["What a figure means", "Click any figure in the strip at the top: what raises it, what lowers it, and what you can do"],
@@ -1300,7 +1305,7 @@ func _process(delta: float) -> void:
 	openings.update(real_delta + 0.25)
 	if world.research:
 		_era.text = "%s  ·  Year %d  ·  %s" % [world.research.eras[world.research.era].name, Daylight.year(world.game_time), Daylight.season_name(world.game_time)]
-		_era.tooltip_text = "%s. %s comes in %d min. In winter, homes burn natural gas." % [Daylight.season_name(world.game_time), Daylight.season_name(world.game_time + Daylight.SEASON_LENGTH), ceili(Daylight.season_left(world.game_time) / 60.0)]
+		_era.tooltip_text = "%s. %s comes in %d min. In winter, homes burn natural gas.%s" % [Daylight.season_name(world.game_time), Daylight.season_name(world.game_time + Daylight.SEASON_LENGTH), ceili(Daylight.season_left(world.game_time) / 60.0), "\n" + world.conditions.report() if world.get("conditions") != null else ""]
 	_fps.visible = world.show_fps
 	_fps.text = "%d FPS" % Engine.get_frames_per_second()
 	if _selected != null and _selected.dead:
@@ -1675,6 +1680,7 @@ func _update_selection() -> void:
 	_sel_medal.custom_minimum_size = Vector2(96, 96)
 	_sel_fuel.visible = false
 	_launch_row.visible = false
+	_refit_row.visible = false
 	_cargo_row.visible = false
 	_garrison_row.visible = false
 	_wing_row.visible = false
@@ -1801,6 +1807,8 @@ func _update_selection() -> void:
 		_fill_queue([])
 		_fill_launch(own_units.filter(func(u): return u.get("fly", false) or u.get("naval", false)))
 		_fill_cargo(own_units)
+		_fill_refits(own_units)
+		if units.size() == 1 and units[0].owner == 0 and world.refits != null and world.refits.line(units[0]) != "": _sel_info.text += "\n" + world.refits.line(units[0])
 		_fill_wing(own_units)
 		if units.size() == 1 and units[0].get("fly",false):
 			var u: Dictionary = units[0]
@@ -1846,6 +1854,9 @@ func _update_selection() -> void:
 				_sel_info.text += ("\n" if _sel_info.text != "" else "") + "Ammo %d/%d - %s" % [u.ammo, world.AirOperations.CAPACITY[u.key], state]
 		elif units.any(func(u): return world.can_bombard(u)):
 			_sel_info.text += ("" if _sel_info.text == "" else "\n") + "Alt + right-click: bombard"
+		for sys in [world.get("stations"), world.get("conditions")]:   # a standing patrol; what night and weather do to them
+			var said: String = sys.line(units) if sys != null else ""
+			if said != "": _sel_info.text += ("" if _sel_info.text == "" else "\n") + said
 		if units.any(func(u): return u.get("repairing", false)):
 			_sel_info.text += "\nRepair ordered"
 		# Why a unit stands idle: no fuel or no ammunition money (war_costs.gd).
@@ -2156,7 +2167,7 @@ func _manage_payload_job(asset: Dictionary, id: int) -> void:
 func _payload_button(label: String, action: Callable) -> void:
 	var button := Button.new()
 	button.text = label
-	button.tooltip_text = "Choose a point to patrol with enough fuel left to return." if label == "Patrol" else label
+	button.tooltip_text = "Choose a place to keep watch over. They take turns there until you order otherwise, and go after the enemy they meet." if label == "Patrol" else label
 	button.add_theme_font_size_override("font_size", 15)
 	button.focus_mode = Control.FOCUS_NONE
 	button.pressed.connect(action)
@@ -2189,6 +2200,28 @@ func _fill_launch(chosen: Array) -> void:
 			world.order_mode = "patrol"
 			notice("Click an area to patrol. Right click to cancel.")])
 		signature = "patrol;"
+		if chosen.any(func(u): return u.has("station")):
+			actions.append(["End patrol", func():
+				var n: int = world.stations.end(chosen)
+				notice("Patrol ended: %d aircraft come home." % n)])
+			signature += "end;"
+	var fleet: Array = chosen.filter(func(u): return world.merchants.fit(u)) if world.merchants != null else []   # (null before a match has begun)
+	if not fleet.is_empty():
+		signature += "sea;"
+		if not world.diplomacy.enemies_of(0).is_empty():
+			signature += "raid;"
+			actions.append(["Raid trade", func():
+				notice("%d warship%s hunt the enemy's freighters. Any other order calls them off." % [world.merchants.order_raid(fleet), "" if fleet.size() == 1 else "s"])])
+		if fleet.any(func(u): return u.has("trade")):
+			signature += "free;"
+			actions.append(["End raid or escort", func():
+				notice("%d warships are free for other orders." % world.merchants.end(fleet))])
+		if fleet.any(func(u): return world.WarTools.can_mine_sea(u)):
+			signature += "mine;"
+			actions.append(["Lay sea mines ($%d)" % int(world.WarTools.SEA_MINE_COST), func():
+				world.cancel_missile()
+				world.order_mode = "seaMine"
+				notice("Click the water where the minefield goes. Right click to cancel.")])
 	for key in ms.types():
 		var local: bool = ms.local_weapon(key) or chosen.any(func(u): return ms.local_count(u, key) > 0)
 		if not local and ms.pooled_available(key) <= 0 and ms.placed(key) <= 0:
@@ -2236,6 +2269,28 @@ func _fill_launch(chosen: Array) -> void:
 		child.queue_free()
 	for action in actions:
 		_payload_button(action[0], action[1])
+
+## One button a kit, for those of the chosen that could have it where they stand.
+func _fill_refits(own: Array) -> void:
+	var offers: Array = world.refits.offers(own) if world.refits != null else []
+	var busy: Array = own.filter(func(u): return u.has("refitting"))
+	var sig := "%d;" % busy.size()
+	for o in offers: sig += "%s:%d:%d;" % [o[0], o[1].size(), o[2]]
+	for u in own.slice(0, 40): sig += str(u.node.get_instance_id())
+	_refit_row.visible = not offers.is_empty() or not busy.is_empty()
+	if sig == _refit_sig: return
+	_refit_sig = sig
+	for c in _refit_row.get_children():
+		_refit_row.remove_child(c)
+		c.queue_free()
+	if not busy.is_empty():
+		var stop: Button = _button(_refit_row, "Stop refit", func(): notice("%d refit%s stopped, the money is returned." % [world.refits.cancel(busy), "" if busy.size() == 1 else "s"]))
+		stop.tooltip_text = "The money comes back."
+	for o in offers:
+		var b: Button = _button(_refit_row, "%s $%d" % [world.refits.KITS[o[0]][0], o[2]], func():
+			var n: int = world.refits.order(o[1], o[0])
+			notice("%d unit%s refitted with %s. Stay by the base for half a minute." % [n, " is being" if n == 1 else "s are being", str(world.refits.KITS[o[0]][0]).to_lower()] if n > 0 else "Not enough money."))
+		b.tooltip_text = "%s. For %d of the chosen, %d seconds beside the base. They keep their experience; each has room for two kits." % [world.refits.KITS[o[0]][3], o[1].size(), int(world.refits.TIME)]
 
 ## Troop transports (airlift.gd): what is aboard and the buttons to put it ashore, pick up troops, or return to base,
 ## or, for troops standing near one, a button that boards the nearest.
@@ -3228,6 +3283,16 @@ func show_end(title: String, subtitle: String) -> void:
 	small.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	small.custom_minimum_size.x = 540
 	column.add_child(small)
+	var Report := preload("res://scripts/end_report.gd")
+	if Report.worth(world):   # how it went (end_report.gd)
+		big.add_theme_font_size_override("font_size", 40)
+		column.add_theme_constant_override("separation", 8)
+		box.offset_left = -450
+		box.offset_right = 450
+		Report.fill(self, column)
+	box.grow_vertical = Control.GROW_DIRECTION_BOTH
+	box.offset_top = 0
+	box.offset_bottom = 0
 	var buttons := _row(column, 10)
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	var menu := Button.new()
@@ -3424,13 +3489,13 @@ func _fit_tree() -> void:
 
 func _build_research() -> void:
 	_rs = _box(Vector2.ZERO)
-	_rs.anchor_right = 1.0
 	_rs.anchor_bottom = 1.0
 	_rs.offset_left = UI.LEFT
-	_rs.offset_right = -12
+	var wide := func(): _rs.offset_right = UI.LEFT + maxf(880.0, (get_viewport().get_visible_rect().size.x - UI.LEFT) * 0.64)   # the land, the small map and what needs you stay in sight
+	wide.call()
+	get_viewport().size_changed.connect(wide)
 	_rs.offset_top = 56
 	_rs.offset_bottom = -16
-	# Opaque: a screen of its own, not an overlay on the battle.
 	_rs.add_theme_stylebox_override("panel", UI.plate(UI.PANEL_TOP, UI.PANEL_LOW, UI.TRIM, 0.0, UI.LIFT, Color(0, 0, 0, 0), 0, 9))
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
@@ -3497,11 +3562,11 @@ func _build_research() -> void:
 	_tree_scroll.add_child(_tree)
 	_tree_scroll.resized.connect(_fit_tree)
 	var side := ScrollContainer.new()
-	side.custom_minimum_size = Vector2(350, 0)
+	side.custom_minimum_size = Vector2(304, 0)
 	side.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	split.add_child(side)
 	var side_col := VBoxContainer.new()
-	side_col.custom_minimum_size = Vector2(336, 0)
+	side_col.custom_minimum_size = Vector2(290, 0)
 	side_col.add_theme_constant_override("separation", 10)
 	side.add_child(side_col)
 	_rs_detail = VBoxContainer.new()

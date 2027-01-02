@@ -239,6 +239,7 @@ func update() -> void:
 	if lost + killed < 2 or w.hud == null:
 		return
 	reports += 1
+	if w.get("chronicle") != null: w.chronicle.battle(lost, killed)
 	var minutes := maxf(0.1, (float(b.last) - float(b.since)) / 60.0)
 	var text := "Battle over (%.1f min): you lost %d, the enemy lost %d." % [minutes, lost, killed]
 	if lost > killed * 2 and lost >= 3:
